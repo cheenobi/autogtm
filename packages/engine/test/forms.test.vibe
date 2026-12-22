@@ -128,6 +128,7 @@ module t {
         expect(f.get("Site PIN")).toMatchObject({ kind: "password", required: false });
         expect(planner(w, productId)(account, opening(account.url)).ownerOnly).toBe("a password field");
         expect((await site.read(origin + "/noform.html")).ownerOnly).toBe("no application form found");
+        expect((await site.read(origin + "/network-only.html")).ownerOnly).toBe("no application form found");
         expect((await site.read(origin + "/signin.html")).ownerOnly).toBe("a sign-in or account wall");
         expect((await site.read(origin + "/emailed.html")).ownerOnly).toBe("an emailed code");
       });
@@ -139,7 +140,8 @@ module t {
       ["https://career5.successfactors.eu/1", "successfactors"], ["https://recruiting.ultipro.com/1", "ukg"], ["https://workforcenow.adp.com/1", "adp"],
       ["https://recruiting.paylocity.com/1", "paylocity"], ["https://acme.fa.us2.oraclecloud.com/1", "oracle"],
       ["https://www.linkedin.com./jobs/view/1", "linkedin"], ["https://ICIMS.com/1", "icims"],
-      ["https://myworkdayjobs.com.example/1", undefined], ["https://notadp.com/1", undefined], ["https://boards.example/?site=icims.com", undefined], ["not a link", undefined],
+      ["https://myworkdayjobs.com.example/1", undefined], ["https://notadp.com/1", undefined],
+      ["https://objectstorage.us-ashburn-1.oraclecloud.com/n/x/b/y/o/apply.html", undefined], ["https://notfa.us2.oraclecloud.com/1", undefined], ["https://boards.example/?site=icims.com", undefined], ["not a link", undefined],
     ])("names the kind of %s by its exact host or a subdomain only", (url, kind) => {
       expect(siteKind(url)).toBe(kind);
     });
@@ -152,6 +154,8 @@ module t {
         expect(wall).toMatchObject({ account: "workday", signIn: true });
         expect(wall.ownerOnly).toBeUndefined();
         expect((await own.read(origin + "/account.html")).signIn).toBeUndefined();
+        expect(await own.read(origin + "/email-first.html")).toMatchObject({ account: "workday", signIn: true });
+        expect((await site.read(origin + "/email-first.html")).ownerOnly).toBe("no application form found");
         expect((await own.read(origin + "/emailed.html"))).toMatchObject({ account: "workday", ownerOnly: "an emailed code" });
         const page = await own.read(origin + "/greenhouse.html");
         const email = page.fields.find(field => field.label === "Email")?.key ?? "";
@@ -160,8 +164,8 @@ module t {
           expect(kept).toMatchObject({ account: "workday", readBack: false, shown: {}, problem: "nothing was typed into this page" });
           await expect(kept.click()).rejects.toThrow("Nothing may be clicked on this form");
         } finally { await kept.close(); }
-        await expect(own.signIn?.(origin + "/signin.html")).rejects.toThrow("Only a workspace's own command opens its browser");
-        await expect(own.signIn?.("https://jobs.example.com/apply")).rejects.toThrow(/loopback/);
+        await expect(own.signIn?.(origin + "/signin.html", "workday")).rejects.toThrow("Only a workspace's own command opens its browser");
+        await expect(own.signIn?.("https://jobs.example.com/apply", "workday")).rejects.toThrow(/loopback/);
       } finally { await own.close(); }
     });
 

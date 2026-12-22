@@ -38,7 +38,7 @@ module impl {
   import type { OwnerStep } from "./dashboard.vibe";
   import { revenue } from "./gig-money.vibe";
   import { gigStore } from "./gig-store.vibe";
-  import { machineState, openingStore, readsLinkedIn } from "./opening-store.vibe";
+  import { accountOpen, machineState, openingStore, readsLinkedIn } from "./opening-store.vibe";
   import { setupCommandWith } from "./setup.vibe";
   import { outreachTemplate } from "./strategy.vibe";
   import { targetStep } from "./targets.vibe";
@@ -139,14 +139,14 @@ module impl {
     const switches = store.switches();
     let waiting = 0;
     for (const row of rows) {
-      const step = ownerStep(machineState(row, switches));
+      const step = ownerStep(machineState(row, switches), accountOpen(row, switches));
       if (step) add("opening-" + row.state.stage, row.id,
         locate("apply", "/waiting/" + waiting++, { command: "apply", fields: ownerFields[step] }, { op: "status" }));
     }
     const queued = rows.filter(row => row.state.stage === "Queued" || row.state.stage === "Ready").length;
     if (queued) add("openings-queued", "openings", locate("apply", "/openings", undefined, { op: "status" }), { gaps: queued });
     // spec/engine/applications.md, "LinkedIn is read only once the owner takes the risk, a few pages at a time, and nothing there is clicked"
-    if (linkedInWaitsOnTheOwner(readsLinkedIn(switches), store.linkedIn()?.ended ?? "")) {
+    if (linkedInWaitsOnTheOwner(readsLinkedIn(switches), store.linkedIn()?.stopped ?? "")) {
       add("linkedin-stopped", "linkedin", locate("apply", "/linkedIn", { command: "apply", fields: ["op","site"] }, { op: "status" }));
     }
     // spec/engine/applications.md, "A drafted answer, letter or reply is used only once the owner approves exactly that text"

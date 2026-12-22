@@ -94,7 +94,7 @@ async function accepted(key: string, event: Event): Promise<boolean> {
     }
     case "claim": case "reserveForOwner": case "listMissingFact": case "recordsCoverTheForm": case "formAsksMore": case "rest":
     case "holdDuplicate": case "clickSubmit": case "siteConfirms": case "siteChallenges": case "siteStaysSilent": case "processStops":
-    case "findEmployerForm": case "closePosting": case "holdForSignIn":
+    case "findEmployerForm": case "closePosting": case "holdForSignIn": case "suspectDuplicate":
       openingEvent(workspace, product, key, event);
       return true;
   }

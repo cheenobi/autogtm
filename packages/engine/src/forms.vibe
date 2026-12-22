@@ -5,8 +5,8 @@ module impl {
   import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
   import { realSiteClickAllowed, signInShows, submitOutcome } from "../gen/engine__applications.ts";
   import {
-    noApplicationForm, siteKind, type AccountBrowser, type FieldKind, type Filled, type FilledValue, type FormField, type FormPage, type FormSite, type Prepared,
-    type SiteKind, type SubmitResult,
+    AccountBrowserUnavailable, accountWall, noApplicationForm, siteKind, type AccountBrowser, type FieldKind, type Filled, type FilledValue,
+    type FormField, type FormPage, type FormSite, type Prepared, type SiteKind, type SubmitResult,
   } from "./form-site.vibe";
 
   type RawField = { idx: number; kind: string; label: string; required: boolean; options: string[]; name: string; id: string };
@@ -164,7 +164,7 @@ module impl {
     });
     const isSubmit = (b: Element) => {
       const t = ((b.textContent ?? "") || (b as HTMLInputElement).value || "").trim();
-      return /submit|send application|apply now|^apply$/i.test(t) && !/upload|autofill/i.test(t);
+      return /submit|send application|apply now|^apply$/i.test(t) && !/upload|autofill|\b(with|via|using) (my |your )?(linkedin|indeed|google|facebook|seek)\b/i.test(t);
     };
     const submit = [...root.querySelectorAll('button[type="submit"], input[type="submit"], button')].find(isSubmit) ??
       [...document.querySelectorAll('button, input[type="submit"]')].find(isSubmit);
@@ -255,7 +255,6 @@ module impl {
     return false;
   }
 
-  const accountWall = "a sign-in or account wall";
 
   const passwordShowing = (page: Page) => page.locator('input[type="password"]').evaluateAll(nodes => nodes.some(n => {
     const r = n.getBoundingClientRect();
@@ -340,6 +339,28 @@ module impl {
     return blocked ? "the form's own checks refuse it" : undefined;
   }
 
+  // spec/engine/applications.md, "The owner signs in in the workspace's own browser, and no agent types a password or creates an account"
+  function onlyAsksWho(found: Extracted) {
+    const asked = found.fields.filter(field => field.kind !== "checkbox");
+    return asked.length === 1 && asked[0].kind === "text" && /^(your |work |personal )?(e-?mail( address)?|user ?name|user id|email or user ?name|login)\W*$/iu.test(asked[0].label.trim());
+  }
+
+  // spec/engine/applications.md, "The workspace's browser is open in one window or run at a time"
+  function notStarted(error: unknown) {
+    const why = error instanceof Error ? error.message : String(error);
+    return new AccountBrowserUnavailable(/ProcessSingleton|already in use/iu.test(why)
+      ? "The workspace's browser is in use by another window: try again once that is closed" : "The workspace's browser did not start: " + why);
+  }
+
+  const formOf = (found: Extracted, seen: Seen): FormPage => ({
+    url: found.url, ...seen, hasSubmit: found.hasSubmit,
+    fields: keyed(found.fields).map(({ raw, key }) => {
+      const kind = fieldKind(raw);
+      return { key, label: raw.label, kind, required: raw.required, options: raw.options,
+        ...(kind === "file" ? { upload: uploadOf(raw) } : {}) };
+    }),
+  });
+
   export function browserFormSite(options: {
     live: boolean; timeoutMs?: number; headless?: boolean; accounts?: AccountBrowser;
     kindOf?: (url: string) => SiteKind | undefined; attend?: (page: Page) => Promise<void>;
@@ -368,8 +389,15 @@ module impl {
       accounts.claim();
       profile ??= (async () => limited(await chromium.launchPersistentContext(privateFolder(folder),
         { channel: "chromium", headless: options.headless ?? true, acceptDownloads: false, serviceWorkers: "block" })))()
-        .catch((error: unknown) => { profile = undefined; throw error; });
+        .catch((error: unknown) => {
+          profile = undefined;
+          throw notStarted(error);
+        });
       return profile;
+    };
+
+    const renew = () => {
+      try { if (profile) options.accounts?.claim(); } catch (error) { if (!(error instanceof AccountBrowserUnavailable)) throw error; }
     };
 
     const freshBrowser = () => {
@@ -381,12 +409,14 @@ module impl {
     const signedInto = (kind: SiteKind | undefined) => kind !== undefined && !!options.accounts?.open(kind);
 
     const visit = async (url: string, kind: SiteKind | undefined) => {
-      const page = await (await (signedInto(kind) ? ownBrowser() : freshBrowser())).newPage();
+      const own = signedInto(kind);
+      renew();
+      const page = await (await (own ? ownBrowser() : freshBrowser())).newPage();
       try {
         await page.goto(url, { waitUntil: "domcontentloaded" });
         await page.waitForLoadState("load").catch(() => undefined);
         guard(page.url());
-        if (kindOf(page.url()) !== "linkedin") await declineCookies(page);
+        if (!own && !kindOf(page.url())) await declineCookies(page);
         return page;
       } catch (error) {
         await page.close();
@@ -418,6 +448,7 @@ module impl {
       while (!page.isClosed()) {
         await page.waitForEvent("close", { timeout: 60_000 }).catch(() => undefined);
         if (own && !page.isClosed()) options.accounts?.claim();
+        else renew();
       }
     };
 
@@ -436,18 +467,9 @@ module impl {
     const facing = async (page: Page, found: Extracted, account: SiteKind | undefined): Promise<Seen> => {
       const wall = await ownerOnly(page, found);
       const signIn = account !== undefined && (!wall || wall === accountWall || wall === noApplicationForm) &&
-        signInShows(await passwordShowing(page), found.fields.some(raw => raw.kind === "file" && uploadOf(raw) === "resume"));
+        signInShows(await passwordShowing(page), onlyAsksWho(found), found.fields.some(raw => raw.kind === "file" && uploadOf(raw) === "resume"));
       return { ...(account ? { account } : {}), ...(signIn ? { signIn } : wall ? { ownerOnly: wall } : {}) };
     };
-
-    const formOf = (found: Extracted, seen: Seen): FormPage => ({
-      url: found.url, ...seen, hasSubmit: found.hasSubmit,
-      fields: keyed(found.fields).map(({ raw, key }) => {
-        const kind = fieldKind(raw);
-        return { key, label: raw.label, kind, required: raw.required, options: raw.options,
-          ...(kind === "file" ? { upload: uploadOf(raw) } : {}) };
-      }),
-    });
 
     async function place(page: Page, raw: RawField, value: FilledValue) {
       const field = page.locator(`[data-js-f="${raw.idx}"]`);
@@ -501,6 +523,10 @@ module impl {
     async function classify(page: Page): Promise<SubmitResult> {
       const none: SubmitResult = { confirmed: false, captcha: false, code: false, invalid: false };
       const button = page.locator('[data-js-submit="1"]');
+      const where = () => {
+        const at = new URL(page.url());
+        return (at.origin + at.pathname.replaceAll(/;[^/]*/gu, "")).slice(0, 300);
+      };
       const start = page.url();
       const before = new Set(sentences(await page.locator("body").innerText()));
       await button.first().click({ timeout: 5000 }).catch(() => undefined);
@@ -509,9 +535,9 @@ module impl {
       while (Date.now() - began < timeout) {
         await page.waitForTimeout(250);
         const seen = await look().catch(() => undefined);
-        if (seen) return { ...seen, page: page.url().slice(0, 300) };
+        if (seen) return { ...seen, page: where() };
       }
-      return { ...none, page: page.url().slice(0, 300) };
+      return { ...none, page: where() };
 
       async function look(): Promise<SubmitResult | undefined> {
         const body = await page.locator("body").innerText().catch(() => "");
@@ -569,11 +595,15 @@ module impl {
         }
       },
       // spec/engine/applications.md, "The owner signs in in the workspace's own browser, and no agent types a password or creates an account"
-      async signIn(url) {
+      async signIn(url, kind) {
         guard(url);
         const page = await (await ownBrowser()).newPage();
         try {
           await page.goto(url, { waitUntil: "domcontentloaded" }).catch((error: unknown) => { if (!page.isClosed()) throw error; });
+          await page.waitForLoadState("load").catch(() => undefined);
+          if (!page.isClosed() && kindOf(page.url()) !== kind) {
+            throw new Error("The link led to " + new URL(page.url()).hostname + ", which is no " + kind + " site: do not sign in there");
+          }
           await options.attend?.(page);
           await untilClosed(page, true);
         } finally { if (!page.isClosed()) await page.close(); }

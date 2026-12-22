@@ -4,14 +4,14 @@ module impl {
   import { observedRemoval, researchPermitted } from "../gen/engine.ts";
   import {
     agencyPageAllowed, agencyPauseSeconds, canFindEmployerForm, detailPageDue, employerFormMatches, employerLookupDue, linkedInLeadsTo,
-    linkedInPauseSeconds, linkedInPostingDue, linkedInReadingDue, linkedInSearchDue, linkedInSearches, linkedInWaitMinutes,
+    linkedInGivesWay, linkedInPauseSeconds, linkedInPostingDue, linkedInReadingDue, linkedInSearches, linkedInStopKept, linkedInWaitMinutes,
   } from "../gen/engine__applications.ts";
   import { startOpeningsEmulator } from "../../emulators/openings/emulator.vibe";
   import { accountBrowser, takeEmployerForm } from "./applications.vibe";
   import { active } from "./authority.vibe";
   import { discoverJobs } from "./boards.vibe";
   import type { Workspace } from "./engine.vibe";
-  import { AccountBrowserBusy, type FormSite, type Look } from "./form-site.vibe";
+  import { AccountBrowserUnavailable, type FormSite, type Look } from "./form-site.vibe";
   import { browserFormSite } from "./forms.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
   import { employersForm, linkedInEnds, linkedInHome, linkedInPage, linkedInRisk, type LinkedInPage } from "./linkedin.vibe";
@@ -457,24 +457,24 @@ module impl {
       visit.allowed?.();
       const under = (url: string) => new URL(url).pathname.slice(local ? "/linkedin".length : 0);
       const { at: url, seen } = await visit.look(base + path, linkedInPage, (page, where) => linkedInEnds(under(where), page) !== "");
-      if (number++ === 0) visit.note?.("read", []);
+      number++;
       if (local ? !url.startsWith(base + "/") : !hostIs(new URL(url).hostname, "linkedin.com")) throw new Failure("http", "LinkedIn led to another site");
       const how = linkedInEnds(under(url), seen);
       if (how === "signIn" || how === "check") throw new LinkedInStop(how);
+      if (number === 1) visit.note?.("read", []);
       return seen;
     };
     const given: string[] = [];
     let ended: LinkedInEnd = "read";
     try {
-      const ids: string[] = [];
-      let searched = 0;
-      for (const words of input.searches) {
-        if (!linkedInSearchDue(searched, ids.filter(id => !pages?.find(id)).length)) break;
-        searched++;
+      const lists: string[][] = [];
+      for (const words of input.searches.slice(0, linkedInSearches)) {
         const listed = (await open("/jobs/search/?keywords=" + encodeURIComponent(words) + "&f_TPR=r604800&sortBy=DD")).ids;
         if (!listed.length) reading.errors.push({ page: number, field: "jobs", message: "LinkedIn listed no posting for " + words });
-        for (const id of listed) if (!ids.includes(id)) ids.push(id);
+        lists.push(listed);
       }
+      const longest = Math.max(0, ...lists.map(listed => listed.length));
+      const ids = new Set(Array.from({ length: longest }, (_, n) => lists.flatMap(listed => listed.slice(n, n + 1))).flat());
       let opened = 0, unread = 0;
       for (const id of ids) {
         const room = reading.postings.length < (input.limit ?? 1000);
@@ -490,11 +490,11 @@ module impl {
           }
           pages?.keep(id, item);
         } else if (!known) unread++;
-        if (room && item) { reading.postings.push(item); given.push(id); }
+        if (room && item) { reading.postings.push(item); given.push(id); visit.note?.("read", given); }
       }
       if (unread) reading.unread = unread;
     } catch (error) {
-      if (number === 0 && error instanceof AccountBrowserBusy) throw error;
+      if (number === 0 && error instanceof AccountBrowserUnavailable) throw error;
       ended = error instanceof LinkedInStop ? error.how : "failed";
       const message = (error instanceof Error ? error.message : String(error)).split("\n")[0].slice(0, 300);
       reading.errors.push({ page: Math.max(1, number), field: ended === "failed" ? "page" : "account", message });
@@ -739,7 +739,7 @@ module impl {
     const baselines = w.store.collection(productId, "openings-baseline", baseline);
     const key = fingerprint([input.source, input.board ?? "", w.simulated]);
     // spec/engine/applications.md, "A staffing agency's pages are read few at a time, at its site's pace, and a posting is never read twice"
-    const kept = w.store.collection(productId, "opening-page", readPage);
+    const kept = w.store.collection("workspace", "opening-page", readPage);
     const pageKey = (id: string) => fingerprint([input.source, id, w.simulated]);
     const pages: ReadPages = {
       find: id => kept.find(pageKey(id)),
@@ -763,12 +763,16 @@ module impl {
       requireThat(!input.board && searches.length, "Give LinkedIn up to three searches, or wanted titles in the schedule, and no board");
       const last = store.linkedIn();
       const since = last ? Math.floor((w.now() - last.at) / 60000) : 0;
-      if (last && !linkedInReadingDue(readsLinkedIn(store.switches()), true, last.ended, since)) {
+      const wait = linkedInWaitMinutes(last?.ended ?? "");
+      const yields = !!last && linkedInGivesWay(last.product === productId, last.waits !== undefined, last.ended, since);
+      if (last && (yields || !linkedInReadingDue(readsLinkedIn(store.switches()), true, last.ended, since))) {
+        if (last.product !== productId && last.waits === undefined) w.store.transaction(() => store.setLinkedIn({ ...last, waits: productId }, w.now()));
         const why = linkedInEndings[last.ended];
         const reading: OpeningsReading = {
           source: input.source, mode: w.simulated ? "emulated" : "live", fetchedAt: new Date(last.at).toISOString(), errors: [], complete: false, removed: [],
-          postings: last.product === productId ? last.given.flatMap(id => pages.find(id)?.posting ?? []).slice(0, input.limit) : [],
-          note: (why ? why + ". " : "") + "LinkedIn was read " + since + " minutes ago: the next reading is due in " + (linkedInWaitMinutes(last.ended) - since) + " minutes",
+          postings: last.given.flatMap(id => pages.find(id)?.posting ?? []).slice(0, input.limit),
+          note: (why ? "The last reading stopped: " + why + ". If you have done that since, nothing more is needed. " : "") + "LinkedIn was read " + since +
+            " minutes ago: the next reading is " + (yields && since >= wait ? "another product's turn, and yours in " + (2 * wait - since) : "due in " + (wait - since)) + " minutes",
         };
         return { op: input.op, ...reading };
       }
@@ -783,7 +787,10 @@ module impl {
         const look = site?.look ?? own?.look;
         requireThat(look, "LinkedIn is read only in the workspace's own browser");
         const note = (ended: LinkedInEnd, given: readonly string[]) =>
-          w.store.transaction(() => { store.setLinkedIn({ at: w.now(), ended, product: productId, given: [...given] }); });
+          w.store.transaction(() => {
+            const stopped = linkedInStopKept(ended, store.linkedIn()?.stopped ?? "");
+            store.setLinkedIn({ at: w.now(), ended, product: productId, given: [...given], ...(stopped === "signIn" || stopped === "check" ? { stopped } : {}) }, w.now());
+          });
         try { return { op: input.op, ...await readLinkedIn({ searches, ...(input.limit ? { limit: input.limit } : {}) }, { look, allowed, note }, transport, w.now(), pages) }; }
         finally { await own?.close(); }
       }

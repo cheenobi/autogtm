@@ -1,8 +1,8 @@
 // spec/engine/applications.md, "Story: Queue an opening once"
 module impl {
   import { Schema as S } from "effect";
-  import { apply, decodeEvent, initial, linkedInReadAtTheStart, type Opening } from "../gen/engine__applications.store.ts";
-  import { accountKinds } from "./form-site.vibe";
+  import { accountSiteOpen, apply, decodeEvent, initial, linkedInReadAtTheStart, type Opening } from "../gen/engine__applications.store.ts";
+  import { accountKinds, accountWall, siteKind, type SiteKind } from "./form-site.vibe";
   import { parse, requireThat, type Ledger } from "./ledger.vibe";
   import { amount, id, label } from "./records.vibe";
 
@@ -64,9 +64,17 @@ module impl {
   export const sentToday = (s: Switches, at: number) => s.day === ownerDay(at, s.zone ?? "UTC") ? s.countedToday : 0;
 
   // spec/engine/applications.md, "LinkedIn is read only once the owner takes the risk, a few pages at a time, and nothing there is clicked"
-  const linkedInReading = S.Struct({ at: amount, ended: S.Literals(["read", "failed", "signIn", "check"]), product: id, given: S.Array(label) });
+  const linkedInReading = S.Struct({ at: amount, ended: S.Literals(["read", "failed", "signIn", "check"]), product: id, given: S.Array(label),
+    stopped: opt(S.Literals(["signIn", "check"])), waits: opt(id) });
   export type LinkedInReading = typeof linkedInReading.Type;
   export const readsLinkedIn = (s: Switches) => s.linkedIn ?? linkedInReadAtTheStart;
+
+  // spec/engine/applications.md, "A kind of account site is the owner's until the owner hands that kind to the agents, and LinkedIn always is"
+  export const kindHandedOver = (s: Switches, kind: SiteKind) => accountSiteOpen(kind === "linkedin", (s.accounts ?? []).some(name => name === kind));
+  export const accountOpen = (row: OpeningRow, s: Switches) => {
+    const kind = row.account ?? siteKind(row.url);
+    return kind === undefined || kindHandedOver(s, kind);
+  };
 
   export function openingStore(store: Ledger, productId: string) {
     const rows = store.collection(productId, "opening", opening);
@@ -80,14 +88,22 @@ module impl {
       schedule: () => plans.find("schedule") ?? defaultSchedule,
       setSchedule: (value: Schedule, at: number, reason: string) => plans.put("schedule", value, at, reason),
       linkedIn: () => readings.find("reading"),
-      setLinkedIn: (value: LinkedInReading) => readings.put("reading", value, value.at, "linkedin reading"),
+      setLinkedIn: (value: LinkedInReading, at: number) => readings.put("reading", value, at, "linkedin reading"),
     };
+  }
+
+  // spec/engine/applications.md, "The owner signs in in the workspace's own browser, and no agent types a password or creates an account"
+  function walledBefore(row: OpeningRow) {
+    const kind = siteKind(row.url);
+    return row.state.signIn === undefined && row.state.ownerOnly && !row.state.humanCheck && !row.agency && kind !== undefined && kind !== "linkedin" &&
+      (row.state.stage === "Queued" || row.state.stage === "ForOwner") && !!row.reason?.endsWith(accountWall);
   }
 
   // spec/engine/applications.md, "A send given back never lowers another day's count"
   // spec/engine/applications.md, "A workspace lockdown or a paused product stops every claim and click"
   export function machineState(row: OpeningRow | undefined, s: Switches, operational = true): Opening {
-    const own = row?.state ?? { ...initial, clickDay: undefined };
+    const stored = row?.state ?? { ...initial, clickDay: undefined };
+    const own = row && walledBefore(row) ? { ...stored, ownerOnly: false, signIn: stored.stage === "ForOwner" } : stored;
     return {
       stage: own.stage, ownerOnly: own.ownerOnly, formless: own.formless ?? false, possibleDuplicate: own.possibleDuplicate, cleared: own.cleared,
       backed: own.backed, claimed: own.claimed, humanCheck: own.humanCheck, signIn: own.signIn ?? false, clicks: own.clicks, sent: own.sent,
@@ -116,6 +132,10 @@ module impl {
 
   const tracking = /^(utm_|gh_src$|ref$|referrer$|refid$|source$|src$|trk$|trackingid$|_hs|mc_|fbclid$|gclid$|sref$|ga_|sid$)/iu;
 
+  // spec/engine/applications.md, "Each posting at a staffing agency is its own opening, whatever its title"
+  const agencyJobs = new RegExp("^(aquent\\.com/find-work/\\d+|artisantalent\\.com/jobs/\\d+|24seventalent\\.com/job/[a-z0-9-]+-\\d+|" +
+    "jobs\\.onwardsearch\\.com/jobs/[a-z0-9-]+-\\d+)(?=/|$)", "iu");
+
   export function canonicalUrl(input: string): string {
     const url = URL.parse(input.trim());
     requireThat(url && (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password,
@@ -125,6 +145,8 @@ module impl {
     const upworkHost = "upwork.com";
     const upwork = (host === upworkHost || host.endsWith("." + upworkHost)) && /~0[0-9a-f]{10,}/u.exec(url.href)?.[0];
     if (upwork) return "https://" + upworkHost + "/jobs/" + upwork;
+    const agencyJob = agencyJobs.exec(host + url.pathname)?.[0];
+    if (agencyJob) return "https://" + agencyJob.toLowerCase();
     const path = url.pathname.replace(/\/+$/u, "");
     const query = kept.length ? "?" + new URLSearchParams(kept).toString() : "";
     return "https://" + host + path + query;
@@ -144,7 +166,7 @@ module impl {
 }
 
 export {
-  accountKind, agencySources, boardScoped, boardSlug, canonicalUrl, defaultSwitches, employerKey, machineState, opening, openingSource, openingSources, openingState,
+  accountKind, accountOpen, kindHandedOver, agencySources, boardScoped, boardSlug, canonicalUrl, defaultSwitches, employerKey, machineState, opening, openingSource, openingSources, openingState,
   openingStore, OpeningRefusal, ownerDay, ownState, readsLinkedIn, roleKey, sentToday, step, switches, type AgencySource, type LinkedInReading, type OpeningRow, type OpeningSource, type Schedule,
   type Switches,
 } from impl;
