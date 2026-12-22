@@ -899,6 +899,9 @@ pure def siteChallenges(w: Opening): Opening =
   { ...w, stage: ForOwner, claimed: false, humanCheck: true, formless: false, clickedToday: false,
     countedToday: if (w.clickedToday and w.countedToday > 0) w.countedToday - 1 else w.countedToday }
 
+pure def alwaysAHumanCheckNeverReturnsToAnAgent(w: Opening): bool =
+  w.humanCheck implies (w.stage == ForOwner or w.stage == ByOwner or w.stage == Confirmed)
+
 pure def stepForOwnerIsMovedOnlyByTheOwner(before: Opening, via: str, after: Opening): bool =
   before.stage == ForOwner implies
     (after.stage == ForOwner or via == "finishByHand" or via == "reportExternal" or via == "employerConfirms"
