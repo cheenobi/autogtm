@@ -24,4 +24,4 @@ export const driver = effectDriver<Event, View, Machine | KeyValueStore.KeyValue
   { dispatch: receive, receive, observe, observeOutput: () => Said.use((said) => Ref.get(said)) },
 );
 
-export const options: Options = { keys: ["view"] };
+export const options: Options = { keys: ["view"], effects: "required" };

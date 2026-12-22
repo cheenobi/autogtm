@@ -18,12 +18,12 @@ with the records' value: a fact the owner's profile kept before setup held it, t
 switches, or a rate, limit, fee or profile address the gigs settings and listings already hold. A
 marketplace's questions are needed only once that marketplace is chosen among the channels.
 
-```quint
-pure def questionStatus(answered: bool, skipped: bool, needed: bool, fromRecords: bool): str =
-  if (answered or skipped or fromRecords) "answered" else if (needed) "open" else "not_needed"
+```rules
+Compute questionStatus(answered of boolean, skipped of boolean, needed of boolean, fromRecords of boolean) returning string using
+  if (answered or skipped or fromRecords) "answered" else if (needed) "open" else "not_needed".
 
-pure def lawAnAnsweredQuestionIsNeverOpen(needed: bool, fromRecords: bool): bool =
-  questionStatus(true, false, needed, fromRecords) == "answered"
+Check lawAnAnsweredQuestionIsNeverOpen(needed of boolean, fromRecords of boolean) when
+  questionStatus(true, false, needed, fromRecords) is "answered".
 ```
 
 ### An answer is checked, kept with its history and changed only by the owner
@@ -32,10 +32,10 @@ Months are `YYYY-MM` with the start not after the end, money is dollars and cent
 on the platform's own site. A bad answer saves nothing. Changing an answer adds a version and never
 reopens the question. Who answers comes from the signed-in operator, never from the answer.
 
-```quint
-pure def answerSaved(valid: bool, looksPrivate: bool, byOwner: bool): bool = valid and not(looksPrivate) and byOwner
+```rules
+Check answerSaved(valid of boolean, looksPrivate of boolean, byOwner of boolean) when valid and not(looksPrivate) and byOwner.
 
-pure def lawOnlyTheOwnerAnswers(valid: bool, looksPrivate: bool): bool = not(answerSaved(valid, looksPrivate, false))
+Check lawOnlyTheOwnerAnswers(valid of boolean, looksPrivate of boolean) when not(answerSaved(valid, looksPrivate, false)).
 ```
 
 ### No secret is ever asked or kept
@@ -44,18 +44,18 @@ Where a platform needs a password, a code, an ID, card or bank number, a date of
 the question only confirms the owner did it there. Every typed answer, note and source is read first, and
 one that looks like any of these is refused.
 
-```quint
-pure def lawASecretIsNeverKept(valid: bool, byOwner: bool): bool = not(answerSaved(valid, true, byOwner))
+```rules
+Check lawASecretIsNeverKept(valid of boolean, byOwner of boolean) when not(answerSaved(valid, true, byOwner)).
 ```
 
 ### A shared answer fills the other side only where it is unanswered
 
 The portfolio link, the business website and LinkedIn serve both the job search and the business.
 
-```quint
-pure def carried(other: str, given: str): str = if (other == "") given else other
+```rules
+Compute carried(other of string, given of string) returning string using if (other is "") given else other.
 
-pure def lawACarryNeverOverwrites(other: str, given: str): bool = other != "" implies carried(other, given) == other
+Check lawACarryNeverOverwrites(other of string, given of string) when other is not "" implies carried(other, given) is other.
 ```
 
 ### A new owner starts from nothing of anyone else's
@@ -63,11 +63,11 @@ pure def lawACarryNeverOverwrites(other: str, given: str): bool = other != "" im
 A person's answers belong to the workspace they operate and a business's answers to its product, so
 another workspace starts with none of them.
 
-```quint
-pure def ownAnswer(owner: int, account: int, value: int): int = if (owner == account) value else 0
+```rules
+Compute ownAnswer(owner of integer, account of integer, value of integer) returning integer using if (owner is account) value else 0.
 
-pure def lawANewAccountStartsEmpty(owner: int, account: int, value: int): bool =
-  owner != account implies ownAnswer(owner, account, value) == 0
+Check lawANewAccountStartsEmpty(owner of integer, account of integer, value of integer) when
+  owner is not account implies ownAnswer(owner, account, value) is 0.
 ```
 
 ### A setup answer is the one record the agents read
@@ -79,15 +79,15 @@ applications in one day is the daily limit on the switches: answering it sets th
 authorization, sponsorship or citizenship fact the profile kept without a country is about the United
 States and is read only while the owner chose the United States.
 
-```quint
-pure def heldFact(answered: bool, kept: bool): str = if (answered) "setup" else if (kept) "kept" else "none"
+```rules
+Compute heldFact(answered of boolean, kept of boolean) returning string using if (answered) "setup" else if (kept) "kept" else "none".
 
-pure def lawASetupAnswerIsReadFirst(kept: bool): bool = heldFact(true, kept) == "setup"
+Check lawASetupAnswerIsReadFirst(kept of boolean) when heldFact(true, kept) is "setup".
 
-pure def keptFactCountry(country: str): bool = country == "united states"
+Check keptFactCountry(country of string) when country is "united states".
 
-pure def lawAKeptFactIsOnlyAboutTheUnitedStates(country: str): bool =
-  keptFactCountry(country) iff country == "united states"
+Check lawAKeptFactIsOnlyAboutTheUnitedStates(country of string) when
+  keptFactCountry(country) iff country is "united states".
 ```
 
 ### Eligibility is asked for each country the owner chooses, and the address follows the owner's country
@@ -102,19 +102,19 @@ and is asked before the state and postal code, in setup and through the answers 
 state and a five-digit ZIP code are asked only of someone in the United States, or, with no country
 given, of someone who chose the United States; anyone else gives any region and postal code.
 
-```quint
-pure def usShaped(country: str, choseUS: bool): bool = if (country == "") choseUS else country == "United States"
+```rules
+Check usShaped(country of string, choseUS of boolean) when if (country is "") choseUS else country is "United States".
 
-pure def lawAnotherCountryIsNeverUSShaped(country: str, choseUS: bool): bool =
-  (country != "" and country != "United States") implies not(usShaped(country, choseUS))
+Check lawAnotherCountryIsNeverUSShaped(country of string, choseUS of boolean) when
+  (country is not "" and country is not "United States") implies not(usShaped(country, choseUS)).
 
-pure def eligibilityAsked(country: str, chosen: Set[str]): bool = chosen.contains(country)
+Check eligibilityAsked(country of string, chosen of Set[string]) when chosen.contains(country).
 
-pure def lawEveryChosenCountryIsAsked(country: str, chosen: Set[str]): bool =
-  chosen.contains(country) implies eligibilityAsked(country, chosen)
+Check lawEveryChosenCountryIsAsked(country of string, chosen of Set[string]) when
+  chosen.contains(country) implies eligibilityAsked(country, chosen).
 
-pure def lawNoOtherCountryIsAsked(country: str, chosen: Set[str]): bool =
-  not(chosen.contains(country)) implies not(eligibilityAsked(country, chosen))
+Check lawNoOtherCountryIsAsked(country of string, chosen of Set[string]) when
+  not(chosen.contains(country)) implies not(eligibilityAsked(country, chosen)).
 ```
 
 ### An eligibility answer fills only a question about the country it was given for
@@ -137,57 +137,57 @@ only when it has no country, nationality, visa, sponsorship or citizenship word 
 names its country; otherwise the question is held. A fact given through the answers profile without a
 country is kept for the owner's only chosen country and refused while they chose several or none.
 
-```quint
-pure def eligibilityShapes(topic: str): List[str] =
-  if (topic == "work_auth") List(
+```rules
+Compute eligibilityShapes(topic of string) returning List[string] using
+  if (topic is "work_auth") List(
     "are you (currently )?(legally )?(authorized|authorised|eligible|permitted) to work( in this country| in the country (where this role is located|for which you applied)| in (the )?<c>)?( for any employer)?")
-  else if (topic == "sponsorship") List(
+  else if (topic is "sponsorship") List(
     "will you (not )?(now or in the future )?require (visa |employment visa )?sponsorship( for employment visa status)?( [(]e[.]g[.],? h-1b visa status[)])?( to work in (the )?<c>)?",
     "will you (now or in the future )?require us to sponsor your visa",
     "do you (now or will you in the future )?require sponsorship( to work in (the )?<c>)?",
     "can you work in (the )?<c> without sponsorship")
-  else if (topic == "citizen") List(
+  else if (topic is "citizen") List(
     "are you a citizen of (the )?<c>",
     "are you an? <c> citizen",
     "do you (hold|have) <c> citizenship")
-  else List()
+  else List().
 
-pure def lawOnlyEligibilityTopicsHaveShapes(topic: str): bool =
-  (topic != "work_auth" and topic != "sponsorship" and topic != "citizen") implies eligibilityShapes(topic).length() == 0
+Check lawOnlyEligibilityTopicsHaveShapes(topic of string) when
+  (topic is not "work_auth" and topic is not "sponsorship" and topic is not "citizen") implies eligibilityShapes(topic).length() is 0.
 
-pure def lawEachEligibilityTopicHasAShape(topic: str): bool =
-  (topic == "work_auth" or topic == "sponsorship" or topic == "citizen") implies eligibilityShapes(topic).length() > 0
+Check lawEachEligibilityTopicHasAShape(topic of string) when
+  (topic is "work_auth" or topic is "sponsorship" or topic is "citizen") implies eligibilityShapes(topic).length() is greater than 0.
 
-pure def askedCountry(shaped: bool, named: List[str], prefaced: bool, prefaceAboutEligibility: bool, chosen: List[str]): str =
+Compute askedCountry(shaped of boolean, named of List[string], prefaced of boolean, prefaceAboutEligibility of boolean, chosen of List[string]) returning string using
   if (not(shaped) or prefaceAboutEligibility) ""
-  else if (named.length() == 1 and chosen.select(c => c == named[0]).length() > 0) named[0]
-  else if (named.length() == 0 and not(prefaced) and chosen.length() == 1) chosen[0]
-  else ""
+  else if (named.length() is 1 and chosen.select(c gives c is named[0]).length() is greater than 0) named[0]
+  else if (named.length() is 0 and not(prefaced) and chosen.length() is 1) chosen[0]
+  else "".
 
-pure def lawANamedCountryIsAnsweredOnlyForItself(shaped: bool, named: List[str], prefaced: bool, about: bool, chosen: List[str]): bool =
-  named.length() == 1 implies
-    (askedCountry(shaped, named, prefaced, about, chosen) == named[0] or askedCountry(shaped, named, prefaced, about, chosen) == "")
+Check lawANamedCountryIsAnsweredOnlyForItself(shaped of boolean, named of List[string], prefaced of boolean, about of boolean, chosen of List[string]) when
+  named.length() is 1 implies
+    (askedCountry(shaped, named, prefaced, about, chosen) is named[0] or askedCountry(shaped, named, prefaced, about, chosen) is "").
 
-pure def lawAChosenCountryNamedAloneIsAnswered(named: List[str], prefaced: bool, chosen: List[str]): bool =
-  (named.length() == 1 and chosen.select(c => c == named[0]).length() > 0) implies askedCountry(true, named, prefaced, false, chosen) == named[0]
+Check lawAChosenCountryNamedAloneIsAnswered(named of List[string], prefaced of boolean, chosen of List[string]) when
+  (named.length() is 1 and chosen.select(c gives c is named[0]).length() is greater than 0) implies askedCountry(true, named, prefaced, false, chosen) is named[0].
 
-pure def lawAnUnchosenCountryIsHeld(shaped: bool, named: List[str], prefaced: bool, about: bool, chosen: List[str]): bool =
-  (named.length() == 1 and chosen.select(c => c == named[0]).length() == 0) implies askedCountry(shaped, named, prefaced, about, chosen) == ""
+Check lawAnUnchosenCountryIsHeld(shaped of boolean, named of List[string], prefaced of boolean, about of boolean, chosen of List[string]) when
+  (named.length() is 1 and chosen.select(c gives c is named[0]).length() is 0) implies askedCountry(shaped, named, prefaced, about, chosen) is "".
 
-pure def lawAPlaceWithNoAnswerOrAnotherCountryIsHeld(shaped: bool, named: List[str], prefaced: bool, about: bool, chosen: List[str]): bool =
-  (not(shaped) or about) implies askedCountry(shaped, named, prefaced, about, chosen) == ""
+Check lawAPlaceWithNoAnswerOrAnotherCountryIsHeld(shaped of boolean, named of List[string], prefaced of boolean, about of boolean, chosen of List[string]) when
+  (not(shaped) or about) implies askedCountry(shaped, named, prefaced, about, chosen) is "".
 
-pure def lawNoSingleMarketIsAsked(shaped: bool, named: List[str], prefaced: bool, about: bool, chosen: List[str]): bool =
-  (named.length() > 1 or (named.length() == 0 and chosen.length() > 1)) implies askedCountry(shaped, named, prefaced, about, chosen) == ""
+Check lawNoSingleMarketIsAsked(shaped of boolean, named of List[string], prefaced of boolean, about of boolean, chosen of List[string]) when
+  (named.length() is greater than 1 or (named.length() is 0 and chosen.length() is greater than 1)) implies askedCountry(shaped, named, prefaced, about, chosen) is "".
 
-pure def lawOneChosenCountryAnswersAQuestionNamingNone(chosen: List[str]): bool =
-  chosen.length() == 1 implies askedCountry(true, List(), false, false, chosen) == chosen[0]
+Check lawOneChosenCountryAnswersAQuestionNamingNone(chosen of List[string]) when
+  chosen.length() is 1 implies askedCountry(true, List(), false, false, chosen) is chosen[0].
 
-pure def lawWithNoCountryKnownTheQuestionIsAsked(shaped: bool, prefaced: bool, about: bool, chosen: List[str]): bool =
-  chosen.length() != 1 implies askedCountry(shaped, List(), prefaced, about, chosen) == ""
+Check lawWithNoCountryKnownTheQuestionIsAsked(shaped of boolean, prefaced of boolean, about of boolean, chosen of List[string]) when
+  chosen.length() is not 1 implies askedCountry(shaped, List(), prefaced, about, chosen) is "".
 
-pure def lawAQuestionAfterOtherTextNamesItsCountry(shaped: bool, about: bool, chosen: List[str]): bool =
-  askedCountry(shaped, List(), true, about, chosen) == ""
+Check lawAQuestionAfterOtherTextNamesItsCountry(shaped of boolean, about of boolean, chosen of List[string]) when
+  askedCountry(shaped, List(), true, about, chosen) is "".
 ```
 
 ### A freelancer's marketplace profiles, rates and limits feed the gigs settings
@@ -198,8 +198,8 @@ limits are dollars that start at zero, and the Upwork fee is a percentage from 0
 becomes a draft catalog entry with no price. The gigs settings read these through setup and keep any
 setting their own records already hold.
 
-```quint
-pure def feeAccepted(bps: int): bool = bps >= 0 and bps <= 1500
+```rules
+Check feeAccepted(bps of integer) when bps is at least 0 and bps is at most 1500.
 
-pure def lawAFeeAboveFifteenPercentIsRefused(bps: int): bool = bps > 1500 implies not(feeAccepted(bps))
+Check lawAFeeAboveFifteenPercentIsRefused(bps of integer) when bps is greater than 1500 implies not(feeAccepted(bps)).
 ```

@@ -1,4 +1,4 @@
-import { Layer, ManagedRuntime } from "effect";
+import { Effect, Layer, ManagedRuntime } from "effect";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it } from "vitest";
@@ -8,7 +8,7 @@ import * as viewModel from "../gen/app.ts";
 import type { Machine } from "../gen/app.effect.vibe";
 import { ready } from "../gen/app.react.ts";
 import { App } from "../src/App.tsx";
-import { view } from "../src/browse.vibe";
+import { followed, view } from "../src/browse.vibe";
 import { restore } from "../src/page.ts";
 
 const opened: { container: HTMLDivElement; root: Root; runtime: ManagedRuntime.ManagedRuntime<Machine, unknown> }[] = [];
@@ -30,6 +30,7 @@ async function open() {
   await restore(runtime);
   await ready(runtime);
   root.render(<App runtime={runtime} />);
+  return runtime;
 }
 
 async function cleanup() {
@@ -93,6 +94,11 @@ it("Move between a product's pages from its tabs, then open another product's on
   await expect.poll(heading).toBe("Field Notes");
   const tabs = page.getByRole("navigation", { name: "Product pages" });
   await expect.element(tabs.getByRole("link", { name: "Dashboard", exact: true })).toHaveAttribute("aria-current", "page");
+  // spec/app/index.md, "A product opens only when it is named and not already shown"
+  await follow("Dashboard", "field-notes.html");
+  expect(storedView()).toEqual({ open: "field-notes" });
+  expect(announced()).toBe("Field Notes");
+  await expect.element(tabs.getByRole("link", { name: "Dashboard", exact: true })).toHaveFocus();
   expect([...document.querySelectorAll('nav[aria-label="Product pages"] a')].map((link) =>
     [link.textContent, link.getAttribute("href"), link.getAttribute("data-story"), link.getAttribute("data-quint")])).toEqual(
     [["Dashboard", "field-notes.html"], ["Growth", "field-notes-growth.html"], ["Research", "field-notes-research.html"],
@@ -153,26 +159,33 @@ it("Prototype keys return to overview and corrupt storage renders the recovery a
 
 // spec/app/index.md, "Story: Browse the workspace"; spec/app/index.md, "A product opens only when it is named and not already shown"; spec/app/index.md, "The overview returns only from a product"; spec/app/index.md, "The app can show a product"
 it("Model-based traversal covers pages opened, returned from and loaded again", async () => {
-  const go = (href: string) => {
-    const link = document.body.appendChild(document.createElement("a"));
-    link.setAttribute("href", href);
-    document.querySelector('[data-quint="open"]')?.appendChild(link).click();
-    link.remove();
-  };
   const report = await runModel(viewModel, {
     setup: async () => {
       await cleanup();
-      await open();
+      const runtime = await open();
       await expect.poll(shown("main")).toBe(true);
-      return undefined;
+      return { runtime, persisted: false };
     },
     teardown: cleanup,
     events: {
-      open: (event) => { go(event.product + ".html"); return Promise.resolve(); },
-      home: () => { go("index.html"); return Promise.resolve(); },
+      open: (event) => follow(event.product, event.product + ".html"),
+      home: () => follow("AutoGTM", "index.html"),
     },
-    assertState: async (state) => {
-      await expect.poll(storedView).toEqual(state.open === "" && localStorage.getItem("view") === null ? null : state);
+    assertRefusal: async (event, state, { runtime }) => {
+      const before = [localStorage.getItem("view"), heading(), announced()];
+      const error = await runtime.runPromise(Effect.flip(followed(event)));
+      expect(error).toMatchObject({ _tag: "Rejected", event, state });
+      expect([localStorage.getItem("view"), heading(), announced()]).toEqual(before);
+    },
+    assertState: async (state, context, { step }) => {
+      const title = state.open ? "Field Notes" : "Workspace overview";
+      await expect.poll(heading).toBe(title);
+      if (step?.allowed) {
+        context.persisted = true;
+        await expect.poll(announced).toBe(title);
+      }
+      if (context.persisted) await expect.poll(storedView).toEqual(state);
+      else expect(localStorage.getItem("view")).toBeNull();
     },
   }, {
     events: [
@@ -186,4 +199,11 @@ it("Model-based traversal covers pages opened, returned from and loaded again", 
 
   expect(report.paths).toBeGreaterThan(0);
   expect(report.coverage.transitions).toEqual({ total: 2, accepted: ["home", "open"], refused: ["home", "open"], uncovered: [] });
+  expect(report.rules).toEqual([
+    ["open", "A product opens only when it is named and not already shown"],
+    ["home", "The overview returns only from a product"],
+  ].map(([event, name]) => {
+    const rule = "Story: Browse the workspace / " + name;
+    return { event, source: "spec/app/index.md", rule, guard: rule, accepted: true, refused: true };
+  }));
 });

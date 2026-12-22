@@ -31,7 +31,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-workspace.yaml', 'pnpm-lock.yaml') }}
           restore-keys: playwright-${{ runner.os }}-${{ runner.arch }}-
-      - run: pnpm install --frozen-lockfile --prefer-offline
+      - run: pnpm install --frozen-lockfile --strict-peer-dependencies --prefer-offline
       - run: node packages/emulators/shared.mjs --check
       - name: Read the offline campaign plan immediately after installation
         run: pnpm --silent qa:plan > /dev/null
@@ -117,7 +117,7 @@ jobs:
             .turbo/cache
           key: static-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'pnpm-lock.yaml', 'eslint.config.js', 'stylelint.config.js', 'packages/design-system/tokens.json') }}-${{ github.sha }}
           restore-keys: static-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'pnpm-lock.yaml', 'eslint.config.js', 'stylelint.config.js', 'packages/design-system/tokens.json') }}-
-      - run: pnpm install --frozen-lockfile --ignore-scripts --prefer-offline
+      - run: pnpm install --frozen-lockfile --strict-peer-dependencies --ignore-scripts --prefer-offline
       - run: node packages/emulators/shared.mjs
       - run: pnpm run --if-present lint
       - run: pnpm exec spec tasks @autogtm/design-system#check
@@ -149,7 +149,6 @@ jobs:
         with:
           path: |
             ~/.cache/vibestack
-            ~/.quint
           key: vibestack-formal-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-workspace.yaml', 'pnpm-lock.yaml') }}
           restore-keys: vibestack-formal-${{ runner.os }}-${{ runner.arch }}-
       - id: playwright-cache
@@ -181,7 +180,7 @@ jobs:
           restore-keys: |
             spec-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', '.nvmrc') }}-
             spec-cache-${{ runner.os }}-${{ runner.arch }}-
-      - run: pnpm install --frozen-lockfile --prefer-offline
+      - run: pnpm install --frozen-lockfile --strict-peer-dependencies --prefer-offline
       - run: node packages/emulators/shared.mjs --check
       - run: pnpm exec vibestack ci cache pull
         env:
@@ -270,7 +269,7 @@ jobs:
           restore-keys: |
             qa-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', '.nvmrc') }}-
             qa-cache-${{ runner.os }}-${{ runner.arch }}-
-      - run: pnpm install --frozen-lockfile --prefer-offline
+      - run: pnpm install --frozen-lockfile --strict-peer-dependencies --prefer-offline
       - run: node packages/emulators/shared.mjs --check
       - if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright install chromium
@@ -291,6 +290,16 @@ jobs:
       - run: pnpm exec vibestack qa run --summary
         env:
           VITEST_MAX_WORKERS: "2"
+      - name: Require a current automated journey for every linked story
+        shell: bash
+        run: |
+          pnpm exec vibestack qa trace --json |
+            jq -e '.ok == true and (.summary | debug | .total > 0 and .passing == .total and .linked == .total)
+              and (.stories | length) == .summary.total
+              and (.stories | unique_by(.id) | length) == .summary.total
+              and all(.stories[]; (.id | type == "string" and length > 0)
+                and .links == "linked" and .qa.status == "cached"
+                and .qa.receipt.status == "pass" and .qa.receipt.manual == false)'
       - if: >-
           success() && steps.qa-cache.outputs.cache-primary-key != '' && steps.qa-cache.outputs.cache-hit != 'true' &&
           (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))

@@ -1593,6 +1593,8 @@ The provider probes replay the saved Bluesky and Mastodon counters and invalid r
 
 CI checks each listener call in the engine and rehearsal tools against the reviewed calls for analytics, the assistant, the browser and dashboard tests, and the local contract and traffic probes. The campaign lab and provider fixtures use the shared listeners.
 
+A VibeStack upgrade can change the generated test helper in the shared tree. Rebuild the same reviewed revision with the new compiler in an isolated checkout. Compare it with the previous tree and verify that the revision, archive digest and provider sources are unchanged before accepting a new tree digest. Confirm a clean install can reproduce it.
+
 Make changes to website behavior in the shared repository. Run `pnpm manifest`, `pnpm gtm:test` and `pnpm check --frozen` there. After reviewing and publishing the shared commit, update AutoGTM from its repository root with `REVIEWED_COMMIT` set to its full 40-character ID. The standalone [browser archive](prototype/pages.html) contains two inert responses captured from the shared server by `pnpm prototypes`. Tests compare the sign-in and feed HTML and both digests with a fresh browser journey. Review the new lock, previews and contract changes together. The board check uses the saved public response shapes.
 
 ```sh
@@ -1762,20 +1764,22 @@ Prioritize the problem that is constraining growth. The first review includes 12
 - Use [Google's AI search guidance](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide) to assess useful, accessible original pages. Track citations by engine, date, query and cited URL. A crawlability check cannot predict inclusion in a generated answer.
 - [Mailpit](https://mailpit.axllent.org/docs/integration/) can exercise SMTP delivery and failures. It cannot verify signed-in Gmail web review. [Google Ads test accounts](https://developers.google.com/google-ads/api/docs/best-practices/test-accounts) are useful for campaign setup but cannot establish actual auction outcomes. Measure those separately from emulator fixtures.
 
-## Vibestack development
+## VibeStack development
 
-Use Node 26+ and pnpm 10.24.0. The doctor command checks for Dafny 4.11, Quint's evaluator and Chromium and installs any missing tools.
+Use Node 26 and pnpm 10.24.0. All five workspaces that run the CLI use [VibeStack 0.7.1](https://github.com/SlopDotCash/vibestack/releases/tag/v0.7.1). The root also pins Studio to that release. The doctor command checks for Dafny 4.11, the Quint evaluator and Chromium and installs missing tools.
 
 ```sh
-pnpm install --frozen-lockfile
+pnpm install --frozen-lockfile --strict-peer-dependencies
 pnpm exec vibestack doctor --install
 pnpm check --frozen
 pnpm dev
 ```
 
-The [CI workflow](.github/workflows/check.yml) runs `pnpm check --frozen` on pushes and pull requests. After a spec change, run `pnpm check` and commit the resulting `spec/lock.json` with your changes.
+Start at [spec/index.md](spec/index.md). The app and engine write their models in checked English. VibeStack compiles the `rules` blocks into Quint for simulation, proofs and code generation. The 0.7.1 conversion preserves the existing definitions, review records and executable code. Keep the [Vite patch](patches/vibelang-vite@0.0.16.patch) with the workspace lockfile so the compiler can read the entire input on large builds.
 
-`pnpm dev` serves Vibestack Studio on http://localhost:4321 and the app on http://localhost:5173 (or the next free ports), and opens Studio in the browser. Studio is where you read and edit the stories, rules and state machines in `spec/`; `pnpm check` verifies the spec, code and tests, and records or asks for your sign-off.
+After a change, run `pnpm exec vibestack qa run --changed`, then `pnpm check` and `pnpm lint`. Inspect `pnpm exec vibestack qa trace --json` for missing links or stale results. The [CI workflow](.github/workflows/check.yml) checks frozen reviews and requires a passing automated journey for every story. Commit the review lock only when the checker records a reviewed change.
+
+`pnpm dev` serves VibeStack Studio on http://localhost:4321 and the app on http://localhost:5173 (or the next free ports), and opens Studio in the browser. Use Studio to read and edit the stories, rules and state machines in `spec/`.
 
 ## Workspace commands
 
@@ -1794,15 +1798,15 @@ The [CI workflow](.github/workflows/check.yml) runs `pnpm check --frozen` on pus
 | `pnpm accept` | With `"signOff": true` in `vibestack.json`, records reviewed rules in `spec/lock.json`; otherwise `pnpm check` records them |
 | `pnpm new <name>` | Scaffolds a new spec area |
 | `pnpm quick` | Fast local check: typecheck, unit tests, and lint |
-| `pnpm verify` | Full build, typecheck, tests, browser tests, `check`, and lint |
-| `pnpm exec vibestack upgrade` | Upgrades Vibestack and refreshes managed agent skills |
+| `pnpm verify` | Builds the workspace, checks types, runs the tests including browser and offline workerd checks, then verifies the spec and lint |
+| `pnpm exec vibestack upgrade --dry-run` | Previews updates to the CLI, Studio and managed files. Follow the [release preflight](https://github.com/SlopDotCash/vibestack/releases/tag/v0.7.1) before upgrading |
 | `pnpm exec vibestack doctor` | Checks Node, pnpm, Dafny, Quint, Chromium, and skill links; `--install` installs what is missing |
 
 ## Layout
 
 | Path | Role |
 | --- | --- |
-| `spec/` | Stories, rules, and Quint models (`spec/index.md` is the entry point) |
+| `spec/` | Stories and checked English rules compiled to Quint (`spec/index.md` is the entry point) |
 | `alchemy.run.ts` | Alchemy v2 Cloudflare deployment stack and post-deploy verification |
 | `apps/app/` | React + VibeLang workspace browser wired to `spec/app/` |
 | `apps/cli/` | Project CLI (`pnpm cli <command>`) for verification, inspection, and operational subcommands |
