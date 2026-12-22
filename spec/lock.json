@@ -226,7 +226,7 @@
       ],
       "Story: Submit only when everything allows it / The switches are the owner's": [
         "e3b0c44298fc",
-        "97b103fb6769",
+        "8b7dfa4ac395",
         "78a9f8717047"
       ],
       "Story: Submit only when everything allows it / A workspace lockdown or a paused product stops every claim and click": [
@@ -307,6 +307,10 @@
         "a30adb2cf0f7",
         "995160ada044"
       ],
+      "Story: Answer a form from the owner's records / A drafted answer, letter or reply is used only once the owner approves exactly that text": [
+        "e85663264b8a",
+        "e57041f28c20"
+      ],
       "Story: Answer a form from the owner's records / A rehearsal never sends to a real site": [
         "8e44c1429332",
         "39ee81233dfb"
@@ -356,7 +360,7 @@
         "8160580548c8"
       ],
       "Story: Say only what the claims library holds / A sentence that states past work or credentials must be a claim the library holds": [
-        "ee78ba1cfc3c",
+        "1c437e38dcad",
         "bee60ec802ab"
       ],
       "Story: Say only what the claims library holds / A proposal says it reviewed the client's site only when someone did, and holds contact details only where allowed": [
@@ -390,8 +394,8 @@
         "0a2a3efa2711"
       ],
       "Story: Propose for a gig / A package is chosen within the budget and a price is never lowered": [
-        "e6be70dea057",
-        "f405df8ae8ab"
+        "cecd0da9769e",
+        "6d34a80c31f3"
       ],
       "Story: Propose for a gig / A proposal is sent once, approved, backed, without overlap and within the limit": [
         "bf785075fc00",
@@ -399,7 +403,7 @@
       ],
       "Story: Propose for a gig / Spending starts at zero and stays within the limits the owner set": [
         "6863e7f9c834",
-        "30b7ef19bc18"
+        "b6688e7f6249"
       ],
       "## Story: Count money received": [
         "83021fd9bb82"
@@ -409,7 +413,7 @@
         "b7b7f21d9860"
       ],
       "Story: Count money received / A gig moves from research to proposed, hired and paid": [
-        "b8336a6b2be0",
+        "64184c349fec",
         "46d4d4dc639e"
       ]
     },
@@ -652,7 +656,7 @@
         "e1688245e435"
       ],
       "Story: Coordinate parallel agents / The queue shows every application, gig and brand item waiting on the owner": [
-        "46d7e5b31e4d",
+        "24ada3429f85",
         "980effc03598"
       ],
       "Story: Coordinate parallel agents / An answer covers only the human messages recorded before it": [
@@ -1191,19 +1195,19 @@
       ],
       "Story: Answer each setup question once / A new owner starts from nothing of anyone else's": [
         "0de8178ba405",
-        "9023d49106df"
+        "7ce04ae0e469"
       ],
       "Story: Answer each setup question once / A setup answer is the one record the agents read": [
         "94c4e0303209",
-        "a4d8729792e8"
+        "562b463b4553"
       ],
       "Story: Answer each setup question once / Eligibility is asked for each country the owner chooses, and the address follows the owner's country": [
         "76dc0edd7c4d",
         "0cbc23bb94ae"
       ],
       "Story: Answer each setup question once / An eligibility answer fills only a question about the country it was given for": [
-        "e39cbcbfc1d6",
-        "0833abef4906"
+        "724cdc7b20ae",
+        "81c896e117c0"
       ],
       "Story: Answer each setup question once / A freelancer's marketplace profiles, rates and limits feed the gigs settings": [
         "9d4cf331c7cb",
@@ -1212,7 +1216,7 @@
     },
     "spec/index.md": {
       "@document": [
-        "e2de2d5b4596"
+        "430f1eac3f73"
       ]
     }
   },
