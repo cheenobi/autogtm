@@ -219,6 +219,188 @@ export interface ProductLimits {
   armed: boolean;
 }
 
+export type MetaCity = "nyc" | "sf" | "la" | "chicago" | "miami";
+export type MetaDoor = "ntwrk" | "friendship" | "love" | "career";
+export type CuaPlatform = "x" | "instagram" | "tiktok" | "linkedin" | "partiful" | "reddit";
+export type MetaTriageStatus =
+  | "pending_approval"
+  | "approved"
+  | "dismissed"
+  | "blocked_suppressed"
+  | "blocked_minor"
+  | "no_reply_needed";
+
+export interface MetaTriageCounts {
+  total: number;
+  pendingApproval: number;
+  approved: number;
+  dismissed: number;
+  blockedSuppressed: number;
+  blockedMinor: number;
+  noReplyNeeded: number;
+}
+
+export interface MetaTriageItem {
+  id: string;
+  externalId: string;
+  platform: string;
+  sourceType: string;
+  eventKind: string;
+  authorHash: string;
+  city: MetaCity;
+  door: MetaDoor;
+  doorDomain: string;
+  campaignId: string;
+  threadUrl: string | null;
+  contactId: string | null;
+  observedAt: number;
+  ingestedAt: number;
+  classification: string;
+  status: MetaTriageStatus;
+  privacyRedacted: boolean;
+  inboundTextHash: string;
+  redactedSnippet: string;
+  handoffWebUrl: string | null;
+  handoffSmsUrl: string | null;
+  draftReply: string | null;
+  draftFingerprint: string | null;
+  autoSend: false;
+  requiresHumanApproval: boolean;
+  approvedBy: string | null;
+  approvedAt: number | null;
+  dismissedBy: string | null;
+  dismissedAt: number | null;
+  actionId: string | null;
+}
+
+export interface CuaBrowserProfileSummary {
+  productId: string;
+  platform: CuaPlatform;
+  accountId: string | null;
+  profileId: string;
+  profileDir: string;
+  expectedAccount: string | null;
+  expectedHandle: string | null;
+  singleAccountRequired: true;
+  isolatedPerProduct: true;
+  isolationScope: string;
+  initialized: boolean;
+  profileDigest: string | null;
+  status: "bound" | "unconfigured" | "fallback";
+  source: "engine" | "fallback";
+}
+
+export interface CuaSkillSummary {
+  platform: CuaPlatform;
+  version: number;
+  path: string;
+  sha256: string;
+  defaultSurface: string;
+  surfaces: string[];
+  driverBySurface: Record<string, string>;
+  targetUrls: Record<string, string>;
+  allowedHosts: string[];
+  hourlyLimit: number;
+  dailyLimit: number;
+  minIntervalSeconds: number;
+  mediaMaxBytes: number;
+  safetyGatesVerified: boolean;
+  hourlyUsed: number;
+  dailyUsed: number;
+  completedRuns: number;
+  pausedRuns: number;
+  lastRunAt: number | null;
+  browserProfile: CuaBrowserProfileSummary;
+}
+
+export interface CuaOutcomeSummary {
+  id: string;
+  actionId: string;
+  platform: string;
+  surface: string;
+  driver: string;
+  state: string;
+  fingerprint: string;
+  evidence: string;
+  postUrl: string | null;
+  receipt: string | null;
+  profileId: string | null;
+  reviewer: string;
+  recordedAt: number;
+  requiresHumanAction: boolean;
+  autoRetryAllowed: false;
+}
+
+export interface SupplyDeficitCohort {
+  city: string;
+  door: string;
+  siteDomain: string;
+  priority: string;
+  deficitScore: number;
+  activeAdults: number;
+  waitingAdults: number;
+  openTicketCount: number;
+  topTags: string[];
+}
+
+export interface SupplyDeficitsSnapshot {
+  syncedAt: number;
+  kFloor: number;
+  digest: string;
+  cohorts: SupplyDeficitCohort[];
+}
+
+export interface MetaScoutRunSummary {
+  id: string;
+  source: string;
+  city: string;
+  door: string;
+  campaignId: string;
+  tags: string[];
+  createdAt: number;
+  taskCount: number;
+  planDigest: string;
+  zeroPiiVerified: true;
+}
+
+export interface MetaHandoffLinkPreview {
+  door: MetaDoor;
+  domain: string;
+  city: MetaCity;
+  platform: string;
+  campaignId: string;
+  webUrl: string;
+  smsNumber: "+18087881821";
+  smsUrl: string;
+  prefillText: string;
+  zeroPiiVerified: true;
+  linkDigest: string;
+}
+
+export interface CuaProfileIsolationSummary {
+  isolatedPerProduct: true;
+  singleAccountRequired: true;
+  isolationScope: string;
+  profileRoot: string;
+  boundCount: number;
+  missingPlatforms: CuaPlatform[];
+  source: "engine" | "fallback";
+}
+
+export interface MetaCuaSnapshot {
+  productId: string;
+  autoSend: false;
+  zeroPiiVerified: true;
+  triageCounts: MetaTriageCounts;
+  triageItems: MetaTriageItem[];
+  skills: CuaSkillSummary[];
+  cuaOutcomes: CuaOutcomeSummary[];
+  profileIsolation: CuaProfileIsolationSummary;
+  supplyDeficits: SupplyDeficitsSnapshot | null;
+  scoutRuns: MetaScoutRunSummary[];
+  defaultHandoffPreview: MetaHandoffLinkPreview | null;
+}
+
 export interface ProductDetail {
   productId: string;
   name: string;
@@ -256,6 +438,7 @@ export interface ProductDetail {
   optOuts: ProductOptOut[];
   suppressions: SuppressionEntry[];
   channelRules: Record<string, string>;
+  metaCua?: MetaCuaSnapshot;
 }
 
 export interface ConsoleBootstrap {
@@ -279,6 +462,42 @@ export interface ConsoleMutationResponse {
   lockdown: LockdownState | null;
 }
 
+export interface MetaTriageMutationResponse extends ConsoleMutationResponse {
+  triageId: string;
+  autoSend: false;
+  suppressed?: boolean;
+  createdActionId?: string | null;
+}
+
+export interface MetaHandoffLinkResponse {
+  ok: true;
+  autoSend: false;
+  productId: string;
+  link: MetaHandoffLinkPreview;
+}
+
+export interface ApproveMetaTriageInput {
+  draftFingerprint: string;
+  reviewer: string;
+  createAction?: boolean;
+  accountId?: string;
+}
+
+export interface DismissMetaTriageInput {
+  draftFingerprint: string;
+  reviewer: string;
+  reason?: string;
+  suppressAuthor?: boolean;
+}
+
+export interface GenerateMetaHandoffInput {
+  door: MetaDoor;
+  city: MetaCity;
+  platform: string;
+  campaignId?: string;
+  contextHint?: string;
+}
+
 export interface ConsoleClient {
   loadBootstrap(): Promise<ConsoleBootstrap>;
   loadProduct(productId: string): Promise<ProductDetail>;
@@ -289,4 +508,7 @@ export interface ConsoleClient {
   resumeProduct(productId: string, reason: string): Promise<ConsoleMutationResponse>;
   lockdownWorkspace(reason: string, reviewer: string): Promise<ConsoleMutationResponse>;
   unlockWorkspace(reason: string, reviewer: string): Promise<ConsoleMutationResponse>;
+  approveMetaTriage(productId: string, triageId: string, input: ApproveMetaTriageInput): Promise<MetaTriageMutationResponse>;
+  dismissMetaTriage(productId: string, triageId: string, input: DismissMetaTriageInput): Promise<MetaTriageMutationResponse>;
+  generateMetaHandoffLink(productId: string, input: GenerateMetaHandoffInput): Promise<MetaHandoffLinkResponse>;
 }
