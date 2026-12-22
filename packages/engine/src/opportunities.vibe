@@ -6,7 +6,7 @@ import { affectedApproval, audienceMatch, currentEvidence, hiringProcessRecorded
 import { evidence } from "./agents.vibe";
 import { active } from "./authority.vibe";
 import { day, isSuppressed } from "./contacts.vibe";
-import { boundPosting, earlierDeadline, exactOpening, postingId, sameOpening, site, watchBinding, watchGate, watchReadings, type Opening } from "./job-history.vibe";
+import { boundPosting, earlierDeadline, exactOpening, postingId, sameWatchedOpening, site, watchBinding, watchGate, watchReadings, type Opening } from "./job-history.vibe";
 import { fingerprint, parse, requireThat } from "./ledger.vibe";
 import { amount, id, label, motion as builtin, text, type Contact, type Opportunity, type Tables, type Target } from "./records.vibe";
 import { parseSource, type TaskReport } from "./strategy.vibe";
@@ -65,7 +65,7 @@ export function watchedOpportunity(tables: Tables, motion: string, role: Opening
     if ((info.motion !== "job" && info.motion !== "recruit") || !info.role) return false;
     const saved = watchBinding(row.provenance);
     if (incoming && !role.board && !info.role.board && !binding && !saved) return false;
-    return sameOpening(role, info.role) || boundPosting(role, saved) || boundPosting(info.role, binding) ||
+    return sameWatchedOpening(role, info.role) || boundPosting(role, saved) || boundPosting(info.role, binding) ||
       (!!binding && !!saved && binding.board === saved.board && binding.posting === saved.posting);
   });
   requireThat(!campaign || found.every(row => row.campaign === campaign), "This opening already belongs to another campaign");

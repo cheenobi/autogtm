@@ -2,11 +2,14 @@
 // spec/engine/acquisition.md, "Story: Plan content for a brand"
 import { Schema as S } from "effect";
 import {
-  acquisitionWrite, importedField, inviteNoteOk, inviteRecordable, postStep, resourceApprovable, stageAfterEdit, tagAllowed, xDraftOk,
+  acquisitionPaused, acquisitionWrite, actorIsOwner, draftEditable, importAdmitted, importedField, inviteClosed, inviteExternal, inviteNoteOk,
+  inviteOutcomeAllowed, inviteOutcomeRecordable,
+  postStep, resourceApprovable, stageAfterEdit, tagAllowed, xDraftOk,
 } from "../gen/engine__acquisition.ts";
-import { block, canonical, day, isSuppressed } from "./contacts.vibe";
+import { block, canonical, day, employerDomain, excluded, isSuppressed, personalMail, privateEmployerHost, senderKeys } from "./contacts.vibe";
 import type { Workspace } from "./engine.vibe";
 import { fingerprint, parse, requireThat } from "./ledger.vibe";
+import { parseOp } from "./op-input.vibe";
 import { looksPrivate, privacyNotice } from "./privacy.vibe";
 import { boundedCsv } from "./prospect-csv.vibe";
 import { amount, id, label, text } from "./records.vibe";
@@ -22,11 +25,8 @@ const outcomes = {
   profile_checked: "profile_checked", queued: "invite_queued", sent: "invite_sent", accepted: "accepted",
   already_connected: "already_connected", wrong_person: "parked", unavailable: "parked",
 } as const;
-const noInvite = new Set<string>(["already_connected", "parked", "do_not_contact", "invite_sent", "accepted", "engaged", "inbound_lead",
-  "discovery", "proposal", "won"]);
-const setAside = new Set<string>(["already_connected", "parked", "do_not_contact"]);
 const connected = new Set<string>(["accepted", "already_connected", "engaged", "inbound_lead", "discovery", "proposal"]);
-const pitch = /\b(?:reviewed|looked at your|audit|price|pricing|discount|offer|book a call|hop on a call|quick call|services|hire|proposal|free)\b|\$/iu;
+const pitch = /\b(?:reviewed|looked at your|audit|price|pricing|discount|offer|book a call|hop on a call|quick call|services|hire|proposal|free (?:audit|trial|consult(?:ation)?|call|session|review|quote|sample))\b|\$/iu;
 const columns: Readonly<Record<string, keyof Row>> = {
   "apollo contact id": "sourceId", "first name": "firstName", "last name": "lastName", title: "title", "company name": "company",
   city: "city", state: "state", country: "country", "person linkedin url": "linkedinUrl", email: "email",
@@ -39,7 +39,7 @@ const segment = S.Literals(segments);
 const stage = S.Literals(stages);
 const event = S.Struct({ at: amount, kind: label, by: actor, detail: S.optionalKey(text) });
 const settingsRecord = S.Struct({
-  paused: S.Boolean, dailyInviteLimit: amount, agentsMayRecord: S.Boolean, note: S.optionalKey(label),
+  paused: S.Boolean, dailyInviteLimit: amount, agentsMayRecord: S.Boolean, note: S.optionalKey(label), timeZone: S.optionalKey(label),
   linkedinBlock: S.optionalKey(S.Struct({ at: amount, what: label, by: actor })),
 });
 const contactRecord = S.Struct({
@@ -72,7 +72,8 @@ const command = S.Union([
   S.Struct({ op: S.Literal("overview") }),
   S.Struct({ op: S.Literal("queue") }),
   S.Struct({ op: S.Literal("settings"), ...by, paused: S.optionalKey(S.Boolean), agentsMayRecord: S.optionalKey(S.Boolean),
-    dailyInviteLimit: S.optionalKey(S.Int.check(S.isBetween({ minimum: 0, maximum: 100 }))), note: S.optionalKey(S.NullOr(label)) }),
+    dailyInviteLimit: S.optionalKey(S.Int.check(S.isBetween({ minimum: 0, maximum: 100 }))), note: S.optionalKey(S.NullOr(label)),
+    timeZone: S.optionalKey(label) }),
   S.Struct({ op: S.Literal("import"), ...by, source: S.optionalKey(label), path: S.optionalKey(label),
     rows: S.optionalKey(S.Array(row).check(S.isBetweenLength(1, 1000))) }),
   S.Struct({ op: S.Literal("contact"), ...by, id, status: S.optionalKey(S.Literals(statuses)), note: S.optionalKey(text) }),
@@ -114,28 +115,61 @@ const webPage = (value: string) => {
 };
 const refusePrivate = (value: unknown, what: string) =>
   requireThat(!looksPrivate(value), "That " + what + " looks like something private. " + privacyNotice + " Remove it and save again");
+const workDomain = (email: string) => {
+  const host = email.split("@")[1]?.toLowerCase() ?? "";
+  return employerDomain.test(host) && !personalMail.test(host) && !privateEmployerHost.test(host) ? host : "";
+};
+const dayIn = (timeZone: string) => new Intl.DateTimeFormat("sv-SE", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+const zoneKnown = (timeZone: string) => {
+  try { return dayIn(timeZone).resolvedOptions().timeZone !== ""; } catch { return false; }
+};
+const pitchWord = (note: string) => pitch.exec(note)?.[0];
+const noteRefusal = (note: string) => {
+  const word = pitchWord(note);
+  return "A connection note introduces you in at most 200 characters with no pitch: " +
+    (word ? "take out \"" + word + "\"" : "this one has " + note.length + " of 200 characters");
+};
 
 function write<A>(w: Workspace, run: () => A) {
   return w.store.db.isTransaction ? run() : w.store.transaction(run);
 }
 
-function records(w: Workspace, productId: string) {
+// spec/engine/acquisition.md, "Only the workspace operator at a terminal acts as the owner"
+// spec/engine/acquisition.md, "A paused acquisition records drafts and notes but no invite, schedule or publication"
+function records(w: Workspace, productId: string, terminal: boolean) {
   const tables = w.tables(productId);
   const settings = w.store.collection(productId, "acquisition-settings", settingsRecord);
   const contacts = w.store.collection(productId, "acquisition-contact", contactRecord);
   const posts = w.store.collection(productId, "acquisition-post", postRecord);
   const resources = w.store.collection(productId, "acquisition-resource", resourceRecord);
   const current = (): Settings => settings.find("settings") ?? { paused: false, dailyInviteLimit: 20, agentsMayRecord: false };
-  const profiles = (c: Contact) => ({ ...(c.email ? { email: c.email } : {}), ...(c.linkedinUrl ? { linkedin: c.linkedinUrl } : {}) });
+  const profiles = (c: Pick<Contact, "email" | "linkedinUrl">) =>
+    ({ ...(c.email ? { email: c.email } : {}), ...(c.linkedinUrl ? { linkedin: c.linkedinUrl } : {}) });
   const suppressed = (c: Contact) => isSuppressed(tables, profiles(c));
   const status = (c: Contact) => suppressed(c) ? "do_not_contact" : c.status;
-  const operator = w.meta.get("clock").principal;
-  const owner = (who: "owner" | "agent") => who === "owner" && !!operator && operator === w.store.principal;
-  const sentToday = (at: number) => {
-    const since = Math.floor(at / day) * day;
-    return contacts.list().flatMap(c => c.history).filter(e => e.kind === "invite:sent" && e.at >= since).length;
+  const excludedByBrief = (c: Pick<Contact, "firstName" | "lastName" | "company" | "title" | "email" | "linkedinUrl">) => {
+    const domain = workDomain(c.email);
+    return excluded(tables, productId, { name: (c.firstName + " " + c.lastName).trim(), company: c.company, title: c.title,
+      profiles: profiles(c), ...(domain ? { domain } : {}) });
   };
-  return { tables, settings, contacts, posts, resources, current, profiles, suppressed, status, owner, sentToday };
+  const ownAccount = (c: Pick<Contact, "email" | "linkedinUrl">) => Object.entries(profiles(c))
+    .some(([channel, value]) => senderKeys(channel, value).some(key => !!tables.senders.find(fingerprint(key))));
+  const paused = () => acquisitionPaused(current().paused, tables.products.get(productId).paused, tables.control.find("lockdown")?.locked ?? false);
+  const pauseReason = () => current().paused ? "Client acquisition is paused for this product"
+    : tables.products.get(productId).paused ? "This product is paused" : "The workspace is in lockdown";
+  const operator = w.meta.get("clock").principal;
+  const actor = (who: "owner" | "agent") =>
+    actorIsOwner(who === "owner", !!operator && operator === w.store.principal, terminal) ? "owner" as const : "agent" as const;
+  const owner = (who: "owner" | "agent") => actor(who) === "owner";
+  const timeZone = () => current().timeZone ?? "UTC";
+  const sentToday = (at: number) => {
+    const local = dayIn(timeZone());
+    const today = local.format(at);
+    return contacts.list().flatMap(c => c.history)
+      .filter(e => e.kind === "invite:sent" && e.at > at - 2 * day && local.format(e.at) === today).length;
+  };
+  return { tables, settings, contacts, posts, resources, current, profiles, suppressed, status, excludedByBrief, ownAccount, paused,
+    pauseReason, actor, owner, timeZone, sentToday };
 }
 type Records = ReturnType<typeof records>;
 
@@ -158,6 +192,7 @@ function csvRows(path: string): Row[] {
 }
 
 // spec/engine/acquisition.md, "A second import keeps every status, note and history"
+// spec/engine/acquisition.md, "An import keeps out people the brief excludes and the owner's own accounts"
 function importRows(w: Workspace, productId: string, r: Records, input: Extract<Input, { op: "import" }>) {
   requireThat(!input.path !== !input.rows, "Import one Apollo-style CSV path or a list of rows");
   const rows: readonly Row[] = input.path ? csvRows(input.path) : input.rows ?? [];
@@ -167,15 +202,22 @@ function importRows(w: Workspace, productId: string, r: Records, input: Extract<
     const known = r.contacts.list();
     let added = 0;
     let matched = 0;
-    let refused = 0;
-    for (const raw of rows) {
+    const refusedRows: { row: number; reason: string }[] = [];
+    for (const [index, raw] of rows.entries()) {
       const next = Object.fromEntries(fields.map(field => [field, (raw[field] ?? "").trim()])) as Record<(typeof fields)[number], string>;
       const key = linkedinKey(next.linkedinUrl);
       const mail = emailKey(next.email);
       if (!key) next.linkedinUrl = "";
       if (!mail) next.email = "";
-      if (looksPrivate(Object.values(next)) || !(key || mail || next.sourceId)) {
-        refused++;
+      const secret = looksPrivate(Object.values(next));
+      const route = !!(key || mail || next.sourceId);
+      const barred = !secret && r.excludedByBrief(next);
+      const own = !secret && r.ownAccount(next);
+      if (!importAdmitted(secret, route, barred, own)) {
+        refusedRows.push({ row: index + 1, reason: secret ? "Something in this row looks private. Remove it and import the row again"
+          : !route ? "Add a Person Linkedin Url, Email or Apollo Contact Id"
+          : barred ? "The product brief excludes this person or their employer. Leave them out, or change the brief's exclusions"
+          : "This is one of your own sender accounts. Leave it out" });
         continue;
       }
       const prior = known.find(c => !!key && c.linkedinKey === key) ?? known.find(c => !!mail && emailKey(c.email) === mail) ??
@@ -192,11 +234,11 @@ function importRows(w: Workspace, productId: string, r: Records, input: Extract<
       const contactId = "contact-" + fingerprint([productId, key || mail || next.sourceId]).slice(0, 24);
       known.push(r.contacts.put(contactId, {
         id: contactId, ...next, linkedinKey: key, segment: segmentOf(next.title), status: "imported", source, importedAt: at,
-        history: [{ at, kind: "imported", by: input.by, detail: source }],
+        history: [{ at, kind: "imported", by: r.actor(input.by), detail: source }],
       }, at, "network contact imported"));
       added++;
     }
-    return { added, matched, refused, total: known.length };
+    return { added, matched, refused: refusedRows.length, refusedRows, total: known.length };
   });
 }
 
@@ -208,15 +250,15 @@ function queue(w: Workspace, productId: string, r: Records) {
     return rank < 0 ? 3 : rank;
   };
   const all = r.contacts.list();
-  const items = all.filter(c => c.linkedinKey && !noInvite.has(r.status(c)))
+  const items = all.filter(c => c.linkedinKey && !inviteClosed(r.status(c)) && !r.excludedByBrief(c))
     .sort((a, b) => order(a.status) - order(b.status) || queueOrder.indexOf(a.segment) - queueOrder.indexOf(b.segment) ||
       a.company.localeCompare(b.company) || a.lastName.localeCompare(b.lastName))
     .map(c => ({ id: c.id, firstName: c.firstName, lastName: c.lastName, title: c.title, company: c.company, segment: c.segment,
       status: c.status, linkedinUrl: c.linkedinUrl, suggestedNote: noteFor(note, c) }));
   const sentToday = r.sentToday(w.now());
   return {
-    items, waiting: items.length, sentToday, dailyLimit: saved.dailyInviteLimit,
-    limitReached: saved.dailyInviteLimit > 0 && sentToday >= saved.dailyInviteLimit, paused: saved.paused,
+    items, waiting: items.length, sentToday, dailyLimit: saved.dailyInviteLimit, timeZone: r.timeZone(),
+    limitReached: saved.dailyInviteLimit > 0 && sentToday >= saved.dailyInviteLimit, paused: r.paused(),
     blocked: saved.linkedinBlock ?? null, agentsMayRecord: saved.agentsMayRecord,
     withLinkedin: all.filter(c => c.linkedinKey).length, withoutLinkedin: all.filter(c => !c.linkedinKey).length,
   };
@@ -224,69 +266,79 @@ function queue(w: Workspace, productId: string, r: Records) {
 
 // spec/engine/acquisition.md, "An invite is recorded only within the product's own gates"
 // spec/engine/acquisition.md, "A connection note introduces the owner in at most 200 characters with no pitch"
+// spec/engine/acquisition.md, "Only the workspace operator at a terminal acts as the owner"
 function invite(w: Workspace, r: Records, input: Extract<Input, { op: "invite" }>) {
   return write(w, () => {
     const at = w.now();
     const c = r.contacts.get(input.id);
     const saved = r.current();
     const owner = r.owner(input.by);
-    const aside = setAside.has(c.status) || r.suppressed(c);
-    const external = input.outcome === "queued" || input.outcome === "sent";
+    const status = r.status(c);
+    const marked = "This contact is marked " + status.replaceAll("_", " ");
+    const external = inviteExternal(input.outcome);
+    const barred = r.excludedByBrief(c);
+    const paused = r.paused();
     const sent = input.outcome === "sent" ? r.sentToday(at) : 0;
-    const allowed = external
-      ? inviteRecordable(!saved.paused, !!saved.linkedinBlock, sent, saved.dailyInviteLimit, !!c.linkedinKey, aside, owner, saved.agentsMayRecord)
-      : owner || saved.agentsMayRecord;
-    const why = !owner && !saved.agentsMayRecord ? "Only the owner records invites until the owner allows agents to record them"
-      : !external ? "" : saved.paused ? "Client acquisition is paused for this product, so no invite is recorded. Resume it first"
+    const allowed = inviteOutcomeRecordable(!paused, !!saved.linkedinBlock, sent, saved.dailyInviteLimit, !!c.linkedinKey, status,
+      input.outcome, barred, owner, saved.agentsMayRecord);
+    const why = !owner && !saved.agentsMayRecord
+      ? "Only the owner records invites until the owner allows agents to record them. The owner records this at a terminal, " +
+        "or allows agents with settings {\"agentsMayRecord\":true}"
+      : !inviteOutcomeAllowed(status, input.outcome)
+        ? external ? marked + ", so no invite is recorded"
+        : marked + ", so " + input.outcome.replaceAll("_", " ") + " is not recorded. The owner changes its status with contact"
+      : paused ? r.pauseReason() + ", so no invite is recorded. Resume it first"
       : saved.linkedinBlock ? "LinkedIn blocked an action or asked for verification. Clear that note before recording invites"
-      : !c.linkedinKey ? "This contact has no LinkedIn address"
-      : aside ? "This contact is marked " + r.status(c).replaceAll("_", " ") + ", so no invite is recorded"
-      : saved.dailyInviteLimit + " invites are on record today, the daily limit";
+      : !c.linkedinKey ? "This contact has no LinkedIn address. Add one with a new import"
+      : barred ? "The product brief excludes this person or their employer, so no invite is recorded"
+      : saved.dailyInviteLimit + " invites are on record today (" + r.timeZone() + "), the daily limit. Record the rest tomorrow";
     requireThat(allowed, why);
     if (input.note !== undefined) {
-      requireThat(inviteNoteOk(input.note.length, pitch.test(input.note)), "A connection note introduces you in at most 200 characters, " +
-        "with no price, offer, audit, call request or claim about the person's work");
+      requireThat(inviteNoteOk(input.note.length, pitch.test(input.note)), noteRefusal(input.note));
       refusePrivate(input.note, "note");
     }
-    const status = outcomes[input.outcome];
-    const history = [...c.history, { at, kind: "invite:" + input.outcome, by: input.by, ...(input.note ? { detail: input.note } : {}) }];
-    return r.contacts.put(c.id, { ...c, status, ...(input.note ? { inviteNote: input.note } : {}), history }, at, "invite " + input.outcome);
+    const history = [...c.history, { at, kind: "invite:" + input.outcome, by: r.actor(input.by), ...(input.note ? { detail: input.note } : {}) }];
+    return r.contacts.put(c.id, { ...c, status: outcomes[input.outcome], ...(input.note ? { inviteNote: input.note } : {}), history }, at, "invite " + input.outcome);
   });
 }
 
+// spec/engine/acquisition.md, "Only the workspace operator at a terminal acts as the owner"
 function changeContact(w: Workspace, r: Records, input: Extract<Input, { op: "contact" }>) {
-  requireThat(r.owner(input.by), "Only the owner changes a contact's status or note");
+  requireThat(r.owner(input.by), "Only the owner changes a contact's status or note, at a terminal");
   if (input.note) refusePrivate(input.note, "note");
   return write(w, () => {
     const at = w.now();
     const c = r.contacts.get(input.id);
-    requireThat(acquisitionWrite(r.current().paused, false), "Paused");
+    requireThat(acquisitionWrite(r.paused(), false), r.pauseReason());
     requireThat(!input.status || input.status === "do_not_contact" || !r.suppressed(c), "This person is on the suppression list and stays do not contact");
     if (input.status === "do_not_contact" && Object.keys(r.profiles(c)).length) block(r.tables, r.profiles(c), at, "do not contact");
-    const history = [...c.history, ...(input.status ? [{ at, kind: "status", by: input.by, detail: input.status }] : []),
-      ...(input.note ? [{ at, kind: "note", by: input.by }] : [])];
+    const history = [...c.history, ...(input.status ? [{ at, kind: "status", by: r.actor(input.by), detail: input.status }] : []),
+      ...(input.note ? [{ at, kind: "note", by: r.actor(input.by) }] : [])];
     return r.contacts.put(c.id, { ...c, ...(input.status ? { status: input.status } : {}), ...(input.note ? { note: input.note } : {}), history },
       at, "network contact changed");
   });
 }
 
+// spec/engine/acquisition.md, "Only the workspace operator at a terminal acts as the owner"
+// spec/engine/acquisition.md, "An invite is recorded only within the product's own gates"
 function changeSettings(w: Workspace, r: Records, input: Extract<Input, { op: "settings" | "block" | "unblock" }>) {
   return write(w, () => {
     const at = w.now();
     const saved = r.current();
     if (input.op === "block") {
       refusePrivate(input.what, "note");
-      return r.settings.put("settings", { ...saved, linkedinBlock: { at, what: input.what, by: input.by } }, at, "linkedin block recorded");
+      return r.settings.put("settings", { ...saved, linkedinBlock: { at, what: input.what, by: r.actor(input.by) } }, at, "linkedin block recorded");
     }
-    requireThat(r.owner(input.by), "Only the owner changes acquisition settings or clears a LinkedIn block");
+    requireThat(r.owner(input.by), "Only the owner changes acquisition settings or clears a LinkedIn block, at a terminal");
     if (input.op === "unblock") {
       const { linkedinBlock: _cleared, ...rest } = saved;
       return r.settings.put("settings", rest, at, "linkedin block cleared");
     }
     const { note, op: _op, by: _by, ...changes } = input;
+    if (changes.timeZone) requireThat(zoneKnown(changes.timeZone), "Use a named time zone such as America/Los_Angeles");
     if (note) {
-      requireThat(inviteNoteOk(note.replaceAll("{first}", "there").length, pitch.test(note)),
-        "A connection note introduces you in at most 200 characters, with no pitch");
+      const sample = note.replaceAll("{first}", "there");
+      requireThat(inviteNoteOk(sample.length, pitch.test(note)), noteRefusal(sample));
       refusePrivate(note, "note");
     }
     const { note: _old, ...kept } = saved;
@@ -305,6 +357,7 @@ function postView(r: Records, p: Post) {
 }
 
 // spec/engine/acquisition.md, "An edit after approval sends the post back to review"
+// spec/engine/acquisition.md, "A paused acquisition records drafts and notes but no invite, schedule or publication"
 function savePost(w: Workspace, r: Records, input: Extract<Input, { op: "post" }>) {
   refusePrivate([input.idea, input.linkedinDraft, input.xDraft, input.companies], "draft");
   return write(w, () => {
@@ -318,8 +371,10 @@ function savePost(w: Workspace, r: Records, input: Extract<Input, { op: "post" }
       xDraft.length > 280 ? "The X draft has " + xDraft.length + " characters; a post on X holds 280" : "Write the X draft apart from the LinkedIn draft");
     const resourceId = input.resourceId ?? prior?.resourceId;
     if (resourceId) r.resources.get(resourceId);
-    requireThat(acquisitionWrite(r.current().paused, false), "Paused");
+    requireThat(acquisitionWrite(r.paused(), false), r.pauseReason());
     const touched = !prior || linkedinDraft !== prior.linkedinDraft || xDraft !== prior.xDraft || resourceId !== prior.resourceId;
+    requireThat(!prior || draftEditable(prior.status, touched),
+      "This post is published, so its drafts stay as they went out. Start a new post for a new version");
     const status = prior ? (touched ? stageAfterEdit(prior.status) : prior.status) : linkedinDraft || xDraft ? "drafted" : "idea";
     const postId = prior?.id ?? "post-" + (r.posts.list().length + 1);
     const audience = input.audience ?? prior?.audience;
@@ -327,7 +382,7 @@ function savePost(w: Workspace, r: Records, input: Extract<Input, { op: "post" }
       ...(prior ?? { tags: [], history: [] }), id: postId, idea, status: parse(stage, status),
       companies: input.companies ?? prior?.companies ?? [], ...(audience ? { audience } : {}), ...(linkedinDraft ? { linkedinDraft } : {}),
       ...(xDraft ? { xDraft } : {}), ...(resourceId ? { resourceId } : {}),
-      history: [...(prior?.history ?? []), { at, kind: prior ? "post:edit" : "post:new", by: input.by,
+      history: [...(prior?.history ?? []), { at, kind: prior ? "post:edit" : "post:new", by: r.actor(input.by),
         ...(prior && prior.status !== status ? { detail: prior.status + " to " + status } : {}) }],
     }, at, prior ? "post edited" : "post drafted");
     return postView(r, saved);
@@ -336,6 +391,7 @@ function savePost(w: Workspace, r: Records, input: Extract<Input, { op: "post" }
 
 // spec/engine/acquisition.md, "A post moves from idea to review, approval, schedule and publication, and only the owner approves"
 // spec/engine/acquisition.md, "A paused acquisition records drafts and notes but no invite, schedule or publication"
+// spec/engine/acquisition.md, "Only the workspace operator at a terminal acts as the owner"
 function postAction(w: Workspace, r: Records, input: Extract<Input, { op: "post-action" }>) {
   return write(w, () => {
     const at = w.now();
@@ -345,7 +401,7 @@ function postAction(w: Workspace, r: Records, input: Extract<Input, { op: "post-
     const resourceApproved = !resource || resource.status === "approved";
     if (input.act === "submit" || input.act === "approve") requireThat(p.linkedinDraft || p.xDraft, "There is no draft to review yet");
     if (input.act === "schedule" || input.act === "publish") {
-      requireThat(acquisitionWrite(r.current().paused, true), "Client acquisition is paused for this product, so nothing is scheduled or published");
+      requireThat(acquisitionWrite(r.paused(), true), r.pauseReason() + ", so nothing is scheduled or published. Resume it first");
     }
     if (input.act === "schedule") requireThat(/^\d{4}-\d{2}-\d{2}$/u.test(input.scheduledFor ?? ""), "Give the date it goes out (YYYY-MM-DD)");
     if (input.act === "publish") {
@@ -353,9 +409,10 @@ function postAction(w: Workspace, r: Records, input: Extract<Input, { op: "post-
         [input.linkedinUrl, input.xUrl].every(url => !url || webPage(url)), "Paste the address of the post you published");
     }
     const next = postStep(p.status, input.act, owner, resourceApproved);
-    requireThat(next !== p.status || input.act === "park",
-      input.act === "approve" && !owner ? "Only the owner approves a post"
+    requireThat(next !== p.status || (input.act === "park" && next === "parked"),
+      input.act === "approve" && !owner ? "Only the owner approves a post, at a terminal"
         : !resourceApproved && ["approve", "schedule", "publish"].includes(input.act) ? "This post offers \"" + resource?.title + "\", which is not approved yet"
+        : p.status === "published" ? "This post is published, so it stays published. Start a new post for a new version"
         : "This post is " + p.status.replaceAll("_", " ") + ", so it cannot be moved by " + input.act);
     const status = parse(stage, next);
     const { scheduledFor: _was, ...rest } = p;
@@ -364,7 +421,7 @@ function postAction(w: Workspace, r: Records, input: Extract<Input, { op: "post-
       ...(input.act === "schedule" && input.scheduledFor ? { scheduledFor: input.scheduledFor } : {}),
       ...(input.act === "publish" && input.linkedinUrl ? { linkedinUrl: input.linkedinUrl } : {}),
       ...(input.act === "publish" && input.xUrl ? { xUrl: input.xUrl } : {}),
-      history: [...p.history, { at, kind: "post:" + input.act, by: input.by }],
+      history: [...p.history, { at, kind: "post:" + input.act, by: r.actor(input.by) }],
     };
     return postView(r, r.posts.put(p.id, updated, at, "post " + input.act));
   });
@@ -381,10 +438,10 @@ function tag(w: Workspace, r: Records, input: Extract<Input, { op: "tag" }>) {
     const owner = r.owner(input.by);
     const blocked = r.status(c) === "do_not_contact";
     requireThat(tagAllowed(owner, !!input.reason, p.tags.length, blocked),
-      !owner ? "Only the owner tags a person" : !input.reason ? "Say why this post is relevant to this person before tagging them"
+      !owner ? "Only the owner tags a person, at a terminal" : !input.reason ? "Say why this post is relevant to this person before tagging them"
         : blocked ? "This contact is marked do not contact" : "A post tags three people at most");
     const tags = [...p.tags, { contactId: c.id, reason: input.reason ?? "", at }];
-    return postView(r, r.posts.put(p.id, { ...p, tags, history: [...p.history, { at, kind: "post:tag", by: input.by }] }, at, "post tagged"));
+    return postView(r, r.posts.put(p.id, { ...p, tags, history: [...p.history, { at, kind: "post:tag", by: r.actor(input.by) }] }, at, "post tagged"));
   });
 }
 
@@ -397,9 +454,9 @@ function saveResource(w: Workspace, r: Records, input: Extract<Input, { op: "res
       const owner = r.owner(input.by);
       const missing = [["audience", item.audience], ["scope", item.scope], ["time required", item.timeRequired]].filter(([, v]) => !v).map(([n]) => n);
       requireThat(resourceApprovable(owner, !!item.audience, !!item.scope, !!item.timeRequired),
-        !owner ? "Only the owner approves a resource" : "Before approval, fill in: " + missing.join(", "));
+        !owner ? "Only the owner approves a resource, at a terminal" : "Before approval, fill in: " + missing.join(", "));
       return r.resources.put(item.id, { ...item, status: "approved", approvedAt: at,
-        history: [...item.history, { at, kind: "resource:approved", by: input.by }] }, at, "resource approved");
+        history: [...item.history, { at, kind: "resource:approved", by: r.actor(input.by) }] }, at, "resource approved");
     }
     refusePrivate([input.title, input.body, input.scope, input.timeRequired], "resource");
     const prior = input.id ? r.resources.get(input.id) : undefined;
@@ -415,7 +472,7 @@ function saveResource(w: Workspace, r: Records, input: Extract<Input, { op: "res
       ...(changed ? base : prior ?? base), id: resourceId, title, body, status: changed ? "draft" : prior?.status ?? "draft",
       ...(next.audience ? { audience: next.audience } : {}), ...(next.scope ? { scope: next.scope } : {}),
       ...(next.timeRequired ? { timeRequired: next.timeRequired } : {}),
-      history: [...(prior?.history ?? []), { at, kind: prior ? "resource:edit" : "resource:new", by: input.by }],
+      history: [...(prior?.history ?? []), { at, kind: prior ? "resource:edit" : "resource:new", by: r.actor(input.by) }],
     }, at, prior ? "resource edited" : "resource drafted");
   });
 }
@@ -429,9 +486,10 @@ function overview(w: Workspace, r: Records) {
   const sentToday = r.sentToday(w.now());
   const posts = r.posts.list();
   const resources = r.resources.list();
-  const waiting = all.filter(c => c.linkedinKey && !noInvite.has(r.status(c))).length;
+  const waiting = all.filter(c => c.linkedinKey && !inviteClosed(r.status(c)) && !r.excludedByBrief(c)).length;
+  const paused = r.paused();
   const attention = [
-    ...(saved.paused ? [{ kind: "paused", why: "Client acquisition is paused for this product" }] : []),
+    ...(paused ? [{ kind: "paused", why: r.pauseReason() }] : []),
     ...(saved.linkedinBlock ? [{ kind: "linkedin-block", why: "LinkedIn blocked an action or asked for verification: " + saved.linkedinBlock.what }] : []),
     ...(saved.dailyInviteLimit > 0 && sentToday >= saved.dailyInviteLimit ? [{ kind: "invite-limit", why: "Today's invite limit is reached" }] : []),
     ...posts.filter(p => p.status === "in_review").map(p => ({ kind: "post-review", id: p.id, why: "Waiting for your review: " + p.idea })),
@@ -439,10 +497,11 @@ function overview(w: Workspace, r: Records) {
       why: item.audience && item.scope && item.timeRequired ? "Waiting for your approval: " + item.title : "Fill in audience, scope and time required: " + item.title })),
   ];
   return {
-    paused: saved.paused,
+    paused,
     contacts: { total: all.length, byStatus, bySegment: count(all, c => c.segment) },
     linkedin: { withUrl: all.filter(c => c.linkedinKey).length, waiting, queued: byStatus.invite_queued ?? 0, sent: byStatus.invite_sent ?? 0,
       accepted: byStatus.accepted ?? 0, alreadyConnected: byStatus.already_connected ?? 0, sentToday, dailyLimit: saved.dailyInviteLimit,
+      timeZone: r.timeZone(),
       blocked: saved.linkedinBlock ?? null },
     posts: count(posts, p => p.status),
     resources: count(resources, item => item.status),
@@ -450,9 +509,16 @@ function overview(w: Workspace, r: Records) {
   };
 }
 
-export function acquisitionCommand(w: Workspace, productId: string, value: unknown) {
-  const input = parse(command, value);
-  const r = records(w, productId);
+// spec/engine/index.md, "The queue shows every application, gig and brand item waiting on the owner"
+export function acquisitionAttention(w: Workspace, productId: string) {
+  const r = records(w, productId, false);
+  const inUse = !!r.settings.find("settings") || r.contacts.list().length + r.posts.list().length + r.resources.list().length > 0;
+  return { inUse, attention: inUse ? overview(w, r).attention : [] };
+}
+
+export function acquisitionCommand(w: Workspace, productId: string, value: unknown, channel: "terminal" | "agent" = "agent") {
+  const input = parseOp("acquisition", command, value);
+  const r = records(w, productId, channel === "terminal");
   switch (input.op) {
     case "overview": return overview(w, r);
     case "queue": return queue(w, productId, r);

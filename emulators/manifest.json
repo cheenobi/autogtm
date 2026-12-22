@@ -35,7 +35,7 @@
       ],
       "status": "verified",
       "contractHash": "673feb1390a799e1ee989f76c9afd529de69cf111a0a5c43a2a22110fd473311",
-      "verifiedAt": "2026-12-22T05:27:33.649Z",
+      "verifiedAt": "2026-12-22T07:34:47.318Z",
       "verifiedEndpoints": [
         "GET /posting-api/job-board/example"
       ],
@@ -396,7 +396,7 @@
       ],
       "status": "verified",
       "contractHash": "673feb1390a799e1ee989f76c9afd529de69cf111a0a5c43a2a22110fd473311",
-      "verifiedAt": "2026-12-22T05:27:32.620Z",
+      "verifiedAt": "2026-12-22T07:34:45.601Z",
       "verifiedEndpoints": [
         "GET /v1/boards/open/jobs"
       ],
@@ -422,7 +422,7 @@
         "packages/emulators/openings/fixtures/workable.json"
       ],
       "status": "unverified",
-      "contractHash": "960a7b55c42f61cfe545a5e4ae35ed021e11ae2d89e78b059141e9e095bce249",
+      "contractHash": "d5d6df09370ab5a2f18afca792e1ea56467f771588be671583e05732739d9033",
       "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {
@@ -499,7 +499,7 @@
         "packages/emulators/openings/fixtures/workable.json"
       ],
       "status": "unverified",
-      "contractHash": "960a7b55c42f61cfe545a5e4ae35ed021e11ae2d89e78b059141e9e095bce249",
+      "contractHash": "d5d6df09370ab5a2f18afca792e1ea56467f771588be671583e05732739d9033",
       "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {
@@ -627,7 +627,7 @@
       ],
       "status": "verified",
       "contractHash": "673feb1390a799e1ee989f76c9afd529de69cf111a0a5c43a2a22110fd473311",
-      "verifiedAt": "2026-12-22T05:27:33.009Z",
+      "verifiedAt": "2026-12-22T07:34:46.347Z",
       "verifiedEndpoints": [
         "GET /v0/postings/example"
       ],
@@ -799,7 +799,7 @@
         "packages/emulators/openings/fixtures/workable.json"
       ],
       "status": "unverified",
-      "contractHash": "960a7b55c42f61cfe545a5e4ae35ed021e11ae2d89e78b059141e9e095bce249",
+      "contractHash": "d5d6df09370ab5a2f18afca792e1ea56467f771588be671583e05732739d9033",
       "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {
@@ -956,7 +956,7 @@
         "packages/emulators/openings/fixtures/workable.json"
       ],
       "status": "unverified",
-      "contractHash": "960a7b55c42f61cfe545a5e4ae35ed021e11ae2d89e78b059141e9e095bce249",
+      "contractHash": "d5d6df09370ab5a2f18afca792e1ea56467f771588be671583e05732739d9033",
       "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {
@@ -978,7 +978,7 @@
         "packages/emulators/openings/fixtures/workable.json"
       ],
       "status": "unverified",
-      "contractHash": "960a7b55c42f61cfe545a5e4ae35ed021e11ae2d89e78b059141e9e095bce249",
+      "contractHash": "d5d6df09370ab5a2f18afca792e1ea56467f771588be671583e05732739d9033",
       "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {
@@ -1017,7 +1017,7 @@
         "packages/emulators/openings/fixtures/workable.json"
       ],
       "status": "unverified",
-      "contractHash": "960a7b55c42f61cfe545a5e4ae35ed021e11ae2d89e78b059141e9e095bce249",
+      "contractHash": "d5d6df09370ab5a2f18afca792e1ea56467f771588be671583e05732739d9033",
       "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {
@@ -1217,7 +1217,7 @@
         "packages/emulators/openings/fixtures/workable.json"
       ],
       "status": "unverified",
-      "contractHash": "960a7b55c42f61cfe545a5e4ae35ed021e11ae2d89e78b059141e9e095bce249",
+      "contractHash": "d5d6df09370ab5a2f18afca792e1ea56467f771588be671583e05732739d9033",
       "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {
@@ -1256,7 +1256,7 @@
         "packages/emulators/openings/fixtures/workable.json"
       ],
       "status": "unverified",
-      "contractHash": "960a7b55c42f61cfe545a5e4ae35ed021e11ae2d89e78b059141e9e095bce249",
+      "contractHash": "d5d6df09370ab5a2f18afca792e1ea56467f771588be671583e05732739d9033",
       "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {

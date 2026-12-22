@@ -96,7 +96,7 @@ module impl {
         { id: "videos", channel: "youtube", status: "ready" },
       ],
       applications: {
-        live: true, realSites: false, paused: false, sentToday: 1, dailyLimit: 2,
+        productId: "field-notes", live: true, realSites: false, paused: false, sentToday: 1, dailyLimit: 2,
         reach: { Discovered: 3, Prepared: 1, Attempted: 1, Sent: 4, OtherSideConfirmed: 1 },
         waiting: [
           { id: "harbor-guide", employer: "Harbor Museum", role: "Audio guide producer", stage: "ForOwner", step: "finishByHand",

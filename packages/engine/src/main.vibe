@@ -16,6 +16,7 @@ module impl {
   import { editVideo, makeVideo, renderVideo } from "./effectcraft.vibe";
   import { previewOpportunity, reviewedChange, Workspace } from "./engine.vibe";
   import { parse, requireThat } from "./ledger.vibe";
+  import { OpeningRefusal } from "./opening-store.vibe";
   import { playsFor } from "./plays.vibe";
   import { evaluatePolicy, policyExamples } from "./policy.vibe";
   import { id, motion, target, text } from "./records.vibe";
@@ -31,17 +32,18 @@ module impl {
 
   const help = [
     "pnpm gtm [--live] [--db PATH] COMMAND [PRODUCT] [JSON | @file | -] [--out NEW_PATH]",
-    "Simulated by default. --live uses its own ledger.",
+    "Simulated by default. --live uses its own ledger. Private inputs go in an owner-only @file or on stdin (-).",
     "",
     "  Start     demo  demo-launch  demo-job  demo-motions  demo-video  twins  launch-kit  launch-run",
     "            create",
     "  Setup     agent-skill  auth-status  connections  channels  interfaces  plan-tools  plan-tools-http",
-    "            policy  policy-examples  portfolio  setup  answers",
+    "            policy  policy-examples  portfolio",
     "  Targets   plays  qualify  target-test  examples  board  jobs  social-examples",
     "  Creative  creative  video-create  video-edit  video-render  video-mix  video-montage",
     "            video-transcode  video-versions",
     "",
     "With PRODUCT",
+    "  Owner     setup  answers",
     "  Plan      record-plan  audiences  plan  replan  cycle  agenda  outcomes  experiment  allocation",
     "            paid-close  economics  growth",
     "  Research  research  research-history  research-review  discovery  market-map  market-run",
@@ -52,7 +54,8 @@ module impl {
     "            apollo-reconcile  apollo-import  credits  contact  contacts  contact-review  roster",
     "            shortlist-match  shortlist-contacts  buyer-queue  employer-evidence",
     "            organization-routes  suppression-import  suppression-export  network-sync",
-    "  Jobs      job-watch  openings  role-review  application  apply  candidate-review  pipeline",
+    "  Jobs      job-watch  openings  role-review  application (a reviewed packet you send)",
+    "            apply (queue, prepare and submit; report what you sent)  candidate-review  pipeline",
     "            meeting-review",
     "  Gigs      gigs",
     "  Brand     acquisition",
@@ -93,6 +96,14 @@ module impl {
   }
 
   const dbPath = (db: string | undefined, live?: boolean) => db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+
+  // spec/engine/index.md, "Story: Freeze and isolate products"
+  function productOf(command: string, first?: string) {
+    requireThat(first !== undefined && S.is(id)(first), first === undefined || /^[{["@-]/u.test(first)
+      ? "Name the product first: pnpm gtm " + command + " PRODUCT [JSON | @file | -]"
+      : "Use a product ID of letters, digits, dots, dashes and underscores, starting with a letter or digit");
+    return first;
+  }
 
   function save(file: string, data: string | Buffer) {
     writeFileSync(file, data, { mode:0o600, flag:"wx" });
@@ -155,7 +166,7 @@ module impl {
     const path = dbPath(db, live);
     requireThat(existsSync(path) && out === undefined && second !== undefined && second.startsWith("@") && second.length > 1,
       "Use " + command + " PRODUCT @private.json with an existing workspace and no --out");
-    const productId = parse(id,first);
+    const productId = productOf(command, first);
     const { withSnapshot } = await import("./engine.vibe");
     const { privateJson } = await import("./private-input.vibe");
     const { videoCompare } = await import("./video-compare.vibe");
@@ -173,7 +184,7 @@ module impl {
     const path = dbPath(db, live);
     requireThat(existsSync(path) && out === undefined && second !== undefined && second.startsWith("@") && second.length > 1,
       "Use " + command + " PRODUCT @private.json on an existing ledger without --out");
-    const productId = parse(id, first);
+    const productId = productOf(command, first);
     const { withSnapshot } = await import("./engine.vibe");
     const { privateJson } = await import("./private-input.vibe");
     const file = second.slice(1);
@@ -311,7 +322,7 @@ module impl {
         requireThat(existsSync(path) && out === undefined && second?.startsWith("@") && second.length > 1,
           "Use tender-review PRODUCT @filter.json on an existing ledger without --out");
         const { tenderReview } = await import("./tender-review.vibe");
-        return tenderReview(path,!live,parse(id,first),second.slice(1));
+        return tenderReview(path,!live,productOf(command, first),second.slice(1));
       }
       // spec/engine/index.md, "Test a problem hypothesis with independent teams"
       case "problem-study": return studyCommand(first,second,db,out,!!live);
@@ -320,7 +331,7 @@ module impl {
         const path = dbPath(db, live);
         requireThat(existsSync(path) && out === undefined && (second === undefined || second.startsWith("@") && second.length > 1),
           "Use inquiry PRODUCT with an existing workspace, an optional @private.json and no --out");
-        const productId = parse(id, first);
+        const productId = productOf(command, first);
         const { inquiry, inquiryInput } = await import("./inquiries.vibe");
         const value = second === undefined ? undefined : inquiryInput(second.slice(1));
         const workspace = new Workspace(path, !live);
@@ -338,7 +349,7 @@ module impl {
         const { investorScout, investorEvidence } = await import("./investor-scout.vibe");
         const value = privateJson(second.slice(1), 16384, "Use an owner-only UTF-8 fund search file of at most 16 KiB");
         const workspace = new Workspace(path, !live);
-        try { return (command === "investor-scout" ? investorScout : investorEvidence)(workspace, parse(id, first), value); }
+        try { return (command === "investor-scout" ? investorScout : investorEvidence)(workspace, productOf(command, first), value); }
         finally { workspace.close(); }
       }
       // spec/engine/index.md, "Review distinct editorial coverage and republication"
@@ -346,7 +357,7 @@ module impl {
         const path = dbPath(db, live);
         requireThat(existsSync(path) && out === undefined && (second === undefined || second.startsWith("@") && second.length > 1),
           "Use coverage PRODUCT with an existing workspace, optional @review.json and no --out");
-        const productId = parse(id, first);
+        const productId = productOf(command, first);
         const { privateJson } = await import("./private-input.vibe");
         const { coverage } = await import("./coverage.vibe");
         const value = second === undefined ? undefined : privateJson(second.slice(1), 16384, "Use an owner-only UTF-8 coverage file of at most 16 KiB");
@@ -369,7 +380,7 @@ module impl {
         const path = dbPath(db, live);
         requireThat(existsSync(path) && out === undefined && (second === undefined || (second.startsWith("@") && second.length > 1)),
           "Use social-plan PRODUCT with an optional @private.json on an existing ledger without --out");
-        const productId = parse(id,first);
+        const productId = productOf(command, first);
         const { withSnapshot } = await import("./engine.vibe");
         const { privateJson } = await import("./private-input.vibe");
         const { socialPlan } = await import("./social-plan.vibe");
@@ -398,7 +409,7 @@ module impl {
         const { growth } = await import("./growth.vibe");
         const workspace = new Workspace(path, !live);
         try {
-          const result = growth(workspace, parse(id, first), second === undefined ? undefined : json(second), out !== undefined);
+          const result = growth(workspace, productOf(command, first), second === undefined ? undefined : json(second), out !== undefined);
           if (out === undefined || result.op !== "report") return result;
           const { renderGrowth } = await import("./growth-report.vibe");
           return { ...result, ...save(output(out, ".html"), renderGrowth(result)) };
@@ -428,7 +439,7 @@ module impl {
         requireThat(existsSync(file) && second === undefined && out === undefined,
           "Use reply-window PRODUCT on an existing workspace without input or --out");
         const { replyWindow } = await import("./reply-window.vibe");
-        return replyWindow(file, !live, parse(id, first));
+        return replyWindow(file, !live, productOf(command, first));
       }
       // spec/engine/index.md, "Story: Advance an opportunity"
       // spec/engine/index.md, "Plan private record references before discovery"
@@ -437,7 +448,7 @@ module impl {
         requireThat(existsSync(file) && second === undefined && out === undefined,
           "Use record-plan PRODUCT with an existing workspace, no input and no --out");
         const { recordPlan } = await import("./record-plan.vibe");
-        return recordPlan(file, !live, parse(id, first));
+        return recordPlan(file, !live, productOf(command, first));
       }
       case "social-examples": {
         const {linkedinExample:linkedin} = await import("./professional.vibe");
@@ -471,7 +482,7 @@ module impl {
         const path = dbPath(db, live);
         requireThat(existsSync(path) && out === undefined && second?.startsWith("@") && second.length > 1,
           "Use cut-plan PRODUCT @private.json with an existing workspace and no --out");
-        const productId = parse(id, first);
+        const productId = productOf(command, first);
         const { privateJson } = await import("./private-input.vibe");
         const { cutPlan } = await import("./release-plan.vibe");
         const input = privateJson(second.slice(1), 1024 * 1024, "Use an owner-only UTF-8 cut plan of at most 1 MiB");
@@ -518,7 +529,7 @@ module impl {
     if (command === "suppression-import") {
       requireThat(existsSync(path) && out === undefined && second !== undefined && second.startsWith("@") && second.length > 1,
         "Use suppression-import PRODUCT @private.json in an existing workspace without --out");
-      const productId = parse(id, first);
+      const productId = productOf(command, first);
       const { suppressionImport } = await import("./suppression-import.vibe");
       const workspace = new Workspace(path, !live);
       try { return suppressionImport(workspace, productId, second.slice(1)); }
@@ -526,7 +537,7 @@ module impl {
     }
     if (command === "suppression-export") {
       requireThat(existsSync(path), "Use suppression-export PRODUCT [JSON|@file] on an existing workspace");
-      const productId = parse(id, first);
+      const productId = productOf(command, first);
       const { suppressionExport } = await import("./suppression-export.vibe");
       const workspace = new Workspace(path, !live);
       try {
@@ -536,7 +547,7 @@ module impl {
     }
     requireThat(existsSync(path) && second !== undefined,
       "Use network-sync PRODUCT JSON|@file on an existing workspace");
-    const productId = parse(id, first);
+    const productId = productOf(command, first);
     const { networkSync } = await import("./network-sync.vibe");
     const workspace = new Workspace(path, !live);
     try {
@@ -553,12 +564,16 @@ module impl {
     const result = await application(w,key,value);
     if (result.reconciliation) return { op: result.op, preview: result.preview, acknowledged: result.acknowledged,
       reconciliation: result.reconciliation };
-    if (!out) return result;
+    const { role } = result.packet;
+    // spec/engine/applications.md, "Story: Record applications made elsewhere"
+    const record = { command: "apply", input: { op: "report", employer: role.employerLabel, role: role.title, url: role.applyUrl ?? role.posting },
+      after: "Once you send this application yourself, record it with apply so apply never applies to this opening again" };
+    if (!out) return { ...result, record };
     requireThat(result.acknowledged, "Review the application before exporting a private copy");
     const bytes = JSON.stringify(result.packet,null,2);
-    requireThat(beforeApplicationDeadline(result.packet.role.applicationDeadline ?? null, w.now()),
+    requireThat(beforeApplicationDeadline(role.applicationDeadline ?? null, w.now()),
       "The application deadline has passed");
-    return save(output(out,".json"), bytes);
+    return { ...save(output(out,".json"), bytes), record };
   }
 
   // spec/engine/index.md, "Story: Coordinate parallel agents"
@@ -584,7 +599,33 @@ module impl {
     }
   }
 
+  // spec/engine/setup.md, "No secret is ever asked or kept"
+  // spec/engine/applications.md, "Story: Answer a form from the owner's records"
+  // spec/engine/applications.md, "Story: Record applications made elsewhere"
+  // spec/engine/acquisition.md, "A second import keeps every status, note and history"
+  const ownerOnly: Readonly<Record<string, (op: unknown, value: object) => boolean>> = {
+    setup: op => op === "answer", answers: op => op === "profile" || op === "answer" || op === "draft",
+    apply: op => op === "mail" || op === "history", acquisition: (op, value) => op === "import" && "rows" in value,
+    gigs: () => false, openings: () => false,
+  };
+
+  async function ownerInput(command: string, second?: string): Promise<unknown> {
+    const value = second === undefined ? {} : json(second);
+    const fields = value !== null && typeof value === "object" && !Array.isArray(value) ? value : undefined;
+    const op = fields && "op" in fields ? fields.op : undefined;
+    if (!fields || !ownerOnly[command](op, fields)) return value;
+    const file = second?.startsWith("@") && second.length > 1 ? second.slice(1) : undefined;
+    const name = command + " " + (typeof op === "string" ? op : "");
+    requireThat(second === "-" || file,
+      "Keep " + name + " private: save the JSON in an owner-only file (chmod 600) and pass @file, or pipe it on stdin with -");
+    const { privateJson } = await import("./private-input.vibe");
+    return file ? privateJson(file, 8_000_000, "Use an owner-only file (chmod 600) of at most 8 MB for " + name) : value;
+  }
+
   function checkPrivateInput(file: string, command: string, second?: string, out?: string) {
+    // spec/engine/setup.md, "Story: Answer each setup question once"
+    if (Object.hasOwn(ownerOnly, command)) requireThat(existsSync(file),
+      "No workspace at " + file + ". Create the product first with create, or check --db");
     // spec/engine/index.md, "Preview qualification without changing the opportunity"
     // spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
     if (["opportunity-preview", "market-run"].includes(command)) requireThat(existsSync(file) && out === undefined &&
@@ -670,7 +711,7 @@ module impl {
       "Use problem-study PRODUCT @private.json with an existing workspace and no --out");
     const { privateJson } = await import("./private-input.vibe");
     const { problemStudy } = await import("./problem-study.vibe");
-    return problemStudy(path,!live,parse(id,first),privateJson(second.slice(1),16384,"Use an owner-only UTF-8 study file of at most 16 KiB"));
+    return problemStudy(path,!live,productOf("problem-study", first),privateJson(second.slice(1),16384,"Use an owner-only UTF-8 study file of at most 16 KiB"));
   }
 
   async function employerCommand(command: "market-gaps" | "employer-evidence" | "shortlist-match" | "shortlist-contacts" | "buyer-queue", first: string | undefined,
@@ -679,7 +720,7 @@ module impl {
     const stdin = (command === "employer-evidence" || command === "market-gaps") && second === "-";
     requireThat(existsSync(path) && out === undefined && second && (stdin || (second.startsWith("@") && second.length > 1)),
       "Use " + command + " PRODUCT @private.json with an existing workspace and no --out");
-    const productId = parse(id, first);
+    const productId = productOf(command, first);
     const { employerEvidence, marketGaps, matchShortlist } = await import("./market-run.vibe");
     const { privateJson } = await import("./private-input.vibe");
     const value = stdin ? json(second) : privateJson(second.slice(1), 16384, "Use an owner-only UTF-8 review file of at most 16 KiB");
@@ -725,7 +766,7 @@ module impl {
       // spec/engine/applications.md, "Story: Answer a form from the owner's records"
       case "answers": {
         const { answersCommand } = await import("./answers.vibe");
-        return answersCommand(w, key, value);
+        return answersCommand(w, key, value, process.stdin.isTTY && process.stderr.isTTY ? "terminal" : "agent");
       }
       // spec/engine/applications.md, "Story: Queue an opening once"
       case "openings": {
@@ -738,13 +779,14 @@ module impl {
         return gigs(w, key, value);
       }
       // spec/engine/acquisition.md, "Story: Grow a network for a brand"
+      // spec/engine/acquisition.md, "Only the workspace operator at a terminal acts as the owner"
       case "acquisition": {
         const { acquisitionCommand } = await import("./brand-acquisition.vibe");
-        return acquisitionCommand(w, key, value);
+        return acquisitionCommand(w, key, value, process.stdin.isTTY && process.stderr.isTTY ? "terminal" : "agent");
       }
       // spec/engine/setup.md, "Story: Answer each setup question once"
       case "setup": {
-        const { setupCommand } = await import("./setup.vibe");
+        const { setupCommand } = await import("./setup-command.vibe");
         return setupCommand(w, key, value);
       }
     }
@@ -790,8 +832,8 @@ module impl {
     checkPrivateInput(file, command, second, out);
     // spec/engine/index.md, "One canonical sender belongs to a single account and product"
     requireThat(existsSync(file) || command === "create", "No ledger at " + resolve(file) + ". Check --db, --live and the folder, or start one with create");
-    if (command === "candidate-review") return candidateCommand(file, !live, parse(id, first), second, out);
-    if (command === "opportunity-preview") return previewOpportunity(file, !live, parse(id, first), json(second));
+    if (command === "candidate-review") return candidateCommand(file, !live, productOf(command, first), second, out);
+    if (command === "opportunity-preview") return previewOpportunity(file, !live, productOf(command, first), json(second));
     const w = new Workspace(file, !live);
     try {
       if (command === "portfolio") return await portfolioCommand(w, first, out);
@@ -800,7 +842,7 @@ module impl {
         const made = w.create(json(first), second === undefined ? undefined : json(second));
         return { ...made, ledger: resolve(file), ...(empty ? { started: "A new ledger. Keep every live product in one ledger." } : {}) };
       }
-      const key = parse(id, first);
+      const key = productOf(command, first);
       if (command === "tools") return await assistantCommand(w, key, second, out);
       // spec/engine/index.md, "Story: Find openings"
       if (command === "role-review") {
@@ -826,7 +868,7 @@ module impl {
         const { meetingInput, meetingReview } = await import("./meeting-review.vibe");
         return meetingReview(w, key, second === undefined ? undefined : meetingInput(second.slice(1)));
       }
-      const value = second === undefined ? {} : json(second);
+      const value = Object.hasOwn(ownerOnly, command) ? await ownerInput(command, second) : second === undefined ? {} : json(second);
       switch (command) {
         case "mail-send": {
           const { sendMail } = await import("./mail.vibe");
@@ -1051,12 +1093,36 @@ module impl {
     }
   }
 
+  // spec/engine/applications.md, "Story: Never apply twice"
+  // spec/engine/applications.md, "The switches are the owner's"
+  const refusals: Readonly<Record<string, string>> = {
+    ownerSaysItWentThrough: "Only an application whose result is unknown (Uncertain) can be settled",
+    ownerSaysItDidNot: "Only an application whose result is unknown (Uncertain) can be settled",
+    answer: "Only an application that needs answers (NeedsAnswers) goes back to the queue with answered",
+    requeue: "Only an opening held as a possible duplicate (Blocked) can be requeued",
+    finishByHand: "Only an application waiting for the owner (ForOwner) can be finished by hand",
+    employerConfirms: "Only an application on record (Submitted or ByOwner) can be confirmed",
+    reportExternal: "This opening is already on record or an agent is working on it",
+    turnLiveOn: "The live switch is already on", turnLiveOff: "The live switch is already off",
+    pauseQueue: "Applications are already paused", resumeQueue: "Applications are not paused",
+    setLimit: "Choose a daily limit no lower than today's sends, at most 200 and different from the current one",
+    importHistory: "Earlier applications are already imported",
+  };
+
+  function plainError(error: unknown) {
+    if (!(error instanceof Error)) return "Command failed";
+    const refused = error instanceof OpeningRefusal ? /^Refused (\w+) from (\w+)$/u.exec(error.message) : null;
+    const sentence = refused ? refusals[refused[1]] : undefined;
+    if (refused && sentence) return sentence + (refused[2] === "Found" ? "." : "; this one is " + refused[2] + ".");
+    return error.message.slice(0,1200);
+  }
+
   export async function runMain() {
     try {
       const result = await execute(process.argv.slice(2));
       if (result !== undefined) process.stdout.write((typeof result === "string" ? result : JSON.stringify(result,null,2)) + "\n");
     } catch (error) {
-      const message = error instanceof Error ? error.message.slice(0,1200) : "Command failed";
+      const message = plainError(error);
       process.stderr.write(JSON.stringify({ error:message }) + "\n");
       process.exitCode = 1;
     }

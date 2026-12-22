@@ -137,7 +137,7 @@ export function site(role: Opening) {
   }
 }
 
-export function sameOpening(role: Opening, prior: Opening) {
+export function sameWatchedOpening(role: Opening, prior: Opening) {
   const board = site(prior);
   const code = postingId(role);
   const linked = [role.url, role.applyUrl].some(url => !!url && (url === prior.url || url === prior.applyUrl));
@@ -196,7 +196,7 @@ export function watchGate(readings: Readings, role: Opening, prior: ReturnType<t
   for (const [key, group] of readings.peers) for (const { board, state } of group) {
     for (const { job } of state.baseline?.entries ?? []) {
       const listing = { provider: board.provider, board: board.board, region: board.region, id: job.id, url: job.url, applyUrl: job.applyUrl };
-      if (sameOpening(listing, role)) identify(key, fingerprint(postingId(listing)));
+      if (sameWatchedOpening(listing, role)) identify(key, fingerprint(postingId(listing)));
     }
   }
   const [identity] = candidates.values();

@@ -2203,6 +2203,42 @@ pure def lawNoRestrictedFollowUp(authorized: bool, busy: bool, dated: bool): boo
   agendaContact(true, authorized, busy, dated) == "restricted"
 ```
 
+### The queue shows every application, gig and brand item waiting on the owner
+
+An application waits on the owner exactly when the owner has a move on it: finish one only the owner can
+send, answer a missing fact, settle a click with no answer, or clear or keep a possible duplicate.
+Openings queued or prepared show once, as work for the owner's next run. A drafted answer, letter or reply
+waits until the owner approves its current version. A gig waits while a package
+change awaits approval, a proposal is drafted and unsent, or a received payment lacks proof. A gig the
+owner has not skipped also waits before its contract while its low profit is not accepted, and before its
+proposal while red flags other than low profit put it up for review. Brand work
+waits while acquisition is paused or blocked, today's invites are used up, a post is in review or a
+resource awaits approval. Open setup questions show while an application needs answers, once the
+product has gigs or brand work, or once the owner has begun setup. Each item points to the private report
+that holds its ID and names the owner's command; the queue itself acts on nothing.
+
+```quint
+pure def gigWaitsOnOwner(stage: str, skipped: bool, flagged: bool, lowProfit: bool, accepted: bool): str =
+  if (skipped or not(stage == "research" or stage == "proposed")) "none"
+  else if (lowProfit and not(accepted)) "gig-low-profit"
+  else if (flagged and stage == "research") "gig-review"
+  else "none"
+
+pure def setupShown(openQuestions: int, inUse: bool): bool = openQuestions > 0 and inUse
+
+pure def lawUnacceptedLowProfitWaitsOnTheOwner(flagged: bool): bool =
+  gigWaitsOnOwner("research", false, flagged, true, false) == "gig-low-profit"
+    and gigWaitsOnOwner("proposed", false, flagged, true, false) == "gig-low-profit"
+
+pure def lawAContractedOrSkippedGigNeverWaits(gigStep: str, flagged: bool, lowProfit: bool, accepted: bool): bool =
+  ((gigStep == "hired" or gigStep == "paid" or gigStep == "lost") implies gigWaitsOnOwner(gigStep, false, flagged, lowProfit, accepted) == "none")
+    and gigWaitsOnOwner(gigStep, true, flagged, lowProfit, accepted) == "none"
+
+pure val gigStepValues = Set("research", "proposed", "hired", "paid", "lost")
+
+pure def lawNoSetupItemWithoutAnOpenQuestion(inUse: bool): bool = not(setupShown(0, inUse))
+```
+
 ### An answer covers only the human messages recorded before it
 
 A later human message makes an unreserved answer stale, so the message stays visible until a newer answer is
@@ -5021,6 +5057,11 @@ pure def lawPursuedPostingCannotMove(reviewed: bool): bool =
 Evidence is a direct or transferable example quoted from the posting and anchored in approved experience, or a
 quoted gap that claims no experience. An application needs one available opening in an operating job search
 and at least one example. Export needs the applicant's approval of the exact preview.
+
+`application` prepares this owner-reviewed packet and never sends it; `apply` in
+[Applications and proposals](./applications.md) queues and submits openings behind the owner's switches.
+The packet's output names the `apply` report that records a hand-sent application, so `apply` never
+applies to that opening again.
 
 ```quint
 pure def applicationEvidence(kind: str, quoted: bool, anchored: bool, approved: bool): bool =
