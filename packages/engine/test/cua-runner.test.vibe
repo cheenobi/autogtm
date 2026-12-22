@@ -780,6 +780,9 @@ module t {
         expect(netProfile.profileDir.startsWith(netProfile.profileRoot + sep)).toBe(true);
         expect(alphaProfile.profileDir.startsWith(alphaProfile.profileRoot + sep)).toBe(true);
         expect(netProfile.profileRoot).toBe(alphaProfile.profileRoot);
+        const moved = resolveProductBrowserProfile(w, networkId, "x", netAcc, { profileRoot: join(tempDir(), "moved.profiles") });
+        expect(moved.profileDir).not.toBe(netProfile.profileDir);
+        expect(moved.profileDigest).toBe(netProfile.profileDigest);
         expect(netProfile.singleAccountRequired).toBe(true);
         expect(netProfile.expectedAccount).toBe("@ntwrk_party");
         expect(netProfile.expectedHandle).toBe("ntwrk_party");

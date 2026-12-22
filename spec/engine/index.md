@@ -284,6 +284,19 @@ pure val isolatedValues = Set(
 )
 ```
 
+### A site's prepared replies belong to that site's own product
+
+Some commands write replies and join links for one named group of sites. They work only for a product whose own
+website is one of those sites. Any other product is refused, so its accounts never carry another product's
+promotion.
+
+```quint
+pure def preparedReplyAllowed(sourceBrand: str, siteBrands: List[str]): bool = siteBrands.includes(sourceBrand)
+
+pure def lawOtherProductsNeverCarryPreparedReplies(sourceBrand: str, targetBrand: str): bool =
+  preparedReplyAllowed(sourceBrand, List(targetBrand)) == (sourceBrand == targetBrand)
+```
+
 ## Story: Research markets
 
 > As a researcher, I want page observations with sources that keep observed
