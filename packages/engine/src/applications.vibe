@@ -265,7 +265,7 @@ module impl {
 
   // spec/engine/applications.md, "Only an application form is filled and clicked"
   function applicationForm(url: string, page: FormPage) {
-    const known = [siteOf(url), siteOf(page.url)].some(host => systems.some(name => host === name || host.endsWith("." + name)));
+    const known = [siteOf(url), siteOf(page.url)].some(onSystem);
     const resume = page.fields.some(field => field.kind === "file" && field.upload === "resume");
     const asks = (pattern: RegExp) => page.fields.some(field => field.kind !== "file" && pattern.test(field.label));
     return isApplicationForm(known, resume, asks(/\bname\b/iu) && asks(/\be-?mail\b/iu), page.hasSubmit);
@@ -330,7 +330,7 @@ module impl {
         ...(requisition ? { requisition } : {}), ...(profile ? { profile } : {}), ...(postedAt === undefined ? {} : { postedAt }),
         ...(agency ? { agency } : {}), ...(payText ? { payText } : {}),
         canonical: judged.canonical, relevance: judged.relevance, state: ownState(next),
-        ...(why ? { reason: brief("Only the owner can send this: " + why) } : stop ? { reason: brief(stop.why) } : {}), created: at, updated: at,
+        ...(why ? { reason: brief((maybe ? mayRepeat(input.employer) + ". " : "") + "Only the owner can send this: " + why) } : stop ? { reason: brief(stop.why) } : {}), created: at, updated: at,
       }), at, "discover");
       return { op: "add" as const, added: true, id: input.id, relevance: judged.relevance, ownerOnly: why ?? null, possibleDuplicate: maybe, backed: next.backed,
         ...(stop && !why ? { waitsFor: stop.why } : {}) };
@@ -354,13 +354,15 @@ module impl {
   }
 
   // spec/engine/applications.md, "Each posting at a staffing agency is its own opening, whatever its title"
+  const mayRepeat = (employer: string) => "May be the application on record at " + employer;
+  const onSystem = (host: string) => systems.some(name => host === name || host.endsWith("." + name));
   const agencyPostings = (titled: readonly OpeningRow[]) => titled.filter(item => linked(item) && item.agency);
 
   function suspect(store: Store, rows: readonly OpeningRow[], at: number) {
     for (const row of rows) {
       if (!canSuspectDuplicate(machineState(row, store.switches(), store.operational()))) continue;
       move(store, row.id, { type: "suspectDuplicate" }, at, row.state.stage === "Submitting" || row.state.stage === "Uncertain" ? {} :
-        { reason: brief("May be the application on record at " + row.employer + (row.state.stage === "ForOwner" && row.reason ? ". " + row.reason : "")) });
+        { reason: brief(mayRepeat(row.employer) + (row.state.stage === "ForOwner" && row.reason ? ". " + row.reason : "")) });
     }
   }
 
@@ -379,12 +381,12 @@ module impl {
     const titled = !row && entry.employer && entry.role ? rows.filter(item => employerKey(item.employer) === employer && (!known || linked(item)) &&
       mayBeTheOpeningByTitle(roleKey(item.role) === role, ...atAgency(named, item), canonical !== undefined && linked(item))) : [];
     const mayBe = agencyPostings(titled);
-    const agency = known ?? mayBe.find(item => !canonical || siteOf(item.url) === siteOf(canonical))?.agency;
+    const agency = known ?? mayBe.find(item => !canonical || (siteOf(item.url) === siteOf(canonical) && !onSystem(siteOf(canonical))))?.agency;
     row ??= titled.filter(item => !mayBe.includes(item))
       .sort((a, b) => Number(a.state.sent > 0) - Number(b.state.sent > 0) || b.created - a.created).at(0);
     const sentAt = Math.min(entry.appliedAt ?? at, at);
     const reason = "Applied elsewhere (" + how + ")";
-    if (canonical || !row) suspect(store, mayBe, at);
+    if (canonical || !row || how !== "history import") suspect(store, mayBe, at);
     if (row) {
       const stage = row.state.stage;
       if (isOnRecord(stage)) return { id: row.id, recorded: false, created: false, stage };
@@ -778,7 +780,7 @@ module impl {
     requireThat(deps?.site?.signIn, "A sign-in needs the workspace's browser");
     await deps.site.signIn(row.url, kind);
     return { op: "sign-in" as const, id: row.id, account: kind,
-      next: { op: state.stage === "Blocked" ? "status" as const : state.stage !== "ForOwner" || canSignedIn(state) ? "signed-in" as const : "prefill" as const,
+      next: state.stage === "Blocked" ? { op: "status" as const } : { op: state.stage !== "ForOwner" || canSignedIn(state) ? "signed-in" as const : "prefill" as const,
         id: row.id } };
   }
 

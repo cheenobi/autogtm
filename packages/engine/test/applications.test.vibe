@@ -656,6 +656,23 @@ module t {
     await own({ op: "requeue", id: "cleared" });
     expect(await call({ op: "report", employer: "Initech", role: "Editor", url: "https://initech.example/jobs/1" })).toMatchObject({ recorded: false });
     expect(row("cleared").state).toMatchObject({ stage: "Queued", possibleDuplicate: true, cleared: false });
+    await call({ op: "run" });
+    await own({ op: "requeue", id: "cleared" });
+    await call({ op: "history", csv: "employer,role,url,applied date\nInitech,Editor,,2026-01-03" });
+    expect(row("cleared").state.cleared).toBe(true);
+    expect(await call({ op: "report", employer: "Initech", role: "Editor" })).toMatchObject({ recorded: false });
+    expect(row("cleared").state.cleared).toBe(false);
+    await call({ op: "switch", agencies: [] });
+    await job("known", "Pied Piper", "Editor", { agency: "Aquent", url: link(96) });
+    await call({ op: "report", employer: "Pied Piper", role: "Editor" });
+    expect(await job("found-later", "Pied Piper", "Editor", { agency: "Aquent", url: link(95) })).toMatchObject({ added: true, possibleDuplicate: true });
+    await call({ op: "run" });
+    expect(row("found-later")).toMatchObject({ state: { stage: "ForOwner" }, reason: expect.stringMatching(/^May be the application on record at Pied Piper\. Only the owner/u) });
+    await call({ op: "switch", agencies: ["Aquent", "Agency X"] });
+    const shared = "https://job-boards.greenhouse.io/";
+    await job("x1", "Soylent", "Editor", { agency: "Agency X", url: shared + "x/jobs/1" });
+    await call({ op: "report", employer: "Soylent", role: "Editor", url: shared + "acme/jobs/5" });
+    expect(await job("x2", "Soylent", "Editor", { agency: "Agency X", url: shared + "x/jobs/2" })).toMatchObject({ added: false });
 
     for (const n of [71, 72]) await job("m" + n, "Aquent", "Animator", { agency: "Aquent", url: link(n) });
     const mailed = await call({ op: "mail", messages: [{ from: "Aquent Careers <noreply@greenhouse.io>", subject: "Your application at Aquent for Animator",
@@ -693,6 +710,7 @@ module t {
     await call({ op: "run" });
     expect(row("twice").state.stage).toBe("Blocked");
     expect(await own({ op: "sign-in", id: "twice" })).toMatchObject({ next: { op: "status" } });
+    expect(await own({ op: "status" })).toMatchObject({ op: "status" });
     await goLive();
     await own({ op: "finish", id: "agencys" });
     await expect(own({ op: "sign-in", id: "agencys" })).rejects.toThrow("already sent or closed");
