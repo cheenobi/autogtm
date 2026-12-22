@@ -35,7 +35,7 @@
       ],
       "status": "verified",
       "contractHash": "673feb1390a799e1ee989f76c9afd529de69cf111a0a5c43a2a22110fd473311",
-      "verifiedAt": "2026-12-22T07:34:47.318Z",
+      "verifiedAt": "2026-12-22T09:37:50.506Z",
       "verifiedEndpoints": [
         "GET /posting-api/job-board/example"
       ],
@@ -396,7 +396,7 @@
       ],
       "status": "verified",
       "contractHash": "673feb1390a799e1ee989f76c9afd529de69cf111a0a5c43a2a22110fd473311",
-      "verifiedAt": "2026-12-22T07:34:45.601Z",
+      "verifiedAt": "2026-12-22T09:37:50.064Z",
       "verifiedEndpoints": [
         "GET /v1/boards/open/jobs"
       ],
@@ -606,7 +606,7 @@
         "packages/engine/fixtures/launch/apollo.json"
       ],
       "status": "unverified",
-      "contractHash": "d1a97c993ec125ebda48f1cbfcc850a8c6aecb5cbaea2b254550cfa00519df95",
+      "contractHash": "8fcf0148db7f695148f34027dff7e901f0867abeb38ff3ec0e493d3398074245",
       "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
       "startCommand": "node packages/emulators/service.mjs lab",
       "port": 47850,
@@ -627,7 +627,7 @@
       ],
       "status": "verified",
       "contractHash": "673feb1390a799e1ee989f76c9afd529de69cf111a0a5c43a2a22110fd473311",
-      "verifiedAt": "2026-12-22T07:34:46.347Z",
+      "verifiedAt": "2026-12-22T09:37:50.284Z",
       "verifiedEndpoints": [
         "GET /v0/postings/example"
       ],
