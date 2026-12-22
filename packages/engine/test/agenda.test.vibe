@@ -8,6 +8,11 @@ module t {
   import { adResults } from "../src/ad-results.vibe";
   import { agenda } from "../src/agenda.vibe";
   import { analyticsCommand } from "../src/analytics.vibe";
+  import { applications } from "../src/applications.vibe";
+  import { acquisitionCommand } from "../src/brand-acquisition.vibe";
+  import type { FormSite, Planner } from "../src/form-site.vibe";
+  import { gigs } from "../src/gigs.vibe";
+  import { setupCommand } from "../src/setup-command.vibe";
   import { registerAsset } from "../src/assets.vibe";
   import { day } from "../src/contacts.vibe";
   import { reserve } from "../src/dispatch.vibe";
@@ -542,6 +547,106 @@ module t {
     expect(agenda(w, "product", { group: "pipeline" }).items.map(item => item.reason)).toEqual(["qualification-gap", "opportunity-review"]);
     w.run("product", "stage", { id: "other", stage: "lost", evidence });
     expect(agenda(w, "product", { group: "pipeline" }).items.map(item => item.reason)).toEqual(["qualification-gap"]);
+  });
+
+  // spec/engine/index.md, "The queue shows every application, gig and brand item waiting on the owner"
+  // spec/engine/applications.md, "Story: Never apply twice"
+  // spec/engine/gigs.md, "Story: Propose for a gig"
+  // spec/engine/gigs.md, "Story: Count money received"
+  // spec/engine/acquisition.md, "Story: Plan content for a brand"
+  // spec/engine/setup.md, "Story: Answer each setup question once"
+  test("lists held duplicates, gig decisions, brand reviews and open setup for the owner with pointers to each record", async () => {
+    const { w, next } = setup({ channels: ["email"] });
+    const owned = new Set(["opening-Blocked", "opening-ForOwner", "openings-queued", "gig-approval", "proposal-draft", "gig-low-profit",
+      "gig-review", "payment-unverified", "brand-linkedin-block", "brand-post-review", "setup-open"]);
+    const mine = () => next({ limit: 100 }).items.filter(item => owned.has(item.reason));
+    const find = (reason: string) => mine().find(item => item.reason === reason);
+    const resolve = (value: unknown, pointer: string) => pointer.split("/").slice(1).reduce<unknown>((at, key) =>
+      at !== null && typeof at === "object" ? (Object.entries(at).find(([name]) => name === key) ?? [])[1] : undefined, value);
+    const idAt = (value: unknown, pointer: string) => S.decodeUnknownSync(S.Struct({ id: S.String }), { onExcessProperty: "ignore" })(resolve(value, pointer)).id;
+    expect(S.decodeUnknownSync(S.Struct({ open: S.Number }), { onExcessProperty: "ignore" })(setupCommand(w, product, { op: "questions" })).open).toBeGreaterThan(0);
+    expect(mine()).toEqual([]);
+
+    const fields = [{ key: "name", label: "Full name", kind: "text" as const, required: true, options: [] },
+      { key: "resume", label: "Resume", kind: "file" as const, required: false, options: [], upload: "resume" as const }];
+    const site: FormSite = {
+      read: url => Promise.resolve({ url, fields, hasSubmit: true }),
+      fill: (_url, values) => Promise.resolve({ readBack: true, shown: values,
+        click: () => Promise.resolve({ confirmed: false, captcha: false, code: false, invalid: false }),
+        hold: () => Promise.resolve(), close: () => Promise.resolve() }),
+      close: () => Promise.resolve(),
+    };
+    const planner: Planner = () => ({ values: { name: "Sam Example" }, missing: [] });
+    const apply = (value: unknown) => applications(w, product, value, { site, planner });
+    for (const role of ["Editor", "Designer"]) await apply({ op: "report", employer: "Initech", role, url: "https://initech.example/" + role });
+    const job = (id: string, employer: string, extra: Record<string, unknown> = {}) => apply({ op: "add", id, kind: "job",
+      url: "https://boards.example/" + id, employer, role: "Technical Writer", source: "greenhouse", titleBps: 9000, descriptionBps: 8000, resumeBps: 7000, ...extra });
+    expect(await job("dup", "Initech")).toMatchObject({ possibleDuplicate: true });
+    await job("plain", "Globex");
+    await job("owner", "Hooli", { ownerOnly: "LinkedIn Easy Apply" });
+    expect(await apply({ op: "run" })).toMatchObject({ worked: expect.arrayContaining([expect.objectContaining({ id: "dup", stage: "Blocked" })]) });
+    const held = find("opening-Blocked");
+    expect(held).toMatchObject({ group: "pipeline", blocked: true,
+      next: { command: "apply", input: { op: "status" }, detail: { command: "apply", fields: ["op", "id"] } } });
+    const status = await apply({ op: "status" });
+    expect(idAt(status, held?.next.pointer ?? "")).toBe("dup");
+    expect(idAt(status, find("opening-ForOwner")?.next.pointer ?? "")).toBe("owner");
+    expect(find("openings-queued")).toMatchObject({ gaps: 1, next: { command: "apply", input: { op: "status" }, pointer: "/openings" } });
+    expect(find("setup-open")).toBeUndefined();
+    expect(await apply({ op: "requeue", id: "dup" })).toMatchObject({ stage: "Queued" });
+    expect(find("opening-Blocked")).toBeUndefined();
+    expect(find("openings-queued")).toMatchObject({ gaps: 2 });
+
+    const gig = <T,>(value: unknown) => gigs(w, product, value) as T;
+    gig({ op: "catalog", services: [{ id: "audio-walk", category: "audio", name: "Audio walk", description: "A recorded walk with its script.",
+      tags: ["audio", "walk"], faqs: [], packages: { basic: { priceCents: 20000, deliveryDays: 5, revisions: 1, includes: ["one walk"] } } }] });
+    gig({ op: "settings", by: "owner", thresholds: { audio: 5000 } });
+    gig({ op: "claim", by: "owner", text: "The studio recorded the Harbor Market audio walk.", source: "Portfolio page", engagement: "own_work", services: ["audio-walk"] });
+    const low = gig<{ gig: { id: string } }>({ op: "add", url: "https://fiverr.com/brief/1", text: "Record a three-minute audio walk with field sound.",
+      budget: 200, hourBreakdown: { production: 8, communication: 2 } }).gig;
+    const flagged = gig<{ gig: { id: string } }>({ op: "add", url: "https://contra.com/x/2", text: "Audio walk wanted. Pay in crypto, unlimited revisions.",
+      title: "Crypto walk" }).gig;
+    const change = gig<{ approval: { id: string } }>({ op: "package", service: "audio-walk", tier: "basic", change: { priceCents: 25000 } }).approval;
+    const { proposal } = gig<{ proposal: { id: string } }>({ op: "propose", gig: low.id });
+    const gigStatus = () => gigs(w, product, { op: "status" });
+    expect(idAt(gigStatus(), find("gig-low-profit")?.next.pointer ?? "")).toBe(low.id);
+    expect(idAt(gigStatus(), find("gig-review")?.next.pointer ?? "")).toBe(flagged.id);
+    expect(idAt(gigStatus(), find("gig-approval")?.next.pointer ?? "")).toBe(change.id);
+    expect(idAt(gigStatus(), find("proposal-draft")?.next.pointer ?? "")).toBe(proposal.id);
+    expect(find("gig-low-profit")).toMatchObject({ next: { command: "gigs", input: { op: "status" }, detail: { command: "gigs", fields: ["op", "id", "lowProfitAccepted"] } } });
+    expect(find("setup-open")).toMatchObject({ group: "setup", next: { command: "setup", input: { op: "questions" }, pointer: "/groups" } });
+    gig({ op: "approve", by: "owner", id: change.id });
+    gig({ op: "update", id: flagged.id, status: "skipped" });
+    gig({ op: "send", by: "owner", id: proposal.id, approved: true, confirmation: "Fiverr: offer sent" });
+    expect(() => gigs(w, product, { op: "response", id: proposal.id, outcome: "hired", amountCents: 20000 })).toThrow("accept the low profit");
+    expect(find("gig-low-profit")).toBeDefined();
+    gig({ op: "update", by: "owner", id: low.id, lowProfitAccepted: true });
+    const { project } = gig<{ project: { id: string } }>({ op: "response", id: proposal.id, outcome: "hired", amountCents: 20000 });
+    gig({ op: "payment", project: project.id, grossCents: 10000, externalId: "fv-1", status: "received" });
+    const unproved = gig<{ payment: { id: string } }>({ op: "payment", project: project.id, grossCents: 5000, status: "received" }).payment;
+    expect(mine().map(item => item.reason).filter(reason => reason.startsWith("gig") || reason.startsWith("pro") || reason.startsWith("pay")))
+      .toEqual(["payment-unverified"]);
+    expect(idAt(gigStatus(), find("payment-unverified")?.next.pointer ?? "")).toBe(unproved.id);
+
+    const brand = (value: Record<string, unknown>) => acquisitionCommand(w, product, value);
+    const post = S.decodeUnknownSync(S.Struct({ id: S.String }), { onExcessProperty: "ignore" })(
+      brand({ op: "post", by: "agent", idea: "What a venue walk teaches", audience: "exec",
+        linkedinDraft: "Three things a venue walk teaches a team.", xDraft: "A venue walk, in three lessons." }));
+    brand({ op: "post-action", by: "agent", id: post.id, act: "submit" });
+    brand({ op: "block", by: "agent", what: "LinkedIn asked to verify the account" });
+    expect(find("brand-linkedin-block")).toMatchObject({ group: "safety", blocked: true, next: { command: "acquisition", input: { op: "overview" } } });
+    const overview = brand({ op: "overview" });
+    expect(idAt(overview, find("brand-post-review")?.next.pointer ?? "")).toBe(post.id);
+    expect(() => brand({ op: "post-action", by: "agent", id: post.id, act: "approve" })).toThrow(/Only the owner approves/u);
+    expect(find("brand-post-review")).toBeDefined();
+    acquisitionCommand(w, product, { op: "post-action", by: "owner", id: post.id, act: "approve" }, "terminal");
+    acquisitionCommand(w, product, { op: "unblock", by: "owner" }, "terminal");
+    expect(find("brand-post-review")).toBeUndefined();
+    expect(find("brand-linkedin-block")).toBeUndefined();
+
+    setupCommand(w, product, { op: "finish" });
+    expect(find("setup-open")).toBeUndefined();
+    expect(JSON.stringify(next({ limit: 100 }))).not.toMatch(/https:|Initech|Hooli|crypto|venue walk/iu);
   });
 
   export const __loaded = true;

@@ -1,22 +1,28 @@
 // spec/engine/applications.md, "Story: Queue an opening once"
 module impl {
+  import { randomUUID } from "node:crypto";
+  import { basename } from "node:path";
   import { Schema as S } from "effect";
   import { lookAlikeForm, startOpeningsEmulator } from "../../emulators/openings/emulator.vibe";
   import {
-    canFindEmployerForm, canReportExternal, decodeEvent, heldOnlyForWantOfAForm, isOnRecord, mailMatches, mailScore, mayBeSentNow,
-    onlyOwnerAtDiscovery, priorHold, reachOf,
-    realSiteClickAllowed, reimportedAsSent, relevanceBps, sameOpening, scheduledMinimum, scheduleWait, siteNeedsOwner, submitOutcome,
-    wantedBps, worthQueueing, type Event, type Opening, type Reach, type Stage,
+    canClosePosting, canFindEmployerForm, canReportExternal, closesAfterFailures, dayStarts, decodeEvent, heldOnlyForWantOfAForm, isApplicationForm,
+    isOnRecord, mailCounts, mailMatchesAmong, mailScore, mayBeSentNow, mayHaveGoneOut, onlyOwnerAtDiscovery, outcomeEvent, prefillable, priorHold,
+    queuedHere, reachOf, realSiteClickAllowed, reimportedAsSent, relevanceBps, replyAction, runHolds, runLeaseMinutes, runMayStart, sameOpening,
+    scheduledMinimum, scheduleWait, siteNeedsOwner, submitOutcome, wantedBps, worthQueueing, type Event, type Opening, type Reach, type Stage,
   } from "../gen/engine__applications.store.ts";
-  import { planner } from "./answers.vibe";
+  import { planner, turnAway } from "./answers.vibe";
+  import { active } from "./authority.vibe";
   import type { Workspace } from "./engine.vibe";
-  import { noApplicationForm, type FormPage, type FormSite, type Plan, type Planner, type SubmitResult } from "./form-site.vibe";
+  import {
+    noApplicationForm, type FormPage, type FormSite, type Plan, type Planner, type Prepared, type Shown, type SubmitResult,
+  } from "./form-site.vibe";
   import { browserFormSite, loopbackHttp } from "./forms.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import {
-    boardScoped, boardSlug, canonicalUrl, employerKey, machineState, opening, openingSource, openingStore, OpeningRefusal, ownState, roleKey,
-    step, utcDay, type OpeningRow, type Schedule, type Switches,
+    boardScoped, boardSlug, canonicalUrl, employerKey, machineState, opening, openingSource, openingStore, OpeningRefusal, ownerDay, ownState,
+    roleKey, step, type OpeningRow, type Schedule, type Switches,
   } from "./opening-store.vibe";
+  import { parseOp } from "./op-input.vibe";
   import { openingsCommand, type Posting } from "./openings.vibe";
   import { amount, id, label } from "./records.vibe";
 
@@ -26,8 +32,9 @@ module impl {
   const addInput = S.Struct({
     op: S.Literal("add"), id, kind, url: label, employer: label, role: label, requisition: opt(label), profile: opt(id),
     source: label, postedAt: opt(amount), titleBps: bps, descriptionBps: bps, resumeBps: bps, excluded: opt(S.Boolean),
-    minimum: opt(bps), ageDays: opt(amount), ownerOnly: opt(label), agency: opt(label),
+    minimum: opt(bps), ageDays: opt(amount), ownerOnly: opt(label), agency: opt(label), payText: opt(label),
   });
+  const noEarlierApplications = "I HAVE NO EARLIER APPLICATIONS";
   const message = S.Struct({
     from: label, subject: S.String.check(S.isMaxLength(2000)), body: S.String.check(S.isMaxLength(200000)), to: opt(label),
   });
@@ -36,81 +43,113 @@ module impl {
     by: opt(S.Literals(["owner", "browser"])),
   };
   const hour = (minimum: number, maximum: number) => S.Int.check(S.isBetween({ minimum, maximum }));
+  const switchInput = S.Struct({ op: S.Literal("switch"), live: opt(S.Union([S.Literal("SUBMIT LIVE"), S.Literal(false)])), pause: opt(S.Boolean),
+    limit: opt(S.Int.check(S.isBetween({ minimum: 0, maximum: 200 }))), agencies: opt(S.Array(label).check(S.isMaxLength(100))) });
   const request = S.Union([
     addInput,
-    S.Struct({ op: S.Literal("switch"), live: opt(S.Union([S.Literal("SUBMIT LIVE"), S.Literal(false)])), pause: opt(S.Boolean),
-      limit: opt(S.Int.check(S.isBetween({ minimum: 0, maximum: 200 }))), agencies: opt(S.Array(label).check(S.isMaxLength(100))) }),
+    switchInput,
     S.Struct({ op: S.Literal("schedule"), days: S.Array(hour(0, 6)).check(S.isMaxLength(7)), fromHour: opt(hour(0, 23)), toHour: opt(hour(1, 24)),
       everyMinutes: opt(hour(1, 10080)), timeZone: opt(label), titles: opt(S.Array(label).check(S.isMaxLength(50))), minimum: opt(bps),
       sources: S.Array(S.Struct({ source: openingSource, board: opt(boardSlug) })).check(S.isMaxLength(25)) }),
     S.Struct({ op: S.Literal("tick"), limit: opt(S.Int.check(S.isGreaterThanOrEqualTo(1), S.isLessThanOrEqualTo(1000))) }),
     S.Struct({ op: S.Literal("export") }),
     S.Struct({ op: S.Literal("history"), csv: S.String.check(S.isMaxLength(5000000)) }),
+    S.Struct({ op: S.Literal("history"), none: S.Literal(noEarlierApplications) }),
     S.Struct({ op: S.Literal("report"), id: opt(id), ...elsewhere }),
     S.Struct({ op: S.Literal("run"), limit: opt(S.Int.check(S.isGreaterThanOrEqualTo(1), S.isLessThanOrEqualTo(1000))) }),
     S.Struct({ op: S.Literal("settle"), id, went: S.Boolean }),
-    S.Struct({ op: S.Literals(["requeue", "finish", "answered"]), id }),
+    S.Struct({ op: S.Literals(["requeue", "finish", "answered", "reopen", "prefill"]), id }),
     S.Struct({ op: S.Literal("confirm"), id, kind: S.Literals(["confirmation", "interview", "offer", "rejection"]) }),
     S.Struct({ op: S.Literal("mail"), messages: S.Array(message).check(S.isMaxLength(500)), address: opt(label) }),
     S.Struct({ op: S.Literal("status") }),
   ]);
   type AddInput = typeof addInput.Type;
-  type Store = ReturnType<typeof openingStore>;
-  type Change = Partial<Pick<OpeningRow, "url" | "sentAt" | "sentBy" | "outcome" | "payCents">> & { reason?: string | null };
+  type Store = ReturnType<typeof openingStore> & { operational(): boolean };
+  type Change = Partial<Pick<OpeningRow, "url" | "sentAt" | "sentBy" | "outcome" | "payCents" | "failures" | "evidence">> & { reason?: string | null };
   type Elsewhere = { id?: string; url?: string; employer?: string; role?: string; appliedAt?: number; kind?: "job" | "gig"; by?: string };
   export type Deps = { site?: FormSite; planner?: Planner };
 
   const dayMs = 86400000;
   const brief = (why: string) => why.replace(/\p{Cc}+/gu, " ").replace(/\s+/gu, " ").trim().slice(0, 300) || "No reason given";
   const siteOf = (url: string) => URL.parse(url)?.hostname.toLowerCase().replace(/^www\./u, "") ?? "";
-  const codesToday = (s: Switches, site: string, at: number) => (s.codes[site] ?? []).filter(t => utcDay(t) === utcDay(at)).length;
   const waiting: readonly Stage[] = ["ForOwner", "NeedsAnswers", "Uncertain", "Blocked"];
+  const leaseMs = runLeaseMinutes * 60000;
+  const systems = ["greenhouse.io", "lever.co", "ashbyhq.com", "smartrecruiters.com", "workable.com"];
+  const dayNumber = (day: string) => Math.floor(Date.parse(day + "T00:00:00Z") / dayMs);
+
+  // spec/engine/applications.md, "A workspace lockdown or a paused product stops every claim and click"
+  function storeOf(w: Workspace, productId: string): Store {
+    w.tables(productId);
+    return { ...openingStore(w.store, productId), operational: () => active(w.tables(productId), productId) };
+  }
+
+  // spec/engine/applications.md, "A site's human check goes to the owner and the click does not count for the day"
+  function codesToday(store: Store, site: string, at: number) {
+    const zone = store.schedule().timeZone;
+    return (store.switches().codes[site] ?? []).filter(t => ownerDay(t, zone) === ownerDay(at, zone)).length;
+  }
 
   function saveSwitches(store: Store, s: Switches, next: Opening, at: number, why: string, patch: Partial<Switches> = {}) {
     const updated: Switches = {
       ...s, live: next.live, paused: next.paused, history: next.history, countedToday: next.countedToday, dailyLimit: next.limit,
-      day: s.day || utcDay(at), ...patch,
+      day: s.day || ownerDay(at, store.schedule().timeZone), ...patch,
     };
     return fingerprint(updated) === fingerprint(s) ? s : store.setSwitches(updated, at, why);
   }
 
+  // spec/engine/applications.md, "A send given back never lowers another day's count"
   function move(store: Store, key: string, event: Event, at: number, change: Change = {}): OpeningRow {
     const row = store.rows.find(key);
     if (!row) throw new OpeningRefusal("Unknown opening " + key);
     const s = store.switches();
-    const next = step(machineState(row, s), event);
-    saveSwitches(store, s, next, at, event.type);
+    const before = machineState(row, s, store.operational());
+    const next = step(before, event);
+    const saved = saveSwitches(store, s, next, at, event.type);
+    const clickDay = before.clickedToday ? row.state.clickDay : saved.day;
     const { reason, ...rest } = change;
     const { reason: old, ...kept } = row;
     const note = reason === null ? undefined : reason === undefined ? old : brief(reason);
-    return store.rows.put(key, { ...kept, ...rest, ...(note ? { reason: note } : {}), state: ownState(next), updated: at }, at, event.type);
+    return store.rows.put(key, { ...kept, ...rest, ...(note ? { reason: note } : {}), state: ownState(next, clickDay), updated: at }, at, event.type);
   }
 
   // spec/engine/applications.md, "The switches are the owner's"
   function moveAll(store: Store, event: Event, at: number, patch: Partial<Switches> = {}) {
     const s = store.switches();
-    return saveSwitches(store, s, step(machineState(undefined, s), event), at, event.type, patch);
+    return saveSwitches(store, s, step(machineState(undefined, s, store.operational()), event), at, event.type, patch);
   }
 
-  const switchEvents = new Set<Event["type"]>(["turnLiveOn", "turnLiveOff", "pauseAll", "resumeAll", "newDay", "importHistory", "setLimit"]);
+  // spec/engine/applications.md, "No more sends count toward a day than its limit, and the count starts again at midnight"
+  function rollDay(store: Store, at: number) {
+    const s = store.switches();
+    const zone = store.schedule().timeZone;
+    const today = ownerDay(at, zone);
+    if (s.day && !dayStarts(dayNumber(s.day), dayNumber(today))) {
+      return s.zone === zone || (s.zone === undefined && zone === "UTC") ? s : store.setSwitches({ ...s, zone }, at, "zone");
+    }
+    const codes = Object.fromEntries(Object.entries(s.codes).map(([site, times]) => [site, times.filter(t => ownerDay(t, zone) === today)])
+      .filter(([, times]) => times.length));
+    const current = machineState(undefined, s, store.operational());
+    return saveSwitches(store, s, current.countedToday > 0 ? step(current, { type: "newDay" }) : current, at, "newDay", { day: today, zone, codes });
+  }
+
+  const agentEvents = new Set<Event["type"]>(["claim", "reserveForOwner", "listMissingFact", "recordsCoverTheForm", "formAsksMore", "rest",
+    "holdDuplicate", "clickSubmit", "siteConfirms", "siteChallenges", "siteStaysSilent", "processStops", "findEmployerForm", "closePosting"]);
 
   export function openingEvent(w: Workspace, productId: string, key: string, input: unknown) {
     const decoded = decodeEvent(input);
     if (!decoded.ok) throw new OpeningRefusal("Unknown opening event");
     const event = decoded.value;
-    requireThat(event.type !== "discover", "Add an opening to discover it");
-    w.tables(productId);
-    const store = openingStore(w.store, productId);
+    requireThat(agentEvents.has(event.type), "Only an agent's step on one opening goes through here: the owner's go through apply");
+    const store = storeOf(w, productId);
     return w.store.transaction(() => {
-      const at = w.now();
-      if (switchEvents.has(event.type)) moveAll(store, event, at);
-      else move(store, key, event, at);
-      return machineState(store.rows.find(key), store.switches());
+      move(store, key, event, w.now());
+      return machineState(store.rows.find(key), store.switches(), store.operational());
     });
   }
 
   // spec/engine/applications.md, "The same listing from another source is the same opening"
   // spec/engine/applications.md, "An opening is queued for the search profile it fits best"
+  // spec/engine/applications.md, "An earlier application to the same employer holds the opening"
   function judge(store: Store, input: AddInput, at: number) {
     const existing = store.rows.find(input.id);
     if (existing) return { duplicateOf: existing.id };
@@ -120,7 +159,7 @@ module impl {
     const twin = store.rows.list().find(row => {
       const sameRole = employerKey(row.employer) === employer && roleKey(row.role) === role;
       return sameOpening(row.canonical === canonical, sameRole && !!input.requisition && row.requisition === input.requisition,
-        sameRole, Math.max(0, Math.floor((at - row.created) / dayMs)), row.state.sent > 0);
+        sameRole, Math.max(0, Math.floor((at - row.created) / dayMs)), mayHaveGoneOut(machineState(row, store.switches())));
     });
     if (twin) return { duplicateOf: twin.id };
     const relevance = relevanceBps(input.titleBps, input.descriptionBps, input.resumeBps, input.excluded ?? false);
@@ -136,36 +175,52 @@ module impl {
   function mayDuplicate(store: Store, s: Switches, employer: string, role: string, at: number) {
     const rows = store.rows.list().filter(row => employerKey(row.employer) === employer);
     const when = (row: OpeningRow) => row.sentAt ?? row.updated;
-    const prior = rows.filter(row => row.state.sent > 0);
+    const prior = rows.filter(row => mayHaveGoneOut(machineState(row, s)));
     const recent = prior.filter(row => at - when(row) <= 30 * dayMs);
     const sameRole = prior.filter(row => roleKey(row.role) === role);
     const withoutRole = recent.filter(row => roleKey(row.role) === "");
     const holding = [...sameRole, ...withoutRole, ...(recent.length >= s.employerLimit ? recent : [])];
     const clearedAt = s.cleared[employer];
-    return priorHold(false, sameRole.length > 0, withoutRole.length > 0, recent.length, s.employerLimit,
+    return priorHold(sameRole.length > 0, sameRole.length > 0, withoutRole.length > 0, recent.length, s.employerLimit,
       holding.some(row => when(row) > (clearedAt ?? 0)), clearedAt !== undefined);
   }
 
+  // spec/engine/applications.md, "Only an application form is filled and clicked"
+  function applicationForm(url: string, page: FormPage) {
+    const known = [siteOf(url), siteOf(page.url)].some(host => systems.some(name => host === name || host.endsWith("." + name)));
+    const resume = page.fields.some(field => field.kind === "file" && field.upload === "resume");
+    const asks = (pattern: RegExp) => page.fields.some(field => field.kind !== "file" && pattern.test(field.label));
+    return isApplicationForm(known, resume, asks(/\bname\b/iu) && asks(/\be-?mail\b/iu), page.hasSubmit);
+  }
+
   // spec/engine/applications.md, "A listing is judged once and then queued"
-  function ownerReason(page: FormPage, plan?: Plan) {
-    const missing = !page.hasSubmit ? "The form has no submit button" : page.fields.length === 0 ? "The form has no fields" : undefined;
+  function ownerReason(url: string, page: FormPage, plan?: Plan) {
+    const missing = !page.hasSubmit ? "The form has no submit button" : page.fields.length === 0 ? "The form has no fields"
+      : !applicationForm(url, page) ? "The page is not an application form" : undefined;
     const wall = [page.ownerOnly, plan?.ownerOnly].find(why => why !== undefined && why !== noApplicationForm);
     return { why: page.ownerOnly ?? plan?.ownerOnly ?? missing,
       noForm: heldOnlyForWantOfAForm(missing !== undefined || page.ownerOnly === noApplicationForm, wall !== undefined) };
   }
 
-  const details = (row: { kind: "job" | "gig"; employer: string; role: string; url: string }) =>
-    ({ kind: row.kind, employer: row.employer, role: row.role, url: row.url });
+  const details = (row: { kind: "job" | "gig"; employer: string; role: string; url: string; profile?: string; payText?: string }) =>
+    ({ kind: row.kind, employer: row.employer, role: row.role, url: row.url, ...(row.profile ? { profile: row.profile } : {}),
+      ...(row.payText ? { payText: row.payText } : {}) });
 
   // spec/engine/applications.md, "A listing is judged once and then queued"
-  async function add(w: Workspace, store: Store, input: AddInput, deps?: Deps) {
+  // spec/engine/applications.md, "A gig proposal is never queued here"
+  async function add(w: Workspace, productId: string, store: Store, input: AddInput, deps?: Deps) {
+    requireThat(queuedHere(input.kind === "gig"),
+      "Send a gig proposal with the gigs command: its approval, claims, spending and overlap checks apply there");
     const first = w.store.transaction(() => judge(store, input, w.now()));
     if (!("canonical" in first)) return { op: "add" as const, added: false, ...first };
+    // spec/engine/applications.md, "An employer the owner never applies to, or a posting that pays below the floor, is turned away"
+    const away = turnAway(w, productId, input);
+    if (away) return { op: "add" as const, added: false, skipped: away };
     const reading = deps?.site && deps.planner ? await (async () => {
       const page = await deps.site?.read(input.url);
       requireThat(page && deps.planner, "Read the listing's form");
       const plan = deps.planner(page, details(input));
-      const owner = ownerReason(page, plan);
+      const owner = ownerReason(input.url, page, plan);
       return { ownerOnly: owner.why, noForm: owner.noForm, known: plan.missing.length === 0 };
     })() : undefined;
     return w.store.transaction(() => {
@@ -175,20 +230,20 @@ module impl {
       const s = store.switches();
       const site = siteOf(input.url);
       const other = input.ownerOnly ?? reading?.ownerOnly ??
-        (siteNeedsOwner(codesToday(s, site, at)) ? site + " asked for emailed codes three times today" : undefined);
-      const { requisition, profile, postedAt, agency } = input;
+        (siteNeedsOwner(codesToday(store, site, at)) ? site + " asked for emailed codes three times today" : undefined);
+      const { requisition, profile, postedAt, agency, payText } = input;
       // spec/engine/applications.md, "A staffing agency's opening is the owner's until the owner hands that agency to the agents"
       const handedOver = !!agency && (s.agencies ?? []).some(name => employerKey(name) === employerKey(agency));
       const onlyOwner = onlyOwnerAtDiscovery(other !== undefined, !!agency, handedOver);
       const why = other ?? (onlyOwner ? "the staffing agency " + agency + " applies through the owner until the owner hands it to the agents" : undefined);
       const maybe = mayDuplicate(store, s, employerKey(input.employer), roleKey(input.role), at);
       const noForm = heldOnlyForWantOfAForm(reading?.noForm ?? false, input.ownerOnly !== undefined || (!!agency && !handedOver));
-      const next = step(machineState(undefined, s),
+      const next = step(machineState(undefined, s, store.operational()),
         { type: "discover", onlyOwner, maybeDuplicate: maybe, known: reading?.known ?? false, noForm });
       store.rows.put(input.id, parse(opening, {
         id: input.id, kind: input.kind, url: input.url, employer: input.employer, role: input.role, source: input.source,
         ...(requisition ? { requisition } : {}), ...(profile ? { profile } : {}), ...(postedAt === undefined ? {} : { postedAt }),
-        ...(agency ? { agency } : {}),
+        ...(agency ? { agency } : {}), ...(payText ? { payText } : {}),
         canonical: judged.canonical, relevance: judged.relevance, state: ownState(next),
         ...(why ? { reason: brief("Only the owner can send this: " + why) } : {}), created: at, updated: at,
       }), at, "discover");
@@ -200,7 +255,7 @@ module impl {
   // spec/engine/applications.md, "A site's human check goes to the owner and the click does not count for the day"
   export function takeEmployerForm(w: Workspace, productId: string, key: string, posting: { url: string; applyUrl: string },
     reason: string): { moved: boolean; twin?: string } {
-    const store = openingStore(w.store, productId);
+    const store = storeOf(w, productId);
     return w.store.transaction(() => {
       const row = store.rows.find(key);
       if (!row || !canFindEmployerForm(machineState(row, store.switches()))) return { moved: false };
@@ -239,7 +294,7 @@ module impl {
     const link = canonical ?? "elsewhere:" + employer + "/" + role;
     const key = "elsewhere-" + fingerprint([link, employer, role]).slice(0, 16);
     const s = store.switches();
-    const found = step(machineState(undefined, s), { type: "discover", onlyOwner: false, maybeDuplicate: false, known: false, noForm: false });
+    const found = step(machineState(undefined, s, store.operational()), { type: "discover", onlyOwner: false, maybeDuplicate: false, known: false, noForm: false });
     const next = step(found, { type: "reportExternal" });
     store.rows.put(key, parse(opening, {
       id: key, kind: entry.kind ?? "job", url: entry.url ?? link, canonical: link, employer: entry.employer, role: entry.role,
@@ -306,7 +361,7 @@ module impl {
         rejected++;
       }
     }
-    requireThat(results.length > 0, "Import at least one earlier application with an employer and a role");
+    requireThat(results.length > 0, "Import at least one earlier application with an employer and a role, or declare {\"none\":\"" + noEarlierApplications + "\"}");
     const s = store.switches();
     const historySet = !s.history;
     if (historySet) moveAll(store, { type: "importHistory" }, at);
@@ -316,16 +371,39 @@ module impl {
     };
   }
 
-  // spec/engine/applications.md, "No more sends count toward a day than its limit, and the count starts again at midnight"
-  // spec/engine/applications.md, "A run that stops gives its opening back unless the click was under way, and the owner settles an uncertain click"
-  function startRun(store: Store, at: number) {
+  // spec/engine/applications.md, "A job seeker with no earlier applications says so instead of inventing one"
+  function declareNone(store: Store, at: number) {
+    moveAll(store, { type: "declareNoHistory" }, at);
+    return { op: "history" as const, imported: 0, matched: 0, rejected: 0, historySet: true, declared: true };
+  }
+
+  // spec/engine/applications.md, "A run never takes back the claim of another run that is still working"
+  function takeRun(store: Store, at: number) {
     const s = store.switches();
-    const today = utcDay(at);
-    if (s.day !== today) {
-      const codes = Object.fromEntries(Object.entries(s.codes).map(([site, times]) => [site, times.filter(t => utcDay(t) === today)]).filter(([, times]) => times.length));
-      const current = machineState(undefined, s);
-      saveSwitches(store, s, current.countedToday > 0 ? step(current, { type: "newDay" }) : current, at, "newDay", { day: today, codes });
+    if (!runMayStart(s.run?.token ?? "", s.run?.expires ?? 0, at)) return undefined;
+    const token = randomUUID();
+    store.setSwitches({ ...s, day: s.day || ownerDay(at, store.schedule().timeZone), run: { token, expires: at + leaseMs } }, at, "run");
+    return token;
+  }
+
+  // spec/engine/applications.md, "A run never takes back the claim of another run that is still working"
+  function keepRun(store: Store, token: string, at: number) {
+    const s = store.switches();
+    if (!runHolds(s.run?.token ?? "", token, s.run?.expires ?? 0, at)) {
+      throw new OpeningRefusal(s.run?.token === token ? "This run's lease ran out" : "Another run took over the queue");
     }
+    store.setSwitches({ ...s, run: { token, expires: at + leaseMs } }, at, "run");
+  }
+
+  function endRun(store: Store, token: string, at: number) {
+    const s = store.switches();
+    if (s.run?.token === token) store.setSwitches({ ...s, run: { token, expires: at } }, at, "run ended");
+  }
+
+  // spec/engine/applications.md, "A run that stops gives its opening back unless the click was under way, and the owner settles an uncertain click"
+  // spec/engine/applications.md, "A run never takes back the claim of another run that is still working"
+  function startRun(store: Store, at: number) {
+    rollDay(store, at);
     let recovered = 0;
     for (const row of store.rows.list()) {
       if (row.state.stage !== "Preparing" && row.state.stage !== "Submitting") continue;
@@ -338,8 +416,9 @@ module impl {
   }
 
   function whyResting(state: Opening, simulated: boolean) {
+    if (!state.operational) return "The workspace is locked down or the product is paused";
     if (!state.live) return "Dry run: the live switch is off";
-    if (state.paused) return "Everything is paused";
+    if (state.paused) return "The application queue is paused";
     if (!state.history) return "The ledger holds no earlier applications: import them first";
     if (!mayBeSentNow(state)) return "Today's limit of sends is reached";
     return simulated ? "Rehearsal" : "Ready";
@@ -348,15 +427,23 @@ module impl {
   // spec/engine/applications.md, "One agent at a time works on an opening, and none while everything is paused"
   function pick(store: Store, at: number, tried: Set<string>, skipped: { id: string; reason: string }[]) {
     const s = store.switches();
+    if (!store.operational()) return "halted" as const;
     if (s.paused) return "paused" as const;
     const candidates = store.rows.list().filter(row => !tried.has(row.id) && (row.state.stage === "Queued" ||
-      (row.state.stage === "Ready" && mayBeSentNow(machineState(row, s))))).sort((a, b) => b.relevance - a.relevance || a.created - b.created);
+      (row.state.stage === "Ready" && mayBeSentNow(machineState(row, s, true))))).sort((a, b) => b.relevance - a.relevance || a.created - b.created);
     for (const row of candidates) {
       tried.add(row.id);
       const site = siteOf(row.url);
-      // spec/engine/applications.md, "A site's human check goes to the owner and the click does not count for the day"
       const claimed = move(store, row.id, { type: "claim" }, at);
-      if (!row.state.ownerOnly && siteNeedsOwner(codesToday(s, site, at))) {
+      // spec/engine/applications.md, "A gig proposal is never queued here"
+      if (!queuedHere(row.kind === "gig")) {
+        const held = move(store, row.id, { type: "reserveForOwner", needsOwnerNow: true, noForm: false }, at,
+          { reason: "A gig proposal goes through the gigs command" });
+        skipped.push({ id: held.id, reason: held.reason ?? "" });
+        continue;
+      }
+      // spec/engine/applications.md, "A site's human check goes to the owner and the click does not count for the day"
+      if (!row.state.ownerOnly && siteNeedsOwner(codesToday(store, site, at))) {
         const held = move(store, row.id, { type: "reserveForOwner", needsOwnerNow: true, noForm: false }, at,
           { reason: site + " asked for emailed codes three times today: its forms wait for the owner" });
         skipped.push({ id: held.id, reason: held.reason ?? "" });
@@ -369,8 +456,33 @@ module impl {
 
   type Worked = { id: string; stage: Stage; reason?: string; rehearsal?: boolean };
 
-  async function work(w: Workspace, store: Store, claimed: OpeningRow, site: FormSite, planner: Planner): Promise<Worked> {
-    const act = (event: Event, change: Change = {}) => w.store.transaction(() => move(store, claimed.id, event, w.now(), change));
+  const errorText = (error: unknown) => String(error instanceof Error ? error.message : error);
+
+  function answersOf(page: FormPage, shown: Shown) {
+    const fields = page.fields.filter(field => field.kind !== "password" && shown[field.key] !== undefined && shown[field.key] !== null).slice(0, 100);
+    return Object.fromEntries(fields.map(field => {
+      const value = shown[field.key];
+      const text = typeof value === "boolean" ? (value ? "Yes" : "No") : Array.isArray(value) ? value.join(", ")
+        : field.kind === "file" ? basename(String(value)) : String(value);
+      return [brief(field.label || field.key), brief(text)];
+    }));
+  }
+
+  // spec/engine/applications.md, "A posting taken off its board, or whose form cannot be read three runs in a row, is closed"
+  function failed(store: Store, row: OpeningRow, at: number, why: string) {
+    const failures = (row.failures ?? 0) + 1;
+    return closesAfterFailures(failures)
+      ? move(store, row.id, { type: "closePosting" }, at, { failures, reason: why + " (" + failures + " runs in a row)" })
+      : move(store, row.id, { type: "processStops" }, at, { failures, reason: why });
+  }
+
+  async function work(w: Workspace, store: Store, token: string, claimed: OpeningRow, site: FormSite, planner: Planner): Promise<Worked> {
+    const within = <T>(change: (at: number) => T) => w.store.transaction(() => {
+      const at = w.now();
+      keepRun(store, token, at);
+      return change(at);
+    });
+    const act = (event: Event, change: Change = {}) => within(at => move(store, claimed.id, event, at, change));
     const done = (row: OpeningRow, rehearsal?: boolean): Worked =>
       ({ id: row.id, stage: row.state.stage, ...(row.reason ? { reason: row.reason } : {}), ...(rehearsal === undefined ? {} : { rehearsal }) });
     // spec/engine/applications.md, "What only the owner can send is reserved for the owner and never clicked"
@@ -381,73 +493,132 @@ module impl {
     }
     let page: FormPage;
     try { page = await site.read(claimed.url); }
-    catch (error) { return done(act({ type: "processStops" }, { reason: "Could not read the form: " + String(error instanceof Error ? error.message : error) })); }
+    catch (error) { return done(within(at => failed(store, store.rows.get(claimed.id), at, "Could not read the form: " + errorText(error)))); }
     const plan = planner(page, details(claimed));
-    const owner = ownerReason(page, plan);
-    if (owner.why) return done(act({ type: "reserveForOwner", needsOwnerNow: true, noForm: owner.noForm }, { reason: "The form now needs the owner: " + owner.why }));
+    const owner = ownerReason(claimed.url, page, plan);
+    if (owner.why) return done(act({ type: "reserveForOwner", needsOwnerNow: true, noForm: owner.noForm }, { failures: 0, reason: "The form now needs the owner: " + owner.why }));
     // spec/engine/applications.md, "A fact found nowhere in the owner's records is listed and never guessed"
     if (plan.missing.length) {
-      return done(claimed.state.backed
-        ? act({ type: "processStops" }, { reason: "The form now asks: " + plan.missing.join("; ") })
-        : act({ type: "listMissingFact" }, { reason: "Missing: " + plan.missing.join("; ") }));
+      return done(within(at => {
+        if (store.rows.get(claimed.id).state.backed) move(store, claimed.id, { type: "formAsksMore" }, at, { reason: "The form now asks: " + plan.missing.join("; ") });
+        return move(store, claimed.id, { type: "listMissingFact" }, at, { failures: 0, reason: "Missing: " + plan.missing.join("; ") });
+      }));
     }
     const pay = plan.payCents === undefined ? {} : { payCents: plan.payCents };
-    const ready = w.store.transaction(() => {
-      const at = w.now();
-      const s = store.switches();
-      let row = store.rows.get(claimed.id);
-      if (!row.state.backed) {
-        if (s.paused) return { row: move(store, row.id, { type: "processStops" }, at, { reason: "Everything was paused" }), clicked: false };
-        move(store, row.id, { type: "listMissingFact" }, at);
-        move(store, row.id, { type: "answer" }, at);
-        row = move(store, row.id, { type: "claim" }, at, { reason: "Every answer comes from the owner's records" });
-      }
-      const state = machineState(row, store.switches());
-      // spec/engine/applications.md, "A prepared application that may not be sent now rests as ready"
-      if (!mayBeSentNow(state)) return { row: move(store, row.id, { type: "rest" }, at, { ...pay, reason: whyResting(state, w.simulated) }), clicked: false };
-      // spec/engine/applications.md, "The click is made only on a prepared application that may be sent now, and nothing else is asked"
-      return { row: move(store, row.id, { type: "clickSubmit" }, at, { ...pay, reason: null }), clicked: true, rehearsal: !realSiteClickAllowed(w.simulated, state.live) };
+    // spec/engine/applications.md, "A prepared application that may not be sent now rests as ready"
+    const resting = (row: OpeningRow, at: number) => {
+      const state = machineState(row, store.switches(), store.operational());
+      return mayBeSentNow(state) ? undefined : move(store, row.id, { type: "rest" }, at, { ...pay, failures: 0, reason: whyResting(state, w.simulated) });
+    };
+    const backed = within(at => {
+      const row = store.rows.get(claimed.id);
+      const now = row.state.backed ? row : move(store, row.id, { type: "recordsCoverTheForm" }, at, { reason: "Every answer comes from the owner's records" });
+      return resting(now, at) ?? now;
     });
-    if (!ready.clicked) return done(ready.row);
-    let result: SubmitResult | undefined;
-    try { result = await site.submit(claimed.url, plan.values); } catch { result = undefined; }
-    // spec/engine/applications.md, "Only the site's confirmation makes it submitted, and the other side's word is a further step"
-    const outcome = result ? submitOutcome(result.confirmed, result.captcha, result.code, result.invalid) : "uncertain";
-    const local = ready.rehearsal ? " (a rehearsal: sent only to a local form)" : "";
-    return done(w.store.transaction(() => {
-      const at = w.now();
-      if (outcome === "submitted") return move(store, claimed.id, { type: "siteConfirms" }, at, { sentAt: at, sentBy: "agent", reason: local ? "Confirmed" + local : null });
-      if (outcome === "challenge") {
-        const row = move(store, claimed.id, { type: "siteChallenges" }, at, { reason: result?.code ? "The site emailed a code" : "The site asked for a captcha" });
-        if (result?.code) {
-          const s = store.switches();
-          const site = siteOf(claimed.url);
-          store.setSwitches({ ...s, codes: { ...s.codes, [site]: [...(s.codes[site] ?? []).filter(t => utcDay(t) === utcDay(at)), at] } }, at, "code");
-        }
-        return row;
+    if (backed.state.stage !== "Preparing") return done(backed);
+    // spec/engine/applications.md, "The click is made only on a prepared application that may be sent now, and nothing else is asked"
+    let prepared: Prepared;
+    try { prepared = await site.fill(claimed.url, plan.values); }
+    catch (error) { return done(within(at => failed(store, store.rows.get(claimed.id), at, "Nothing was sent: could not fill the form: " + errorText(error)))); }
+    try {
+      if (prepared.ownerOnly) {
+        return done(act({ type: "reserveForOwner", needsOwnerNow: true, noForm: prepared.ownerOnly === noApplicationForm },
+          { failures: 0, reason: "The form now needs the owner: " + prepared.ownerOnly }));
       }
-      // spec/engine/applications.md, "A click with no answer from the site waits for the owner and is never retried"
-      if (outcome === "failed") return move(store, claimed.id, { type: "processStops" }, at, { reason: "The site showed errors after the click: the owner settles whether it went out" });
-      return move(store, claimed.id, { type: "siteStaysSilent" }, at, { reason: "No answer from the site after the click" });
-    }), ready.rehearsal);
+      const problem = prepared.problem;
+      if (problem) return done(within(at => failed(store, store.rows.get(claimed.id), at, "Nothing was sent: " + problem)));
+      const answers = answersOf(page, prepared.shown);
+      const ready = within(at => {
+        const row = store.rows.get(claimed.id);
+        const rested = resting(row, at);
+        if (rested) return { row: rested, clicked: false as const };
+        const state = machineState(row, store.switches(), store.operational());
+        return { row: move(store, row.id, { type: "clickSubmit" }, at, { ...pay, failures: 0, evidence: { answers }, reason: null }),
+          clicked: true as const, rehearsal: !realSiteClickAllowed(w.simulated, state.live) };
+      });
+      if (!ready.clicked) return done(ready.row);
+      let result: SubmitResult | undefined;
+      try { result = await prepared.click(); } catch { result = undefined; }
+      // spec/engine/applications.md, "Only the site's confirmation makes it submitted, and the other side's word is a further step"
+      const outcome = result ? submitOutcome(result.confirmed, result.captcha, result.code, result.invalid) : "uncertain";
+      const event = outcomeEvent(outcome);
+      const local = ready.rehearsal ? " (a rehearsal: sent only to a local form)" : "";
+      const evidence = { answers, ...(result?.confirmation ? { confirmation: brief(result.confirmation) } : {}), ...(result?.page ? { page: brief(result.page) } : {}) };
+      return done(within(at => {
+        if (event === "siteConfirms") return move(store, claimed.id, { type: "siteConfirms" }, at, { sentAt: at, sentBy: "agent", evidence, reason: local ? "Confirmed" + local : null });
+        if (event === "siteChallenges") {
+          const row = move(store, claimed.id, { type: "siteChallenges" }, at, { evidence, reason: result?.code ? "The site emailed a code" : "The site asked for a captcha" });
+          if (result?.code) {
+            const s = store.switches();
+            const site = siteOf(claimed.url);
+            const zone = store.schedule().timeZone;
+            store.setSwitches({ ...s, codes: { ...s.codes, [site]: [...(s.codes[site] ?? []).filter(t => ownerDay(t, zone) === ownerDay(at, zone)), at] } }, at, "code");
+          }
+          return row;
+        }
+        // spec/engine/applications.md, "A click with no answer from the site waits for the owner and is never retried"
+        return move(store, claimed.id, { type: "siteStaysSilent" }, at, { evidence, reason: outcome === "failed"
+          ? "The site showed errors after the click: the owner settles whether it went out" : "No answer from the site after the click" });
+      }), ready.rehearsal);
+    } finally { await prepared.close(); }
   }
 
   async function run(w: Workspace, store: Store, limit: number, deps?: Deps) {
     const site = deps?.site;
     const planner = deps?.planner;
     requireThat(site && planner, "A run needs a form site and a planner");
-    const recovered = w.store.transaction(() => startRun(store, w.now()));
+    const began = w.store.transaction(() => {
+      const at = w.now();
+      // spec/engine/applications.md, "A workspace lockdown or a paused product stops every claim and click"
+      if (!store.operational()) return "halted" as const;
+      const token = takeRun(store, at);
+      if (!token) return "busy" as const;
+      return { token, recovered: startRun(store, at) };
+    });
+    if (typeof began === "string") {
+      return { op: "run" as const, recovered: 0, worked: [], skipped: [], stopped: began, switches: store.switches(),
+        reason: began === "busy" ? "A run is already working the queue" : "The workspace is locked down or the product is paused" };
+    }
+    const { token } = began;
     const tried = new Set<string>();
     const skipped: { id: string; reason: string }[] = [];
     const worked: Worked[] = [];
-    let stopped: "paused" | undefined;
-    while (worked.length < limit) {
-      const claimed = w.store.transaction(() => pick(store, w.now(), tried, skipped));
-      if (claimed === "paused") { stopped = claimed; break; }
-      if (!claimed) break;
-      worked.push(await work(w, store, claimed, site, planner));
-    }
-    return { op: "run" as const, recovered, worked, skipped, ...(stopped ? { stopped } : {}), switches: store.switches() };
+    let stopped: "paused" | "halted" | undefined;
+    try {
+      while (worked.length < limit) {
+        const claimed = w.store.transaction(() => {
+          const at = w.now();
+          keepRun(store, token, at);
+          return pick(store, at, tried, skipped);
+        });
+        if (claimed === "paused" || claimed === "halted") { stopped = claimed; break; }
+        if (!claimed) break;
+        worked.push(await work(w, store, token, claimed, site, planner));
+      }
+    } finally { w.store.transaction(() => endRun(store, token, w.now())); }
+    return { op: "run" as const, recovered: began.recovered, worked, skipped, ...(stopped ? { stopped } : {}), switches: store.switches() };
+  }
+
+  // spec/engine/applications.md, "What only the owner can send is reserved for the owner and never clicked"
+  async function prefill(store: Store, key: string, deps?: Deps) {
+    const site = deps?.site;
+    const planner = deps?.planner;
+    requireThat(site && planner, "A prefill needs a form site and a planner");
+    const row = store.rows.find(key);
+    if (!row) throw new OpeningRefusal("Unknown opening " + key);
+    requireThat(queuedHere(row.kind === "gig"), "Send a gig proposal with the gigs command: nothing is typed into it here");
+    requireThat(prefillable(row.state.stage, false, true), "Prefill only an opening held for the owner or waiting on an answer");
+    const page = await site.read(row.url);
+    // spec/engine/applications.md, "Only an application form is filled and clicked"
+    requireThat(prefillable(row.state.stage, row.kind === "gig", applicationForm(row.url, page)),
+      "The page is not an application form: nothing of the owner's is typed into it");
+    const plan = planner(page, details(row));
+    const prepared = await site.fill(row.url, plan.values);
+    try {
+      await prepared.hold();
+      return { op: "prefill" as const, id: row.id, filled: answersOf(page, prepared.shown), missing: plan.missing, readBack: prepared.readBack,
+        ...(prepared.ownerOnly ? { ownerOnly: prepared.ownerOnly } : {}) };
+    } finally { await prepared.close(); }
   }
 
   const mailClasses = [
@@ -464,36 +635,36 @@ module impl {
   }
 
   const fold = (value: string) => " " + value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
+  const senderAddress = (from: string) => /<([^<>]+)>\s*$/u.exec(from)?.[1] ?? from;
+  const applicationSystem = /greenhouse|lever\.co|ashbyhq|workday|myworkday|icims|smartrecruiters|workable|jobvite|bamboohr|breezy|taleo|rippling|gem\.com|talent|recruit|careers|jobs|hiring|noreply|no-reply/iu;
+  const aboutAnApplication = /application|applying|interview|role|position|opportunit/iu;
+
+  // spec/engine/applications.md, "A reply in the inbox moves only the application it names"
+  function reply(store: Store, row: OpeningRow, kind: string, at: number, how: string) {
+    const action = replyAction(machineState(row, store.switches()), kind === "rejection");
+    const sent: Change = isOnRecord(row.state.stage) ? {} : { sentAt: at, sentBy: "owner" };
+    if (action === "keep") return store.rows.put(row.id, { ...row, outcome: kind, updated: at }, at, kind);
+    return move(store, row.id, { type: action === "employerConfirms" ? "employerConfirms" : "reportExternal" }, at, { ...sent, outcome: kind, reason: "A " + kind + " " + how });
+  }
 
   // spec/engine/applications.md, "A reply in the inbox moves only the application it names"
   function mail(store: Store, at: number, messages: readonly (typeof message.Type)[], address?: string) {
     return messages.map(item => {
-      const kind = classify(item.subject, item.body);
+      const counts = mailCounts(applicationSystem.test(senderAddress(item.from)), aboutAnApplication.test(item.subject));
+      const kind = counts ? classify(item.subject, item.body) : "other";
       if (kind === "other") return { kind, matched: null };
       const text = fold(item.from + " " + item.subject + " " + item.body.slice(0, 3000));
-      const compact = text.replaceAll(" ", "");
       const scored = store.rows.list().map(row => {
         const employer = employerKey(row.employer);
         const role = roleKey(row.role);
-        const named = employer.length >= 3 && (text.includes(" " + employer + " ") || compact.includes(employer.replaceAll(" ", "")));
-        const flags = [named, !!role && text.includes(" " + role + " "), !!address && item.to?.toLowerCase() === address.toLowerCase(),
-          row.state.sent > 0 || row.state.stage === "Uncertain"] as const;
+        const flags = [employer.length >= 3 && text.includes(" " + employer + " "), !!role && text.includes(" " + role + " "),
+          !!address && item.to?.toLowerCase() === address.toLowerCase(), row.state.sent > 0 || row.state.stage === "Uncertain"] as const;
         return { row, flags, score: mailScore(...flags) };
       }).sort((a, b) => b.score - a.score || b.row.updated - a.row.updated);
-      const best = scored.at(0);
-      if (!best || !mailMatches(...best.flags)) return { kind, matched: null, score: best?.score ?? 0 };
-      const { row } = best;
-      const outcome = { outcome: kind };
-      if (kind === "confirmation" || kind === "interview") {
-        if (canReportExternal(machineState(row, store.switches()))) move(store, row.id, { type: "reportExternal" }, at, { sentAt: at, sentBy: "owner", reason: "A " + kind + " arrived by mail" });
-        const current = store.rows.get(row.id);
-        const moved = current.state.stage === "Submitted" || current.state.stage === "ByOwner"
-          ? move(store, row.id, { type: "employerConfirms" }, at, outcome)
-          : store.rows.put(row.id, { ...current, ...outcome, updated: at }, at, kind);
-        return { kind, matched: row.id, score: best.score, stage: moved.state.stage };
-      }
-      const kept = store.rows.put(row.id, { ...row, ...outcome, updated: at }, at, kind);
-      return { kind, matched: row.id, score: best.score, stage: kept.state.stage };
+      const someEmployerNamed = scored.some(candidate => candidate.flags[0]);
+      const best = scored.find(candidate => mailMatchesAmong(...candidate.flags, someEmployerNamed));
+      if (!best) return { kind, matched: null, score: scored.at(0)?.score ?? 0 };
+      return { kind, matched: best.row.id, score: best.score, stage: reply(store, best.row, kind, at, "arrived by mail").state.stage };
     });
   }
 
@@ -506,6 +677,7 @@ module impl {
       reach: reachOf(machineState(row, s)), relevance: row.relevance, clicks: row.state.clicks,
       ...(row.reason ? { reason: row.reason } : {}), ...(row.sentBy ? { sentBy: row.sentBy } : {}),
       ...(row.sentAt === undefined ? {} : { sentAt: row.sentAt }), ...(row.outcome ? { outcome: row.outcome } : {}),
+      ...(row.evidence ? { evidence: row.evidence } : {}),
     }));
     const count = (keys: readonly string[]) => Object.fromEntries([...new Set(keys)].map(k => [k, keys.filter(x => x === k).length]));
     return {
@@ -513,6 +685,7 @@ module impl {
       byReach: count(openings.map(row => row.reach)),
       bySentBy: count(rows.flatMap(row => row.sentBy ? [row.sentBy] : [])),
       waiting: rows.filter(row => waiting.includes(row.state.stage)).map(row => ({ id: row.id, stage: row.state.stage, reason: row.reason ?? null })),
+      closed: rows.filter(row => row.state.stage === "Closed").map(row => ({ id: row.id, reason: row.reason ?? null })),
     };
   }
 
@@ -526,9 +699,9 @@ module impl {
     const s = store.switches();
     const lines = store.rows.list().sort((a, b) => a.created - b.created || a.id.localeCompare(b.id)).map(row => [
       row.employer, row.role, /^https?:/u.test(row.url) ? row.url : "", row.source, row.state.stage, reachOf(machineState(row, s)),
-      row.sentAt === undefined ? "" : new Date(row.sentAt).toISOString(), row.sentBy ?? "", row.outcome ?? "",
+      row.sentAt === undefined ? "" : new Date(row.sentAt).toISOString(), row.sentBy ?? "", row.outcome ?? "", row.evidence?.confirmation ?? "",
     ].map(csvCell).join(","));
-    return { rows: lines.length, csv: ["employer,role,url,source,stage,reach,sent at,sent by,outcome", ...lines].join("\r\n") + "\r\n" };
+    return { rows: lines.length, csv: ["employer,role,url,source,stage,reach,sent at,sent by,outcome,confirmation", ...lines].join("\r\n") + "\r\n" };
   }
 
   const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -556,15 +729,17 @@ module impl {
 
   const plain = (value: string) => value.replace(/\p{Cc}+/gu, " ").replace(/\s+/gu, " ").trim().slice(0, 320);
 
+  const listingId = (source: string, board: string | undefined, posting: string) => "board-" + fingerprint([source, board ?? "", posting]).slice(0, 16);
+
   // spec/engine/applications.md, "A scheduled run queues each new posting like any other opening and then works the queue once"
   function scheduledListing(plan: Schedule, source: string, board: string | undefined, posting: Posting) {
     const wanted = plan.titles.length > 0;
     const names = (text: string) => plan.titles.some(title => fold(text).includes(fold(title)));
     const postedAt = posting.postedAt ? Date.parse(posting.postedAt) : Number.NaN;
     return parse(addInput, {
-      op: "add", id: "board-" + fingerprint([source, board ?? "", posting.id]).slice(0, 16), kind: "job", url: posting.url,
+      op: "add", id: listingId(source, board, posting.id), kind: "job", url: posting.url,
       employer: plain(posting.employer), role: plain(posting.role), source: source + (board ? "/" + board : ""),
-      ...(Number.isFinite(postedAt) && postedAt >= 0 ? { postedAt } : {}),
+      ...(Number.isFinite(postedAt) && postedAt >= 0 ? { postedAt } : {}), ...(posting.payText && plain(posting.payText) ? { payText: plain(posting.payText) } : {}),
       titleBps: wantedBps(wanted, names(posting.role)), descriptionBps: wantedBps(wanted, names(posting.description)), resumeBps: 0,
       minimum: scheduledMinimum(wanted, plan.minimum),
     });
@@ -572,6 +747,8 @@ module impl {
 
   async function tick(w: Workspace, productId: string, store: Store, limit: number, deps?: Deps) {
     requireThat(deps?.site && deps.planner, "A run needs a form site and a planner");
+    // spec/engine/applications.md, "A workspace lockdown or a paused product stops every claim and click"
+    if (!store.operational()) return { op: "tick" as const, ran: false as const, reason: "The workspace is locked down or the product is paused" };
     const due = w.store.transaction(() => {
       const at = w.now();
       const plan = store.schedule();
@@ -583,6 +760,7 @@ module impl {
     const read = [];
     const added: string[] = [];
     const failed: { id: string; error: string }[] = [];
+    const closed: string[] = [];
     let known = 0, skipped = 0;
     for (const { source, board } of due.plan.sources) {
       const where = { source, ...(board ? { board } : {}) };
@@ -591,18 +769,28 @@ module impl {
       catch (error) { read.push({ ...where, error: brief(error instanceof Error ? error.message : String(error)) }); continue; }
       if (reading.op !== "read") continue;
       read.push({ ...where, postings: reading.postings.length, complete: reading.complete, errors: reading.errors.length });
+      // spec/engine/applications.md, "A posting taken off its board, or whose form cannot be read three runs in a row, is closed"
+      w.store.transaction(() => {
+        for (const gone of reading.removed) {
+          const key = listingId(source, board, gone);
+          const row = store.rows.find(key);
+          if (!row || !canClosePosting(machineState(row, store.switches(), store.operational())) || row.state.claimed) continue;
+          move(store, key, { type: "closePosting" }, w.now(), { reason: "The board no longer lists this posting" });
+          closed.push(key);
+        }
+      });
       for (const posting of reading.postings) {
         let listing: AddInput;
         try { listing = scheduledListing(due.plan, source, board, posting); } catch { skipped++; continue; }
         let result: Awaited<ReturnType<typeof add>>;
-        try { result = await add(w, store, listing, deps); }
+        try { result = await add(w, productId, store, listing, deps); }
         catch (error) { failed.push({ id: listing.id, error: brief(error instanceof Error ? error.message : String(error)) }); continue; }
         if (result.added) added.push(listing.id);
         else if ("duplicateOf" in result) known++;
         else skipped++;
       }
     }
-    return { op: "tick" as const, ran: true as const, at: due.at, read, added, known, skipped, failed, run: await run(w, store, limit, deps) };
+    return { op: "tick" as const, ran: true as const, at: due.at, read, added, known, skipped, failed, closed, run: await run(w, store, limit, deps) };
   }
 
   // spec/engine/applications.md, "A rehearsal never sends to a real site"
@@ -616,44 +804,60 @@ module impl {
     };
     return {
       read: async url => site.read(await local(url)),
-      submit: async (url, values) => site.submit(await local(url), values),
+      fill: async (url, values) => site.fill(await local(url), values),
       close: async () => { try { await site.close(); } finally { await (await service)?.stop(); } },
     };
   }
 
   // spec/engine/applications.md, "Story: Submit only when everything allows it"
   export async function applyCommand(w: Workspace, productId: string, value: unknown) {
-    const browser = browserFormSite({ live: !w.simulated });
+    const owner = typeof value === "object" && value !== null && "op" in value && value.op === "prefill";
+    const browser = browserFormSite({ live: !w.simulated, headless: w.simulated || !owner });
     const site = w.simulated ? rehearsalSite(browser) : browser;
     try { return await applications(w, productId, value, { site, planner: planner(w, productId) }); } finally { await site.close(); }
   }
 
+  // spec/engine/applications.md, "The switches are the owner's"
+  function switches(w: Workspace, store: Store, input: typeof switchInput.Type, at: number) {
+    requireThat(input.live !== undefined || input.pause !== undefined || input.limit !== undefined || input.agencies !== undefined,
+      "Turn the live switch or the pause, set the daily limit or hand agencies to the agents");
+    // spec/engine/applications.md, "No more sends count toward a day than its limit, and the count starts again at midnight"
+    if (input.limit !== undefined) moveAll(store, { type: "setLimit", limit: input.limit }, at);
+    if (input.live !== undefined) moveAll(store, { type: input.live ? "turnLiveOn" : "turnLiveOff" }, at);
+    if (input.pause !== undefined) moveAll(store, { type: input.pause ? "pauseQueue" : "resumeQueue" }, at);
+    // spec/engine/applications.md, "A staffing agency's opening is the owner's until the owner hands that agency to the agents"
+    if (input.agencies !== undefined) {
+      const before = store.switches();
+      store.setSwitches({ ...before, agencies: [...new Set(input.agencies)] }, at, "agencies");
+    }
+    const s = store.switches();
+    // spec/engine/applications.md, "A rehearsal never sends to a real site"
+    const realSites = realSiteClickAllowed(w.simulated, s.live);
+    return { op: "switch" as const, switches: s, realSites, ...(s.live && !realSites ? { note: "A simulated workspace: sends only reach local forms" } : {}) };
+  }
+
+  // spec/engine/applications.md, "No more sends count toward a day than its limit, and the count starts again at midnight"
+  export function setDailyLimit(w: Workspace, productId: string, limit: number, at?: number) {
+    const input = parse(switchInput, { op: "switch", limit });
+    const store = storeOf(w, productId);
+    const set = () => {
+      const when = at ?? w.now();
+      rollDay(store, when);
+      return switches(w, store, input, when);
+    };
+    return w.store.db.isTransaction ? set() : w.store.transaction(set);
+  }
+
   // spec/engine/applications.md, "Story: Submit only when everything allows it"
   export async function applications(w: Workspace, productId: string, value: unknown, deps?: Deps) {
-    const input = parse(request, value);
-    w.tables(productId);
-    const store = openingStore(w.store, productId);
+    const input = parseOp("apply", request, value);
+    const store = storeOf(w, productId);
     const write = <T>(change: (at: number) => T) => w.store.transaction(() => change(w.now()));
+    write(at => rollDay(store, at));
     switch (input.op) {
-      case "add": return add(w, store, input, deps);
-      case "switch": return write(at => {
-        requireThat(input.live !== undefined || input.pause !== undefined || input.limit !== undefined || input.agencies !== undefined,
-          "Turn the live switch or the pause, set the daily limit or hand agencies to the agents");
-        // spec/engine/applications.md, "No more sends count toward a day than its limit, and the count starts again at midnight"
-        if (input.limit !== undefined) moveAll(store, { type: "setLimit", limit: input.limit }, at);
-        if (input.live !== undefined) moveAll(store, { type: input.live ? "turnLiveOn" : "turnLiveOff" }, at);
-        if (input.pause !== undefined) moveAll(store, { type: input.pause ? "pauseAll" : "resumeAll" }, at);
-        // spec/engine/applications.md, "A staffing agency's opening is the owner's until the owner hands that agency to the agents"
-        if (input.agencies !== undefined) {
-          const before = store.switches();
-          store.setSwitches({ ...before, day: before.day || utcDay(at), agencies: [...new Set(input.agencies)] }, at, "agencies");
-        }
-        const s = store.switches();
-        // spec/engine/applications.md, "A rehearsal never sends to a real site"
-        const realSites = realSiteClickAllowed(w.simulated, s.live);
-        return { op: "switch" as const, switches: s, realSites, ...(s.live && !realSites ? { note: "A simulated workspace: sends only reach local forms" } : {}) };
-      });
-      case "history": return write(at => history(store, at, input.csv));
+      case "add": return add(w, productId, store, input, deps);
+      case "switch": return write(at => switches(w, store, input, at));
+      case "history": return write(at => "none" in input ? declareNone(store, at) : history(store, at, input.csv));
       case "report": return write(at => {
         return { op: "report" as const, ...record(store, at, input, input.by === "browser" ? "a browser session" : "by the owner") };
       });
@@ -682,13 +886,19 @@ module impl {
       case "requeue": return write(at => {
         const row = move(store, input.id, { type: "requeue" }, at, { reason: null });
         const s = store.switches();
-        store.setSwitches({ ...s, day: s.day || utcDay(at), cleared: { ...s.cleared, [employerKey(row.employer)]: at } }, at, "cleared");
+        store.setSwitches({ ...s, cleared: { ...s.cleared, [employerKey(row.employer)]: at } }, at, "cleared");
         return { op: "requeue" as const, id: row.id, stage: row.state.stage };
       });
       case "finish": return write(at => {
         const row = move(store, input.id, { type: "finishByHand" }, at, { sentAt: at, sentBy: "owner", reason: "Finished by the owner" });
         return { op: "finish" as const, id: row.id, stage: row.state.stage };
       });
+      // spec/engine/applications.md, "A posting taken off its board, or whose form cannot be read three runs in a row, is closed"
+      case "reopen": return write(at => {
+        const row = move(store, input.id, { type: "reopenPosting" }, at, { failures: 0, reason: null });
+        return { op: "reopen" as const, id: row.id, stage: row.state.stage };
+      });
+      case "prefill": return prefill(store, input.id, deps);
       case "answered": return write(at => {
         const row = move(store, input.id, { type: "answer" }, at, { reason: null });
         return { op: "answered" as const, id: row.id, stage: row.state.stage };
@@ -696,13 +906,9 @@ module impl {
       case "confirm": return write(at => {
         const row = store.rows.find(input.id);
         if (!row) throw new OpeningRefusal("Unknown opening " + input.id);
-        const outcome = { outcome: input.kind };
-        if (input.kind === "rejection" || row.state.stage === "Confirmed") {
-          const kept = store.rows.put(row.id, { ...row, ...outcome, updated: at }, at, input.kind);
-          return { op: "confirm" as const, id: row.id, moved: false, stage: kept.state.stage, outcome: input.kind };
-        }
-        const moved = move(store, row.id, { type: "employerConfirms" }, at, outcome);
-        return { op: "confirm" as const, id: row.id, moved: true, stage: moved.state.stage, outcome: input.kind };
+        // spec/engine/applications.md, "A reply in the inbox moves only the application it names"
+        const after = reply(store, row, input.kind, at, "was reported by the owner");
+        return { op: "confirm" as const, id: row.id, moved: after.state.stage !== row.state.stage, stage: after.state.stage, outcome: input.kind };
       });
       case "mail": return write(at => ({ op: "mail" as const, messages: mail(store, at, input.messages, input.address) }));
       case "status": return status(store);
@@ -710,4 +916,4 @@ module impl {
   }
 }
 
-export { applications, applyCommand, openingEvent, takeEmployerForm, type Deps } from impl;
+export { applications, applyCommand, openingEvent, setDailyLimit, takeEmployerForm, type Deps } from impl;

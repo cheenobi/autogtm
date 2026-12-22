@@ -3,7 +3,7 @@ module impl {
   import { createHash } from "node:crypto";
   import { claimAccepted, claimNeeded, sentencePasses } from "../gen/engine__gigs.ts";
   import { requireThat } from "./ledger.vibe";
-  import type { Engagement, GigStore } from "./gig-store.vibe";
+  import type { Actor, Engagement, GigStore } from "./gig-store.vibe";
 
   export const engagementLabels: Readonly<Record<Engagement, string>> = {
     in_house: "in house", contract: "contract", part_time: "part time", freelance: "freelance",
@@ -12,12 +12,35 @@ module impl {
   };
 
   const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  const verbs = "designed|led|produced|ran|moderated|wrote|written|built|worked|created|delivered|launched|managed|developed|" +
-    "founded|redesigned|animated|researched|conducted|published|won|earned|shipped|directed|owned|helped|grew|increased|" +
-    "reduced|improved|completed|done|served|taught|consulted|edited";
-  const credential = new RegExp("\\b\\d+\\+?\\s+years?\\b|\\b(?:decade|years?)\\b[^.]*\\bexperience\\b|" +
-    "\\bexperience\\b[^.]*\\b(?:decade|years?)\\b|\\b\\d+(?:\\.\\d+)?\\s?%|\\b(?:award|awarded|award-winning|certified|" +
-    "top rated|featured in|trusted by|clients? (?:include|like)|worked with|doubled|tripled)\\b", "iu");
+  const verbs = ["achieved", "advised", "analysed", "analyzed", "animated", "architected", "audited", "authored", "automated", "boosted",
+    "branded", "brought", "built", "coached", "coded", "collaborated", "completed", "composed", "conducted", "consulted", "contributed",
+    "crafted", "created", "curated", "delivered", "deployed", "designed", "developed", "did", "directed", "done", "doubled", "drove",
+    "earned", "edited", "engineered", "established", "executed", "filmed", "finished", "founded", "gained", "gave", "generated", "got",
+    "graduated", "grew", "handled", "helped", "hired", "hosted", "illustrated", "implemented", "improved", "increased", "integrated",
+    "interned", "interviewed", "invented", "joined", "landed", "launched", "learned", "learnt", "led", "made", "maintained", "managed", "marketed", "mastered",
+    "mentored", "migrated", "moderated", "modernized", "optimised", "optimized", "organised", "organized", "oversaw", "owned", "painted",
+    "partnered", "photographed", "pioneered", "presented", "produced", "programmed", "promoted", "prototyped", "published", "raised",
+    "ran", "rebranded", "rebuilt", "recorded", "redesigned", "reduced", "refactored", "relaunched", "researched", "revamped", "saved",
+    "scaled", "secured", "served", "shipped", "sketched", "sold", "spearheaded", "spent", "spoke", "started", "streamlined", "studied",
+    "supported", "surveyed", "taught", "tested", "took", "trained", "transcribed", "transformed", "translated", "tripled", "turned",
+    "used", "won", "worked", "wrote", "written"];
+  const past = new RegExp("(?<![\\p{L}\\p{N}])(?:" + verbs.join("|") + ")(?![\\p{L}\\p{N}])", "giu");
+  const counted = /^(?:\s+\p{L}+\s+of)?\s+\d/u;
+  const giving = "get|receive|send|book|tell|share|choose|pick|order|message|contact|expect|start|hire|request|schedule|confirm|produce|deliver|" +
+    "review|ask";
+  const describes = new RegExp("(?<![\\p{L}\\p{N}'])(?:a|an|the|your|" + giving + ")\\s+$", "iu");
+  const marker = /[,;:()–—]|\s-|(?<![\p{L}\p{N}])(?:since|as|because|after|when|while|what|who|that|which|and|but|so|having)(?![\p{L}\p{N}])/iu;
+  const credential = new RegExp("\\b\\d+\\+?\\s+years?\\b|\\b(?:decade|years?)\\b[^.]*\\bexperience\\b|\\bexperience\\b[^.]*\\b(?:decade|years?)\\b|" +
+    "\\b(?:my|our)\\s+(?:\\p{L}+\\s+)?experience\\b|\\d\\s?%|\\bper ?cent\\b|#\\s?\\d|\\b\\d+(?:\\.\\d+)?x\\b|\\b(?:award|awards|awarded|award-winning|certified|top rated|featured in|" +
+    "trusted by|used by|loved by|clients? (?:include|includes|like|such as)|brands? (?:like|such as)|conversion lift|previously|formerly|former|" +
+    "alumn(?:us|a|i|ae)|veteran)\\b|\\bclients?\\s*:|\\bex-\\p{L}|\\d[\\d,.]*\\s*(?:\\+|k|m|thousand|million|billion)?\\s+(?:active\\s+|happy\\s+|paying\\s+|new\\s+)?" +
+    "(?:users|people|customers|clients|brands|companies|startups|businesses|downloads|installs|followers|subscribers|views|sales|" +
+    "sign-?ups|leads|orders|reviews|stars|members|visitors|students|projects)\\b|\\$\\s?\\d[\\d,.]*\\s*(?:k|m|million|billion)?\\s+(?:in\\s+)?" +
+    "(?:revenue|sales|raised|funding|arr|mrr)\\b", "iu");
+  const affiliation = /(?<![\p{L}\p{N}])(?:[Aa]t|[Ff]rom|[Bb]ehind|[Ww]ith|[Ff]or|[Ll]ike|[Ss]uch as)\s+(?:the\s+)?\p{Lu}\p{Ll}/u;
+  const offer = new RegExp("^(?:[-•*]\\s+|\\d+[.)]\\s+)?(?:(?:I|we|you)['’](?:ll|d)\\b|(?:I|we|the studio|the team|our team|our studio|my team)\\s+" +
+    "(?:will|would|can|could|shall|am going to|are going to|plan to)\\b|you(?:\\s+will|\\s+can)?\\s+(?:get|receive)\\b|" +
+    "(?:" + giving + "|let['’]s|let me)\\b)", "iu");
   const labels = Object.values(engagementLabels).map(escape).join("|");
   const labelTail = new RegExp("\\s*\\((?:" + labels + ")\\)\\.?$", "iu");
   export const linkish = /(?:https?:\/\/|www\.)\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|co|so|app|dev|ai|me|us|uk|design|studio|xyz|site|page|link|agency)\b(?:\/\S*)?/giu;
@@ -34,32 +57,41 @@ module impl {
 
   export function units(text: string): string[] {
     return text.split(/\r?\n/u).map(line => line.trim()).filter(Boolean).flatMap(line =>
-      bullet.test(line) ? [line] : line.split(/(?<=[.!?])\s+(?=[A-Z"“'])/u).map(s => s.trim()).filter(Boolean));
+      bullet.test(line) ? [line] : line.split(/(?<=[.!?])\s+(?=[\p{Lu}\p{Nd}"“'])/u).map(s => s.trim()).filter(Boolean));
   }
 
   export function claimContext(st: GigStore) {
-    const name = st.product().name;
-    const subjects = ["I", "I've", "I'd", "we", "we've", "the studio", "our studio", "our team", name].map(escape).join("|");
-    const work = new RegExp("(?<![\\p{L}\\p{N}])(?:" + subjects + ")\\s+(?:have\\s+|had\\s+|also\\s+|previously\\s+|recently\\s+|once\\s+)*(?:" +
-      verbs + ")\\b", "iu");
-    const own = name.toLowerCase();
-    const names = st.evidence.list().map(row => row.title).filter(title => title.toLowerCase() !== own);
+    const product = st.product().name.trim();
+    const own = product ? new RegExp("(?<![\\p{L}\\p{N}])" + escape(product) + "(?![\\p{L}\\p{N}])", "gu") : undefined;
+    const includes = st.services.list().flatMap(row => Object.values(row.packages).flatMap(pack => pack?.includes ?? []))
+      .sort((a, b) => b.length - a.length);
+    const catalog = includes.length ? new RegExp("(?<=[:,(]\\s*)(?:" + includes.map(escape).join("|") + ")(?=\\s*(?:[,)]|$))", "gu") : undefined;
+    const titles = st.evidence.list().map(row => row.title).filter(title => title.toLowerCase() !== product.toLowerCase());
+    const names = titles.length ? new RegExp("(?<![\\p{L}\\p{N}])(?:" + titles.map(escape).join("|") + ")(?![\\p{L}\\p{N}])", "iu") : undefined;
     const library = st.claims.list().map(row => squash(row.text));
-    return { work, names, library };
+    const ownPast = new RegExp(past.source, "iu").test(product);
+    return { own, ownPast, catalog, names, library };
   }
   export type ClaimContext = ReturnType<typeof claimContext>;
 
   // spec/engine/gigs.md, "A sentence that states past work or credentials must be a claim the library holds"
   export function needsClaim(unit: string, ctx: ClaimContext) {
-    const plain = unit.replace(quoted, " ");
+    const plain = normalize(unit.replace(quoted, " "));
+    const more = !!ctx.own && /[\p{L}\p{N}]/u.test(plain.replace(ctx.own, " "));
+    const named = ctx.own && !(ctx.ownPast && more) ? plain.replace(ctx.own, "the studio") : plain;
+    const work = ctx.catalog ? named.replace(ctx.catalog, " ") : named;
+    const opener = offer.exec(work)?.[0].length;
+    const found = [...work.matchAll(past)].map(verb => ({ at: verb.index, end: verb.index + verb[0].length }));
+    const unexcused = found.some(({ at, end }) => opener === undefined || marker.test(work.slice(opener, at)) || !describes.test(work.slice(0, at)) ||
+      counted.test(work.slice(end)));
     const portfolioLine = bullet.test(unit) && (new RegExp(linkish.source, "iu").test(unit) || labelTail.test(unit));
-    const namesClient = ctx.names.some(n => new RegExp("(?<![\\p{L}\\p{N}])" + escape(n) + "(?![\\p{L}\\p{N}])", "iu").test(plain));
-    return claimNeeded(ctx.work.test(plain), credential.test(plain), namesClient, portfolioLine);
+    return claimNeeded(found.length > 0, unexcused, credential.test(named) || affiliation.test(work), !!ctx.names?.test(plain), portfolioLine,
+      opener !== undefined);
   }
 
   function held(unit: string, ctx: ClaimContext) {
     const t = squash(unit.replace(bullet, "").replace(labelTail, ""));
-    return t.length < 8 || ctx.library.some(k => k.includes(t));
+    return t.length > 0 && ctx.library.some(k => k.includes(t));
   }
 
   export function unsupported(text: string, ctx: ClaimContext, field: string) {
@@ -67,7 +99,9 @@ module impl {
   }
 
   // spec/engine/gigs.md, "The library takes a claim only with a source and an engagement type"
-  export function addClaim(st: GigStore, input: { text: string; source?: string; engagement?: Engagement; services?: readonly string[] }) {
+  export function addClaim(st: GigStore, input: { text: string; source?: string; engagement?: Engagement; services?: readonly string[]; by: Actor }) {
+    // spec/engine/gigs.md, "Only the owner approves, confirms, accepts, sets limits or adds a claim"
+    requireThat(st.owner(input.by), "Only the owner, as the workspace operator, adds a claim");
     const text = normalize(input.text);
     requireThat(text.length >= 12, "Write the whole sentence (at least 12 characters)");
     const source = input.source?.trim() ?? "";
@@ -79,7 +113,7 @@ module impl {
     const id = "claim-" + createHash("sha256").update(text).digest("hex").slice(0, 16);
     const claim = st.claims.put(id, { id, text, source, engagement: input.engagement, services: [...(input.services ?? [])], at: st.at },
       st.at, "claim added");
-    st.record({ entity: "claim", ref: id, field: "text", old: null, new: text, by: "owner", note: source });
+    st.record({ entity: "claim", ref: id, field: "text", old: null, new: text, by: input.by, note: source });
     return { claim, added: true };
   }
 
