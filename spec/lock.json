@@ -452,11 +452,11 @@
         "4178a1669678"
       ],
       "Story: Freeze and isolate products / One canonical sender belongs to a single account and product": [
-        "e98a415748a7",
-        "3bfaa622e676"
+        "2d1f6c184ccd",
+        "e30deede8691"
       ],
       "Story: Freeze and isolate products / Isolated brands never share a campaign": [
-        "72a9953f9f9e",
+        "16de8f8802f0",
         "dda56f0d1446"
       ],
       "## Story: Research markets": [
@@ -599,19 +599,23 @@
         "9c5f8ebfcb12",
         "30ce2cdd9430"
       ],
+      "Story: Review an action before release / Each product's Gmail runs in its own signed-in browser profile": [
+        "6f0149228391",
+        "a2ad1994ec64"
+      ],
       "## Story: Attribute replies and honor opt-outs": [
         "cbaca8a98058"
       ],
       "Story: Attribute replies and honor opt-outs / Suppression follows the recipient across products and channels": [
-        "37526f5e8891",
-        "fd769d3bca2c"
+        "bab4f847eaf2",
+        "ab64603398df"
       ],
       "Story: Attribute replies and honor opt-outs / Honor prior opt-outs before importing contacts": [
         "bd6f014c5734",
         "a7c63064c62c"
       ],
       "Story: Attribute replies and honor opt-outs / Count an owner export only on the confirmed conversation": [
-        "338f8f847e50",
+        "dc10de1a911b",
         "8520a0df8f2a",
         "bbe156a1177f"
       ],
@@ -670,7 +674,7 @@
         "193bd703d2ea"
       ],
       "Story: Coordinate parallel agents / See which products need attention in a workspace": [
-        "5402890e3ce2",
+        "900fc870b252",
         "200465177f2c"
       ],
       "Story: Coordinate parallel agents / Point an operator from discovery to a first campaign preview": [

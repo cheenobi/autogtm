@@ -7,9 +7,8 @@ import { campaignMailFooter, campaignRoom, initial, sameAccount, effectiveGmailD
 import { campaignDraftId, campaignTemplate, priorCampaign, uncited } from "./agents.vibe";
 import { active, identity } from "./authority.vibe";
 import { validateAction } from "./browser-surfaces.vibe";
-import { checkRecipient, day, fitBinding, isSuppressed, links, targetFor } from "./contacts.vibe";
+import { checkRecipient, day, fitBinding, isSuppressed, links, requireOwnBrand, targetFor } from "./contacts.vibe";
 import { propose, reserved } from "./dispatch.vibe";
-import { brandOf, brandRefusal } from "./policy.vibe";
 import { opportunityBinding } from "./opportunities.vibe";
 import { fingerprint, parse, requireThat } from "./ledger.vibe";
 import { amount, draft, id, label, role, text, type Contact, type Tables } from "./records.vibe";
@@ -51,11 +50,7 @@ export function campaign(tables: Tables, productId: string, value: unknown, at: 
   requireThat(template, "The campaign needs a current sourced report");
   const { templateBody, provenance, source, revision } = template;
   // spec/engine/index.md, "Isolated brands never share a campaign"
-  const own = brandOf(product.brief.url);
-  const isolated = [...product.brief.isolatedBrands ?? [], ...tables.products.list()
-    .filter(other => (other.brief.isolatedBrands ?? []).some(brand => brandOf(brand) === own)).map(other => other.brief.url)];
-  const crossed = brandRefusal(own, [...provenance.map(row => row.url), ...links(templateBody)], isolated);
-  requireThat(!crossed, crossed ?? "");
+  requireOwnBrand(tables, productId, [...provenance.map(row => row.url), ...links(templateBody)]);
   requireThat(mail === !!input.subject, "Provide a subject for mail only");
   requireThat(!/[{}]/u.test((templateBody + "\n" + (input.subject ?? "")).replace(placeholders, "")),
     "Templates may use only {{name}}, {{company}}, {{segment}} and {{product}}");

@@ -1,10 +1,11 @@
 import { Schema as S } from "effect";
-import { aliasSuppressed, apolloAliasHeld, apolloOutreachSite, employerReference, employerStopIsPersonal, contactReview, correctAudience, correctedFit, correctedScope, eligiblePermission, employerCheckable, employerCorrection, employerProof, freshObservation, eligibleLead, fitCurrent, fitDecision, fitPoints, humanReply, mayOwn, messageFit, observedOrigin, permittedRoute, researchProvenance, researchRenewed, suppress, touchAllowed, craigslistOutboundAllowed, effectiveGmailDailyCap, localGmailDispatchable, shouldSuppressFromGmailPoll } from "../gen/engine.ts";
+import { keyedStopsReadable, aliasSuppressed, apolloAliasHeld, apolloOutreachSite, employerReference, employerStopIsPersonal, contactReview, correctAudience, correctedFit, correctedScope, eligiblePermission, employerCheckable, employerCorrection, employerProof, freshObservation, eligibleLead, fitCurrent, fitDecision, fitPoints, humanReply, mayOwn, messageFit, observedOrigin, permittedRoute, researchProvenance, researchRenewed, suppress, touchAllowed, craigslistOutboundAllowed, effectiveGmailDailyCap, localGmailDispatchable, shouldSuppressFromGmailPoll } from "../gen/engine.ts";
 import { replySignals } from "./inbound.vibe";
 import { candidateRefusal } from "./policy.vibe";
 import { decode, fingerprint, parse, requireThat } from "./ledger.vibe";
 import { bridgeCandidateDigests, bridgeChannelFor, bridgeContactDigest, suppressionHmacKeyFromEnv } from "./network-bridge-crypto.vibe";
 import { id, label, permissionScope, prospect, replyInput, type Action, type Contact, type Experiment, type Tables } from "./records.vibe";
+import { brandOf, brandRefusal } from "./policy.vibe";
 import { publicUrl, restrictedResearchHost } from "./research.vibe";
 import { currentBrief, revisionHash } from "./revisions.vibe";
 import { parseSource } from "./strategy.vibe";
@@ -12,6 +13,15 @@ import { mappedSegment } from "./targets.vibe";
 
 export function links(value:string) {
   return value.normalize("NFKC").replaceAll(/\p{Cf}/gu, "").match(/(?:https?:\/\/|www\.|record:)[^\s<>"']+|(?<![@\w.-])(?:[\p{L}\p{N}-]+\.)+[\p{L}]{2,63}(?:\/[^\s<>"']*)?/giu) ?? [];
+}
+
+// spec/engine/index.md, "Isolated brands never share a campaign"
+export function requireOwnBrand(tables: Tables, productId: string, targets: readonly string[]) {
+  const { url, isolatedBrands = [] } = tables.products.get(productId).brief;
+  const own = brandOf(url);
+  const crossed = brandRefusal(own, targets, [...isolatedBrands, ...tables.products.list()
+    .filter(other => (other.brief.isolatedBrands ?? []).some(brand => brandOf(brand) === own)).map(other => other.brief.url)]);
+  requireThat(!crossed, crossed ?? "");
 }
 
 export const day = 86_400_000;
@@ -126,6 +136,12 @@ function linkedKeys(tables: Tables, profiles: Record<string, string>) {
     }
   }
   return keys;
+}
+
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+export function sameRecipient(tables: Tables, profiles: Record<string, string>) {
+  const keys = linkedKeys(tables, profiles);
+  return tables.contacts.list().filter(row => [...linkedKeys(tables, row.profiles)].some(key => keys.has(key)));
 }
 
 // spec/engine/index.md, "Check employer evidence for a saved shortlist before enrichment"
@@ -714,6 +730,8 @@ export function measurementRecipient(tables: Tables, productId: string, contactI
 export function checkRecipient(tables: Tables, action: Action, at: number, used: number, cap: number, simulated = false) {
   const { packet } = action;
   if (!packet.contactId) return;
+  requireThat(keyedStopsReadable(tables.suppressionBridges.list().some(row => row.source !== "autogtm" && row.digestScheme === "hmac-sha256"),
+    !!suppressionHmacKeyFromEnv()), "This ledger holds opt-outs from The Network. Set AUTOGTM_SUPPRESSION_HMAC_KEY so they can be checked");
   const contact = tables.contacts.get(packet.contactId);
   const account = tables.accounts.get(packet.accountId);
   const product = tables.products.get(packet.productId);

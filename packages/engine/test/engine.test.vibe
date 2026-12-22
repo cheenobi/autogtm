@@ -826,6 +826,36 @@ module t {
       expect(w.store.transaction(() => reserve(tables,id,next.id,w.now(),next.fingerprint)).state.phase).toBe("Reserved");
     });
 
+    // spec/engine/index.md, "Story: Coordinate parallel agents"
+    // spec/engine/index.md, "Story: Freeze and isolate products"
+    test("two products run CLI commands in parallel on one long ledger and never share a sender", {timeout:120_000}, async () => {
+      const root = folder(), db = join(root,"ledger.sqlite");
+      const { w, add } = setup(db);
+      add("approach-b");
+      expect(() => w.run("approach-b","account",{...account,id:"steal"})).toThrow("Sender already belongs to another account");
+      w.run("approach-b","account",{...account,sender:"studio@approach-b.example"});
+      const raw = new DatabaseSync(db);
+      raw.exec("BEGIN IMMEDIATE");
+      const head = raw.prepare("SELECT hash FROM events ORDER BY seq DESC LIMIT 1").get();
+      let previous = parse(S.String,head?.hash);
+      const put = raw.prepare("INSERT OR REPLACE INTO documents(scope,collection,key,version,data) VALUES(?,?,?,1,?)");
+      const append = raw.prepare("INSERT INTO events(scope,collection,key,at,reason,data,previous,hash) VALUES(?,?,?,?,?,?,?,?)");
+      for (let i = 0; i < 200_000; i++) {
+        const key = "k" + (i % 500), body = JSON.stringify({i}), data = ledgerKey(body), at = 1;
+        put.run("history","load",key,body);
+        const hash = ledgerKey([previous,"history","load",key,at,"load",data]);
+        append.run("history","load",key,at,"load",data,previous,hash);
+        previous = hash;
+      }
+      raw.exec("COMMIT");
+      raw.close();
+      const command = fileURLToPath(new URL("../src/main.vibe",__metaUrl));
+      const cli = (product:string) => promisify(execFile)(process.execPath,
+        ["--import",vibelangRegister,command,"--db",db,"status",product],{cwd:root});
+      const runs = await Promise.allSettled(Array.from({length:16},(_,i) => cli(i % 2 ? "approach-b" : id)));
+      expect(runs.filter(run => run.status === "rejected").map(run => String(run.reason))).toEqual([]);
+    });
+
     // spec/engine/index.md, "Story: Review an action before release"
     test("enforces recipient cooldown across two products with the same action ID and linked routes", () => {
       const {w,run,add,tables,approve} = setup();
