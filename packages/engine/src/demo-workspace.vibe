@@ -96,7 +96,7 @@ module impl {
         { id: "videos", channel: "youtube", status: "ready" },
       ],
       applications: {
-        live: true, realSites: false, paused: false, sentToday: 1, dailyLimit: 2,
+        productId: "field-notes", live: true, realSites: false, paused: false, sentToday: 1, dailyLimit: 2,
         reach: { Discovered: 3, Prepared: 1, Attempted: 1, Sent: 4, OtherSideConfirmed: 1 },
         waiting: [
           { id: "harbor-guide", employer: "Harbor Museum", role: "Audio guide producer", stage: "ForOwner", step: "finishByHand",
@@ -120,9 +120,10 @@ module impl {
         priority: portfolioPriority(counts.safety, counts.receipts, agendaPriority(group, entry.blocked, timing)) };
     }
 
+    const sender = (account: string, address: string) => [{ account, address, browser: true, held: false }];
     const { motion, operations, tasks, progress, totals } = dashboard;
     const demo = queued({
-      product: "field-notes", motion, paused: operations.paused, locked: operations.locked,
+      product: "field-notes", senders: sender("notes-mail", "studio@field-notes.example"), motion, paused: operations.paused, locked: operations.locked,
       tasks: { ready: tasks.filter(task => task.status === "ready").length, total: tasks.length },
       pipeline: { open: progress.open, achieved: progress.achieved, lost: progress.lost, incompleteHistory: progress.incompleteHistory },
       outreach: { delivered: totals.delivered, replies: totals.replies, measuredResponseBps: totals.measuredResponseBps,
@@ -133,19 +134,19 @@ module impl {
     }, operations, "experiment-stop");
     const none = { measuredSpendCents: 0, unmeasuredPlacements: 0, budgetExposureCents: 0, revenueCents: 0, committedCents: 0, fundedCents: 0 };
     const rows = [demo,
-      queued({ product: "summit-compute", motion: "gpu", paused: true, locked: true, tasks: { ready: 0, total: 11 },
+      queued({ product: "summit-compute", senders: sender("mail", "sales@summit-compute.example"), motion: "gpu", paused: true, locked: true, tasks: { ready: 0, total: 11 },
         pipeline: { open: 2, achieved: 1, lost: 1, incompleteHistory: 0 },
         outreach: { delivered: 40, replies: 6, measuredResponseBps: 1500, positive: 2, ambiguousReplies: 0 },
         finance: { ...none, revenueCents: 3600000 } }, { pending: 1, safety: 1, receipts: 0 }, "lockdown"),
-      queued({ product: "fieldwork-seed", motion: "fundraise", paused: false, locked: false, tasks: { ready: 2, total: 9 },
+      queued({ product: "fieldwork-seed", senders: sender("mail", "founders@fieldwork.example"), motion: "fundraise", paused: false, locked: false, tasks: { ready: 2, total: 9 },
         pipeline: { open: 4, achieved: 1, lost: 2, incompleteHistory: 1 },
         outreach: { delivered: 24, replies: 5, measuredResponseBps: null, positive: 3, ambiguousReplies: 1 },
         finance: { ...none, committedCents: 25000000, fundedCents: 10000000 } }, { pending: 3, safety: 0, receipts: 1 }, "manual-handoff"),
-      queued({ product: "paper-trail", motion: "job", paused: false, locked: false, tasks: { ready: 5, total: 8 },
+      queued({ product: "paper-trail", senders: sender("mail", "hello@paper-trail.example"), motion: "job", paused: false, locked: false, tasks: { ready: 5, total: 8 },
         pipeline: { open: 3, achieved: 1, lost: 1, incompleteHistory: 0 },
         outreach: { delivered: 6, replies: 2, measuredResponseBps: 3333, positive: 1, ambiguousReplies: 0 },
         finance: none }, { pending: 2, safety: 0, receipts: 0 }, "hiring-follow-up", "due"),
-      queued({ product: "civic-lab", motion: "recruit", paused: false, locked: false, tasks: { ready: 3, total: 12 },
+      queued({ product: "civic-lab", senders: [], motion: "recruit", paused: false, locked: false, tasks: { ready: 3, total: 12 },
         pipeline: { open: 0, achieved: 0, lost: 0, incompleteHistory: 0 },
         outreach: { delivered: 0, replies: 0, measuredResponseBps: null, positive: 0, ambiguousReplies: 0 },
         finance: none }, { pending: 3, safety: 0, receipts: 0 }, "available"),

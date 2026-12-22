@@ -247,7 +247,7 @@ module t {
         const reads = usage.list();
         const publication = tables.actions.get(parent.postId);
 
-        expect(run("forget", { id: person.id })).toEqual({ erased: true });
+        expect(run("forget", { id: person.id })).toEqual({ erased: true, remaining: [{ productId: "other", contactId: person.id }] });
         expect(api.inbox(parent).comments).toMatchObject([{ ...visitor, current: true }]);
         expect(workspace.store.collection(brief.id, "community-comment", S.Json).list()).toMatchObject([{ comment: visitor }]);
         expect(workspace.store.collection(brief.id, "community-link", S.Json).list()).toMatchObject([{ contactId: "visitor" }]);

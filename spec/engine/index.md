@@ -204,9 +204,16 @@ pure def lawStoppedFlightNeverWrites(claim: bool, currentRevision: bool, owned: 
 ### One canonical sender belongs to a single account and product
 
 An enrolled sender may be used only by the same product and identity. Suppressing a route also suppresses
-every linked alias.
+every linked alias. An email account with no draft or send that is not on hold can be released,
+which frees its address for the right product or setting; one with any draft or send keeps it.
 
 ```quint
+pure def senderReleasable(sameProduct: bool, actions: int, takeover: bool): bool =
+  sameProduct and actions == 0 and not(takeover)
+
+pure def lawUsedSenderStays(sameProduct: bool, actions: int, takeover: bool): bool =
+  (actions > 0 or takeover or not(sameProduct)) implies not(senderReleasable(sameProduct, actions, takeover))
+
 pure def mayOwn(enrolled: bool, sameProduct: bool, sameId: bool): bool =
   not(enrolled) or (sameProduct and sameId)
 
@@ -220,7 +227,8 @@ pure def lawBlockSpreads(existing: bool): bool = aliasSuppressed(existing, true,
 ### Isolated brands never share a campaign
 
 A product plan lists the brands kept apart from it, in either direction. No campaign, video or cross-promotion
-of one carries the other's signals: a campaign whose sources or copy name an isolated brand is refused.
+of one carries the other's signals: a campaign or a single draft whose sources, links or copy name an isolated
+brand is refused.
 
 ```quint
 type BrandPair = { first: str, second: str }
@@ -1597,6 +1605,56 @@ pure val gmailSentTodayValues = Set(-1, 0, 4, 5, 50)
 pure val gmailDailyCapValues = Set(0, 5, 15, 50)
 ```
 
+### Each product's Gmail runs in its own signed-in browser profile
+
+An email account set to the browser keeps its own browser profile, which only the owner signs in to. Its sender
+is the exact address Gmail shows. Before each draft or send, Gmail in that profile must show exactly one
+signed-in account whose address is the account's sender, and any From address in the message must be that sender
+too; otherwise nothing is written and the account is not held, since a wrong sign-in is not a takeover. Every
+email names its product and is saved as a Gmail draft first; no other release path accepts it. Only the approving
+reviewer's confirmation sends it, only when the saved draft still shows the reviewed recipient, subject and body,
+and only if the account, brief, permission, opt-outs, quiet hours, cooldown and daily caps allow it at that
+moment. The send, not the draft, starts the recipient's cooldown.
+
+A send whose Sent copy was never verified stays uncertain. The approving reviewer can look for that copy again;
+it counts only when its sender, recipient, subject and body match, and looking never sends.
+
+```quint
+pure def browserMailWritable(signedInAccounts: int, senderSignedIn: bool, fromSender: bool, isSend: bool,
+    draftSaved: bool, draftUnchanged: bool, reviewerConfirmed: bool, stillAllowed: bool): bool =
+  signedInAccounts == 1 and senderSignedIn and fromSender
+    and (not(isSend) or (draftSaved and draftUnchanged and reviewerConfirmed and stillAllowed))
+
+pure def browserSignInHolds(signedInAccounts: int, senderSignedIn: bool): bool = false
+
+pure def browserSentCounts(senderMatches: bool, recipientMatches: bool, contentMatches: bool): bool =
+  senderMatches and recipientMatches and contentMatches
+
+pure def lawWrongBrowserAccountNeverWrites(signedInAccounts: int, fromSender: bool, isSend: bool, draftSaved: bool,
+    draftUnchanged: bool, reviewerConfirmed: bool, stillAllowed: bool): bool =
+  not(browserMailWritable(signedInAccounts, false, fromSender, isSend, draftSaved, draftUnchanged, reviewerConfirmed, stillAllowed))
+    and not(browserSignInHolds(signedInAccounts, false))
+
+pure def lawSecondBrowserAccountNeverWrites(senderSignedIn: bool, fromSender: bool, isSend: bool, draftSaved: bool,
+    draftUnchanged: bool, reviewerConfirmed: bool, stillAllowed: bool): bool =
+  not(browserMailWritable(2, senderSignedIn, fromSender, isSend, draftSaved, draftUnchanged, reviewerConfirmed, stillAllowed))
+
+pure def lawOtherFromAddressNeverWrites(signedInAccounts: int, senderSignedIn: bool, isSend: bool, draftSaved: bool,
+    draftUnchanged: bool, reviewerConfirmed: bool, stillAllowed: bool): bool =
+  not(browserMailWritable(signedInAccounts, senderSignedIn, false, isSend, draftSaved, draftUnchanged, reviewerConfirmed, stillAllowed))
+
+pure def lawBrowserSendNeedsTheReviewedDraft(signedInAccounts: int, senderSignedIn: bool, fromSender: bool,
+    draftSaved: bool, draftUnchanged: bool, reviewerConfirmed: bool, stillAllowed: bool): bool =
+  browserMailWritable(signedInAccounts, senderSignedIn, fromSender, true, draftSaved, draftUnchanged, reviewerConfirmed, stillAllowed)
+    implies (draftSaved and draftUnchanged and reviewerConfirmed and stillAllowed)
+
+pure def lawBrowserSentNeedsAnExactCopy(senderMatches: bool, recipientMatches: bool, contentMatches: bool): bool =
+  browserSentCounts(senderMatches, recipientMatches, contentMatches) implies
+    (senderMatches and recipientMatches and contentMatches)
+
+pure val signedInAccountsValues = Set(0, 1, 2)
+```
+
 ## Story: Attribute replies and honor opt-outs
 
 > As a recipient, I want a refusal to stop contact even if a second agent
@@ -1607,7 +1665,8 @@ pure val gmailDailyCapValues = Set(0, 5, 15, 50)
 Positive, neutral, objecting, declining, stopping and reporting replies count as human responses;
 autoresponders and delivery notices do not. A stop, decline, abuse report, known minor or hard bounce
 suppresses the recipient on every linked route. Forgetting a contact erases its personal fields, comments,
-qualification details, allowlist addresses and mail bindings but keeps suppression hashes and quota history; a
+qualification details, allowlist addresses and mail bindings but keeps suppression hashes and quota history. It
+covers one record and names every other record of the same person, in any product; a
 later poll or import cannot restore erased data.
 
 ```quint
@@ -1618,6 +1677,16 @@ pure def humanReply(kind: str): bool =
   kind == "positive" or kind == "neutral" or kind == "objection" or kind == "decline" or kind == "stop" or kind == "report"
 
 pure def lawStopAlwaysSuppresses(kind: str): bool = (kind == "stop") implies suppress(kind)
+```
+
+Opt-outs pulled from The Network with a shared key can be matched to a person only with that key. A ledger that
+holds any refuses every message to a contact, from every product, while the key is not set.
+
+```quint
+pure def keyedStopsReadable(keyed: bool, hasKey: bool): bool = not(keyed) or hasKey
+
+pure def lawUnreadableStopsHoldOutreach(keyed: bool, hasKey: bool): bool =
+  (keyed and not(hasKey)) implies not(keyedStopsReadable(keyed, hasKey))
 ```
 
 On LinkedIn an explicitly declined invitation refuses further outreach: suppress the recipient and all linked
@@ -1688,8 +1757,9 @@ events, listing only the owning product's direct message packets and replies in 
 conversation, each kept on its parent campaign and channel. It must match the exact reviewed sender, contact,
 campaign, account, fingerprint and receipt, the original single recipient, a sent time between reservation and
 confirmation, and a single thread. A local unsent file or a pending or uncertain reservation never establishes
-delivery, and response credit needs operator confirmation with a stable sent message ID, or a local browser
-receipt in a simulation.
+delivery, and response credit needs operator confirmation with a stable sent message ID, a verified Sent copy
+from the product's own browser profile whose thread the export names and whose sent time may be known only to
+the minute, or a local browser receipt in a simulation.
 
 Every credited event names the actual sent message or an earlier matched parent under the same binding,
 processed in UTC order; older observations and unverified delivery failures stay out of the counts, and an
@@ -2133,6 +2203,42 @@ pure def lawNoRestrictedFollowUp(authorized: bool, busy: bool, dated: bool): boo
   agendaContact(true, authorized, busy, dated) == "restricted"
 ```
 
+### The queue shows every application, gig and brand item waiting on the owner
+
+An application waits on the owner exactly when the owner has a move on it: finish one only the owner can
+send, answer a missing fact, settle a click with no answer, or clear or keep a possible duplicate.
+Openings queued or prepared show once, as work for the owner's next run. A drafted answer, letter or reply
+waits until the owner approves its current version. A gig waits while a package
+change awaits approval, a proposal is drafted and unsent, or a received payment lacks proof. A gig the
+owner has not skipped also waits before its contract while its low profit is not accepted, and before its
+proposal while red flags other than low profit put it up for review. Brand work
+waits while acquisition is paused or blocked, today's invites are used up, a post is in review or a
+resource awaits approval. Open setup questions show while an application needs answers, once the
+product has gigs or brand work, or once the owner has begun setup. Each item points to the private report
+that holds its ID and names the owner's command; the queue itself acts on nothing.
+
+```quint
+pure def gigWaitsOnOwner(stage: str, skipped: bool, flagged: bool, lowProfit: bool, accepted: bool): str =
+  if (skipped or not(stage == "research" or stage == "proposed")) "none"
+  else if (lowProfit and not(accepted)) "gig-low-profit"
+  else if (flagged and stage == "research") "gig-review"
+  else "none"
+
+pure def setupShown(openQuestions: int, inUse: bool): bool = openQuestions > 0 and inUse
+
+pure def lawUnacceptedLowProfitWaitsOnTheOwner(flagged: bool): bool =
+  gigWaitsOnOwner("research", false, flagged, true, false) == "gig-low-profit"
+    and gigWaitsOnOwner("proposed", false, flagged, true, false) == "gig-low-profit"
+
+pure def lawAContractedOrSkippedGigNeverWaits(gigStep: str, flagged: bool, lowProfit: bool, accepted: bool): bool =
+  ((gigStep == "hired" or gigStep == "paid" or gigStep == "lost") implies gigWaitsOnOwner(gigStep, false, flagged, lowProfit, accepted) == "none")
+    and gigWaitsOnOwner(gigStep, true, flagged, lowProfit, accepted) == "none"
+
+pure val gigStepValues = Set("research", "proposed", "hired", "paid", "lost")
+
+pure def lawNoSetupItemWithoutAnOpenQuestion(inUse: bool): bool = not(setupShown(0, inUse))
+```
+
 ### An answer covers only the human messages recorded before it
 
 A later human message makes an unreserved answer stale, so the message stays visible until a newer answer is
@@ -2224,7 +2330,8 @@ A selection names one or more distinct, existing products, or nothing is shown. 
 checks, then unresolved receipts, then its own first agenda item.
 
 Ties break by product ID. Each product shows its own response base, opportunities, measured spend, exposure,
-sales and funds, never pooled, with unknowns kept unknown and no private names or message bodies. Each product
+sales and funds, never pooled, with unknowns kept unknown and no private names or message bodies, and the
+addresses it sends email from or that it has none. Each product
 name links to its campaign dashboard, which links back.
 
 ```quint
@@ -4950,6 +5057,11 @@ pure def lawPursuedPostingCannotMove(reviewed: bool): bool =
 Evidence is a direct or transferable example quoted from the posting and anchored in approved experience, or a
 quoted gap that claims no experience. An application needs one available opening in an operating job search
 and at least one example. Export needs the applicant's approval of the exact preview.
+
+`application` prepares this owner-reviewed packet and never sends it; `apply` in
+[Applications and proposals](./applications.md) queues and submits openings behind the owner's switches.
+The packet's output names the `apply` report that records a hand-sent application, so `apply` never
+applies to that opening again.
 
 ```quint
 pure def applicationEvidence(kind: str, quoted: bool, anchored: bool, approved: bool): bool =

@@ -23,7 +23,7 @@ function extract(archive, revision, dir) {
   const kit = read(join(dir, "qa/gtm-kit.json"));
   const file = join(dir, "emulators/manifest.json");
   const registry = read(file);
-  const names = new Set(["websites", ...Object.keys(kit.services)]);
+  const names = new Set(["websites", "thenetwork", ...Object.keys(kit.services)]);
   const entries = registry.entries.filter(entry => names.has(entry.service));
   if (kit.version !== 1 || entries.length !== names.size || new Set(entries.map(entry => entry.service)).size !== names.size) {
     throw new Error("Incomplete shared provider registry");

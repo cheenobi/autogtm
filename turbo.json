@@ -16,7 +16,7 @@
       "outputs": ["dist/**", "generated/**"]
     },
     "@autogtm/app#build": {
-      "dependsOn": ["gen", "//#gen", "^build"],
+      "dependsOn": ["gen", "//#gen", "^build", "@autogtm/engine#typecheck"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/engine/src/**",
@@ -38,13 +38,13 @@
       "outputs": [".vibe/declarations/**", ".cache/tsbuildinfo/**", ".cache/typecheck-result-*.json"]
     },
     "test": {
-      "dependsOn": ["gen", "//#gen", "^build"],
+      "dependsOn": ["gen", "//#gen", "^build", "@autogtm/engine#typecheck"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.cache/toolchain-runtime.json"],
       "outputs": [".cache/test-result-*.json"],
       "env": ["VIBESTACK_QUINT_EVALUATOR", "NODE_ENV", "NODE_OPTIONS", "NODE_PATH", "NODE_PRESERVE_SYMLINKS", "NODE_PRESERVE_SYMLINKS_MAIN", "TZ", "CI"]
     },
     "@autogtm/engine#test": {
-      "dependsOn": ["gen", "//#gen", "^build"],
+      "dependsOn": ["gen", "//#gen", "^build", "@autogtm/engine#typecheck"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.cache/toolchain-runtime.json", "$TURBO_ROOT$/packages/emulators/**", "$TURBO_ROOT$/prototype/**", "$TURBO_ROOT$/packages/design-system/tokens.json"],
       "outputs": [".cache/test-result-*.json"],
       "env": ["VIBESTACK_QUINT_EVALUATOR", "NODE_ENV", "NODE_OPTIONS", "NODE_PATH", "NODE_PRESERVE_SYMLINKS", "NODE_PRESERVE_SYMLINKS_MAIN", "TZ", "CI"]
@@ -56,7 +56,7 @@
       "env": ["VIBESTACK_QUINT_EVALUATOR", "NODE_ENV", "NODE_OPTIONS", "NODE_PATH", "NODE_PRESERVE_SYMLINKS", "NODE_PRESERVE_SYMLINKS_MAIN", "TZ", "CI"]
     },
     "@autogtm/app#test:browser": {
-      "dependsOn": ["gen", "//#gen", "^build"],
+      "dependsOn": ["gen", "//#gen", "^build", "@autogtm/engine#typecheck"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.cache/toolchain-runtime.json",
@@ -137,7 +137,7 @@
       "outputs": [".cache/tsbuildinfo/**"]
     },
     "@autogtm/cli#test": {
-      "dependsOn": ["//#gen", "^build"],
+      "dependsOn": ["//#gen", "^build", "@autogtm/engine#typecheck", "@autogtm/app#test:browser"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/package.json",

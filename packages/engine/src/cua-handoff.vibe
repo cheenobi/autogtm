@@ -394,6 +394,8 @@ module impl {
       const row = tables.actions.get(input.id);
       const { packet } = row;
       checkSuppressionAndStop(tables, productId, packet, at);
+      // spec/engine/index.md, "Each product's Gmail runs in its own signed-in browser profile"
+      requireThat(!tables.accounts.find(packet.accountId)?.browser, "Draft with mail-draft and send with mail-confirm for a browser mail account");
       requireThat(!row.erased && !!row.reviewedBy && row.fingerprint === input.fingerprint &&
         row.fingerprint === fingerprint(packet) && packet.productId === productId,
       "CUA handoff requires a human-approved action matching the exact SHA-256 fingerprint");

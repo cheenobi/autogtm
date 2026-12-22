@@ -8,7 +8,7 @@ module impl {
   import { Schema as S } from "effect";
   import { afterEach, describe, expect, test } from "vitest";
   import { vibelangRegister } from "./cli-paths.vibe";
-  import { isSuppressed } from "../src/contacts.vibe";
+  import { checkRecipient, isSuppressed } from "../src/contacts.vibe";
   import { cuaHandoffCommand } from "../src/cua-handoff.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { eventsBridgeCommand } from "../src/events-bridge.vibe";
@@ -538,6 +538,18 @@ module impl {
         expect(tables.contacts.list()).toHaveLength(2);
         expect(tables.actions.list()).toHaveLength(1);
         expect(schedule(w, PRODUCT).posts).toHaveLength(0);
+        w.run(PRODUCT, "contact", makeContact("c-open", "open@example.org"));
+        w.run(PRODUCT, "account", { id: "mail-keyed", channel: "email", sender: "keyed@slop.date", postalAddress: "100 Example Plaza",
+          dailyCap: 10, warmupDay: 10, risk: 0, linkFree: true, suspended: false });
+        const { fingerprint: exact } = S.decodeUnknownSync(S.Struct({ fingerprint: S.String }))(w.run(PRODUCT, "draft", {
+          id: "keyed", accountId: "mail-keyed", channel: "email", kind: "message", contactId: "c-open", campaign: "nyc_love_q4",
+          subject: "Your updates", body: "The Network NYC\n100 Example Plaza\nReply STOP to opt out.", source: "https://slop.date/pilot" }));
+        w.run(PRODUCT, "approve", { id: "keyed", fingerprint: exact, reviewer: REVIEWER });
+        const gate = () => checkRecipient(tables, tables.actions.get("keyed"), NOW, 0, 10, true);
+        expect(gate).not.toThrow();
+        delete process.env.AUTOGTM_SUPPRESSION_HMAC_KEY;
+        expect(gate).toThrow("opt-outs from The Network");
+        process.env.AUTOGTM_SUPPRESSION_HMAC_KEY = HMAC_KEY;
 
         const secondPush = await networkSync(w, PRODUCT, { op: "suppressions-push" }, { fetchFn: mockNetworkFetch, env, nowS: () => NOW_S });
         expect(secondPush).toMatchObject({ pushed: 0 });

@@ -86,6 +86,8 @@ module impl {
       const { packet } = row;
       const product = tables.products.get(productId);
       const account = safe("The original account is unavailable", () => tables.accounts.get(packet.accountId));
+      // spec/engine/index.md, "Each product's Gmail runs in its own signed-in browser profile"
+      requireThat(!account.browser, "Draft with mail-draft and send with mail-confirm for a browser mail account");
       const exact = packet.productId === productId && packet.id === key.id && row.fingerprint === key.fingerprint
         && row.fingerprint === fingerprint(packet) && !!row.reviewedBy && !row.erased;
       if (exact && row.state.phase === "Confirmed") throw new Error("No pending handoff. Already confirmed. Do not submit again.");
