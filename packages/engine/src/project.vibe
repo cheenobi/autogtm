@@ -1,0 +1,44 @@
+// spec/engine/index.md, "Projects are kept outside the codebase"
+// spec/engine/index.md, "A project is added whole or not at all"
+module impl {
+  import { existsSync } from "node:fs";
+  import { homedir } from "node:os";
+  import { join, resolve } from "node:path";
+  import { ledgerOpens } from "../gen/engine.ts";
+  import { launchKit } from "./launch-kit.vibe";
+  import { requireThat } from "./ledger.vibe";
+  import { defaults } from "./records.vibe";
+
+  export function dataHome() {
+    return resolve(process.env.AUTOGTM_HOME?.trim() || join(homedir(), ".autogtm"));
+  }
+
+  export function ledgerFile(db: string | undefined, live = false) {
+    if (db !== undefined) return db;
+    const name = live ? "live.sqlite" : "simulation.sqlite";
+    const home = dataHome();
+    const file = join(home, name);
+    const old = resolve(".autogtm", name);
+    requireThat(ledgerOpens(false, live, old !== file && existsSync(old)), existsSync(file)
+      ? "Two live ledgers exist, " + old + " and " + file + ", and an opt-out in one does not reach the other. Name the one to use with --db."
+      : "Your live projects are still in the codebase. Close AutoGTM and its Chrome windows, then move them: mkdir -p -m 700 '"
+        + home + "' && mv '" + old + "'* '" + home + "/'");
+    return file;
+  }
+
+  export function projectInput(value: unknown) {
+    if (!value || typeof value !== "object" || Array.isArray(value) || "brief" in value) return value;
+    const { gmail, postalAddress, ...offer }: Record<string, unknown> = { ...value };
+    requireThat(gmail !== undefined || postalAddress === undefined, "Add the Gmail address this postal address belongs to");
+    const slug = typeof offer.name === "string"
+      ? offer.name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "").slice(0, 40).replace(/-+$/u, "") : "";
+    const { brief, limits } = launchKit({ ...(slug ? { id: slug } : {}), ...offer }).create;
+    if (gmail === undefined) return { brief, limits };
+    return {
+      brief, limits: { ...limits, sends: defaults.sends },
+      account: { id: "gmail", channel: "email", sender: gmail, browser: true, dailyCap: defaults.sends, warmupDay: 1,
+        risk: 0, linkFree: true, suspended: false, ...(postalAddress === undefined ? {} : { postalAddress }) },
+    };
+  }
+}
+export { dataHome, ledgerFile, projectInput } from impl;

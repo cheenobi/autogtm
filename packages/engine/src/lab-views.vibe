@@ -126,8 +126,8 @@ module impl {
       ${site.id === "field-notes" ? iconLink(root + "billing", "Billing", "card") : iconLink(root + "reference", "Open page reference", "eye")}
       ${form(site, "access/expire", "Sign out", "labAccess")}</nav></div>`;
     const story = bind("labCommit");
-    const content = site.id === "alpha-phone" ? alphaPage(site, query) : site.id === "the-network" ?
-      `<div class="network-page">${page.content?.replaceAll("<a ", "<a " + story + " ")}</div>` :
+    const content = site.id === "alpha-phone" ? alphaPage(site, query) : site.id === "supper-club" ?
+      `<div class="club-page">${page.content?.replaceAll("<a ", "<a " + story + " ")}</div>` :
       `<article class="walk-page"><h1>Hear the market</h1>
         <p>A self-guided audio walk through local markets.</p>
         <div class="row">${composeLink(site, "pilot", "", "Book a venue pilot")}${composeLink(site, "walk", "", "Try a paid walk")}</div></article>`;
@@ -136,7 +136,7 @@ module impl {
   }
 
   export function launchCompose(site: Site, route: string) {
-    const agent = site.id === "the-network" && route.startsWith("participate/") ? agents.get(route.slice(12)) : undefined;
+    const agent = site.id === "supper-club" && route.startsWith("participate/") ? agents.get(route.slice(12)) : undefined;
     if (agent) {
       return `<article><h2>Requested invitation · ${html(agent)}</h2>
         <div class="row">${site.operations.map(operation => composeLink(site, operation)).join("")}</div></article>`;
@@ -151,7 +151,7 @@ module impl {
       <label>What do you want to build?<textarea disabled name="job">A deployment pilot for a fictional field team.</textarea></label>
       <label>Project focus<select disabled name="focus"><option>Alpha OS and integrations</option></select></label>
       <label>Fleet size (optional)<input disabled name="count" value="10"></label></section>` :
-      site.id === "the-network" ?
+      site.id === "supper-club" ?
       `<fieldset><legend>Request</legend>
       <label><input type="checkbox" name="adult" value="yes" required ${bind("labCommit")}>Adult in NYC, eligible to participate</label>
       <label><input type="checkbox" name="requested" value="yes" required ${bind("labCommit")}>Current request for this invitation</label></fieldset>` :

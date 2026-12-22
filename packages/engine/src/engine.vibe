@@ -23,7 +23,7 @@ module impl {
   import { approve, propose, reserved, settle } from "./dispatch.vibe";
   import { enrichment } from "./enrichment.vibe";
   import { fingerprint, Ledger, parse, requireThat } from "./ledger.vibe";
-  import { amount, brief, clock, collections, defaults, id, label, limits, researchUrl, target, text, product as productRecord, type Tables } from "./records.vibe";
+  import { accountInput, amount, brief, clock, collections, defaults, id, label, limits, researchUrl, target, text, product as productRecord, type Tables } from "./records.vibe";
   import { attribute, measure, observePerformance, snapshot } from "./report.vibe";
   import { researchReview } from "./research-review.vibe";
   import { inspectSources, publicUrl, withResearchBrowser, type InspectedPage, type ResearchBrowser } from "./research.vibe";
@@ -130,8 +130,9 @@ module impl {
       });
     }
 
+    // spec/engine/index.md, "A project is added whole or not at all"
     create(value: unknown, adapter?: unknown) {
-      const input = parse(S.Struct({ brief, limits: S.optionalKey(limits) }), value);
+      const input = parse(S.Struct({ brief, limits: S.optionalKey(limits), account: S.optionalKey(accountInput) }), value);
       requireThat(adapter === undefined || !input.brief.target, "Supply one target adapter");
       const info = adapter === undefined ? input.brief : { ...input.brief, target: parse(target, adapter) };
       const tables = collections(this.store, info.id);
@@ -146,7 +147,8 @@ module impl {
         const created = this.now();
         verifyReferences(info,created);
         const product = tables.products.put(info.id, { brief: info, limits: input.limits ?? defaults, paused: false, created, version }, created, "planned");
-        return { product, tasks: tasks.length };
+        const account = input.account && enroll(tables, info.id, input.account, created);
+        return { product, tasks: tasks.length, ...(account ? { account } : {}) };
       });
     }
 

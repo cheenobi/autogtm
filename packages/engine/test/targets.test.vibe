@@ -17,7 +17,7 @@ module t {
     const adapter = S.decodeUnknownSync(target)(example("targets/contribution"));
     const readLaunch = S.decodeUnknownSync(S.Struct({ brief }));
     const alpha = readLaunch(example("launch/alpha-phone")).brief;
-    const network = readLaunch(example("launch/the-network")).brief;
+    const club = readLaunch(example("launch/supper-club")).brief;
     const readPlan = S.decodeUnknownSync(S.Array(S.Struct({
       id: S.String, audienceId: S.String, campaign: S.String, dependsOn: S.Array(S.String),
       prompt: S.String, status: S.String,
@@ -178,7 +178,7 @@ module t {
     // spec/engine/index.md, "Story: Advance an opportunity"
     // spec/engine/index.md, "A target adapter defines what counts as a win"
     test("requires verified target evidence, a matching campaign and sequential dated receipts", () => {
-      const { run, observedOn, tables } = setup({ brief: network });
+      const { run, observedOn, tables } = setup({ brief: club });
       run("account", account);
       run("contact", { ...contact, role: "customer", segment: "gatherings" });
       const facts = {
@@ -186,10 +186,10 @@ module t {
         permission: { source: "https://example.org/request", fact: "Invitation requested", confirmed: true },
       };
       const details = { motion: "custom", target: "invitation", facts };
-      const input = { id: "invite", campaign: "nyc-gatherings", contactId: contact.id, evidence: "Operator review", details };
+      const input = { id: "invite", campaign: "club-gatherings", contactId: contact.id, evidence: "Operator review", details };
       const packet = { id: "invitation", kind: "message", channel: "email", accountId: account.id, contactId: contact.id,
         subject: "Gathering", body: "Review the gathering. Reply STOP to opt out. 100 Example Plaza",
-        source: network.url, campaign: input.campaign };
+        source: club.url, campaign: input.campaign };
       const linked = { ...packet, opportunityId: input.id };
       const attest = (proof: unknown) => run("attest", { ...readSource(proof), reviewer: "Reviewer", note: "Read the source." });
       expect(() => run("opportunity", { ...input, details: { motion: "product" } })).toThrow("workflow");
@@ -204,9 +204,9 @@ module t {
         permission: { ...facts.permission, through: "2020-01-01" },
       } } })).toMatchObject({ review: { ready: false } });
       expect(run("opportunity", input)).toMatchObject({ row: { motion: "invitation", campaign: input.campaign }, review: { ready: true } });
-      expect(() => run("opportunity", { ...input, campaign: "nyc-introductions" })).toThrow("campaign cannot change");
+      expect(() => run("opportunity", { ...input, campaign: "club-introductions" })).toThrow("campaign cannot change");
       expect(() => run("draft", packet)).toThrow("qualified opportunity");
-      expect(() => run("draft", { ...linked, campaign: "nyc-introductions" })).toThrow("segment");
+      expect(() => run("draft", { ...linked, campaign: "club-introductions" })).toThrow("segment");
       expect(run("draft", linked)).toMatchObject({ state: { phase: "Draft" } });
       const advance = (stage: string) => {
         const event = { id: input.id, stage, evidence: "Receipt", source: { observedOn, url: "https://example.org/event" } };
@@ -219,9 +219,9 @@ module t {
       expect(() => advance("lost")).toThrow("Terminal");
       expect(() => run("opportunity", input)).toThrow("Terminal");
       expect(() => run("draft", { ...linked, id: "again" })).toThrow("qualified opportunity");
-      expect(tables.opportunities.get(input.id)).toMatchObject({ stage: "confirmed", campaign: "nyc-gatherings", ready: true });
+      expect(tables.opportunities.get(input.id)).toMatchObject({ stage: "confirmed", campaign: "club-gatherings", ready: true });
       expect(run("status")).toMatchObject({ audiences: [
-        { id: "gatherings", goal: network.target?.outcome, successes: 1 }, { id: "introductions", successes: 0 },
+        { id: "gatherings", goal: club.target?.outcome, successes: 1 }, { id: "introductions", successes: 0 },
       ] });
     });
   }

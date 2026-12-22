@@ -66,8 +66,7 @@ export function resolveConsoleDbPath(explicitPath?: string): string {
   const candidates = [
     explicitPath,
     process.env.AUTOGTM_DB,
-    join(homedir(), ".cache", "autogtm-nubs-ready", "rehearsal.sqlite"),
-    resolve(process.cwd(), ".autogtm", "simulation.sqlite"),
+    join(process.env.AUTOGTM_HOME?.trim() || join(homedir(), ".autogtm"), "simulation.sqlite"),
   ];
   for (const candidate of candidates) {
     if (!candidate || !candidate.trim()) continue;
@@ -81,7 +80,7 @@ export function resolveConsoleDbPath(explicitPath?: string): string {
   }
   throw new ConsoleBridgeError(
     404,
-    "No SQLite ledger found. Set AUTOGTM_DB or pass --db PATH (default checks ~/.cache/autogtm-nubs-ready/rehearsal.sqlite).",
+    "No SQLite ledger found. Set AUTOGTM_DB or pass --db PATH (default checks ~/.autogtm/simulation.sqlite).",
   );
 }
 

@@ -1,4 +1,5 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
+// spec/engine/index.md, "Story: Plan a launch"
 // spec/engine/index.md, "See which products need attention in a workspace"
 // spec/engine/index.md, "Story: Freeze and isolate products"
 // spec/engine/index.md, "Story: Advance an opportunity"
@@ -9,7 +10,7 @@
 
 module t {
   import { execFile } from "node:child_process";
-  import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+  import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { fileURLToPath, pathToFileURL } from "node:url";
@@ -121,6 +122,45 @@ module t {
         } finally { await browser.close(); }
       } finally { replay.close(); }
     }, 60_000);
+
+    // spec/engine/index.md, "Projects are kept outside the codebase"
+    // spec/engine/index.md, "A project is added whole or not at all"
+    test("adds projects of the owner's own outside the checkout, each whole or not at all", { timeout: 120_000 }, async () => {
+      const { dir } = fixture();
+      const home = join(dir, "owner");
+      const checkout = join(dir, "checkout");
+      mkdirSync(join(checkout, ".autogtm"), { recursive: true });
+      const gtm = async (...args: string[]): Promise<unknown> => JSON.parse((await promisify(execFile)(process.execPath,
+        ["--import", vibelangRegister, fileURLToPath(new URL("../src/main.vibe", baseUrl)), ...args],
+        { cwd: checkout, env: { ...process.env, AUTOGTM_HOME: home } })).stdout);
+      const refused = (why: string) => ({ code: 1, stdout: "", stderr: expect.stringContaining(why) });
+      const offer = { url: "https://trail-mix.example/", offer: "Guided walks", audience: "Venue owners", goal: "Book a pilot", markets: ["Queens"] };
+      const add = (project: object, ...flags: string[]) => gtm(...flags, "create", JSON.stringify({ ...offer, ...project }));
+      await expect(gtm("create")).rejects.toMatchObject(refused("Describe the project"));
+      expect(existsSync(home)).toBe(false);
+      expect(await add({ name: "Trail Mix", gmail: "trail@mix.example", postalAddress: "100 Example Plaza" })).toMatchObject({
+        ledger: join(home, "simulation.sqlite"),
+        product: { brief: { id: "trail-mix", name: "Trail Mix" }, limits: { sends: 10, armed: false, daily: 0 } },
+        account: { productId: "trail-mix", sender: "trail@mix.example", browser: true, postalAddress: "100 Example Plaza" },
+      });
+      await expect(add({ name: "Trail Mix" })).rejects.toMatchObject(refused("already exists"));
+      await expect(add({ name: "Copy Cat", gmail: "Trail@mix.example" })).rejects.toMatchObject(refused("gmail on trail-mix"));
+      await expect(add({ name: "Copy Cat", postalAddress: "100 Example Plaza" })).rejects.toMatchObject(refused("Gmail address"));
+      expect(await add({ name: "Copy Cat" })).toMatchObject({ product: { brief: { id: "copy-cat" }, limits: { sends: 0 } } });
+      expect(await gtm("portfolio")).toMatchObject({ counts: { products: 2 }, rows: expect.arrayContaining([
+        expect.objectContaining({ product: "trail-mix", senders: [{ account: "gmail", address: "trail@mix.example", browser: true, held: false }] }),
+        expect.objectContaining({ product: "copy-cat", senders: [] }),
+      ]) });
+      const left = join(checkout, ".autogtm", "live.sqlite");
+      writeFileSync(left, "", { mode: 0o600 });
+      await expect(add({ name: "Trail Mix" }, "--live")).rejects.toMatchObject(refused("still in the codebase"));
+      expect(existsSync(join(home, "live.sqlite"))).toBe(false);
+      rmSync(left);
+      expect(await add({ name: "Trail Mix" }, "--live")).toMatchObject({ ledger: join(home, "live.sqlite") });
+      writeFileSync(left, "", { mode: 0o600 });
+      await expect(gtm("--live", "portfolio")).rejects.toMatchObject(refused("Two live ledgers exist"));
+      expect(readdirSync(join(checkout, ".autogtm"))).toEqual(["live.sqlite"]);
+    });
 
     // spec/engine/index.md, "Story: Rehearse the plan offline"
     test("prototype overview links its demo products to the pages rendered from the same sample", async () => {
