@@ -99,7 +99,7 @@ jobs:
           )
           if [[ -n "$unexpected" ]]; then
             echo "$unexpected"
-            echo 'Move provider fixtures to lalalune/vibestack-emulators. Review any new AutoGTM-owned listener separately.'
+            echo 'Move provider fixtures to SlopDotCash/vibestack-emulators. Review any new AutoGTM-owned listener separately.'
             exit 1
           fi
       - uses: pnpm/action-setup@v6
