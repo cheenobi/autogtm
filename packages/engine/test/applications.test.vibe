@@ -641,6 +641,22 @@ module t {
     await call({ op: "report", employer: "Hooli", role: "Editor", url: link(82) });
     expect(await job("next", "Hooli", "Editor", { agency: "Aquent", url: link(83) })).toMatchObject({ added: true, possibleDuplicate: false });
 
+    await job("half", "Umbrella", "Illustrator", { agency: "Robert Half", url: "https://roberthalf.example/job/3" });
+    expect(row("half").state.stage).toBe("Queued");
+
+    await job("lone", "Vandelay", "Editor", { agency: "Aquent", url: link(91) });
+    await job("held", "Vandelay", "Writer", { agency: "24 Seven", url: "https://24seventalent.com/job/writer-92" });
+    await call({ op: "run", limit: 1 });
+    for (const role of ["Editor", "Writer"]) expect(await call({ op: "report", employer: "Vandelay", role })).toMatchObject({ created: true });
+    expect(await job("lone-2", "Vandelay", "Editor", { agency: "Aquent", url: link(93) })).toMatchObject({ added: true, possibleDuplicate: true });
+    expect(row("held")).toMatchObject({ state: { possibleDuplicate: true }, reason: expect.stringMatching(/^May be the application on record at Vandelay/u) });
+    await job("cleared", "Initech", "Editor", { agency: "Aquent", url: link(94) });
+    await call({ op: "report", employer: "Initech", role: "Editor" });
+    await call({ op: "run" });
+    await own({ op: "requeue", id: "cleared" });
+    expect(await call({ op: "report", employer: "Initech", role: "Editor", url: "https://initech.example/jobs/1" })).toMatchObject({ recorded: false });
+    expect(row("cleared").state).toMatchObject({ stage: "Queued", possibleDuplicate: true, cleared: false });
+
     for (const n of [71, 72]) await job("m" + n, "Aquent", "Animator", { agency: "Aquent", url: link(n) });
     const mailed = await call({ op: "mail", messages: [{ from: "Aquent Careers <noreply@greenhouse.io>", subject: "Your application at Aquent for Animator",
       body: "Thank you for applying to Aquent as Animator." }] });
@@ -671,6 +687,12 @@ module t {
     await own({ op: "switch", accounts: ["workday", "taleo"] });
     expect(await own({ op: "sign-in", id: "led" })).toMatchObject({ account: "taleo", next: { op: "prefill", id: "led" } });
     expect(await own({ op: "sign-in", id: "agencys" })).toMatchObject({ next: { op: "prefill", id: "agencys" } });
+    await call({ op: "switch", agencies: ["Aquent"] });
+    await job("twice", "Hooli", "Writer", { url: url + 3, agency: "Aquent" });
+    await call({ op: "report", employer: "Hooli", role: "Writer" });
+    await call({ op: "run" });
+    expect(row("twice").state.stage).toBe("Blocked");
+    expect(await own({ op: "sign-in", id: "twice" })).toMatchObject({ next: { op: "status" } });
     await goLive();
     await own({ op: "finish", id: "agencys" });
     await expect(own({ op: "sign-in", id: "agencys" })).rejects.toThrow("already sent or closed");

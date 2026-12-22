@@ -439,7 +439,7 @@ module impl {
     const waited = lapsed ? 0 : minutes;
     const yields = due && linkedInGivesWay(anotherIsNext(rest), waited);
     const next = join(rest, yields || (!due && last.product !== productId));
-    const since = yields ? lapsed ? now : offered : due ? undefined : last.offered;
+    const since = lapsed ? yields ? now : undefined : yields ? offered : last.offered;
     return { yields, minutesLeft: 1440 - waited,
       next: { ...reading, ...(next.length ? { line: next } : {}), ...(since === undefined ? {} : { offered: since }) } };
   }

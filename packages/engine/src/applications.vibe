@@ -354,14 +354,13 @@ module impl {
   }
 
   // spec/engine/applications.md, "Each posting at a staffing agency is its own opening, whatever its title"
-  const oneOfSeveral = (titled: readonly OpeningRow[]) => titled.filter(item => linked(item) &&
-    (atAgency(item, item)[0] || titled.some(other => other !== item && atAgency(item, other)[1])));
+  const agencyPostings = (titled: readonly OpeningRow[]) => titled.filter(item => linked(item) && item.agency);
 
   function suspect(store: Store, rows: readonly OpeningRow[], at: number) {
     for (const row of rows) {
       if (!canSuspectDuplicate(machineState(row, store.switches(), store.operational()))) continue;
-      move(store, row.id, { type: "suspectDuplicate" }, at, ["ForOwner", "Submitting", "Uncertain"].includes(row.state.stage) ? {} :
-        { reason: "May be the application on record at " + row.employer });
+      move(store, row.id, { type: "suspectDuplicate" }, at, row.state.stage === "Submitting" || row.state.stage === "Uncertain" ? {} :
+        { reason: brief("May be the application on record at " + row.employer + (row.state.stage === "ForOwner" && row.reason ? ". " + row.reason : "")) });
     }
   }
 
@@ -375,15 +374,17 @@ module impl {
     if (entry.id && !row) throw new OpeningRefusal("Unknown opening " + entry.id);
     row ??= canonical ? rows.find(item => linkOf(item) === canonical) : undefined;
     // spec/engine/applications.md, "Each posting at a staffing agency is its own opening, whatever its title"
-    const agency = canonical && agencyOf(canonical);
-    const named = { employer: entry.employer ?? "", ...(agency ? { agency } : {}) };
-    const titled = !row && entry.employer && entry.role ? rows.filter(item => employerKey(item.employer) === employer && (!agency || linked(item)) &&
+    const known = canonical && agencyOf(canonical);
+    const named = { employer: entry.employer ?? "", ...(known ? { agency: known } : {}) };
+    const titled = !row && entry.employer && entry.role ? rows.filter(item => employerKey(item.employer) === employer && (!known || linked(item)) &&
       mayBeTheOpeningByTitle(roleKey(item.role) === role, ...atAgency(named, item), canonical !== undefined && linked(item))) : [];
-    const mayBe = canonical === undefined ? oneOfSeveral(titled) : titled.filter(item => linked(item) && item.agency);
+    const mayBe = agencyPostings(titled);
+    const agency = known ?? mayBe.find(item => !canonical || siteOf(item.url) === siteOf(canonical))?.agency;
     row ??= titled.filter(item => !mayBe.includes(item))
       .sort((a, b) => Number(a.state.sent > 0) - Number(b.state.sent > 0) || b.created - a.created).at(0);
     const sentAt = Math.min(entry.appliedAt ?? at, at);
     const reason = "Applied elsewhere (" + how + ")";
+    if (canonical || !row) suspect(store, mayBe, at);
     if (row) {
       const stage = row.state.stage;
       if (isOnRecord(stage)) return { id: row.id, recorded: false, created: false, stage };
@@ -403,7 +404,6 @@ module impl {
       id: key, kind: entry.kind ?? "job", url: entry.url ?? link, canonical: link, employer: entry.employer, role: entry.role,
       ...(agency ? { agency } : {}), source: how, relevance: 0, state: ownState(next), reason, sentAt, sentBy: "owner", created: at, updated: at,
     }), at, "reportExternal");
-    suspect(store, mayBe, at);
     return { id: key, recorded: true, created: true, stage: next.stage };
   }
 
@@ -778,7 +778,7 @@ module impl {
     requireThat(deps?.site?.signIn, "A sign-in needs the workspace's browser");
     await deps.site.signIn(row.url, kind);
     return { op: "sign-in" as const, id: row.id, account: kind,
-      next: { op: state.stage === "Blocked" ? "requeue" as const : state.stage !== "ForOwner" || canSignedIn(state) ? "signed-in" as const : "prefill" as const,
+      next: { op: state.stage === "Blocked" ? "status" as const : state.stage !== "ForOwner" || canSignedIn(state) ? "signed-in" as const : "prefill" as const,
         id: row.id } };
   }
 
@@ -836,7 +836,7 @@ module impl {
       if (!best) return { kind, matched: null, score: scored.at(0)?.score ?? 0 };
       // spec/engine/applications.md, "Each posting at a staffing agency is its own opening, whatever its title"
       const { employer, role } = best.row;
-      const mayMean = best.flags[3] || isOnRecord(best.row.state.stage) ? [] : oneOfSeveral(store.rows.list()
+      const mayMean = best.flags[3] || isOnRecord(best.row.state.stage) ? [] : agencyPostings(store.rows.list()
         .filter(other => employerKey(other.employer) === employerKey(employer) && roleKey(other.role) === roleKey(role)));
       const row = mayMean.some(other => other.id === best.row.id) ? store.rows.get(record(store, at, { employer, role }, "by mail").id) : best.row;
       return { kind, matched: row.id, score: best.score, stage: reply(store, row, kind, at, "arrived by mail").state.stage };

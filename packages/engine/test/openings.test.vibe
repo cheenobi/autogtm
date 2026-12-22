@@ -370,6 +370,12 @@ module t {
         expect(await read("Product Designer")).toMatchObject({ note: expect.stringContaining("for 1440 more minutes at most") });
         expect(reading()?.line).toEqual([other, product]);
         expect(requested()).toHaveLength(opened + 3);
+        const since = reading()?.offered;
+        later(5 * 60000);
+        lease.claim();
+        await expect(also()).rejects.toThrow("The workspace's browser is in use");
+        lease.release();
+        expect(reading()?.offered).toBe(since);
       }, 180_000);
 
       // spec/engine/applications.md, "LinkedIn is read only once the owner takes the risk, a few pages at a time, and nothing there is clicked"

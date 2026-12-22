@@ -126,7 +126,7 @@ postings come from one agency, only the same link or job number makes them one o
 there with a link of its own never holds another posting for its title or counts toward the agency's limit
 for 30 days, and a report with a link marks no posting with another link and no record without one. Where a client is named, its own
 limit still counts. An application on record with no link may be any posting of that title, so it holds
-them until the owner clears it: one reported once such postings are already queued goes on record by itself,
+them until the owner clears it: one reported once any such posting is known goes on record by itself,
 and each of them not yet on record is held as a possible duplicate, whatever its stage; one whose click got
 no answer is held if the owner says it did not go through. A reply by mail names no link either, so one for
 such a posting that no agent sent goes on record by itself and holds the same postings. A report with a link
@@ -1168,7 +1168,7 @@ those the one with the highest score.
 
 Every reply from the other side shows the application went out, so an opening not yet on record goes on
 record and is never applied to again: a rejection only puts it on record, any other reply confirms it. Where
-that opening is one of several postings the mail may mean, an application of its own goes on record instead
+that opening is an agency's posting that no agent sent, an application of its own goes on record instead
 (see "Each posting at a staffing agency is its own opening, whatever its title").
 An opening that cannot move, such as an uncertain click the owner settles, keeps the reply as its
 outcome. The owner telling of a reply does exactly what the same reply by mail does.
