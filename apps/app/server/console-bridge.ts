@@ -66,7 +66,7 @@ export function resolveConsoleDbPath(explicitPath?: string): string {
   const candidates = [
     explicitPath,
     process.env.AUTOGTM_DB,
-    join(process.env.AUTOGTM_HOME?.trim() || join(homedir(), ".autogtm"), "simulation.sqlite"),
+    join((process.env.AUTOGTM_HOME?.trim() || "~/.autogtm").replace(/^~(?=\/|$)/u, homedir()), "simulation.sqlite"),
   ];
   for (const candidate of candidates) {
     if (!candidate || !candidate.trim()) continue;

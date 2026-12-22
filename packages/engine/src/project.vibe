@@ -1,29 +1,39 @@
 // spec/engine/index.md, "Projects are kept outside the codebase"
 // spec/engine/index.md, "A project is added whole or not at all"
 module impl {
-  import { existsSync } from "node:fs";
+  import { existsSync, realpathSync } from "node:fs";
   import { homedir } from "node:os";
-  import { join, resolve } from "node:path";
+  import { isAbsolute, join, resolve } from "node:path";
+  import { fileURLToPath } from "node:url";
   import { ledgerOpens } from "../gen/engine.ts";
   import { launchKit } from "./launch-kit.vibe";
   import { requireThat } from "./ledger.vibe";
   import { defaults } from "./records.vibe";
 
   export function dataHome() {
-    return resolve(process.env.AUTOGTM_HOME?.trim() || join(homedir(), ".autogtm"));
+    const set = process.env.AUTOGTM_HOME?.trim() || "~/.autogtm";
+    const home = set === "~" || set.startsWith("~/") ? join(homedir(), set.slice(1)) : set;
+    requireThat(isAbsolute(home), "Set AUTOGTM_HOME to a full path outside the codebase");
+    return resolve(home);
   }
 
-  export function ledgerFile(db: string | undefined, live = false) {
-    if (db !== undefined) return db;
-    const name = live ? "live.sqlite" : "simulation.sqlite";
-    const home = dataHome();
-    const file = join(home, name);
-    const old = resolve(".autogtm", name);
-    requireThat(ledgerOpens(false, live, old !== file && existsSync(old)), existsSync(file)
-      ? "Two live ledgers exist, " + old + " and " + file + ", and an opt-out in one does not reach the other. Name the one to use with --db."
-      : "Your live projects are still in the codebase. Close AutoGTM and its Chrome windows, then move them: mkdir -p -m 700 '"
-        + home + "' && mv '" + old + "'* '" + home + "/'");
-    return file;
+  const quoted = (path: string) => "'" + path.replaceAll("'", "'\\''") + "'";
+  const sameFile = (one: string, other: string) => existsSync(other) && realpathSync(one) === realpathSync(other);
+
+  export function ledgerIn(checkout: URL) {
+    return (db: string | undefined, live = false) => {
+      if (db !== undefined) return db;
+      const name = live ? "live.sqlite" : "simulation.sqlite";
+      const home = dataHome();
+      const file = join(home, name);
+      const old = [resolve(".autogtm", name), fileURLToPath(new URL(".autogtm/" + name, checkout))]
+        .find(path => existsSync(path) && !sameFile(path, file));
+      requireThat(ledgerOpens(false, live, old !== undefined), existsSync(file)
+        ? "Two live ledgers exist, " + old + " and " + file + ", and an opt-out in one does not reach the other. Name the one to use with --db."
+        : "Your live projects are still in the codebase. Close AutoGTM and its Chrome windows, then move them: mkdir -p -m 700 "
+          + quoted(home) + " && mv " + quoted(old ?? "") + "* " + quoted(home + "/"));
+      return file;
+    };
   }
 
   export function projectInput(value: unknown) {
@@ -31,14 +41,17 @@ module impl {
     const { gmail, postalAddress, ...offer }: Record<string, unknown> = { ...value };
     requireThat(gmail !== undefined || postalAddress === undefined, "Add the Gmail address this postal address belongs to");
     const slug = typeof offer.name === "string"
-      ? offer.name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "").slice(0, 40).replace(/-+$/u, "") : "";
-    const { brief, limits } = launchKit({ ...(slug ? { id: slug } : {}), ...offer }).create;
-    if (gmail === undefined) return { brief, limits };
+      ? offer.name.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "").slice(0, 40).replace(/-+$/u, "") : "";
+    const kit = launchKit({ ...(slug ? { id: slug } : {}), ...offer }).create;
+    const project = { ...kit, limits: { ...kit.limits, sends: defaults.sends } };
+    if (gmail === undefined) return project;
     return {
-      brief, limits: { ...limits, sends: defaults.sends },
+      ...project,
       account: { id: "gmail", channel: "email", sender: gmail, browser: true, dailyCap: defaults.sends, warmupDay: 1,
         risk: 0, linkFree: true, suspended: false, ...(postalAddress === undefined ? {} : { postalAddress }) },
     };
   }
 }
-export { dataHome, ledgerFile, projectInput } from impl;
+import { dataHome, ledgerIn, projectInput } from impl;
+export { dataHome, ledgerIn, projectInput };
+export const ledgerFile = ledgerIn(new URL("../../../", import.meta.url));

@@ -10,18 +10,19 @@
 
 module t {
   import { execFile } from "node:child_process";
-  import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+  import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { fileURLToPath, pathToFileURL } from "node:url";
   import { promisify } from "node:util";
   import { chromium } from "playwright";
-  import { expect, onTestFinished, test } from "vitest";
+  import { expect, onTestFinished, test, vi } from "vitest";
   import { reserve } from "../src/dispatch.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { portfolio, renderPortfolio } from "../src/portfolio.vibe";
   import * as sample from "../src/demo-workspace.vibe";
   import { appFile, demoPages, prototypeFile } from "../src/demo-pages.vibe";
+  import { ledgerIn } from "../src/project.vibe";
   import { vibelangRegister } from "./cli-paths.vibe";
 
   export function register(baseUrl: string) {
@@ -128,7 +129,7 @@ module t {
     test("adds projects of the owner's own outside the checkout, each whole or not at all", { timeout: 120_000 }, async () => {
       const { dir } = fixture();
       const home = join(dir, "owner");
-      const checkout = join(dir, "checkout");
+      const checkout = join(dir, "owner's checkout");
       mkdirSync(join(checkout, ".autogtm"), { recursive: true });
       const gtm = async (...args: string[]): Promise<unknown> => JSON.parse((await promisify(execFile)(process.execPath,
         ["--import", vibelangRegister, fileURLToPath(new URL("../src/main.vibe", baseUrl)), ...args],
@@ -143,11 +144,13 @@ module t {
         product: { brief: { id: "trail-mix", name: "Trail Mix" }, limits: { sends: 10, armed: false, daily: 0 } },
         account: { productId: "trail-mix", sender: "trail@mix.example", browser: true, postalAddress: "100 Example Plaza" },
       });
-      await expect(add({ name: "Trail Mix" })).rejects.toMatchObject(refused("already exists"));
+      await expect(add({ name: "Trail Mix" })).rejects.toMatchObject(refused("already exists: trail-mix"));
       await expect(add({ name: "Copy Cat", gmail: "Trail@mix.example" })).rejects.toMatchObject(refused("gmail on trail-mix"));
       await expect(add({ name: "Copy Cat", postalAddress: "100 Example Plaza" })).rejects.toMatchObject(refused("Gmail address"));
-      expect(await add({ name: "Copy Cat" })).toMatchObject({ product: { brief: { id: "copy-cat" }, limits: { sends: 0 } } });
-      expect(await gtm("portfolio")).toMatchObject({ counts: { products: 2 }, rows: expect.arrayContaining([
+      expect(await add({ name: "Copy Cat" })).toMatchObject({ product: { brief: { id: "copy-cat" }, limits: { sends: 10 } } });
+      expect(await add({ name: "Café Zürich" })).toMatchObject({ product: { brief: { id: "cafe-zurich" } } });
+      await expect(gtm("create", JSON.stringify({ ...offer, name: "Other" }), "{}")).rejects.toMatchObject(refused("full brief"));
+      expect(await gtm("portfolio")).toMatchObject({ counts: { products: 3 }, rows: expect.arrayContaining([
         expect.objectContaining({ product: "trail-mix", senders: [{ account: "gmail", address: "trail@mix.example", browser: true, held: false }] }),
         expect.objectContaining({ product: "copy-cat", senders: [] }),
       ]) });
@@ -155,7 +158,21 @@ module t {
       writeFileSync(left, "", { mode: 0o600 });
       await expect(add({ name: "Trail Mix" }, "--live")).rejects.toMatchObject(refused("still in the codebase"));
       expect(existsSync(join(home, "live.sqlite"))).toBe(false);
-      rmSync(left);
+      vi.stubEnv("AUTOGTM_HOME", home);
+      onTestFinished(() => { vi.unstubAllEnvs(); });
+      const elsewhere = ledgerIn(pathToFileURL(checkout + "/"));
+      expect(elsewhere(undefined)).toBe(join(home, "simulation.sqlite"));
+      expect(elsewhere("named.sqlite", true)).toBe("named.sqlite");
+      writeFileSync(left + ".operator-key", "", { mode: 0o600 });
+      const move = (() => { try { return elsewhere(undefined, true); } catch (error) { return String(error); } })().split("move them: ")[1];
+      await promisify(execFile)("/bin/sh", ["-ec", move]);
+      expect(readdirSync(join(checkout, ".autogtm"))).toEqual([]);
+      expect(readdirSync(home)).toEqual(expect.arrayContaining(["live.sqlite", "live.sqlite.operator-key"]));
+      symlinkSync(join(home, "live.sqlite"), left);
+      expect(elsewhere(undefined, true)).toBe(join(home, "live.sqlite"));
+      for (const file of [left, join(home, "live.sqlite"), join(home, "live.sqlite.operator-key")]) rmSync(file);
+      vi.stubEnv("AUTOGTM_HOME", "projects");
+      expect(() => elsewhere(undefined)).toThrow("full path");
       expect(await add({ name: "Trail Mix" }, "--live")).toMatchObject({ ledger: join(home, "live.sqlite") });
       writeFileSync(left, "", { mode: 0o600 });
       await expect(gtm("--live", "portfolio")).rejects.toMatchObject(refused("Two live ledgers exist"));

@@ -16,7 +16,7 @@ pnpm -s gtm --live mail-signin field-notes '{"id":"gmail"}'
 pnpm -s gtm --live portfolio
 ```
 
-The project ID comes from the name unless you give an `id`. Leave out `gmail` and `postalAddress` to add them later with `account`. A project whose Gmail address another project already uses is refused and nothing is saved. Without `--live` the same commands rehearse in a separate ledger. Everything is drafted first and only `mail-confirm` sends it. The files under `packages/engine/fixtures/` describe samples.
+The project ID comes from the name unless you give an `id`. Leave out `gmail` and `postalAddress` to add them later with `account`. A project whose Gmail address another project already uses is refused and nothing is saved. Without `--live` the same commands rehearse in a separate ledger. Everything is drafted first and only `mail-confirm` sends it. Settings such as `exclusions` and `isolatedBrands` need [a full brief](packages/engine/fixtures/launch/product.json). The files under `packages/engine/fixtures/` describe samples.
 
 ## Start with a goal
 
@@ -37,7 +37,7 @@ AutoGTM runs from the command line. Pick one goal per product brief, then give a
 
 The demos use fictional contacts and simulated receipts. None requires a provider token. The live capability matrix, supported workflows, known gaps and external account requirements are below.
 
-Use `pnpm -s gtm --db .autogtm/simulation.sqlite portfolio --out .autogtm/NEW_FOLDER/workspace.html` on an existing workspace to see which product needs attention first. Each product name opens its [campaign dashboard](prototype/campaign.html), written beside it as `PRODUCT.html`. To inspect only selected products, pass `portfolio '{"products":["field-notes","alpha-phone"]}'` with IDs from the **same** ledger. Omit `--out` for JSON. The [offline dashboard](prototype/index.html) separates measured spend, budget exposure, sales, capital commitments and receipts. Rates use each product’s own recipients. Follow `agenda PRODUCT` on the same ledger for private details.
+Run `mkdir ~/.autogtm/overview`, then `pnpm -s gtm portfolio --out ~/.autogtm/overview/workspace.html` on an existing workspace to see which product needs attention first. Each product name opens its [campaign dashboard](prototype/campaign.html), written beside it as `PRODUCT.html`. To inspect only selected products, pass `portfolio '{"products":["field-notes","alpha-phone"]}'` with IDs from the **same** ledger. Omit `--out` for JSON. The [offline dashboard](prototype/index.html) separates measured spend, budget exposure, sales, capital commitments and receipts. Rates use each product’s own recipients. Follow `agenda PRODUCT` on the same ledger for private details.
 
 ### Try a brief for your goal
 
@@ -100,6 +100,7 @@ Start with Node 26, pnpm 10.24, Chromium and FFmpeg with ffprobe, libx264, drawt
 pnpm install --frozen-lockfile
 pnpm exec vibestack doctor --install
 pnpm gen
+mkdir -p -m 700 .autogtm
 pnpm -s gtm demo
 ```
 
@@ -247,7 +248,7 @@ Review the returned packet, including the actual recipient, sender, claims, righ
 pnpm -s gtm approve field-notes '{"id":"invite","fingerprint":"COPY_THE_FINGERPRINT","reviewer":"Demo operator"}'
 pnpm -s gtm deliver field-notes '{"id":"invite","fingerprint":"COPY_THE_FINGERPRINT","intent":"rehearse"}'
 pnpm -s gtm status field-notes
-pnpm -s gtm dashboard field-notes --out .autogtm/first-report.html
+pnpm -s gtm dashboard field-notes --out ~/.autogtm/first-report.html
 pnpm -s gtm audit field-notes
 ```
 
@@ -269,7 +270,7 @@ pnpm -s gtm create @packages/engine/fixtures/launch/supper-club.json
 pnpm -s gtm audiences alpha-phone
 pnpm -s gtm plan alpha-phone '{"audienceId":"contributors"}'
 pnpm -s gtm plan supper-club '{"audienceId":"gatherings"}'
-pnpm -s gtm dashboard alpha-phone --out .autogtm/alpha-report.html
+pnpm -s gtm dashboard alpha-phone --out ~/.autogtm/alpha-report.html
 ```
 
 For a new outcome, copy [the contribution adapter](packages/engine/fixtures/targets/contribution.json). Give it a distinct ID, a name, a human-readable outcome, eligible contact roles, evidence requirements and ordered stages starting at `research`. The last stage records success. The engine reserves `lost` for closure without success. Each forward step requires qualification and evidence. A successful custom milestone carries no price. Attribute a verified sale or refund separately.

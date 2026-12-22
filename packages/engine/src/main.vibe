@@ -828,7 +828,10 @@ module impl {
 
   function projectFor(first: string | undefined, second: string | undefined): [unknown, unknown] {
     requireThat(first, "Describe the project: create '{\"name\":\"…\",\"url\":\"https://…\",\"offer\":\"…\",\"audience\":\"…\",\"goal\":\"…\",\"markets\":[\"…\"],\"gmail\":\"…\",\"postalAddress\":\"…\"}'. gmail and postalAddress can wait.");
-    return [projectInput(json(first)), second === undefined ? undefined : json(second)];
+    const value = json(first);
+    const project = projectInput(value);
+    requireThat(second === undefined || project === value, "A target adapter needs a full brief without a motion: create @product.json @adapter.json");
+    return [project, second === undefined ? undefined : json(second)];
   }
 
   async function workspaceCommand(command: string, first: string | undefined, second: string | undefined,

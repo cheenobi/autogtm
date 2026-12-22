@@ -143,7 +143,7 @@ module impl {
       const tasks = planLaunch(info);
       const version = fingerprint(tasks);
       return this.store.transaction(() => {
-        requireThat(!tables.products.find(info.id), "Product already exists");
+        requireThat(!tables.products.find(info.id), "Product already exists: " + info.id + ". Give this one a different id");
         const created = this.now();
         verifyReferences(info,created);
         const product = tables.products.put(info.id, { brief: info, limits: input.limits ?? defaults, paused: false, created, version }, created, "planned");
