@@ -145,6 +145,28 @@ module t {
         }
       });
 
+      // spec/engine/index.md, "A site's prepared replies belong to that site's own product"
+      it("refuses to draft The Network's links or replies for a different product", () => {
+        const w = setupWorkspace();
+        try {
+          const other = "trail-mix";
+          w.create({
+            brief: {
+              id: other, name: "Trail Mix", url: "https://trailmix.example/", description: "A snack for hikers",
+              audience: "Hikers", goals: ["Sell trail mix"], markets: ["US"], channels: ["x"],
+            },
+            limits: { turns: 5, sends: 5, perTask: 0, daily: 0, monthly: 0, armed: false },
+          });
+          const link = { op: "handoff-link", platform: "x", city: "nyc", door: "ntwrk", campaignId: "trail-mix-nyc" };
+          expect(() => metaNetworkCommand(w, other, link)).toThrow(/trail-mix is a different product/u);
+          const detail = metaNetworkCommand(w, other, { op: "console-detail", campaignId: "trail-mix-nyc" });
+          expect(detail).toMatchObject({ op: "console-detail", link: null });
+          expect(metaNetworkCommand(w, PRODUCT, link)).toMatchObject({ link: { domain: "ntwrk.party" } });
+        } finally {
+          w.close();
+        }
+      });
+
       // spec/engine/index.md, "Story: Review an action before release"
       // spec/engine/index.md, "Story: Freeze and isolate products"
       it("builds UTM-attributed 4-door + sms:+18087881821 handoff links while enforcing suppression and zero PII", () => {

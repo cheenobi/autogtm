@@ -21,7 +21,7 @@ module impl {
     function read<T>(path: string, schema: S.Decoder<T>) {
       return S.decodeUnknownSync(schema)(JSON.parse(readFileSync(new URL("../../../" + path + ".json", metaUrl), "utf8")));
     }
-    const launches = ["alpha-phone", "the-network", "product"].map(name => read("packages/engine/fixtures/launch/" + name, input));
+    const launches = ["alpha-phone", "supper-club", "product"].map(name => read("packages/engine/fixtures/launch/" + name, input));
     const registry = read("emulators/manifest", S.Struct({ entries: S.Array(S.Struct({
       status: S.NonEmptyString, service: S.NonEmptyString, port: S.optionalKey(S.Int),
     })) })).entries;

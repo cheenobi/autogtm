@@ -39,6 +39,7 @@ test/__traces__/
 .DS_Store
 
 .autogtm/
+*.sqlite.profiles/
 *.sqlite
 *.sqlite-*
 

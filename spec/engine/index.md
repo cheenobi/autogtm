@@ -22,6 +22,38 @@ Check lawNoChannelNoLaunch(product of string, audience of string, markets of int
   not(launchReady(product, audience, markets, goals, 0)).
 ```
 
+### A project is added whole or not at all
+
+A project is added from its name, public page, offer, audience, goal and markets, with the Gmail address it sends
+from if it has one. A project whose sender is refused, such as an address another project already uses, is not
+added. Nothing about it is written to the codebase.
+
+```rules
+Check projectAdded(briefReady of boolean, newId of boolean, withSender of boolean, senderAccepted of boolean) when
+  briefReady and newId and (not(withSender) or senderAccepted).
+
+Check lawRefusedSenderAddsNothing(briefReady of boolean, newId of boolean) when
+  not(projectAdded(briefReady, newId, true, false)).
+
+Check lawAddingNeverReplaces(briefReady of boolean, withSender of boolean, senderAccepted of boolean) when
+  not(projectAdded(briefReady, false, withSender, senderAccepted)).
+```
+
+### Projects are kept outside the codebase
+
+Unless the operator names a ledger, projects, opt-outs and Gmail profiles are kept in the operator's own AutoGTM
+folder, never in the checkout. While a live ledger is still in the checkout, live work stops until the operator
+moves it or names a ledger, so its opt-outs are never left behind.
+
+```rules
+Check ledgerOpens(named of boolean, live of boolean, liveLeftInCheckout of boolean) when
+  named or not(live and liveLeftInCheckout).
+
+Check lawForgottenLiveLedgerStops(live of boolean) when ledgerOpens(false, live, true) is equal to not(live).
+
+Check lawNamedLedgerOpens(live of boolean, liveLeftInCheckout of boolean) when ledgerOpens(true, live, liveLeftInCheckout).
+```
+
 ### A launch kit proposes one unarmed pilot campaign
 
 A launch kit proposes one pilot campaign. Research and email suit every motion; sales suits `product` and
@@ -250,6 +282,19 @@ Value isolatedValues equals Set(
   List({ first set to "dating.example", second set to "jobs.example" }),
   List({ first set to "jobs.example", second set to "maps.example" }, { first set to "dating.example", second set to "maps.example" })
 ).
+```
+
+### A site's prepared replies belong to that site's own product
+
+Some commands write replies and join links for one named group of sites. They work only for a product whose own
+website is one of those sites. Any other product is refused, so its accounts never carry another product's
+promotion.
+
+```rules
+Check preparedReplyAllowed(sourceBrand of string, siteBrands of List[string]) when siteBrands.includes(sourceBrand).
+
+Check lawOtherProductsNeverCarryPreparedReplies(sourceBrand of string, targetBrand of string) when
+  preparedReplyAllowed(sourceBrand, List(targetBrand)) is (sourceBrand is targetBrand).
 ```
 
 ## Story: Research markets
