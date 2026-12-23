@@ -3,7 +3,6 @@ packages:
   - packages/*
 
 patchedDependencies:
-  vibestack@0.7.1: patches/vibestack@0.7.1.patch
   vibelang-vite@0.0.16: patches/vibelang-vite@0.0.16.patch
 
 catalog:
@@ -41,7 +40,7 @@ catalog:
   vibelang: 0.0.16
   vibelang-runtime: 0.0.16
   vibelang-vite: 0.0.16
-  vite: 8.3.5
+  vite: 8.3.8
   vitest: 5.1.0
 
 overrides:

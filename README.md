@@ -2293,7 +2293,7 @@ The independent source review followed old drafts, new decisions, delivery evide
 
 ## VibeStack development
 
-Use Node 26 and pnpm 10.24.0. All five workspaces that run the CLI use [VibeStack 0.7.1](https://github.com/SlopDotCash/vibestack/releases/tag/v0.7.1). The root also pins Studio to that release. The doctor command checks for Dafny 4.11, the Quint evaluator and Chromium and installs missing tools.
+Use Node 26 and pnpm 10.24.0. All five workspaces that run the CLI use [VibeStack 0.7.2](https://github.com/SlopDotCash/vibestack/releases/tag/v0.7.2). The root also pins Studio to that release. The doctor command checks for Dafny 4.11, the Quint evaluator and Chromium and installs missing tools.
 
 ```sh
 pnpm install --frozen-lockfile --strict-peer-dependencies
@@ -2302,18 +2302,19 @@ pnpm check --frozen
 pnpm dev
 ```
 
-Start at [spec/index.md](spec/index.md). The app and engine write their models in checked English. VibeStack compiles the `rules` blocks into Quint for simulation, proofs and code generation. The 0.7.1 conversion preserves the existing definitions, review records and executable code. Keep the [Vite patch](patches/vibelang-vite@0.0.16.patch) with the workspace lockfile so the compiler can read the entire input on large builds.
+Start at [spec/index.md](spec/index.md). The app and engine write their models in checked English. VibeStack compiles the `rules` blocks into Quint for simulation, proofs and code generation. Keep the [Vite patch](patches/vibelang-vite@0.0.16.patch) with the workspace lockfile so the compiler can read the entire input on large builds.
 
-The [0.7.1 QA patch](patches/vibestack@0.7.1.patch) applies [VibeStack #502](https://github.com/SlopDotCash/vibestack/pull/502) to the pinned CLI. It runs every test when a story citation appears above a VibeLang module and invalidates results from the old selector. When upgrading to a release containing that fix, remove this patch and its entries in `pnpm-workspace.yaml` and `vibestack.json`, then regenerate the lockfile and run all journeys.
+VibeStack 0.7.2 includes [the QA selection fix](https://github.com/SlopDotCash/vibestack/pull/502). A story citation above a VibeLang module covers every test in that file. After upgrading, run `pnpm exec vibestack qa run --all --no-cache` and check the trace for a passing automated journey on every story.
 
-The 0.7.1 CLI writes Vite 8.3.5 into the catalog on upgrade. The [workspace overrides](pnpm-workspace.yaml) resolve Vite and its peers to [8.3.8](https://github.com/advisories/GHSA-p4f5-76q4-ffq7), Quint’s tar to 8.1.12 and ts-morph’s minimatch to 11.0.22. Keep these overrides until the next compatible release resolves patched versions on its own. Verify with `pnpm exec vite --version`, `pnpm audit` and a strict frozen install.
+The CLI now pins Vite 8.3.8 in the catalog. The [workspace overrides](pnpm-workspace.yaml) resolve Vite and its peers to [8.3.8](https://github.com/advisories/GHSA-p4f5-76q4-ffq7), Quint’s tar to 8.1.12 and ts-morph’s minimatch to 11.0.22. Keep these overrides until the next compatible release resolves patched versions on its own. Verify with `pnpm exec vite --version`, `pnpm audit` and a strict frozen install.
 
-A cold engine run can take longer than the default five minutes per test process. The following commands use two Vitest workers and allow 30 minutes per process on a busy machine.
+A cold engine test run can exceed the checker’s 60-minute CPU limit. In that case, run the complete suites separately as CI does. The frozen check still verifies specs, proofs, citations, browser exploration and review records.
 
 ```sh
 export VITEST_MAX_WORKERS=2 VIBESTACK_QA_TIMEOUT_MS=1800000
 pnpm exec vibestack qa run --changed
-pnpm check
+pnpm exec spec tasks typecheck test test:browser test:deploy
+pnpm check --frozen --skip-tests
 pnpm lint
 ```
 
@@ -2339,7 +2340,7 @@ Inspect `pnpm exec vibestack qa trace --json` for missing links or stale results
 | `pnpm new <name>` | Scaffolds a new spec area |
 | `pnpm quick` | Fast local check: typecheck, unit tests, and lint |
 | `pnpm verify` | Builds the workspace, checks types, runs the tests including browser and offline workerd checks, then verifies the spec and lint |
-| `pnpm exec vibestack upgrade --dry-run` | Previews updates to the CLI, Studio and managed files. Follow the [release preflight](https://github.com/SlopDotCash/vibestack/releases/tag/v0.7.1) before upgrading |
+| `pnpm exec vibestack upgrade --dry-run` | Previews updates to the CLI, Studio and managed files. Follow the [release preflight](https://github.com/SlopDotCash/vibestack/releases/tag/v0.7.2) before upgrading |
 | `pnpm exec vibestack doctor` | Checks Node, pnpm, Dafny, Quint, Chromium, and skill links; `--install` installs what is missing |
 
 ## Layout
