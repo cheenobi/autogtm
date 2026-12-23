@@ -1,0 +1,40 @@
+// spec/app/index.md, "Six steps lead from a segment to a result"
+import { isSection } from "../../gen/app.ts";
+
+export const sections = [["segments", "Segments"], ["companies", "Companies"], ["people", "People"], ["warm-up", "Warm up"],
+  ["email", "Email"], ["results", "Results"]] as const;
+export const inboxTabs = [["reply", "Needs reply"], ["approve", "To approve"], ["click", "Ready to click"], ["sent", "Sent"]] as const;
+export type Section = typeof sections[number][0] | "posts";
+export type InboxTab = typeof inboxTabs[number][0];
+
+export type Route =
+  | { readonly screen: "today" }
+  | { readonly screen: "project"; readonly project: string; readonly section: Section }
+  | { readonly screen: "inbox"; readonly project: string; readonly tab: InboxTab; readonly item: string }
+  | { readonly screen: "setup"; readonly project: string };
+
+const plain = (part: string) => {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return "";
+  }
+};
+
+export function readRoute(hash: string): Route {
+  const [screen, project = "", part = "", item = ""] = hash.replace(/^#\/?/u, "").split("/").map(plain);
+  if (screen === "project" && project) {
+    const section = part === "posts" ? "posts" : isSection(part) ? sections.find(([id]) => id === part)?.[0] : undefined;
+    return { screen, project, section: section ?? "segments" };
+  }
+  if (screen === "inbox") {
+    return { screen, project: project === "all" ? "" : project, tab: inboxTabs.find(([id]) => id === part)?.[0] ?? "reply", item };
+  }
+  return screen === "setup" ? { screen, project } : { screen: "today" };
+}
+
+const link = (...parts: string[]) => "#/" + parts.map(encodeURIComponent).join("/");
+export const toProject = (project: string, section: Section = "segments") => link("project", project, section);
+export const toInbox = (project = "", tab: InboxTab = "reply", item = "") =>
+  link("inbox", project || "all", tab, ...(item ? [item] : []));
+export const toSetup = (project = "") => project ? link("setup", project) : link("setup");

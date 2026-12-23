@@ -1,3 +1,4 @@
+import tailwindcss from "@tailwindcss/vite";
 import { project } from "vibestack/testing/vitest";
 import { consolePlugin } from "./server/console-plugin.ts";
 import { workspace } from "./workspace.ts";
@@ -6,6 +7,7 @@ export default project({
   root: import.meta.dirname,
   plugins: [
     consolePlugin(),
+    tailwindcss(),
     workspace,
     {
       name: "autogtm-browser-dependencies",
