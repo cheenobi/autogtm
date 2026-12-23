@@ -897,9 +897,14 @@ describe("project CLI", () => {
         argv: ["emulate", "status", "--json"], commands, rootDir: empty, cwd: empty, io: response.io,
       })).toBe(0);
       expect(parseJson(response.out())).toMatchObject({
-        ok: true, command: "emulate", data: { ok: true, exists: false,
+        ok: true, command: "emulate", data: { ok: true, exists: false, manifestPath: "packages/emulators/manifest.json",
           summary: { total: 0, verified: 0, unverified: 0, stale: 0 } },
       });
+      const custom = createRecorder();
+      expect(await runCli({
+        argv: ["emulate", "status", "--manifest", "custom.json", "--json"], commands, rootDir: empty, cwd: empty, io: custom.io,
+      })).toBe(0);
+      expect(parseJson(custom.out())).toMatchObject({ ok: true, data: { manifestPath: "custom.json", exists: false } });
       const bare = createRecorder();
       expect(await runCli({ argv: ["emulate"], commands, rootDir: templateRoot, cwd: templateRoot, io: bare.io }), bare.err()).toBe(0);
       expect(bare.out()).toContain("twins");

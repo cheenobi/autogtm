@@ -338,6 +338,9 @@ describe("Meta & CUA operator console server endpoints", () => {
     expect(snapshot.skills.find((skill) => skill.platform === "instagram")).toMatchObject({ hourlyUsed: 1, dailyUsed: 1, completedRuns: 0 });
     const xSkill = snapshot.skills.find((skill) => skill.platform === "x");
     expect(xSkill).toMatchObject({ hourlyUsed: 2, dailyUsed: 2, completedRuns: 2 });
+    if (!xSkill || xSkill.lastRunAt === null) throw new Error("Expected completed X posts");
+    const expired = readMetaCuaSnapshot(dbPath, PRODUCT, { nowMs: xSkill.lastRunAt + 86_400_000 });
+    expect(expired.skills.find((skill) => skill.platform === "x")).toMatchObject({ hourlyUsed: 0, dailyUsed: 0, completedRuns: 2 });
     expect(xSkill?.browserProfile.source).toBe("engine");
     expect(xSkill?.browserProfile.status).toBe("bound");
     expect(xSkill?.browserProfile.profileId).toMatch(/^cua-/u);

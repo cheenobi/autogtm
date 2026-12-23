@@ -56,7 +56,8 @@ module t {
     const run = (command:string,input:unknown = {}) => w.run(product,command,input);
     const poll = (input:unknown = scan) => instantly(w,product,input);
     const tables = w.tables(product);
-    async function invitation(contactId:string, company:string, domain:string, suffix:number, x?:string, subject = "Studio workshop") {
+    async function invitation(contactId:string, company:string, domain:string, suffix:number,
+      { x, subject = "Studio workshop" }: { x?:string; subject?:string } = {}) {
       const email = contactId + "@" + domain;
       run("contact",{ id:contactId, name:contactId + " Demo", company, segment:"Studios", role:"buyer", profiles:{email,...(x ? {x} : {})},
         sources:["https://" + domain + "/team"], timeZone:"UTC", basis:"consent", scope:{ channel:"email" },
@@ -223,7 +224,7 @@ module t {
   test("reviews a reply after the postal address and an earlier safety reading change, and ignores our own echoed subject", async () => {
     const { w, run, poll, advance, invitation, tables, server, control } = await rehearsal();
     const subject = "Cut your unsubscribe rate";
-    const proposal = await invitation("avery","Orbit Tools","orbit.example",2,undefined,subject);
+    const proposal = await invitation("avery","Orbit Tools","orbit.example",2,{ subject });
     advance();
     const query = new URLSearchParams({ eaccount:sender, mode:"emode_all", email_type:"received", latest_of_thread:"false", limit:"100" });
     const { items } = S.decodeUnknownSync(S.Struct({ items:S.Array(S.Record(S.String,S.Unknown)) }))(
@@ -292,7 +293,7 @@ module t {
   test("settles the unreviewed replies of a forgotten person without credit, and keeps a stopped person's reply on hold", async () => {
     const { w, run, tables, advance, poll, invitation, control } = await rehearsal();
     const positive = await invitation("avery","Orbit Tools","orbit.example",2);
-    await invitation("devin","Pine Labs","pine.example",1,"@pine_devin");
+    await invitation("devin","Pine Labs","pine.example",1,{ x:"@pine_devin" });
     advance();
     run("forget",{id:"devin"});
     const later = (author:string, text:string) => metaNetworkCommand(w,product,{ op:"triage-ingest", items:[{ externalId:fingerprint([author,text]),

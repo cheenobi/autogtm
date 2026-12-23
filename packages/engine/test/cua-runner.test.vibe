@@ -314,7 +314,7 @@ module t {
           actionId: "li-surface-check",
           fingerprint: liFp,
           surface: "iphone-mirroring",
-        })).toThrow(/not permitted by skills\/cua\/linkedin\.md/i);
+        })).toThrow("Surface iphone-mirroring is not permitted by .agents/skills/cua/linkedin.md");
 
         const pfFp = approvePost(w, {
           id: "pf-event-1",
