@@ -1,0 +1,264 @@
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
+// spec/engine/index.md, "Share progress without delegating dispatch"
+module t {
+  import { spawn } from "node:child_process";
+  import { mkdtempSync, rmSync } from "node:fs";
+  import { tmpdir } from "node:os";
+  import { join } from "node:path";
+  import { createInterface } from "node:readline";
+  import { fileURLToPath } from "node:url";
+  import { Schema as S } from "effect";
+  import { expect, onTestFinished, test } from "vitest";
+  import { accountProfiles } from "../src/account-profiles.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import { prospectSocial } from "../src/prospect-social.vibe";
+  import { prospecting } from "../src/prospecting.vibe";
+  import { testUrl, vibelangRegister } from "./cli-paths.vibe";
+
+  const main = fileURLToPath(new URL("../src/main.vibe", testUrl));
+  const setup = { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "local-review", version: "1" } };
+  const invalid = { error: { code: -32602 } };
+  const decode = S.decodeUnknownSync(S.Struct({ result: S.Struct({
+    content: S.NonEmptyArray(S.Struct({ type: S.Literal("text"), text: S.fromJsonString(S.JsonObject) })),
+  }) }));
+  const data = (input: unknown) => decode(input).result.content[0].text;
+  const listed = S.decodeUnknownSync(S.Struct({ result: S.Struct({ tools: S.Array(S.Struct({ name: S.String, description: S.String,
+    inputSchema: S.Struct({ properties: S.JsonObject, required: S.Array(S.String), additionalProperties: S.Literal(false) }),
+    annotations: S.Struct({ readOnlyHint: S.Boolean }) })) }) }));
+  const names = (input: unknown) => listed(input).result.tools.map(tool => tool.name);
+  const refused = (text: string) => ({ result: { isError: true, content: [{ text: expect.stringContaining(text) }] } });
+
+  const shared = ["gtm_projects", "gtm_status", "gtm_next", "gtm_review", "gtm_preview_email", "gtm_inbox", "gtm_report_done"];
+  const day = 86_400_000, reviewer = "robin";
+  const segment = { id: "venues", name: "Venues", problem: "Duplicated bookings", roles: ["Director"],
+    pitch: "Plan a shared calendar.", ask: "Review a demo.", evidence: "Venue interviews" };
+  const domain = "orbit.example", contactId = "person";
+  const company = { domain, name: "Orbit", segment: segment.id, status: "prospect", value: 80, urgency: 75, evidence: "Workshop brief" };
+  const buyer = { domain, contactId, authority: "buyer", evidence: "Owns budget" };
+  const west = { ...company, domain: "west.example", name: "West Hall" };
+  const contact = { id: contactId, name: "Prospect One", company: "Orbit", segment: segment.id, role: "buyer", title: "Director",
+    profiles: { email: "one@orbit.example", x: "https://x.com/orbit_one", linkedin: "https://linkedin.com/in/orbit-one" }, sources: ["https://orbit.example/about"], timeZone: "UTC",
+    basis: "research", minor: false, banned: false, fit: { audience: true, market: true, stage: true, size: true } };
+
+  function ledger(simulated: boolean) {
+    const cwd = mkdtempSync(join(tmpdir(), "agent-server-"));
+    onTestFinished(() => { rmSync(cwd, { recursive: true, force: true }); });
+    const file = join(cwd, "workspace.sqlite");
+    const w = new Workspace(file, simulated);
+    try {
+      if (simulated) w.startClock(Date.parse("2026-01-05T12:00:00Z"));
+      for (const id of ["field", "sibling"]) {
+        w.create({ brief: { id, name: id, url: "https://" + id + ".example/", description: "Plan a calendar.",
+          markets: ["West"], audience: "Venues", channels: ["email", "x", "linkedin"], goals: ["Arrange a demo"] } });
+        w.run(id, "contact", { ...contact, name: id === "field" ? contact.name : "Private Sibling",
+          ...(id === "field" ? {} : { profiles: { email: "sibling@orbit.example" } }) });
+      }
+      return { cwd, file, simulated };
+    } finally { w.close(); }
+  }
+
+  async function connect({ file, cwd, simulated }: ReturnType<typeof ledger>, command: readonly string[]) {
+    const args = ["--import", vibelangRegister, main, "--db", file, ...(simulated ? [] : ["--live"]), ...command];
+    const child = spawn(process.execPath, args, { cwd, env: { NODE_COMPILE_CACHE: join(cwd, "modules") } });
+    const ended = new Promise<number | null>(resolve => { child.once("close", resolve); });
+    const messages = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+    let stderr = "";
+    child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString(); });
+    async function raw(text: string): Promise<unknown> {
+      child.stdin.write(text + "\n");
+      const result = await messages.next();
+      if (result.done) throw new Error("Missing response " + stderr);
+      return JSON.parse(result.value);
+    }
+    let seq = 0;
+    async function request(method: string, params: object = {}, id: string | number = ++seq): Promise<unknown> {
+      const reply = await raw(JSON.stringify({ jsonrpc: "2.0", id, method, params }));
+      expect(reply).toMatchObject({ jsonrpc: "2.0", id });
+      return reply;
+    }
+    const call = (name: string, args: object = {}) => request("tools/call", { name, arguments: args });
+    try {
+      expect(await call("gtm_projects")).toMatchObject({ error: { code: -32002 } });
+      expect(await request("initialize", setup)).toMatchObject({ result: { protocolVersion: setup.protocolVersion } });
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+      return { raw, request, call, list: await request("tools/list"), async close() {
+        child.stdin.end();
+        expect(await ended, stderr).toBe(0);
+      } };
+    } catch (error) {
+      child.kill();
+      await ended;
+      throw error;
+    }
+  }
+
+  function recorded(db: ReturnType<typeof ledger>, project = "field") {
+    const w = new Workspace(db.file, db.simulated, undefined, "snapshot");
+    try {
+      const tables = w.tables(project);
+      return { actions: tables.actions.list(), permissions: tables.permissions.list(), product: tables.products.get(project), basis: tables.contacts.get(contactId).basis,
+        control: tables.control.list(), accounts: tables.accounts.list(), segments: tables.prospectSegments.list() };
+    } finally { w.close(); }
+  }
+
+  test("one server covers a live and a practice ledger, every project or one, and has no tool that sends, approves, spends or lifts a hold", async () => {
+    for (const simulated of [false, true]) {
+      const db = ledger(simulated);
+      const before = recorded(db);
+      const client = await connect(db, ["mcp"]);
+      try {
+        expect(names(client.list)).toEqual(simulated ? [...shared, "gtm_simulate"] : shared);
+        for (const { name, inputSchema: { properties, required } } of listed(client.list).result.tools) {
+          expect(name).not.toMatch(/send|deliver|approve|enrich|spend|buy|pause|resume|unlock|release|permission|credential|password|limit/u);
+          expect(required.includes("project")).toBe(name !== "gtm_projects");
+          expect(Object.keys(properties).join(" ")).not.toMatch(/preview\b|permission|adultConfirmed|limits|armed|password|reviewer/u);
+        }
+        expect(data(await client.call("gtm_projects"))).toMatchObject({ simulated, projects: [{ project: "field", paused: false }, { project: "sibling" }] });
+        const status = data(await client.call("gtm_status", { project: "field" }));
+        expect(status).toMatchObject({ simulated, productId: "field", people: [{ name: "Prospect One" }] });
+        expect(JSON.stringify(status)).not.toContain("Private Sibling");
+        expect(data(await client.call("gtm_status", { project: "sibling" }))).toMatchObject({ people: [{ name: "Private Sibling" }] });
+        expect(await client.call("gtm_status", { project: "absent" })).toMatchObject(refused("Call gtm_projects"));
+        expect(await client.call("gtm_status")).toMatchObject(invalid);
+        for (const name of ["deliver", "approve", "apollo-match", "contact-review", "limits", "resume", "unlock", "gtm_send", "gtm_approval_queue", "gtm_enrich",
+          "gtm_prepare_drafts", ...(simulated ? [] : ["gtm_simulate"])]) {
+          expect(await client.call(name, { project: "field", scenario: {} }), name).toMatchObject(invalid);
+        }
+        for (const op of ["approve", "draft", "preview", "send", "resume", "contact-review"]) {
+          expect(await client.call("gtm_review", { project: "field", op, revision: status.revision }), op).toMatchObject(refused("Choose one op"));
+        }
+        for (const extra of [{ reviewer: "owner" }, { intent: "send" }]) {
+          expect(await client.call("gtm_review", { project: "field", op: "segment", revision: status.revision, ...segment, ...extra })).toMatchObject(invalid);
+        }
+        expect(await client.call("gtm_preview_email", { project: "field", contactIds: [contactId], preview: "0".repeat(64) })).toMatchObject(invalid);
+      } finally { await client.close(); }
+      expect(recorded(db)).toEqual(before);
+    }
+  }, 120000);
+
+  test("a bad line answers with an error and the session goes on, whatever text the caller uses as an ID", async () => {
+    const client = await connect(ledger(false), ["mcp", "--project", "field"]);
+    try {
+      expect(await client.raw("{")).toMatchObject({ id: null, error: { code: -32700 } });
+      expect(await client.raw(JSON.stringify({ jsonrpc: "2.0", id: 5, method: "ping", params: { pad: "x".repeat(70_000) } }))).toMatchObject({ id: null, error: { code: -32700 } });
+      for (const id of ["abc:1", "token-1", "sk-9", "Request 7/ä"]) expect(await client.request("ping", {}, id)).toEqual({ jsonrpc: "2.0", id, result: {} });
+      expect(await client.request("resources/list")).toMatchObject({ error: { code: -32601 } });
+    } finally { await client.close(); }
+  }, 60000);
+
+  // spec/engine/index.md, "Review an audience before working on its companies"
+  test("a pinned live session reviews its own project under both names and refuses every other", async () => {
+    const db = ledger(false);
+    const client = await connect(db, ["mcp", "--project", "field"]);
+    try {
+      expect(names(client.list)).toEqual(shared);
+      expect(data(await client.call("gtm_projects"))).toMatchObject({ projects: [{ project: "field" }] });
+      expect(JSON.stringify(data(await client.call("gtm_projects")))).not.toContain("sibling");
+      expect(await client.call("gtm_status", { project: "sibling" })).toMatchObject(invalid);
+      let { revision } = data(await client.call("gtm_status", { project: "field" }));
+      const first = revision;
+      const review = async (op: string, fields: object) => {
+        const result = data(await client.call("gtm_review", { op, revision, ...fields }));
+        ({ revision } = result);
+        return result;
+      };
+      expect(await review("segment", { ...segment, followup: { pitch: "The trial is still open.", ask: "Should we close it?" } }))
+        .toMatchObject({ simulated: false, segments: [{ ...segment, status: "proposed", active: false, reviewer: "local-agent" }] });
+      expect(await client.call("gtm_review", { op: "decide", revision: first, id: "venues", status: "focused" })).toMatchObject(refused("Stale"));
+      expect(await client.call("gtm_review", { op: "decide", revision, id: "venues" })).toMatchObject(refused("Check status"));
+      expect(await review("decide", { id: "venues", status: "focused" })).toMatchObject({ segments: [{ active: true }] });
+      expect(await review("company", company)).toMatchObject({ companies: [company] });
+      expect(await client.call("gtm_review", { op: "companies", revision, rows: [west, { ...west, name: "Other Hall" }] })).toMatchObject({ result: { isError: true } });
+      expect(await review("companies", { rows: [west] })).toMatchObject({ companies: [company, { ...west, stage: "Found" }] });
+      expect(await review("buyer", buyer)).toMatchObject({ wave: [{ contactId, ready: false }] });
+      expect(await review("opener", { contactId, text: "Your workshop calendar caught my eye.", source: "https://orbit.example/about" })).toMatchObject({ wave: [{ contactId }] });
+      expect(data(await client.call("gtm_preview_email", { contactIds: [contactId] }))).toMatchObject({ emails: [], drafts: [], held: [{ contactId }] });
+      const seen = new Date(Date.now() - day).toISOString().slice(0, 10);
+      expect(await review("signal", { domain, kind: "hiring", source: "https://orbit.example/careers", observedOn: seen, evidence: "Open roles" })).toMatchObject({ signals: [{ current: true }] });
+      expect(await review("tester", { alias: "early-one", joinedOn: seen, leftWithin60s: true, reason: "Setup took too long", community: "venue forum" }))
+        .toMatchObject({ learning: { testers: 1, left60s: 1 } });
+      await review("followup", { contactId, owner: "sales", due: seen, next: "Review scope", status: "open" });
+      expect(data(await client.call("gtm_inbox"))).toMatchObject({ inbox: { unanswered: 0 }, followups: [{ next: "Review scope" }], messages: [] });
+    } finally { await client.close(); }
+    const alias = await connect(db, ["prospecting", "field", "--tools"]);
+    try {
+      expect(alias.list).toEqual(client.list);
+      expect(data(await alias.call("gtm_status"))).toMatchObject({ productId: "field", segments: [{ status: "focused" }] });
+    } finally { await alias.close(); }
+    const narrow = await connect(db, ["tools", "field"]);
+    try { expect(JSON.stringify(narrow.list)).not.toMatch(/gtm_(?:projects|next|review|report_done|simulate|inbox)\b/u); }
+    finally { await narrow.close(); }
+    expect(recorded(db)).toMatchObject({ actions: [], permissions: [], basis: "research" });
+    expect(recorded(db, "sibling").segments).toEqual([]);
+  }, 120000);
+
+  // spec/engine/index.md, "Keep paid discovery and social review separate from delivery"
+  test("the next site action shows its page and account, and a person's report is recorded once", async () => {
+    const db = ledger(false);
+    const w = new Workspace(db.file, false);
+    try {
+      const observedAt = w.now();
+      w.run("field", "account", { id: "field-x", channel: "x", sender: "@field_studio", dailyCap: 5, warmupDay: 20, risk: 0, linkFree: true, suspended: false });
+      w.run("field", "account", { id: "field-in", channel: "linkedin", sender: "field-studio", dailyCap: 5, warmupDay: 20, risk: 0, linkFree: true, suspended: false });
+      accountProfiles(w, "field", { id: "field-x", channel: "x", sender: "@field_studio", profile: "Field Studio", owner: reviewer, login: "ready" });
+      const change = (input: object) => prospecting(w, "field", { ...input, reviewer, revision: prospecting(w, "field").revision });
+      change({ op: "segment", ...segment });
+      change({ op: "decide", id: "venues", status: "focused" });
+      change({ op: "company", ...company });
+      change({ op: "buyer", ...buyer });
+      const queued = S.decodeUnknownSync(S.Struct({ key: S.String, digest: S.String, profile: S.String, target: S.String }));
+      const propose = async (accountId: string) => queued(await prospectSocial(w, "field", { op: "propose", contactId, accountId, campaign: "venues",
+        kind: "follow", reason: "Posts about shared calendars", observedAt }));
+      const { key, digest, profile, target } = await propose("field-x");
+      await prospectSocial(w, "field", { op: "review", key, digest, reviewer, profile, target, sourceCurrent: true });
+      await propose("field-in");
+    } finally { w.close(); }
+    const client = await connect(db, ["mcp", "--project", "field"]);
+    try {
+      const work = data(await client.call("gtm_next"));
+      expect(work).toMatchObject({ onSites: [{ channel: "x", touchKind: "follow", exactCopy: null, browserProfile: "Field Studio", login: "ready", reviewer,
+        open: "https://x.com/orbit_one", stop: expect.stringContaining("last button") }],
+      toReview: [{ channel: "linkedin", touchKind: "follow" }], unknownResult: [] });
+      const [{ key, digest, profile, target }] = S.decodeUnknownSync(S.Struct({ onSites: S.NonEmptyArray(S.Struct({
+        key: S.String, digest: S.String, profile: S.String, target: S.String })) }))(work).onSites;
+      const [open] = S.decodeUnknownSync(S.Struct({ toReview: S.NonEmptyArray(S.Struct({ key: S.String })) }))(work).toReview;
+      const done = { key, digest, by: reviewer, profile, target, evidence: "The button now reads Following" };
+      expect(await client.call("gtm_report_done", { ...done, by: "someone-else" })).toMatchObject({ result: { isError: true } });
+      expect(await client.call("gtm_report_done", { ...done, target: "https://x.com/other" })).toMatchObject(refused("exact sender profile"));
+      expect(await client.call("gtm_report_done", { ...done, key: open.key })).toMatchObject(refused("A person must review"));
+      expect(data(await client.call("gtm_report_done", done))).toMatchObject({ key, status: "recorded", already: false });
+      expect(data(await client.call("gtm_report_done", { ...done, evidence: "Seen again" }))).toMatchObject({ key, status: "recorded", already: true });
+      expect(data(await client.call("gtm_next"))).toMatchObject({ onSites: [] });
+    } finally { await client.close(); }
+    expect(recorded(db)).toMatchObject({ actions: [], permissions: [] });
+  }, 90000);
+
+  // spec/engine/index.md, "Story: Rehearse the plan offline"
+  test("a practice scenario runs step by step, stops at the first refusal and accepts only invented addresses", async () => {
+    const db = ledger(true);
+    const client = await connect(db, ["mcp", "--project", "field"]);
+    const review = { id: contactId, source: "https://orbit.example/about", permission: "Published business route", basis: "business", adultConfirmed: true,
+      scope: { channel: "email", campaign: "venues" } };
+    const scenario = {
+      account: { id: "desk", channel: "email", sender: "desk@field.example", postalAddress: "1 Studio Lane", dailyCap: 10, warmupDay: 30, risk: 0, linkFree: true, suspended: false },
+      segment: { op: "segment", ...segment }, decision: { op: "decide", id: "venues", status: "focused" }, company: { op: "company", ...company },
+      buyer: { op: "buyer", ...buyer }, review,
+    };
+    try {
+      expect(await client.call("gtm_simulate", { scenario: { contact: { ...contact, profiles: { email: "someone@company.com" } } } })).toMatchObject(refused("invented people"));
+      expect(await client.call("gtm_simulate", { scenario: { deliver: {} } })).toMatchObject(refused("Describe the scenario"));
+      expect(data(await client.call("gtm_simulate", { scenario }))).toMatchObject({ simulated: true,
+        steps: ["account", "segment", "decision", "company", "buyer", "review"].map(step => ({ step, ok: true })), wave: [{ contactId, ready: true }] });
+      expect(data(await client.call("gtm_preview_email", { contactIds: [contactId] }))).toMatchObject({ emails: [{ contactId }], drafts: [] });
+      expect(data(await client.call("gtm_simulate", { scenario: { company: { op: "company", ...company, name: "Another" }, followup: { op: "followup" } } })))
+        .toMatchObject({ steps: [{ step: "company", ok: false, note: expect.stringContaining("repurpose") }] });
+      expect(data(await client.call("gtm_simulate", { scenario: { advanceDays: 2 } }))).toMatchObject({ steps: [{ step: "advanceDays", ok: true }] });
+    } finally { await client.close(); }
+    expect(recorded(db).actions).toEqual([]);
+  }, 90000);
+
+  export const loaded = true;
+}
+
+import { loaded } from t;
+void loaded;

@@ -19,7 +19,7 @@ module impl {
   const summary = S.Struct({
     segments: S.Array(decision).check(S.isMaxLength(1000)), currentSignals: amount, expiredSignals: amount,
     ready: S.Boolean, waiting: S.Boolean, needsReply: S.Boolean, needsReceipt: S.Boolean,
-    openFollowups: S.Boolean, paused: S.Boolean,
+    openFollowups: S.Boolean, paused: S.Boolean, optOutsLeftOut: S.optionalKey(amount),
   });
   const handoff = S.Struct({
     format: S.Literal("autogtm-prospect-1"), project: hash, brief: hash, simulated: S.Boolean, source: hash,
@@ -56,6 +56,7 @@ module impl {
       needsReceipt: view.inbox.uncertain > 0 || view.social.pending > 0 || view.nativeMail.uncertain > 0,
       openFollowups: view.followups.some(item => item.status === "open"),
       paused: !active(tables, key),
+      optOutsLeftOut: tables.suppressed.list().length,
     });
   }
 
@@ -96,6 +97,8 @@ module impl {
         productId, simulated, role, changed, digest: snapshot?.digest ?? null,
         briefMatches: snapshot ? snapshot.brief === revision : null, snapshot: snapshot ?? null,
         next: snapshot ? nextStep(snapshot.summary) : "choose-dispatcher", grantsPermission: false,
+        optOuts: snapshot?.summary.optOutsLeftOut ? "This checkpoint leaves out " + snapshot.summary.optOutsLeftOut +
+          " opt-outs. Share them with suppression-export before anyone else writes to people" : null,
       });
       requireThat(!!head === !!designation && (!head || head.digest === current && verified(head)), "Check the local handoff history");
       const role = observer ? "observer" : designation?.role ?? "unassigned";

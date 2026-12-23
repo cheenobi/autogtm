@@ -146,6 +146,24 @@ module t {
     } finally { w.close(); peer.close(); }
   });
 
+  test("a checkpoint says how many opt-outs it leaves out and never who they are", () => {
+    const w = fixture(), peer = fixture();
+    try {
+      const { run, contactId } = approvedMail(w);
+      const first = sync(w, dispatcher);
+      expect(first).toMatchObject({ optOuts: null, snapshot: { summary: { optOutsLeftOut: 0 } } });
+      sync(peer, { ...observer, snapshot: first.snapshot });
+      run("stop", { contactId, reason: "Asked by phone" });
+      const second = sync(w, { ...dispatcher, base: first.digest });
+      const left = w.tables(brief.id).suppressed.list().length;
+      expect(left).toBeGreaterThan(0);
+      const seen = sync(peer, { ...observer, base: first.digest, snapshot: second.snapshot });
+      expect(seen).toMatchObject({ snapshot: { summary: { optOutsLeftOut: left } }, optOuts: expect.stringContaining("suppression-export") });
+      for (const row of w.tables(brief.id).suppressed.list()) expect(JSON.stringify(second.snapshot)).not.toContain(JSON.stringify(row));
+      expect(JSON.stringify(second.snapshot)).not.toMatch(/private|@|employer/iu);
+    } finally { w.close(); peer.close(); }
+  });
+
   // spec/engine/index.md, "Reconcile a mailbox within its project"
   test.each(["reply", "stop", "forget", "uncertain"])("a closed conversation (%s) leaves the inbox step", ending => {
     const w = fixture();

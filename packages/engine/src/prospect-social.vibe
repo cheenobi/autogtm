@@ -156,7 +156,8 @@ module impl {
     }
     // spec/engine/index.md, "Warm up a public profile without holding email"
     requireThat(currentFit(tables,productId,contact,at) && prospectWarmup(!contact.minor && !contact.banned,
-      contact.sources.some(source => !!publicUrl(source)), contact.basis, routes.some(route => prior.bounced.has(route)), touchedToday),
+      contact.sources.some(source => !!publicUrl(source)), contact.basis, item.kind === "comment",
+      routes.some(route => prior.bounced.has(route)), touchedToday),
     "Review this adult's fit and a public source before a warm touch");
     checkSafety(tables,productId,contact);
     const sending = actions.filter(action => action.packet.accountId === item.accountId &&
@@ -303,17 +304,38 @@ module impl {
     } finally { await server?.close(); }
   }
 
-  export async function prospectSocial(w:Workspace, productId:string, value:unknown = {}) {
+  function request(value:unknown) {
     const result = input(value);
     requireThat(result._tag === "Some", "Use a valid social proposal, review or rehearsal");
-    const data = result.value;
+    return result.value;
+  }
+
+  export function socialQueue(w:Workspace, productId:string) { return queue(w,productId).items; }
+
+  // spec/engine/index.md, "Share progress without delegating dispatch"
+  export function socialDone(w:Workspace, productId:string, value:{ key:string; digest:string; by:string; profile:string; target:string; evidence:string }) {
+    const { key,digest,by,profile,target,evidence } = value;
+    const stored = history(w,productId).get(key);
+    const answer = (item:Pick<Item,"key"|"status">, already:boolean) => ({ key:item.key,status:item.status,already });
+    if (closed(stored)) return answer(stored,true);
+    requireThat(stored.status === "reviewed", "A person must review this interaction before anyone reports it done");
+    return answer(change(w,productId,{ op:"record",key,digest,reviewer:by,profile,target,sourceCurrent:true,receipt:fingerprint([key,evidence]) }),false);
+  }
+
+  export async function prospectSocial(w:Workspace, productId:string, value:unknown = {}) {
+    const data = request(value);
     if (data.op === "rehearse" || data.op === "recover") return simulate(w,productId,data,data.op === "recover");
+    return data.op === undefined || data.op === "queue" ? queue(w,productId) : change(w,productId,data);
+  }
+
+  function change(w:Workspace, productId:string, value:unknown) {
+    const data = request(value);
     return w.store.transaction(() => {
       if (data.op === "propose") {
         const { op:_op,...fields } = data;
         return suggest(w,productId,fields);
       }
-      if (!("key" in data)) return queue(w,productId);
+      requireThat("key" in data, "Select one interaction");
       const item = current(w,productId,data);
       const at = w.now();
       const updated = { ...item,revision:item.revision + 1,updatedAt:at };
@@ -344,4 +366,4 @@ module impl {
     });
   }
 }
-export { prospectSocial, socialSummary, forgetProspectSocial } from impl;
+export { prospectSocial, socialDone, socialQueue, socialSummary, forgetProspectSocial } from impl;

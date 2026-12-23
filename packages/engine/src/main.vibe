@@ -5,7 +5,6 @@ module impl {
   import { parseArgs } from "node:util";
   import { Schema as S } from "effect";
   import { discoverJobs } from "./boards.vibe";
-  import { startBoardsEmulator } from "../../emulators/.shared/emulators/gtm/api/boards-emulator.vibe";
   import { openRehearsal, renderCreative, websiteTwins } from "./browser.vibe";
   import { registerAsset } from "./assets.vibe";
   import { versions } from "./cutdown.vibe";
@@ -37,7 +36,6 @@ module impl {
     "",
     "  Start     demo  demo-launch  demo-job  demo-motions  demo-video  twins  launch-kit  launch-run",
     "            create",
-    "  Simulation only     projects  simulate-e2e  mcp",
     "  Setup     agent-skill  auth-status  connections  channels  interfaces  plan-tools  plan-tools-http",
     "            policy  policy-examples  portfolio  verify-email  check-domain",
     "  Targets   plays  qualify  target-test  examples  board  jobs  social-examples",
@@ -46,7 +44,7 @@ module impl {
     "",
     "With PRODUCT",
     "  Owner     setup  answers",
-    "  Prospects prospecting  prospecting-tools  apollo-companies  prospect-social  instantly  prospect-sync",
+    "  Prospects prospecting [--tools]  enrich  roster  apollo-companies  prospect-social  instantly  prospect-sync",
     "  Plan      record-plan  audiences  plan  replan  cycle  agenda  outcomes  experiment  allocation",
     "            paid-close  economics  growth",
     "  Research  research  research-history  research-review  discovery  market-map  market-run",
@@ -54,7 +52,7 @@ module impl {
     "            events-bridge  investor-map  investor-scout  investor-evidence  robots-audit",
     "            visibility  search-performance  problem-study  field-proof",
     "  Contacts  prospect-import  target-list-import  apollo-search  apollo-match  apollo-profile",
-    "            apollo-reconcile  apollo-import  credits  contact  contacts  contact-review  roster",
+    "            apollo-reconcile  apollo-import  credits  contact  contacts  contact-review",
     "            shortlist-match  shortlist-contacts  buyer-queue  employer-evidence",
     "            organization-routes  suppression-import  suppression-export  network-sync  meta-network",
     "  Jobs      job-watch  openings  role-review  application (a reviewed packet you send)",
@@ -77,10 +75,8 @@ module impl {
     "  Measure   analytics  analytics-serve  ad-results  retention  reply-window  inbox-import  inquiry",
     "            reply  measure  attribute  performance  performance-history  history  campaign-health",
     "            campaign-signal  campaign-links  landing-review  placement-review  assisted-sales",
-    "            funnel  coverage  agent-usage  dashboard",
-    "  Agents    tools  tools-http  assistant-offer  assistant-offers  assistant-withdraw",
-    "  Simulation only     signals  enrich  waves  pixel-events  approval-queue  next-action  record-outcome",
-    "                      accounts  research-account",
+    "            funnel  coverage  agent-usage  pixel-events  dashboard",
+    "  Agents    mcp [--project PRODUCT]  tools  tools-http  assistant-offer  assistant-offers  assistant-withdraw",
     "  Safety    stop  forget  lockdown  unlock  pause  resume  limits  lease  account  account-release",
     "            challenge  resolve  advance  audit  status",
     "",
@@ -226,35 +222,13 @@ module impl {
     });
   }
 
-  // spec/engine/index.md, "Story: Coordinate parallel agents"
-  // spec/engine/index.md, "Story: Rehearse the plan offline"
-  // spec/engine/index.md, "Story: Freeze and isolate products"
-  const rehearsalTools = {
-    projects: "gtm_projects", "simulate-e2e": "gtm_simulate_e2e", accounts: "gtm_accounts",
-    "next-action": "gtm_next_action", "record-outcome": "gtm_record_outcome",
-    signals: "gtm_signals", enrich: "gtm_enrich", waves: "gtm_waves", "pixel-events": "gtm_pixel_events",
-    "approval-queue": "gtm_approval_queue", "research-account": "gtm_research_account",
-  } as const;
-
-  async function rehearsalCommand(command: keyof typeof rehearsalTools | "mcp", first: string | undefined,
-    second: string | undefined, db: string | undefined, out: string | undefined) {
-    const file = ledgerFile(db, false);
-    const global = command === "projects" || command === "simulate-e2e" || command === "mcp";
-    const optionalProduct = command === "accounts" || command === "next-action" || command === "record-outcome";
-    const product = global || (optionalProduct && !S.is(id)(first)) ? undefined : productOf(command, first);
-    requireThat(product || second === undefined, "Pass at most one JSON object or @file for " + command);
-    requireThat(command !== "mcp" || (!out && first === undefined), "Start MCP without positional JSON or --out");
-    const raw = product ? second : first;
-    const payload = raw === undefined ? {} : parse(S.Record(S.String, S.Unknown), json(raw));
-    const creates = command === "simulate-e2e" || command === "projects" && (payload.op === "seed-v2" || payload.op === "import");
-    requireThat(creates || command === "mcp" || existsSync(file), "No ledger at " + resolve(file) + ". Check --db or seed with projects");
-    const { runRehearsalTool, serveGojiberryMcp } = await import("./gojiberry-mcp.vibe");
-    const w = new Workspace(file, true);
-    try {
-      if (command === "mcp") return await serveGojiberryMcp(w);
-      const result = await runRehearsalTool(w, rehearsalTools[command], payload, product);
-      return out ? save(output(out, ".json"), JSON.stringify(result, null, 2)) : result;
-    } finally { w.close(); }
+  // spec/engine/index.md, "Share progress without delegating dispatch"
+  async function agentServer(db: string | undefined, live: boolean | undefined, project?: string) {
+    const file = ledgerFile(db, live);
+    requireThat(existsSync(file), "No ledger at " + resolve(file) + ". Check --db, --live and the folder, or start one with create");
+    const workspace = new Workspace(file, !live, undefined, "review");
+    try { return await (await import("./agent-server.vibe")).serveAgent(workspace, project); }
+    finally { workspace.close(); }
   }
 
   // spec/engine/index.md, "Story: Qualify contacts"
@@ -284,9 +258,8 @@ module impl {
     db:string|undefined, out:string|undefined, live:boolean|undefined) {
     const file = ledgerFile(db, live);
     const key = productOf(command, first);
-    const tools = command === "prospecting-tools";
     const privateFile = second?.startsWith("@") && second.length > 1 ? second.slice(1) : undefined;
-    requireThat(existsSync(file) && out === undefined && (second === undefined || !tools && (second === "-" || privateFile)),
+    requireThat(existsSync(file) && out === undefined && (second === undefined || second === "-" || privateFile),
       "Select one existing ledger and project. Use an owner-only @file or stdin for a local command, without --out");
     const { privateJson } = await import("./private-input.vibe");
     const value = privateFile ? privateJson(privateFile, 1048576, "Supply a private JSON file of up to 1 MiB") :
@@ -294,7 +267,7 @@ module impl {
     const workspace = new Workspace(file, !live, undefined, "review");
     try {
       workspace.tables(key);
-      if (tools) return await (await import("./prospecting-tools.vibe")).serveProspecting(workspace, key);
+      if (command === "enrich") return await (await import("./enrich.vibe")).enrich(workspace, key, value);
       if (command === "prospect-sync") return (await import("./prospect-sync.vibe")).prospectSync(workspace, key, value);
       if (command === "prospect-social") return await (await import("./prospect-social.vibe")).prospectSocial(workspace, key, value);
       if (command === "instantly") return await (await import("./instantly.vibe")).instantly(workspace, key, value);
@@ -303,20 +276,19 @@ module impl {
     } finally { workspace.close(); }
   }
 
-  function isRehearsalCommand(command: string): command is keyof typeof rehearsalTools | "mcp" {
-    return command === "mcp" || Object.hasOwn(rehearsalTools, command);
-  }
-
   export async function executeCli(args: string[]) {
     const { values, positionals } = parseArgs({ args, allowPositionals:true, options:{
-      live:{type:"boolean"}, db:{type:"string"}, out:{type:"string"}, help:{type:"boolean", short:"h"},
+      live:{type:"boolean"}, db:{type:"string"}, out:{type:"string"}, project:{type:"string"}, tools:{type:"boolean"}, help:{type:"boolean", short:"h"},
     } });
     const [command, first, second] = positionals;
     if (!command || values.help || command === "help") return help;
     requireThat(positionals.length <= 3, "Too many arguments. Pass one JSON object or @file.");
-    if (isRehearsalCommand(command)) {
-      requireThat(!values.live, command + " runs only in simulation mode (never --live)");
-      return rehearsalCommand(command, first, second, values.db, values.out);
+    const served = command === "mcp" || command === "prospecting-tools" || command === "prospecting" && values.tools;
+    requireThat(served || !values.tools && values.project === undefined, "Use --tools with prospecting PRODUCT and --project with mcp");
+    if (served) {
+      requireThat(second === undefined && !values.out && (command === "mcp" ? first === undefined && !values.tools : values.project === undefined),
+        "Use mcp [--project PRODUCT] or prospecting PRODUCT --tools, without JSON or --out");
+      return agentServer(values.db, values.live, command === "mcp" ? values.project && productOf(command, values.project) : productOf(command, first));
     }
     return execute(positionals, values);
   }
@@ -327,7 +299,7 @@ module impl {
       case "verify-email": case "check-domain":
         return deliverabilityCliCommand(command, first, second, out);
       // spec/engine/index.md, "Story: Run a local prospecting pipeline"
-      case "prospecting": case "prospecting-tools": case "apollo-companies":
+      case "prospecting": case "enrich": case "apollo-companies":
       case "prospect-social": case "instantly": case "prospect-sync": {
         return prospectCommand(command, first, second, db, out, live);
       }
@@ -409,7 +381,7 @@ module impl {
       case "jobs": return importJobs(json(first));
       case "board": {
         const origin = process.env.BOARDS_BASE_URL;
-        const local = !origin && !live ? await startBoardsEmulator() : undefined;
+        const local = !origin && !live ? await (await import("../../emulators/.shared/emulators/gtm/api/boards-emulator.vibe")).startBoardsEmulator() : undefined;
         try {
           const result = await discoverJobs(json(first), live ? undefined : local ?? { origin:origin ?? "" });
           return out ? save(output(out, ".json"), JSON.stringify(result)) : result;
@@ -1174,7 +1146,11 @@ module impl {
         }
         case "schedule": return schedule(w,key);
         case "run-due": return await runDue(w,key,value);
-        case "roster": return roster(w,key,value);
+        case "roster": case "accounts": {
+          const imports = Array.isArray(value) || S.is(S.Struct({ contacts: S.Unknown }))(value);
+          return imports ? roster(w,key,value) : (await import("./account-profiles.vibe")).accountProfiles(w,key,value);
+        }
+        case "pixel-events": return (await import("./pixel-intent.vibe")).pixelEventsCommand(w,key,value);
         // spec/engine/index.md, "Story: Research markets"
         case "search-performance": {
           const { searchPerformance } = await import("./search-performance.vibe");
