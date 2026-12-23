@@ -55,7 +55,7 @@ const entries = [
   entry("lab", "LAB_BASE_URL", [...filesFor("lab"), ...filesFor("effectcraft"), ...pageReels, ...threads, ...professional, ...filesFor("pins"), ...browser, ...social, ...apollo, ...community, ...mail, ...boards,
     ...["demo-launch", "experiment", "distribution", "retention"].map(name => "packages/engine/fixtures/launch/" + name + ".json"),
     "packages/engine/data/acquisition/experiment.json", sources + "interfaces.vibe", sources + "launch-demo.vibe", "packages/engine/data/strategy/metrics.json", "packages/engine/fixtures/video/launch.json", "packages/engine/fixtures/video/page-reel.json", "prototype/lab.html", "prototype/coverage.html", "packages/engine/data/strategy/channels.json", "packages/engine/data/lab/launch-pages.json", "packages/engine/data/lab/reference-pages.json",
-    ...["alpha-phone", "the-network", "product", "prospect", "account", "apollo"].map(name => "packages/engine/fixtures/launch/" + name + ".json")],
+    ...["alpha-phone", "supper-club", "product", "prospect", "account", "apollo"].map(name => "packages/engine/fixtures/launch/" + name + ".json")],
     "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.", 47850),
 ];
 const clients = new Map([

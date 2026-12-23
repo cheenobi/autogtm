@@ -11,7 +11,7 @@ const USAGE = [
   "Usage: pnpm --filter @autogtm/app console [--db PATH] [--port PORT] [--media-dir PATH]",
   "",
   "Options:",
-  "  --db PATH         SQLite ledger path (defaults to AUTOGTM_DB or ~/.cache/autogtm-nubs-ready/rehearsal.sqlite)",
+  "  --db PATH         SQLite ledger path (defaults to AUTOGTM_DB or ~/.autogtm/simulation.sqlite)",
   "  --port PORT       Loopback port on 127.0.0.1 (defaults to AUTOGTM_CONSOLE_PORT or 4173)",
   "  --media-dir PATH  Optional media directory for digest-verified MP4 playback",
   "  -h, --help        Show this message",

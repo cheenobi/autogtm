@@ -1,8 +1,8 @@
 {
   "brief": {
-    "id": "the-network",
-    "name": "The Network",
-    "url": "https://ntwrk.party",
+    "id": "supper-club",
+    "name": "Supper Club",
+    "url": "https://supper-club.example",
     "description": "An invitation-only community for adults in New York City interested in mutually agreed introductions and gatherings.",
     "markets": ["New York City"],
     "audience": "Adults who have asked to hear about local introductions or gatherings",
@@ -11,7 +11,7 @@
     "audiences": [
       {
         "id": "gatherings",
-        "campaign": "nyc-gatherings",
+        "campaign": "club-gatherings",
         "audience": "NYC adults who opt in to local gathering invitations",
         "hypothesis": "Sharing the format and group size up front will increase confirmed invitations.",
         "channels": ["email", "events"],
@@ -19,7 +19,7 @@
       },
       {
         "id": "introductions",
-        "campaign": "nyc-introductions",
+        "campaign": "club-introductions",
         "audience": "NYC adults who explicitly request introductions",
         "hypothesis": "Explaining how both people agree before an introduction will increase confirmed invitations.",
         "channels": ["email", "referral"],
@@ -38,7 +38,7 @@
         { "key": "permission", "requirement": "Verify a current request for the specific invitation." }
       ]
     },
-    "evidence": ["https://ntwrk.party"],
+    "evidence": ["https://supper-club.example"],
     "exclusions": ["Minors", "Private membership lists", "Unrequested introductions"]
   }
 }

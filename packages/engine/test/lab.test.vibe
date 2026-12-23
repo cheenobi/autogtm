@@ -47,7 +47,7 @@ module t {
             const site = page.getByRole("combobox", { name: "Workspace" });
             await site.selectOption("_lab");
             const ids = await site.locator("option").evaluateAll(rows => rows.map(el => el.getAttribute("value")));
-            expect(ids.sort()).toEqual(["_lab", ...workspaces, "alpha-phone", "the-network", "field-notes"].sort());
+            expect(ids.sort()).toEqual(["_lab", ...workspaces, "alpha-phone", "supper-club", "field-notes"].sort());
             await site.selectOption("directory");
             const path = page.locator("#path");
             expect(await path.innerText()).toContain("/directory/");
@@ -123,7 +123,7 @@ module t {
       await press(page, "Approve test challenge", "labAccess");
       expect(await page.locator("h1").innerText()).toBe("App authorization");
       await press(page, "Allow local access", "labAccess");
-      if (["alpha-phone", "the-network", "field-notes"].includes(id)) return;
+      if (["alpha-phone", "supper-club", "field-notes"].includes(id)) return;
       expect(await page.locator("h1").innerText()).toBe(label);
       expect(await page.getByRole("feed").getByRole("article").count()).toBeGreaterThan(0);
     }
@@ -643,8 +643,8 @@ module t {
       ["alpha-phone", "Open Source", "Record a first build", "contributors", "activation"],
       ["alpha-phone", "Record trial signup", "Record trial signup", "enthusiasts", "signup"],
       ["alpha-phone", "Contact us", "Record evaluation meeting", "enterprise", "meeting"],
-      ["the-network", "Open in ChatGPT", "Confirm gathering invitation", "gatherings", "requested → invited → confirmed"],
-      ["the-network", "Use in iMessage", "Confirm introduction invitation", "introductions", "requested → invited → confirmed"],
+      ["supper-club", "Open in ChatGPT", "Confirm gathering invitation", "gatherings", "requested → invited → confirmed"],
+      ["supper-club", "Use in iMessage", "Confirm introduction invitation", "introductions", "requested → invited → confirmed"],
       ["field-notes", "Book a venue pilot", "Record venue pilot", "pilot", "meeting"],
       ["field-notes", "Try a paid walk", "Pay with test balance", "walk", "sale"],
     ] as const;
@@ -666,8 +666,8 @@ module t {
             await press(page, "Tablet");
             expect(await page.locator('[data-model="tablet"]').getAttribute("aria-pressed")).toBe("true");
           }
-          if (product === "the-network") {
-            expect(await page.title()).toBe("The Network");
+          if (product === "supper-club") {
+            expect(await page.title()).toBe("Supper Club");
             expect(await page.getByRole("navigation", { name: "Open your agent" }).getByRole("link").count()).toBe(8);
           }
           await follow(page, entry);
@@ -675,9 +675,9 @@ module t {
             expect(await page.getByLabel("Work email").isDisabled()).toBe(true);
             expect(await page.getByLabel("Work email").inputValue()).toBe("guest@team.example");
           }
-          if (product === "the-network") {
+          if (product === "supper-club") {
             await follow(page, approval);
-            const refused = await page.request.post(lab.origin + "/the-network/review/" + audience, {
+            const refused = await page.request.post(lab.origin + "/supper-club/review/" + audience, {
               headers: { origin: lab.origin }, form: { goal: audience, requested: "yes" }, maxRedirects: 0,
             });
             expect(refused.status()).toBe(400);
@@ -736,7 +736,7 @@ module t {
 
     test("the research client can inspect the offline launch metadata without fetching pages", { timeout: 60000 }, async () => {
       await visit(async page => {
-        for (const [product, url] of [["alpha-phone", "https://alphaphone.dev/"], ["the-network", "https://ntwrk.party/"]]) {
+        for (const [product, url] of [["alpha-phone", "https://alphaphone.dev/"], ["supper-club", "https://supper-club.example/"]]) {
           await enter(page, product);
           const result = await inspectHtml(url, await page.content());
           expect(result.error).toBeUndefined();
@@ -1107,12 +1107,12 @@ module t {
       });
     });
 
-    test("keeps all nine Network reference handoffs in the fictional invitation flow", { timeout: 60000 }, async () => {
+    test("keeps all nine Supper Club reference handoffs in the fictional invitation flow", { timeout: 60000 }, async () => {
       await visit(async page => {
-        await enter(page, "the-network");
+        await enter(page, "supper-club");
         await follow(page, "Open page reference");
         const reference = page.url();
-        expect(await page.title()).toBe("The Network");
+        expect(await page.title()).toBe("Supper Club");
         const nav = page.getByRole("navigation", { name: "Open your agent" });
         expect(await nav.getByRole("link").count()).toBe(8);
         expect(await page.locator("main mark").count()).toBe(1);
@@ -1125,7 +1125,7 @@ module t {
         for (const label of ["ChatGPT", "Claude", "Grok", "Gemini", "Perplexity", "Cursor", "OpenClaw", "Hermes", "iMessage"]) {
           const route = label.toLowerCase();
           await follow(page, label === "iMessage" ? "Use in iMessage" : "Open in " + label);
-          expect(new URL(page.url()).pathname).toBe("/the-network/participate/" + route);
+          expect(new URL(page.url()).pathname).toBe("/supper-club/participate/" + route);
           expect(await page.getByRole("article").locator("h2").innerText()).toBe("Requested invitation · " + label);
           expect(await page.locator("article a[href^=http], article a[href^=sms], article a[href^=tel]").count()).toBe(0);
           expect(await page.content()).not.toMatch(/sms:|hermes:|openclaw:|mailto:/i);

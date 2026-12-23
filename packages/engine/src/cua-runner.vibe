@@ -791,7 +791,6 @@ module impl {
       platform: validPlatform,
       accountId: validAccountId,
       profileId,
-      profileDir,
       expectedAccount,
       expectedHandle,
       singleAccountRequired: true as const,
@@ -799,6 +798,7 @@ module impl {
     };
     return {
       ...digestBase,
+      profileDir,
       profileRoot,
       chromeLaunchArgs: [
         "--user-data-dir=" + profileDir,

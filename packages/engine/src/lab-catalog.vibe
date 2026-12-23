@@ -79,7 +79,7 @@ module impl {
         operations, deliverables: [], metrics: [] });
     }
     launch("alpha-phone", "Alpha Phone", "contributors", "enthusiasts", "enterprise");
-    launch("the-network", "The Network", "gatherings", "introductions");
+    launch("supper-club", "Supper Club", "gatherings", "introductions");
     launch("field-notes", "Field Notes", "pilot", "walk");
     function goalFor(channel: string, kind: string): Goal {
       requireThat(isGoal(kind) && launchSites.get(channel)?.operations.includes(kind), "Unknown launch goal");
