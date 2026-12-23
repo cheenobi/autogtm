@@ -10,23 +10,23 @@ Start with the [product overview](spec/index.md), the [campaign rules](spec/engi
 
 ## Try the local prospecting pipeline
 
-Run the [operator skill](.agents/skills/autogtm/SKILL.md) in a private product workspace for actual research. Run the commands below from a prepared AutoGTM checkout for a fictional handset rehearsal. Use Node 26 with the pinned workspace dependencies and the [shared simulator](#emulator-evidence). A new temporary directory keeps the exercise separate from customer data.
+Run the [operator skill](.agents/skills/autogtm/SKILL.md) in a private product workspace for actual research. Run the commands below from a prepared AutoGTM checkout for a fictional rehearsal. Use Node 26 with the pinned workspace dependencies and the [shared simulator](#emulator-evidence). A new temporary directory keeps the exercise separate from customer data.
 
 ```sh
 umask 077
 DB="$(mktemp -d)/practice.sqlite"
-PRODUCT=alpha-phone
+PRODUCT=field-notes
 SKILL=.agents/skills/autogtm/scripts/pipeline.mjs
 node "$SKILL" list
-node "$SKILL" show rehearsal
-pnpm -s gtm --db "$DB" create @packages/engine/fixtures/launch/alpha-phone.json
+node "$SKILL" show simulate
+pnpm -s gtm --db "$DB" create @.agents/skills/autogtm-simulate/assets/project.json
 pnpm -s gtm --db "$DB" prospecting "$PRODUCT"
 pnpm console --db "$DB"
 ```
 
-Open the loopback address printed by the console, choose the handset project and open Prospecting. Propose a segment and review it before adding an employer. Try disabling it in a second tab before saving a buyer in the first tab. Refresh to see the hold. The standalone [prototype](prototype/prospecting.html) uses fictional local data. The running console uses the selected SQLite file. Neither action sends a message.
+Open the loopback address printed by the console, choose the Field Notes project and open Prospecting. Propose a segment and review it before adding an employer. Try disabling it in a second tab before saving a buyer in the first tab. Refresh to see the hold. The standalone [prototype](prototype/prospecting.html) uses fictional local data. The running console uses the selected SQLite file. Neither action sends a message.
 
-Use `node "$SKILL" example` for the JSON inputs. To continue in another shell, carry over the exact `DB`, `PRODUCT` and `SKILL` values. With `jq` available, the following procedure makes the six decisions from the rehearsal on a fresh ledger created as above. Review each example first. In a real review the person or agent must use the revision they actually reviewed. Never respond to a stale decision by automatically retrying it with a new revision.
+Use `node "$SKILL" example` for the JSON inputs. To continue in another shell, carry over the exact `DB`, `PRODUCT` and `SKILL` values. With `jq` available, the following procedure makes the decisions from the rehearsal on a fresh ledger created as above. Review each example first. In a real review the person or agent must use the revision they actually reviewed. Never respond to a stale decision by automatically retrying it with a new revision.
 
 ```sh
 set -e
@@ -75,7 +75,7 @@ pnpm console --db "$HQ_DB"
 
 In HQ, inspect a company, its signals and the approval queue. Campaigns includes Post Desk for reviewing generated cuts. Choose **Audit → Prospecting** to open the supervised workflow. Keep prospecting decisions on the separate practice ledger. Creating a segment there makes the supervised wave checks authoritative for that project, including while the segment is disabled. To run the full mail, wave, tracking and STOP scenario instead of seeding the examples, use `pnpm -s gtm --db "$(mktemp -d)/practice.sqlite" simulate-e2e` on another fresh ledger.
 
-The [rehearsal guide](skills/cua/AUTOGTM_AGENT_SKILL.md) covers the 12 tools exposed by `pnpm -s gtm --db "$HQ_DB" mcp`. This session can read and modify multiple simulated projects. The CLI and MCP server reject live ledgers for these commands. A rehearsal outcome gives no permission to use a real account. Domain checks can make public DNS queries. Use `checkMx: false` for offline email syntax checks and leave domain audits off when offline.
+The [practice skill](.agents/skills/autogtm-simulate/SKILL.md) covers rehearsals and the local agent server, `pnpm -s gtm --db "$HQ_DB" mcp`. This session can read and modify multiple simulated projects. The CLI and MCP server reject live ledgers for these commands. A rehearsal outcome gives no permission to use a real account. Domain checks can make public DNS queries. Use `checkMx: false` for offline email syntax checks and leave domain audits off when offline.
 
 HQ exports can contain simulated contacts, drafts, and account references. Keep them private. On an existing ledger, **Agent & Sync → Import JSON** verifies an unchanged snapshot. The command refuses to overwrite changed projects. To review a different snapshot, save the HQ export in a private file and use a fresh simulation for the import. For collaboration on actual projects use [prospect-sync](#share-progress-through-a-private-project-repository) and the project-scoped agent connection above.
 
@@ -91,23 +91,24 @@ pnpm -s gtm --db "$REVIEW/hq.sqlite" projects
 
 ### Skills for each decision
 
-The [stage catalog](.agents/skills/autogtm/assets/pipeline.json) contains the instructions, expected handoff and restart procedure. Read one stage with `node "$SKILL" show research`. To install all stages in an existing private local skills directory, use `node "$SKILL" install "$HOME/.claude/skills"`. Append a single stage name to install only that stage. Existing folders are protected. Installation is optional and does not change application permissions.
+Each decision has one skill in [.agents/skills](.agents/skills/autogtm/SKILL.md), written once and read when it is needed. Start with `autogtm`, which reads the ledger and opens the right one. Read a skill with `node "$SKILL" show segments`. To install all of them in an existing private local skills directory, use `node "$SKILL" install "$HOME/.claude/skills"`. Append one name to install only that skill. A repeat updates an installed skill that nobody has edited. Other folders are protected. Installation does not change application permissions.
 
-| Stage | When to run it | Return to the operator |
-| --- | --- | --- |
-| `resume` | Start or resume one AutoGTM project from a product brief, local dashboard or private agent session. Use to establish the next safe step. | Return the verified product, mode, selected audience and owner, coverage gaps, outstanding work and the next stage. If there is no ledger, give a sourced proposal with no assumed execution state. |
-| `research` | Identify AutoGTM markets, buying groups, proof and concise offers. Use to propose, edit, focus, approve or disable a segment. | Give a short comparison by segment, including the proposed copy, proof, disqualifier, target role, success event and current decision. Identify the first active segment for company discovery. |
-| `discovery` | Find companies, teams and projects for an approved AutoGTM segment. Use for account fit, intent signals, exclusions or an Apollo company search. | Return the reviewed accounts in priority order, company-level holds and the evidence behind each current signal. Identify a proposed role and permitted source for the next search. |
-| `enrichment` | Enrich AutoGTM prospects with Apollo or reviewed exports and identify the people who own a decision. Use before assigning buyers to a wave. | Return the role map, missing data, verification status, reviewed spend and wave hold reasons. Escalate identity conflicts instead of silently substituting another person. |
-| `introductions` | Find appropriate warm introductions and referrals for an AutoGTM project from a specifically authorized relationship source. | Give one proposed ask, the relationship owner, evidence of fit, any conflict with cold work and what would establish that an introduction or trial happened. |
-| `social` | Propose and edit a relevant AutoGTM follow, connection, like or comment. Rehearse with synthetic accounts or record a verified human action. | Return a short queue of proposals or reasons to skip, flagged conflicts and the current review or confirmation state. Separate emulator outcomes from human receipts and actual replies. |
-| `publishing` | Plan and evaluate official AutoGTM content across social posts, educational videos, creator collaborations, blog articles and launch waitlists. | Deliver one channel-ready private draft or storyboard, proof and limitations, required approvals, success event, measurement window and next community review. |
-| `waves` | Review AutoGTM first-contact eligibility and prepare one controlled draft per organization. Use for cold email planning, pacing and duplicate prevention. | Return the ordered eligible count, one reason per held category, the exact private draft review state and the next eligible review time or unresolved dependency. Distinguish confirmed submission from inbox placement. |
-| `inbox` | Review AutoGTM email responses, Instantly threads, DMs and social comments. Use to resolve opt-outs, uncertain deliveries or overdue replies. | Report coverage by sender and source, duplicate or withheld counts, urgent holds, unanswered human requests, proposed actions and due dates. Avoid quoting private messages in the summary. |
-| `sales` | Review the next AutoGTM sales, hiring, investor or partnership milestone. Use for discovery, scoped pilots, proposals, close, onboarding, renewal or referral. | Summarize the last evidenced stage, largest unresolved risk, one useful discovery or objection question, the next proof required and when to revisit the decision. |
-| `growth` | Assess AutoGTM conversion and adoption by audience. Use after a wave or weekly review to expand research, revise the offer or stop. | Return continue, revise, stop or hold with evidence, contrary findings, one change, success and stop thresholds and a date to reassess. Carry unresolved holds and expiring lessons to the next review. |
-| `sync` | Prepare or verify a redacted AutoGTM project snapshot for private GitHub collaboration between one dispatch ledger and local observers. | Report role, sequence, change status, continuity, missing approvals and the next owner. Keep any proposed export local until authorization to share it is clear. |
-| `rehearsal` | Practice AutoGTM audience decisions and buyer review with synthetic data in a disposable simulation. Use to verify saved state and refusal paths. | Record simulation mode, successful steps, the stale-decision refusal and the reason the buyer is held. Distinguish the additional rehearsal you actually ran from optional checks and any live behavior left untested. |
+| Skill | Ask for it with |
+| --- | --- |
+| [`autogtm`](.agents/skills/autogtm/SKILL.md) | “Where are we at”, “keep going”, add or share a project |
+| [`autogtm-segments`](.agents/skills/autogtm-segments/SKILL.md) | “Who are our customers”, “write the pitch” |
+| [`autogtm-prospects`](.agents/skills/autogtm-prospects/SKILL.md) | “Find customers for this”, “who is the CTO”, “get their email” |
+| [`autogtm-warm`](.agents/skills/autogtm-warm/SKILL.md) | “Who do I know”, “ask for intros” |
+| [`autogtm-social`](.agents/skills/autogtm-social/SKILL.md) | “Warm them up”, “comment on their post”, “reply to this DM” |
+| [`autogtm-email`](.agents/skills/autogtm-email/SKILL.md) | “Write the next emails”, “who should I email”, “follow up” |
+| [`autogtm-inbox`](.agents/skills/autogtm-inbox/SKILL.md) | “Any replies”, “what did I miss” |
+| [`autogtm-deals`](.agents/skills/autogtm-deals/SKILL.md) | “Prep my call”, “send a proposal”, “which deals are stuck” |
+| [`autogtm-community`](.agents/skills/autogtm-community/SKILL.md) | “Find communities”, “events to attend”, “post on Reddit” |
+| [`autogtm-content`](.agents/skills/autogtm-content/SKILL.md) | “Write a post”, “make a launch video”, “test this with a waitlist” |
+| [`autogtm-learn`](.agents/skills/autogtm-learn/SKILL.md) | “Is this working”, “why do users leave”, “plan my week” |
+| [`autogtm-jobs`](.agents/skills/autogtm-jobs/SKILL.md) | “Find me a job”, “apply to these”, “find me gigs” |
+| [`autogtm-raise`](.agents/skills/autogtm-raise/SKILL.md) | “Raise a round”, “find investors” |
+| [`autogtm-simulate`](.agents/skills/autogtm-simulate/SKILL.md) | “Try it out”, “rehearse” |
 
 ## Daily and weekly marketing
 
@@ -205,18 +206,19 @@ queries. Website reads, outreach and purchases require separate decisions.
 
 ### Use AutoGTM from Codex or Claude
 
-This checkout includes the [operator skill](.agents/skills/autogtm/SKILL.md). To make it available from product repositories, link the entire folder from a trusted AutoGTM checkout. The following commands leave any existing installation alone.
+This checkout includes the [operator skills](.agents/skills/autogtm/SKILL.md). To make them available from product repositories, link their folders from a trusted AutoGTM checkout. The following commands leave any existing installation alone.
 
 ```sh
 for base in "$HOME/.agents/skills" "$HOME/.claude/skills"; do
   mkdir -p "$base"
-  if [ ! -e "$base/autogtm" ] && [ ! -L "$base/autogtm" ]; then
-    ln -s "$PWD/.agents/skills/autogtm" "$base/autogtm"
-  fi
+  for skill in "$PWD"/.agents/skills/autogtm*; do
+    link="$base/$(basename "$skill")"
+    if [ ! -e "$link" ] && [ ! -L "$link" ]; then ln -s "$skill" "$link"; fi
+  done
 done
 ```
 
-Open a new session in the product repository. Follow [daily and weekly marketing](#daily-and-weekly-marketing). A linked skill changes when the trusted checkout changes. To pin a version, copy the reviewed folder instead.
+Open a new session in the product repository. Follow [daily and weekly marketing](#daily-and-weekly-marketing). A linked skill changes when the trusted checkout changes. To pin a version, use `node .agents/skills/autogtm/scripts/pipeline.mjs install` with the skills directory instead.
 
 For a text-only assistant, use the skill text with a sanitized project brief, approved claims and aggregate evidence. Omit customer records and credentials. `pnpm -s gtm agent-skill` prints the same instructions plus the extended engine command reference. This export does not install scripts or provide access to local files. Live operations require separate authorization.
 
@@ -2180,7 +2182,7 @@ Automate the shortlist. Give the reviewer one recent, permitted source, a reason
 | [Instagram terms](https://srt.facebook.com/help/instagram/581066165581870) and [inauthentic activity](https://srt.facebook.com/help/instagram/572730176521116/) | Automated access or collection needs express permission. Exclude manufactured follows, likes and comments. Treat reactions as evidence of activity only. Restrict inbox suggestions to legitimate inbound conversations. |
 | [GitHub acceptable use](https://docs.github.com/en/site-policy/acceptable-use-policies/github-acceptable-use-policies) | Never mine commit addresses or API data for unsolicited email, manufacture stars or exchange rewards for engagement. For a developer campaign use the project’s stated contribution or sponsorship process. Keep bounty outcomes tied to actual work. |
 
-AutoGTM already documents isolated accounts, incident pauses, exact copy, one submission and uncertain-result recovery in [the computer-use guide](skills/cua/README.md). Treat that guide as a second check after platform eligibility. Where website automation is unavailable, hand the private draft to the person without a browser submission command.
+AutoGTM already documents isolated accounts, incident pauses, exact copy, one submission and uncertain-result recovery in [the computer-use guide](.agents/skills/autogtm-social/references/README.md). Treat that guide as a second check after platform eligibility. Where website automation is unavailable, hand the private draft to the person without a browser submission command.
 
 #### Permission, sender reputation and withdrawals
 
