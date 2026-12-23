@@ -9,6 +9,7 @@ module t {
   import { join } from "node:path";
   import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
+  import { Schema as S } from "effect";
   import { chromium } from "playwright";
   import { afterEach, describe, expect, it } from "vitest";
   import { vibelangRegister } from "./cli-paths.vibe";
@@ -599,6 +600,38 @@ module t {
           expect(w.tables(PRODUCT).actions.get(approved.actionId!).state.phase).toBe("Approved");
         } finally {
           w.close();
+        }
+      });
+
+      // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+      it("recognises an inbound item saved under an older author spelling and still approves its reply", () => {
+        const item = { externalId: "rd-dm-1", platform: "reddit", sourceType: "api", eventKind: "dm", authorRef: "alexr", text: "Can I join?",
+          city: "nyc", door: "friendship", campaignId: "the-network-v1-friendship-nyc-sf", contactId: "c-reddit", observedAt: NOW };
+        const w = setupWorkspace(), earlier = setupWorkspace();
+        try {
+          for (const each of [w, earlier]) {
+            each.run(PRODUCT, "contact", { id: "c-reddit", name: "Alex Reed", company: "Local Studio", segment: "friendship-nyc-sf", role: "customer",
+              profiles: { reddit: "alexr" }, sources: ["https://ntwrk.party/join"], timeZone: "America/New_York", basis: "consent",
+              permission: "Asked to join", minor: false, banned: false, fit: { audience: true, market: true, stage: true, size: true } });
+          }
+          const ingest = (each: Workspace, value: object) => {
+            const result = metaNetworkCommand(each, PRODUCT, { op: "triage-ingest", items: [value] });
+            if (result.op !== "triage-ingest") throw new Error("Expected triage-ingest");
+            return result;
+          };
+          const authorHash = fingerprint("reddit:alexr");
+          const saved = { ...ingest(earlier, item).items[0], authorHash,
+            id: "triage-" + fingerprint([PRODUCT, "reddit", item.externalId, authorHash]).slice(0, 16) };
+          w.store.transaction(() => w.store.collection(PRODUCT, "meta-triage", S.Json).put(saved.id, saved, NOW, "saved before the upgrade"));
+          for (const authorRef of ["alexr", "https://www.reddit.com/user/alexr/"]) {
+            expect(ingest(w, { ...item, authorRef }), authorRef).toMatchObject({ duplicatesPreserved: 1, pendingApproval: 0, items: [{ id: saved.id }] });
+          }
+          expect(ingest(w, { ...item, authorRef: "sam" })).toMatchObject({ duplicatesPreserved: 0, pendingApproval: 1 });
+          expect(metaNetworkCommand(w, PRODUCT, { op: "triage-approve", triageId: saved.id, draftFingerprint: saved.draftFingerprint,
+            reviewer: REVIEWER, createAction: true, accountId: "acc-reddit" })).toMatchObject({ item: { status: "approved" } });
+        } finally {
+          w.close();
+          earlier.close();
         }
       });
 

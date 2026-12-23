@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Qualify contacts"
 import { Schema as S } from "effect";
 import { active } from "./authority.vibe";
-import { addContact, isSuppressed, matchingContact, routes } from "./contacts.vibe";
+import { addContact, isSuppressed, knownRoutes, matchingContact } from "./contacts.vibe";
 import type { Workspace } from "./engine.vibe";
 import { fingerprint, Ledger, requireThat } from "./ledger.vibe";
 import { amount, collections, id, label, prospect, type Tables } from "./records.vibe";
@@ -44,7 +44,7 @@ function inspect(tables: Tables, staged: Tables, productId: string, at: number, 
     const fields = Object.keys(prospect.fields).filter(key => fingerprint([before.get(key)]) !== fingerprint([after.get(key)]));
     return fields.length ? { row, id, status: "conflict", fields } : { row, id, status: "duplicate" };
   }
-  if (matchingContact(tables, profiles) || routes(profiles).some(key => tables.aliases.find(key) || staged.aliases.find(key))) {
+  if (matchingContact(tables, profiles) || knownRoutes(profiles).some(key => tables.aliases.find(key) || staged.aliases.find(key))) {
     return { row, id, status: "alias", reason: "Review the existing route before linking identities" };
   }
   // spec/engine/index.md, "Keep professional research separate from permission"

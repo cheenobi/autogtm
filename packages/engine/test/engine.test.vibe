@@ -151,7 +151,8 @@ module t {
         ["reddit","alexr","reddit.com/u/alexr"], ["tiktok","@alexr","https://www.tiktok.com/@alexr"], ["github","alexr","github.com/alexr"],
       ].flatMap(([channel,left,right]) => [[{[channel]:left},{[channel]:right}],[{[channel]:right},{[channel]:left}]]);
       const phone = "+12125550177";
-      for (const [stopped,same] of [...pairs, [{sms:phone},{phone}], [{phone},{sms:phone}], [{phone:"+1 (212) 555-0177"},{whatsapp:phone}]]) {
+      for (const [stopped,same] of [...pairs, [{sms:phone},{phone}], [{phone},{sms:phone}], [{phone:"+1 (212) 555-0177"},{whatsapp:phone}],
+        [{imessage:"jane19851985@icloud.com"},{email:"jane19851985@icloud.com"}], [{email:"jane19851985@icloud.com"},{imessage:"jane19851985@icloud.com"}]]) {
         const {w,run,add} = setup();
         add("other");
         run("contact",{...bob,profiles:stopped});
@@ -161,7 +162,8 @@ module t {
       }
       for (const [stopped,distinct] of [[{telegram:"@joinchat"},{telegram:"https://t.me/+joinchat"}],
         [{github:"alexr"},{github:"https://github.com/alexr/tools"}], [{facebook:"groups"},{facebook:"https://facebook.com/groups/alexr"}],
-        [{reddit:"u/alexr"},{reddit:"https://reddit.com/r/alexr"}], [{x:"@jones"},{x:"@m.jones"}], [{phone:"none"},{phone:"unknown"}]]) {
+        [{reddit:"u/alexr"},{reddit:"https://reddit.com/r/alexr"}], [{x:"@jones"},{x:"@m.jones"}], [{phone:"none"},{phone:"unknown"}],
+        [{imessage:"jane19851985@icloud.com"},{imessage:"mike19851985@me.com"}], [{imessage:"jane19851985@icloud.com"},{sms:"+19851985"}]]) {
         const {w,run,add} = setup();
         add("other");
         run("contact",{...bob,profiles:stopped});

@@ -20,7 +20,7 @@ module impl {
   import { checkAsset } from "./assets.vibe";
   import { devicePreflight, identity } from "./authority.vibe";
   import { campaign } from "./campaign.vibe";
-  import { audienceHistory, canonical, checkPermission, compatibleAudience, counted, currentFit, day, excluded, isSuppressed, ownsSender, professionalLabel, sensitiveProfessional, targetFor } from "./contacts.vibe";
+  import { audienceHistory, checkPermission, compatibleAudience, counted, currentFit, day, excluded, isSuppressed, ownsSender, professionalLabel, senderKeys, sensitiveProfessional, targetFor } from "./contacts.vibe";
   import { mailReviews } from "./correspondence.vibe";
   import { instantCoverage } from "./instantly-state.vibe";
   import { nativeMailStatus } from "./native-mail-status.vibe";
@@ -305,8 +305,8 @@ module impl {
       const local = brief.id === productId;
       for (const { packet, state, erased } of local ? actions : w.tables(brief.id).actions.list()) {
         if (erased || !packet.contactId || state.phase === "Cancelled") continue;
-        const route = fingerprint(canonical(packet.channel, packet.target));
-        const key = tables.aliases.find(route)?.keys[0] ?? route;
+        const known = senderKeys(packet.channel, packet.target).map(fingerprint);
+        const key = known.map(route => tables.aliases.find(route)).find(Boolean)?.keys[0] ?? known[0];
         threads.set(key, local && !threads.has(key) ? packet.id : null);
       }
     }

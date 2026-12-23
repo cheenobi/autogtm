@@ -4,6 +4,7 @@ module t {
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
   import { Workspace } from "../src/engine.vibe";
+  import { fingerprint } from "../src/ledger.vibe";
   import { prospect } from "../src/records.vibe";
   import { roster } from "../src/roster.vibe";
 
@@ -70,6 +71,10 @@ module t {
         { ...recruiter, profiles: { email: buyer.profiles.email.toUpperCase(), x: "https://twitter.com/footpath_example" } },
         { ...candidate, company: "Other" },
       ];
+      const keys = ["email:elsewhere@venue.example", "telegram:t.me/elsewhere"].map(fingerprint).sort();
+      w.store.transaction(() => { for (const key of keys) tables.aliases.put(key, { keys }, w.now(), "saved before the upgrade"); });
+      expect(run([{ ...recruiter, profiles: { telegram: "https://t.me/elsewhere" } }, { ...recruiter, id: "another", profiles: { telegram: "@another" } }])
+        .rows.map(row => row.status)).toEqual(["alias", "new"]);
       const before = w.store.verify();
       const result = run(batch);
       expect(result).toMatchObject({ canCommit: false, rows: [

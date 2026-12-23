@@ -14,10 +14,10 @@ import { currentBrief, revisionHash } from "./revisions.vibe";
 import { parseSource } from "./strategy.vibe";
 import { mappedSegment } from "./targets.vibe";
 
-const plainName = new RegExp("^(?:" + technology + "|(?!https?:|www\\.|record:)[^/]*\\.(?:jsx?|tsx?|json|html|css|ya?ml|txt|pdf|csv|png|jpe?g)(?:/.*)?)$", "iu");
-export function links(value:string) {
+const plainName = new RegExp("^(?:(?:" + technology + ")$|(?!https?:|www\\.|record:)[^/]*\\.(?:jsx?|tsx?|json|html|css|ya?ml|txt|pdf|csv|png|jpe?g)(?=/|$))", "iu");
+export function links(value:string): string[] {
   const found: string[] = value.normalize("NFKC").replaceAll(/\p{Cf}/gu, "").match(/(?:https?:\/\/|www\.|record:)[^\s<>"']+|(?<![@\w.-])(?:[\p{L}\p{N}-]+\.)+[\p{L}]{2,63}(?![\p{L}\p{N}._%+-]*@)(?:\/[^\s<>"']*)?/giu) ?? [];
-  return found.filter(link => !plainName.test(link));
+  return found.flatMap(link => plainName.test(link) ? links(link.replace(plainName, "")) : [link]);
 }
 
 // spec/engine/index.md, "Isolated brands never share a campaign"
@@ -25,7 +25,7 @@ export function requireOwnBrand(tables: Tables, productId: string, targets: read
   const { url, isolatedBrands = [] } = tables.products.get(productId).brief;
   const own = brandOf(url);
   const crossed = brandRefusal(own, targets, [...isolatedBrands, ...tables.products.list()
-    .filter(other => (other.brief.isolatedBrands ?? []).some(brand => brandOf(brand) === own)).map(other => other.brief.url)]);
+    .filter(other => brandRefusal(other.brief.url, [own], other.brief.isolatedBrands ?? [])).map(other => other.brief.url)]);
   requireThat(!crossed, crossed ?? "");
 }
 
@@ -94,6 +94,7 @@ function phoneKeys(channel: string, raw: string): string[] {
 // spec/engine/index.md, "Story: Freeze and isolate products"
 export function senderKeys(channel: string, sender: string): string[] {
   const prior = priorKey(channel, sender);
+  if (prior.startsWith("email:")) return [prior];
   const same = [...profileKeys(channel, sender), ...phoneKeys(channel, sender)];
   if (same.length) return [...new Set([same[0], prior, ...same])];
   const slug = channel.toLowerCase() === "linkedin" && linkedinSlug(sender);
@@ -145,6 +146,11 @@ function personalRoutes(profiles: Record<string, string>) {
 
 export function routes(profiles: Record<string, string>) {
   return personalRoutes(profiles).map(([channel, value]) => fingerprint(canonical(channel, value)));
+}
+
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+export function knownRoutes(profiles: Record<string, string>) {
+  return personalRoutes(profiles).flatMap(([channel, value]) => senderKeys(channel, value).map(fingerprint));
 }
 
 // spec/engine/index.md, "Import a reviewed list of professional contacts"
@@ -304,20 +310,22 @@ export function excluded(tables: Tables, productId:string,
   const employer = data.csvOrigin ? data.csvOrigin.employerDomain : data.apolloOrigin?.employerDomain ?? data.domain;
   if (!employerCheckable(!!data.csvOrigin, !!employer, domainRules(exclusions))) return true;
   const fields = [data.company, data.name, data.segment, data.industry, data.title, employer, ...Object.values(data.profiles)].map(v => v && fold(v));
-  const domains = Object.values(data.profiles).flatMap(value => {
+  const hosts = Object.values(data.profiles).flatMap(value => {
     if (address.test(value)) return [fold(value.split("@")[1])];
     const url = URL.parse(value);
     return url && /^https?:$/.test(url.protocol) ? [fold(url.hostname)] : [];
   });
+  const domains = employer ? [...hosts, fold(employer)] : hosts;
+  const sites = employer && hosts.some(host => excludesEmployer(host, employer)) ? hosts : domains;
   const linkedin = data.profiles.linkedin && linkedinSlug(data.profiles.linkedin);
   return exclusions.some(value => {
     const rule = fold(value);
     const domain = rule.replace(/^@/, "").replace(/^www\./, "");
     const home = /^https?:\/\/(?:www\.)?([^/?#]+)\/?$/.exec(rule)?.[1];
-    return fields.includes(rule) || (!!employer && excludesEmployer(employer, rule)) ||
+    return fields.includes(rule) ||
       (!!data.audienceRepair && fingerprint(rule) === data.audienceRepair.priorSegmentHash) ||
       (!!linkedin && linkedinSlug(rule) === linkedin) ||
-      domains.some(name => name === domain || name.endsWith("." + domain) || name.replace(/^www\./, "") === home);
+      domains.some(name => name === domain || name.endsWith("." + domain)) || sites.some(name => name.replace(/^www\./, "") === home);
   });
 }
 

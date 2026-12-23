@@ -12,12 +12,15 @@ module impl {
   };
 
   const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  const did = "(?<=\\b(?:i|we|team|studio|have|has|had|['’]ve)\\s)";
+  const price = "(?:price|pricing|rate|fee|cost|quote|scope|budget|bid|timeline|deadline|schedule|date|turnaround)s?";
   const verbs = ["achieved", "administered", "advised", "analysed", "analyzed", "animated", "architected", "assembled", "audited", "authored",
     "automated", "boosted", "branded", "brought", "built", "coached", "coded", "collaborated", "completed", "composed", "conducted", "configured",
     "consulted", "contributed", "coordinated", "crafted", "created", "curated", "customised", "customized", "debugged", "delivered", "deployed",
     "designed", "developed", "did", "directed", "done", "doubled", "drafted", "(?<!hand[-\\s])drawn", "drew", "drove", "earned", "edited",
     "engineered", "established", "executed", "filmed", "finished",
-    "(?<!\\b(?:price|pricing|rate|fee|cost|quote|scope|budget)s?\\s(?:is|are|stays?)\\s)fixed(?![\\s-]+(?:price|pricing|rate|fee|cost|quote|scope|budget|bid))",
+    did + "fixed", "(?<!\\b" + price + "\\s(?:is|are|stays?)\\s)fixed(?![\\s-]+(?:(?!(?:the|an?|your|our|my|their|its|his|her|all|some|every|up)\\s)\\p{L}+[\\s-]+){0,2}" +
+      price + "(?![\\p{L}\\p{N}]|\\s+(?:bugs?|issues?|errors?|problems?|limit\\p{L}*)))",
     "founded", "gained", "gave", "generated", "got", "graduated", "grew", "handled", "helped", "hired", "hosted", "illustrated", "implemented",
     "improved", "increased", "installed", "integrated", "interned", "interviewed", "invented", "joined", "landed", "launched", "learned", "learnt",
     "led", "made", "maintained", "managed", "marketed", "mastered", "mentored", "migrated", "modeled", "modelled", "moderated", "modernized",
@@ -25,7 +28,7 @@ module impl {
     "presented", "printed", "produced", "programmed", "promoted", "prototyped", "published", "raised", "ran", "rebranded", "rebuilt", "recorded",
     "redesigned", "redrawn", "redrew", "reduced", "refactored", "relaunched", "released", "renovated", "repaired", "researched", "resolved",
     "restored", "revamped", "reviewed(?!\\s+(?:your|the client['’]s)\\s+(?:site|website|product|app|store|page))", "rewritten", "rewrote", "saved",
-    "scaled", "secured", "served", "shipped", "(?:(?<=\\b(?:i|we|team|studio|have|has|had|['’]ve)\\s)shot|shot(?=\\s+(?:the|an?|over|more|\\d)))",
+    "scaled", "secured", "served", "shipped", did + "shot", "shot(?=\\s+(?:the|an?|over|more|\\d))",
     "sketched", "sold", "solved", "spearheaded", "spent", "spoke", "started", "streamlined", "studied", "supervised", "supported", "surveyed",
     "taught", "tested", "took", "trained", "transcribed", "transformed", "translated", "tripled", "turned", "tutored", "upgraded", "used", "won",
     "worked", "wrote", "written"];

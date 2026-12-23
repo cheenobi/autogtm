@@ -606,6 +606,25 @@ module t {
       }
     });
 
+    // spec/engine/index.md, "Isolated brands never share a campaign"
+    test("a brand kept apart by another product's plan cannot link to it from its own subdomain", () => {
+      for (const [url, otherUrl, refused] of [["https://app.venue.example/", "https://harbor.example/", true],
+        ["https://venue.example/", "https://harbor.example/", true], ["https://othervenue.example/", "https://harbor.example/", false],
+        ["https://team.app.venue.example/", "https://app.venue.example/", false]] as const) {
+        const w = new Workspace(":memory:");
+        try {
+          const { run, contact } = setup(w, ["email"], brief.id, { url });
+          w.create({ brief: { ...brief, id: "other", url: otherUrl, isolatedBrands: ["venue.example"] } });
+          run("account", account);
+          contact("ana");
+          const draft = () => run("draft", { id: "direct", accountId: account.id, channel: "email", kind: "message", contactId: "ana",
+            campaign: "walks", subject: "A visit", body: "See " + otherUrl + "pilot", source: url + "pilot" });
+          if (refused) expect(draft, url).toThrow("Isolated brands never share a campaign");
+          else expect(draft(), url).toMatchObject({ state: { phase: "Draft" } });
+        } finally { w.close(); }
+      }
+    });
+
     // spec/engine/index.md, "Dispatch only within the product and contact limits"
     // spec/engine/index.md, "Story: Prepare campaign drafts"
     test("a dotted sender address is not a link in cold mail, while a bare domain still is", () => {
@@ -630,12 +649,12 @@ module t {
       try {
         const { run, worker, answer, supplied } = setup(w);
         for (const text of ["More at https://bogus.example/; ask.", "**https://bogus.example/**", "See evil.com/app.js.", "Read asp.net.evil.com now.",
-          "Open socket.io/docs.", "Visit https://node.js."]) {
+          "Open socket.io/docs.", "Visit https://node.js.", "Use Node.js/evil.com/signup.", "Use package.json/https://evil.com.", "Use Next.js/React/evil.com."]) {
           expect(run("report", answer(worker("evidence"), supplied, text)), text)
             .toMatchObject({ report: { status: "blocked", gaps: [expect.stringContaining("unsupported links")] } });
         }
       } finally { w.close(); }
-      for (const text of ["Senior Node.js Engineer openings.", "Next.js/React, package.json and ASP.NET with Socket.IO.", "More at https://field.example/; ask.",
+      for (const text of ["Senior Node.js Engineer openings.", "Next.js/React, package.json and ASP.NET with Socket.IO.", "Next.js/Node.js/React and Next.js/https://field.example/ first.", "More at https://field.example/; ask.",
         "Read **https://field.example/** first.", "Open `https://field.example/`.", "See “https://field.example/”: details."]) {
         const each = new Workspace(":memory:");
         try {

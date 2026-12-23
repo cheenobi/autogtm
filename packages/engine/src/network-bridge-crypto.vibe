@@ -64,6 +64,7 @@ module impl {
     let value = raw.trim().normalize("NFKC").toLowerCase();
     if (!value) return undefined;
     if (channel === "phone") {
+      if (EMAIL_RE.test(headerAddress(value))) return undefined;
       const digits = value.replace(/\D/g, "");
       if (digits.length < 7 || digits.length > 15 || digits.startsWith("0")) return undefined;
       return "phone:" + digits;

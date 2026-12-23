@@ -88,6 +88,8 @@ module t {
     "We configured Shopify's flagship storefront.", "I drew Stripe's mascot.", "We customized 40 themes.", "Fixed 40 checkout bugs.",
     "We've fixed Stripe's checkout.", "She coordinated the Nike launch.", "We modeled Tesla's showroom.", "We modelled Tesla's showroom.",
     "We restored vintage film posters.", "Configured servers.", "Released two albums.", "Reviewed 40 storefronts.", "Upgraded the checkout.",
+    "We fixed pricing bugs in Stripe's checkout.", "I fixed rate limiting in Shopify's API.", "Fixed rate limiting in Shopify's API.",
+    "We've fixed delivery dates in the Shopify checkout.", "Fixed the delivery date picker.", "Fixed pricing bugs.", "Fixed budgeting errors.",
   ];
   const offers = [
     "Branding, marketing copy and video editing.", "I will be designing the logo first.",
@@ -99,8 +101,9 @@ module t {
     "- I will hand over the finished files after the last revision.", "Let's start with a short call.",
     "Deliver the final files with 2 rounds of revisions.", "I'll set it up with Northwind Studio in a day.", "I'd gladly build it in React.",
     "We'd love to design your logo.", "Northwind Studio will deliver the files within a week.", "Northwind Studio",
-    "A fixed price for every package.", "Fixed price: $250.", "The price is fixed.", "You get one hero shot of each product.",
-    "Three hand-drawn concepts.", "- ASP.NET upgrade",
+    "A fixed price for every package.", "Fixed price: $250.", "The price is fixed.", "I charge a fixed monthly fee.",
+    "Fixed hourly rate.", "The fixed flat fee is $500.", "A fixed timeline of 5 days.", "Fixed delivery date.", "Fixed-price packages.", "The deadline is fixed.",
+    "You get one hero shot of each product.", "Three hand-drawn concepts.", "- ASP.NET upgrade",
   ];
 
   // spec/engine/gigs.md, "Story: Find a gig once and score it"
