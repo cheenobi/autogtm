@@ -3,7 +3,7 @@ module impl {
   import { Schema as S } from "effect";
   import { observedRemoval, researchPermitted } from "../gen/engine.ts";
   import { canFindEmployerForm, employerFormMatches, employerLookupDue } from "../gen/engine__applications.ts";
-  import { startOpeningsEmulator } from "../../emulators/openings/emulator.vibe";
+  import { startOutreachEmulator } from "../../emulators/.shared/emulators/gtm/api/outreach-emulator.vibe";
   import { takeEmployerForm } from "./applications.vibe";
   import { active } from "./authority.vibe";
   import { discoverJobs } from "./boards.vibe";
@@ -455,8 +455,8 @@ module impl {
     verify();
     const baselines = w.store.collection(productId, "openings-baseline", baseline);
     const key = fingerprint([input.source, input.board ?? "", w.simulated]);
-    const origin = w.simulated ? process.env.OPENINGS_BASE_URL : undefined;
-    const service = w.simulated && !origin ? await startOpeningsEmulator() : undefined;
+    const origin = w.simulated ? process.env.OPENINGS_BASE_URL ?? process.env.OUTREACH_BASE_URL : undefined;
+    const service = w.simulated && !origin ? await startOutreachEmulator() : undefined;
     const transport = service ? { origin: service.origin } : origin ? { origin } : undefined;
     try {
       if (input.op === "find-form") return await findForms(w, productId, input, transport, verify);
@@ -467,7 +467,7 @@ module impl {
         if (reading.complete) baselines.put(key, { ids: reading.postings.map(p => p.id) }, w.now(), "openings read complete");
         return { op: input.op, ...reading };
       });
-    } finally { await service?.stop(); }
+    } finally { await service?.close(); }
   }
 }
 

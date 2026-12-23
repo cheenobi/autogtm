@@ -33,17 +33,19 @@ receiptPattern: ^(?:https://(?:www\.)?(?:x|twitter)\.com/[A-Za-z0-9_]{1,15}/stat
 
 ## Safe Navigation, Inbox, Reply & Post Workflow
 
+Stay within the owner's instructions for `packet.productId`. Submit only the exact approved action after the operator confirms the preview. A draft or rehearsal ends before live submission.
+
 1. **Verify isolated Chrome profile & account identity:** On `browser` surface, attach ONLY the product's isolated Chrome profile (`browserProfile.profileId`, `--user-data-dir=<profileDir>`, `singleAccountRequired: true`) and confirm exactly 1 signed-in X handle matching `packet.sender`. Never share profiles across products or switch accounts autonomously.
 2. **Check safety gates first:** Inspect the viewport for login walls, email/SMS 2FA, Arkose/Turnstile verification, lock notices, or X Premium payment upsells.
 3. **Post workflow:**
    - Open `https://x.com/compose/post` (or the verified `packet.targetUrl`).
    - Attach ONLY the verified local regular file in `packet.media` (never a symlink; verify byte size `<= 16252928` and exact SHA-256).
    - Paste `packet.approvedCopy.body` verbatim matching `packet.contentSha256` without altering URLs, UTM tags, or disclosures.
-   - Visually confirm character count, link card preview, and audience setting with the human operator.
+   - Confirm character count and audience with the human operator. Check any link card against the exact project destination in the approved copy. Never append a link.
    - Click **Post** ONCE. Wait for navigation or toast confirming the live status URL.
 4. **Inbox / reply workflow:**
    - Read-only observe mentions in `https://x.com/notifications` or requested DMs in `https://x.com/messages`.
-   - Route observed items through `meta-network` `triage-ingest`; never reply directly without an approved action and SHA-256 fingerprint.
+   - Follow the owner's inbox instructions for this project. Never reply without an approved action and exact SHA-256 fingerprint.
    - On any `STOP`, `unsubscribe`, `leave me alone`, or under-18 signal, immediately suppress and exit the thread without replying.
 
 ## Conservative Pacing Budget
@@ -55,7 +57,7 @@ receiptPattern: ^(?:https://(?:www\.)?(?:x|twitter)\.com/[A-Za-z0-9_]{1,15}/stat
 
 ## AI Disclosure & Non-Spam Norms
 
-- Clearly identify AI-assisted operator replies when responding to public questions or DMs (e.g., `"AI-assisted host for The Network (18+ only) — reply STOP anytime"`).
+- Clearly identify AI-assisted operator replies to public questions or DMs. Use the project's approved voice and disclosure verbatim.
 - Never send cold bulk DMs, keyword-auto-replies, repeated copy across threads, mass `@mentions`, or engagement-pod amplification.
 - Never scrape private follower lists or build shadow profiles of non-consenting users.
 - Adults (18+) only; honor `STOP` globally and permanently.

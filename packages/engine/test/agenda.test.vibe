@@ -15,9 +15,12 @@ module t {
   import { setupCommand } from "../src/setup-command.vibe";
   import { registerAsset } from "../src/assets.vibe";
   import { day } from "../src/contacts.vibe";
+  import { draftMail } from "../src/correspondence.vibe";
   import { reserve } from "../src/dispatch.vibe";
   import { distribution } from "../src/distribution.vibe";
   import { Workspace } from "../src/engine.vibe";
+  import { instantly } from "../src/instantly.vibe";
+  import { prospecting } from "../src/prospecting.vibe";
   import { fingerprint } from "../src/ledger.vibe";
   import { socialExamples } from "../src/social-input.vibe";
   import { rightsAudit } from "../src/rights-audit.vibe";
@@ -117,10 +120,78 @@ module t {
   });
 
   const inbox = { ...account, channel: "email", sender: "team@studio.example", postalAddress: "1 Studio Lane" };
+
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+  test("resumes private prospect tasks in due order, respects restrictions and preserves independent contact dates", () => {
+    const { w, run, next } = setup();
+    const due = (offset: number) => new Date(w.now() + offset * day).toISOString().slice(0,10);
+    const task = (contactId: string, offset: number, status = "open") => prospecting(w, product, {
+      op: "followup", contactId, owner: "private-sales", next: "Review private-notes", due: due(offset), status,
+      reviewer, revision: prospecting(w, product).revision,
+    });
+    run("contact", { ...contact("private-first"), nextOn: due(4) });
+    run("contact", { ...contact("private-second"), basis: "research" });
+    task("private-first", 0);
+    task("private-second", -1);
+    const audit = w.store.verify();
+    const rows = next({ group: "contacts" }).items;
+    expect(rows).toMatchObject([
+      { reason: "permission", timing: "overdue", followup: { command: "prospecting", pointer: "/followups/0" } },
+      { reason: "follow-up", timing: "due", next: { command: "prospecting", pointer: "/followups/1" } },
+      { reason: "follow-up", timing: "later", next: { command: "contacts" } },
+    ]);
+    expect(JSON.stringify(rows)).not.toMatch(/private-|@/iu);
+    expect(w.store.verify()).toEqual(audit);
+    task("private-first", 0, "done");
+    expect(next({ group: "contacts" }).items.map(row => row.timing)).toEqual(["overdue", "later"]);
+    run("stop", { contactId: "private-second", reason: "Private refusal" });
+    expect(next().items[0]).toMatchObject({ priority: 0, reason: "restricted",
+      next: { command: "prospecting", pointer: "/followups/0" } });
+    expect(next({ group: "contacts" }).items).toMatchObject([{ timing: "later" }]);
+  });
+
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  // spec/engine/index.md, "Reconcile a mailbox within its project"
+  test("prioritizes pending opt-outs from a simulated provider scan without exposing the sender", async () => {
+    const { w, run, next } = setup();
+    run("account", { ...inbox, sender: "studio@field-notes.example" });
+    await instantly(w, product, { op: "scan", permitted: true, simulated: true, accountId: inbox.id,
+      campaignId: "10000000-0000-4000-8000-000000000001", organizationId: "20000000-0000-4000-8000-000000000001" });
+    run("pause", { reason: "Private hold" });
+    const rows = next({ group: "safety" }).items;
+    expect(rows.find(item => item.reason === "suppression-review")).toMatchObject({ priority: 0, blocked: true,
+      gaps: 2, next: { command: "prospecting", input: {}, pointer: "/instantly/0" } });
+    expect(JSON.stringify(rows)).not.toMatch(/private-|@|field-notes|pine\.example/iu);
+  });
+
   const letter = (id: string) => ({
     id, accountId: inbox.id, channel: inbox.channel, kind: "message", contactId: id, campaign: "private-pilot", source: evidence,
     subject: "Private invitation", body: "Private message. 1 Studio Lane. Reply STOP to opt out.",
   });
+
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  // spec/engine/index.md, "Reconcile a mailbox within its project"
+  test("flags an earlier Gmail thread without a successful poll when prospecting begins", async () => {
+    const { w, run, next, approve } = setup();
+    const id = "private-gmail";
+    const dir = mkdtempSync(join(tmpdir(), "agenda-mail-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    run("account", inbox);
+    run("contact", contact(id));
+    run("draft", letter(id));
+    await draftMail(w, product, { id, fingerprint: approve(id), destination: "rehearse", path: join(dir, "letter.eml") });
+    run("reconcile", { id, outcome: "confirmed", evidence: "sent1", reviewer });
+    expect(next({ group: "safety" }).items).toEqual([]);
+    const review = prospecting(w, product, { op: "segment", id: "studios", name: "Studios", problem: "Scheduling",
+      roles: ["Director"], pitch: "Plan a visit.", ask: "Could we meet?", evidence, reviewer,
+      revision: prospecting(w, product).revision });
+    expect(review.nativeMail.gmail).toMatchObject([{ status: "unknown", actionId: id }]);
+    expect(next({ group: "safety" }).items).toMatchObject([
+      { reason: "mail-review", blocked: true, next: { command: "prospecting", pointer: "/nativeMail/gmail/0" } },
+    ]);
+  });
+
   function confirmed(w: Workspace, id: string, overrides: object = {}, delay = 0) {
     const run = (command: string, value: unknown) => w.run(product, command, value);
     run("contact", { ...contact(id), ...overrides });

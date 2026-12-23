@@ -6,6 +6,7 @@ import { active } from "./authority.vibe";
 import { canonical, day, excluded, excludesEmployer, isSuppressed, links } from "./contacts.vibe";
 import type { Workspace } from "./engine.vibe";
 import { fingerprint, requireThat } from "./ledger.vibe";
+import { areaActive, companyVisible, prospectingEnabled } from "./prospecting-gates.vibe";
 import { id, label, type Contact, type Tables } from "./records.vibe";
 import { publicUrl } from "./research.vibe";
 import { crmSelection } from "./targets.vibe";
@@ -137,7 +138,8 @@ function observed(row: Observation, now: number, window: number, simulated: bool
 
 type Page = ReturnType<typeof observed>;
 
-function assess(target: Company, filter: Query, pages: Page[], owners: Map<string, Set<string>>, tables: Tables) {
+// spec/engine/index.md, "Review an audience before working on its companies"
+function assess(target: Company, filter: Query, pages: Page[], owners: Map<string, Set<string>>, tables: Tables, held: boolean) {
   const signals = new Map<string, Signal>();
   const profiles = new Map<string, Profile>();
   const concerns = new Set<string>();
@@ -199,11 +201,11 @@ function assess(target: Company, filter: Query, pages: Page[], owners: Map<strin
   if (!markets.length) missing.add("Verify at least one selected market.");
   for (const term of filter.matchTerms) if (!terms.includes(term)) missing.add("Find current support for " + term + ".");
   if (exclusions.length) missing.add("Review the matched exclusions before any further research.");
-  const decision = marketFit(named, markets.length, filter.matchTerms.length, terms.length, !!exclusions.length, !!concerns.size, stale);
+  const decision = marketFit(named, markets.length, filter.matchTerms.length, terms.length, held || !!exclusions.length, !!concerns.size, stale);
   return {
-    ...target, decision, observations, signals: cited.filter(hit => hit.phrase === exclusionLabel(hit.phrase)),
+    ...target, ...(held ? { held } : {}), decision, observations, signals: cited.filter(hit => hit.phrase === exclusionLabel(hit.phrase)),
     matchedMarkets: markets, matchedTerms: terms, exclusions: exclusions.map(exclusionLabel),
-    gaps: [...concerns, ...missing], profiles: decision === "shortlist" ? [...profiles.values()] : [],
+    gaps: held ? ["Respect the employer or audience restriction."] : [...concerns, ...missing], profiles: decision === "shortlist" ? [...profiles.values()] : [],
     apolloSearch: decision === "shortlist" ? {
       q_organization_domains_list: [employerHost(target.domain)], person_titles: [...filter.titles], page: 1, per_page: 10,
     } : null,
@@ -212,13 +214,18 @@ function assess(target: Company, filter: Query, pages: Page[], owners: Map<strin
 
 export type MarketReader = Pick<Workspace, "store" | "tables" | "now">;
 
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
+// spec/engine/index.md, "Review an audience before working on its companies"
 function build(workspace: MarketReader, productId: string, input: unknown, preferred?: ReadonlySet<string>) {
   const tables = workspace.tables(productId);
   const { brief, version } = tables.products.get(productId);
   requireThat(active(tables, productId), "Market research paused");
   const filter = criteria(input, brief);
+  const scoped = prospectingEnabled(tables);
+  requireThat(!scoped || areaActive(tables, productId, filter.selection.segment), "Choose an active prospecting segment");
   const now = workspace.now();
-  const groups = new Map(filter.companies.map(target => [target.domain, { target, pages: new Array<Page>() }]));
+  const groups = new Map(filter.companies.map(target => [target.domain, { target, pages: new Array<Page>(),
+    held: scoped && !companyVisible(tables, productId, filter.selection.segment, target.name, target.domain) }]));
   const owners = new Map<string, Set<string>>();
   let observations = 0;
   const { simulated, pages: reads, unverified } = currentResearch(tables);
@@ -228,7 +235,7 @@ function build(workspace: MarketReader, productId: string, input: unknown, prefe
   const pending = unverified.filter(row => !hosts.has(evidenceHost(row)));
   for (const row of [...reads, ...pending]) {
     const group = groups.get(evidenceHost(row) ?? "");
-    if (!group) continue;
+    if (!group || group.held) continue;
     requireThat(++observations <= 100, "Narrow the company set to at most 100 first-party observations");
     const page = observed(row, now, filter.maxAgeDays * day, simulated);
     group.pages.push(page);
@@ -241,10 +248,10 @@ function build(workspace: MarketReader, productId: string, input: unknown, prefe
     }
   }
   const contacts = tables.contacts.list().filter(row => !excluded(tables, productId, row));
-  const companies = [...groups.values()].map(({ target, pages }) => {
+  const companies = [...groups.values()].map(({ target, pages, held }) => {
     pages.sort((a, b) => Number(!!preferred?.has(b.source.url)) - Number(!!preferred?.has(a.source.url)) ||
       b.row.at - a.row.at || a.source.url.localeCompare(b.source.url));
-    return { ...assess(target, filter, pages, owners, tables), crm: crm(tables, contacts, target, filter.selection) };
+    return { ...assess(target, filter, pages, owners, tables, held), crm: crm(tables, held ? [] : contacts, target, filter.selection) };
   });
   const count = (decision: string) => companies.filter(row => row.decision === decision).length;
   const rollup = {

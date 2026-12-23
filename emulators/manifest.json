@@ -10,12 +10,15 @@
         "packages/emulators/service.mjs",
         "packages/emulators/shared.mjs",
         "packages/emulators/shared.lock.json",
+        "packages/engine/src/apollo-companies.vibe",
         "packages/engine/src/apollo-import.vibe",
-        "packages/engine/src/apollo.vibe"
+        "packages/engine/src/apollo.vibe",
+        "packages/engine/src/enrichment.vibe",
+        "packages/engine/src/prospecting-gates.vibe"
       ],
       "status": "unverified",
-      "contractHash": "67f8e8c6c01483a99148854b9bb92f60401d56946c5f332ba6fb26f8f46054a6",
-      "notes": "Bodyless POST. Search repeats person_titles[] in the query and returns masked profiles. Match sends the selected ID and four false reveal and waterfall parameters, then checks the returned identity. The loopback service accepts its synthetic X-Api-Key only. Use non-personal business search criteria. Authentication errors, injected 429 recovery and credit receipts are local checks. Live provider authentication, billing and parity remain unverified.",
+      "contractHash": "ed28c6cb6b91b96fa47091d200ce5d1c1b59380be10b569a2e025e272f18fcc2",
+      "notes": "Bodyless POST. Search repeats person_titles[] in the query and returns masked profiles. Match sends the selected ID and four false reveal and waterfall parameters, then checks the returned identity. Organization search accepts repeated company filters and paginates employers by domain. Each accepted page costs one synthetic credit. The loopback service accepts its synthetic X-Api-Key only. Use non-personal business search criteria. Authentication errors, injected 429 recovery and credit receipts are local checks. Live provider authentication, billing and parity remain unverified.",
       "startCommand": "node packages/emulators/service.mjs apollo",
       "port": 47834,
       "healthPath": "/health"
@@ -33,20 +36,15 @@
         "packages/engine/src/vertical.vibe",
         "packages/engine/src/fixtures.vibe"
       ],
-      "status": "verified",
-      "contractHash": "2d84dc1d035dc891c72f053a67c2ccc7a093fc23a0ae8427f5345055d20dbd52",
-      "verifiedAt": "2026-12-22T09:39:15.059Z",
-      "verifiedEndpoints": [
-        "GET /posting-api/job-board/example"
-      ],
-      "capturesDir": "packages/emulators/.shared/emulators/gtm/fixtures/captures/ashbyhq",
+      "status": "unverified",
+      "contractHash": "bd392d80bddc069d96fa6feab7b1eae753749a7be6298e58894904720e7a2362",
       "notes": "One anonymous jobs GET only. Refer to packages/emulators/.shared/emulators/gtm/fixtures/board-evidence.json for the observed route and known gaps."
     },
     {
       "service": "autogtm-social-discord",
       "kind": "http",
       "provider": "vibestack-custom",
-      "baseUrlEnv": "MARKETING_BASE_URL",
+      "baseUrlEnv": "OUTREACH_BASE_URL",
       "files": [
         "packages/emulators/service.mjs",
         "packages/emulators/shared.mjs",
@@ -57,14 +55,32 @@
         "packages/engine/src/community-channels.vibe"
       ],
       "status": "unverified",
-      "contractHash": "660d490ef2fa4e7310c0d993942fe9c37dd4c01bdf574bad3ff4a3924ed726dd",
-      "notes": "Discord Bot API / webhook broadcast adapter. Offline tests inject HttpTransport and simulated workspaces skip external calls."
+      "contractHash": "d340f01cc89c2cae3d6bc699b5e1ef5d8c3f87e3909227601a23f9923afcb474",
+      "notes": "Discord Bot API / webhook broadcast adapter. Simulation uses the shared loopback outreach service."
+    },
+    {
+      "service": "autogtm-social-slack",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "OUTREACH_BASE_URL",
+      "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json",
+        "packages/engine/src/browser-creative.vibe",
+        "packages/engine/src/browser-surfaces.vibe",
+        "packages/engine/src/browser.vibe",
+        "packages/engine/src/community-channels.vibe"
+      ],
+      "status": "unverified",
+      "contractHash": "d340f01cc89c2cae3d6bc699b5e1ef5d8c3f87e3909227601a23f9923afcb474",
+      "notes": "Slack Bot API broadcast adapter. Simulation uses the shared loopback outreach service."
     },
     {
       "service": "autogtm-social-telegram",
       "kind": "http",
       "provider": "vibestack-custom",
-      "baseUrlEnv": "MARKETING_BASE_URL",
+      "baseUrlEnv": "OUTREACH_BASE_URL",
       "files": [
         "packages/emulators/service.mjs",
         "packages/emulators/shared.mjs",
@@ -75,8 +91,8 @@
         "packages/engine/src/community-channels.vibe"
       ],
       "status": "unverified",
-      "contractHash": "660d490ef2fa4e7310c0d993942fe9c37dd4c01bdf574bad3ff4a3924ed726dd",
-      "notes": "Telegram Bot API sendMessage adapter. Offline tests inject HttpTransport and simulated workspaces skip external calls."
+      "contractHash": "d340f01cc89c2cae3d6bc699b5e1ef5d8c3f87e3909227601a23f9923afcb474",
+      "notes": "Telegram Bot API sendMessage adapter. Simulation uses the shared loopback outreach service."
     },
     {
       "service": "boards",
@@ -92,7 +108,7 @@
         "packages/engine/src/fixtures.vibe"
       ],
       "status": "unverified",
-      "contractHash": "2d84dc1d035dc891c72f053a67c2ccc7a093fc23a0ae8427f5345055d20dbd52",
+      "contractHash": "bd392d80bddc069d96fa6feab7b1eae753749a7be6298e58894904720e7a2362",
       "notes": "Greenhouse, Lever and Ashby public job lists, nonempty titles, stored JSON shapes, Lever pagination. Read-only route refusal. Rows and additional pages are fictional. Run board-parity.mjs separately for normalization and empty-array checks.",
       "startCommand": "node packages/emulators/service.mjs boards",
       "port": 47836,
@@ -127,7 +143,7 @@
         "packages/engine/src/mp4.vibe"
       ],
       "status": "unverified",
-      "contractHash": "c5538c8ae5d49224102c11f019c430074f5437c5c8929afe0939546c0137a154",
+      "contractHash": "e6ca44f785846830ac62358caf42ed449adcb01578b76a9bd510072a706d20d0",
       "notes": "Rehearse bluesky via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -144,7 +160,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "fe592855f5a4ac1d44f01d659c71cbaea5c40cd31b19f9b77e18a5879d9d96c1",
+      "contractHash": "54f3784c0624c341d75a051166ab0f2e5cb2ed93c14702e12cd370b2ab6c03a0",
       "notes": "Rehearse video via marketing at /action/{channel}/{kind}."
     },
     {
@@ -161,7 +177,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "fe592855f5a4ac1d44f01d659c71cbaea5c40cd31b19f9b77e18a5879d9d96c1",
+      "contractHash": "54f3784c0624c341d75a051166ab0f2e5cb2ed93c14702e12cd370b2ab6c03a0",
       "notes": "Rehearse aeo, chatgpt, image via marketing at /action/{channel}/{kind}."
     },
     {
@@ -183,7 +199,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "69198001b4e0aac8eb1e1a23de58b661b9ec273d99ccac26261778b1444730ba",
+      "contractHash": "e76f665cf2ff78580ce50b03a4d727037b04a75d8c044f5ceb03350ce0959648",
       "notes": "YouTube commentThreads.list resource kind, etag, current-page counts, pageToken continuation and comments.insert reply linkage. The local page cursor binds the video, ordered comment IDs and limit. An unchanged page has a stable etag. The opt-out, duplicate refusal and canReply flags are fixture behaviors. No moderation or unsubscribe API claim.",
       "startCommand": "node packages/emulators/service.mjs community",
       "port": 47837,
@@ -203,7 +219,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "fe592855f5a4ac1d44f01d659c71cbaea5c40cd31b19f9b77e18a5879d9d96c1",
+      "contractHash": "54f3784c0624c341d75a051166ab0f2e5cb2ed93c14702e12cd370b2ab6c03a0",
       "notes": "Rehearse craigslist via marketing at /action/{channel}/{kind}."
     },
     {
@@ -220,8 +236,27 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "fe592855f5a4ac1d44f01d659c71cbaea5c40cd31b19f9b77e18a5879d9d96c1",
+      "contractHash": "54f3784c0624c341d75a051166ab0f2e5cb2ed93c14702e12cd370b2ab6c03a0",
       "notes": "Rehearse discord via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "engagement",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "ENGAGEMENT_BASE_URL",
+      "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json",
+        "packages/engine/src/prospect-social-usage.vibe",
+        "packages/engine/src/prospect-social.vibe"
+      ],
+      "status": "unverified",
+      "contractHash": "087db65094daafdee2131fdd9552c7cda5d1dc4d13cc7b094d277150a603a89b",
+      "notes": "Synthetic social interaction and receipt protocol for X, Instagram, LinkedIn, Facebook and TikTok. Refuses duplicate touches. No claim of provider API parity, permissions, publication or visibility.",
+      "startCommand": "node packages/emulators/service.mjs engagement",
+      "port": 47846,
+      "healthPath": "/health"
     },
     {
       "service": "eventbrite",
@@ -237,14 +272,14 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "fe592855f5a4ac1d44f01d659c71cbaea5c40cd31b19f9b77e18a5879d9d96c1",
+      "contractHash": "54f3784c0624c341d75a051166ab0f2e5cb2ed93c14702e12cd370b2ab6c03a0",
       "notes": "Rehearse events via marketing at /action/{channel}/{kind}."
     },
     {
       "service": "eventbriteapi",
       "kind": "http",
       "provider": "vibestack-custom",
-      "baseUrlEnv": "MARKETING_BASE_URL",
+      "baseUrlEnv": "OUTREACH_BASE_URL",
       "files": [
         "packages/emulators/service.mjs",
         "packages/emulators/shared.mjs",
@@ -255,8 +290,8 @@
         "packages/engine/src/events-bridge.vibe"
       ],
       "status": "unverified",
-      "contractHash": "f01c58443f1cd6931af2632ca5d1f56a41e09b315b985a86c295a4fa043a240b",
-      "notes": "Eventbrite v3 discovery API adapter. Offline tests use snapshots or injected HttpTransport and simulated workspaces skip external calls."
+      "contractHash": "582b52fa25d4974ff8c242200a685fac1be03b67b857cbf57891115b2553bea2",
+      "notes": "Eventbrite v3 discovery API adapter. Simulation uses snapshots or the shared loopback outreach service."
     },
     {
       "service": "facebook",
@@ -297,7 +332,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "b410891a636dd8c3e50ad106116f6f71478f861eafd5460aa8e3573e072fa3d4",
+      "contractHash": "2947eb08438c74e066f18ead176c127cb6ce466ca9671b539d705ec11a8a6cdb",
       "notes": "Rehearse facebook, meta-ads via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use page-reels for Page video uploads."
     },
     {
@@ -314,7 +349,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "fe592855f5a4ac1d44f01d659c71cbaea5c40cd31b19f9b77e18a5879d9d96c1",
+      "contractHash": "54f3784c0624c341d75a051166ab0f2e5cb2ed93c14702e12cd370b2ab6c03a0",
       "notes": "Rehearse github via marketing at /action/{channel}/{kind}."
     },
     {
@@ -335,7 +370,7 @@
         "packages/engine/src/gmail-web-emulator.vibe"
       ],
       "status": "unverified",
-      "contractHash": "d87a0d835db2aabfc5fed4cd24768f06db0aef31a2b098a9441968a509a99a7d",
+      "contractHash": "f605c27b6cf73dd43d48ef25479b4ecdc92da1c92ca560cba277766a18b381f8",
       "notes": "The shared Gmail website keeps accounts, drafts and Sent mail on loopback for browser mail. It does not establish that Gmail's live pages match."
     },
     {
@@ -378,7 +413,7 @@
         "packages/engine/src/mail.vibe"
       ],
       "status": "unverified",
-      "contractHash": "ff8a07f29304b01e6f10292ffeeec0380c38d34fd320b4ade4d1c7226ef9f37a",
+      "contractHash": "a32a3b4d8441c1d18befb541808f26495f067618b54e1fa40cc0e1654d9f317f",
       "notes": "Rehearse email, sms, podcast, press, partners, referral, creators, vc, sales, seo, google-ads, research via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use mail for Gmail draft and thread rehearsal."
     },
     {
@@ -394,35 +429,24 @@
         "packages/engine/src/vertical.vibe",
         "packages/engine/src/fixtures.vibe"
       ],
-      "status": "verified",
-      "contractHash": "2d84dc1d035dc891c72f053a67c2ccc7a093fc23a0ae8427f5345055d20dbd52",
-      "verifiedAt": "2026-12-22T09:39:14.589Z",
-      "verifiedEndpoints": [
-        "GET /v1/boards/open/jobs"
-      ],
-      "capturesDir": "packages/emulators/.shared/emulators/gtm/fixtures/captures/greenhouse",
+      "status": "unverified",
+      "contractHash": "bd392d80bddc069d96fa6feab7b1eae753749a7be6298e58894904720e7a2362",
       "notes": "One anonymous jobs GET only. Refer to packages/emulators/.shared/emulators/gtm/fixtures/board-evidence.json for the observed route and known gaps."
     },
     {
       "service": "himalayas",
       "kind": "http",
       "provider": "vibestack-custom",
-      "baseUrlEnv": "OPENINGS_BASE_URL",
+      "baseUrlEnv": "OUTREACH_BASE_URL",
       "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json",
         "packages/engine/src/openings.vibe",
-        "packages/emulators/openings/emulator.vibe",
-        "packages/emulators/openings/fixtures/employer-boards.json",
-        "packages/emulators/openings/fixtures/himalayas.json",
-        "packages/emulators/openings/fixtures/jobicy.json",
-        "packages/emulators/openings/fixtures/remoteok.json",
-        "packages/emulators/openings/fixtures/remotive.json",
-        "packages/emulators/openings/fixtures/smartrecruiters.json",
-        "packages/emulators/openings/fixtures/weworkremotely-product.rss",
-        "packages/emulators/openings/fixtures/weworkremotely.rss",
-        "packages/emulators/openings/fixtures/workable.json"
+        "packages/engine/src/applications.vibe"
       ],
       "status": "unverified",
-      "contractHash": "d5d6df09370ab5a2f18afca792e1ea56467f771588be671583e05732739d9033",
+      "contractHash": "c76393c68f03d3d4ec6de739a8b3403ab72e1f7107f32f2207dad35658352edf",
       "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {
@@ -439,7 +463,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "fe592855f5a4ac1d44f01d659c71cbaea5c40cd31b19f9b77e18a5879d9d96c1",
+      "contractHash": "54f3784c0624c341d75a051166ab0f2e5cb2ed93c14702e12cd370b2ab6c03a0",
       "notes": "Rehearse crm via marketing at /action/{channel}/{kind}."
     },
     {
@@ -477,29 +501,42 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "78496dad3471347bcb4329f12bac99b284aff545b5ec5459bce30cb531f08e11",
+      "contractHash": "9406956b25c463361ccef1db5d6fcd2c1b8e15f9c5dd9fb0787b207c82ed32f6",
       "notes": "Rehearse instagram via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
+    },
+    {
+      "service": "instantly",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "INSTANTLY_BASE_URL",
+      "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json",
+        "packages/engine/src/instantly-state.vibe",
+        "packages/engine/src/instantly.vibe"
+      ],
+      "status": "unverified",
+      "contractHash": "2ae978db43cf461af3310ead8fbcd476b2f59abd97df77a4ccd427e091652ccd",
+      "notes": "Read received Instantly v2 emails by mailbox, campaign and thread. Follow next_starting_after with starting_after, keeping the message, workspace and sender identities. Two synthetic replies. Inject a one-shot throttle, incomplete body or malformed row on page two. No sending, enrollment, webhook delivery, account entitlement or live quota verification.",
+      "startCommand": "node packages/emulators/service.mjs instantly",
+      "port": 47844,
+      "healthPath": "/health"
     },
     {
       "service": "jobicy",
       "kind": "http",
       "provider": "vibestack-custom",
-      "baseUrlEnv": "OPENINGS_BASE_URL",
+      "baseUrlEnv": "OUTREACH_BASE_URL",
       "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json",
         "packages/engine/src/openings.vibe",
-        "packages/emulators/openings/emulator.vibe",
-        "packages/emulators/openings/fixtures/employer-boards.json",
-        "packages/emulators/openings/fixtures/himalayas.json",
-        "packages/emulators/openings/fixtures/jobicy.json",
-        "packages/emulators/openings/fixtures/remoteok.json",
-        "packages/emulators/openings/fixtures/remotive.json",
-        "packages/emulators/openings/fixtures/smartrecruiters.json",
-        "packages/emulators/openings/fixtures/weworkremotely-product.rss",
-        "packages/emulators/openings/fixtures/weworkremotely.rss",
-        "packages/emulators/openings/fixtures/workable.json"
+        "packages/engine/src/applications.vibe"
       ],
       "status": "unverified",
-      "contractHash": "d5d6df09370ab5a2f18afca792e1ea56467f771588be671583e05732739d9033",
+      "contractHash": "c76393c68f03d3d4ec6de739a8b3403ab72e1f7107f32f2207dad35658352edf",
       "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {
@@ -516,7 +553,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "fe592855f5a4ac1d44f01d659c71cbaea5c40cd31b19f9b77e18a5879d9d96c1",
+      "contractHash": "54f3784c0624c341d75a051166ab0f2e5cb2ed93c14702e12cd370b2ab6c03a0",
       "notes": "Rehearse mastodon via marketing at /action/{channel}/{kind}."
     },
     {
@@ -567,8 +604,11 @@
         "packages/engine/src/social-x-proof.vibe",
         "packages/engine/src/social-xvideo.vibe",
         "packages/engine/src/social.vibe",
+        "packages/engine/src/apollo-companies.vibe",
         "packages/engine/src/apollo-import.vibe",
         "packages/engine/src/apollo.vibe",
+        "packages/engine/src/enrichment.vibe",
+        "packages/engine/src/prospecting-gates.vibe",
         "packages/engine/src/community-channels.vibe",
         "packages/engine/src/community-input.vibe",
         "packages/engine/src/community-read.vibe",
@@ -606,7 +646,7 @@
         "packages/engine/fixtures/launch/apollo.json"
       ],
       "status": "unverified",
-      "contractHash": "f8eb904deb21e0f531bdfb088c0c5d9b91232f84aa9b1665d099fff739c95960",
+      "contractHash": "5966da50394d2510f4b0de2ee29c6ce65dbe0cfee997a43f23cf6724d5851666",
       "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
       "startCommand": "node packages/emulators/service.mjs lab",
       "port": 47850,
@@ -625,13 +665,8 @@
         "packages/engine/src/vertical.vibe",
         "packages/engine/src/fixtures.vibe"
       ],
-      "status": "verified",
-      "contractHash": "2d84dc1d035dc891c72f053a67c2ccc7a093fc23a0ae8427f5345055d20dbd52",
-      "verifiedAt": "2026-12-22T09:39:14.822Z",
-      "verifiedEndpoints": [
-        "GET /v0/postings/example"
-      ],
-      "capturesDir": "packages/emulators/.shared/emulators/gtm/fixtures/captures/lever",
+      "status": "unverified",
+      "contractHash": "bd392d80bddc069d96fa6feab7b1eae753749a7be6298e58894904720e7a2362",
       "notes": "One anonymous jobs GET only. Refer to packages/emulators/.shared/emulators/gtm/fixtures/board-evidence.json for the observed route and known gaps."
     },
     {
@@ -650,14 +685,14 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "801100774970bc462b40eab7318d71658bf3784a645b0f0069d8fd366840db73",
+      "contractHash": "85917323dc070ed4d8e75ad6f474094a7b1b6cc3f7fb3150c274085b087a486a",
       "notes": "Rehearse linkedin, linkedin-ads via marketing at /action/{channel}/{kind}. Use professional for a local member-initiated text share."
     },
     {
       "service": "lu",
       "kind": "http",
       "provider": "vibestack-custom",
-      "baseUrlEnv": "MARKETING_BASE_URL",
+      "baseUrlEnv": "OUTREACH_BASE_URL",
       "files": [
         "packages/emulators/service.mjs",
         "packages/emulators/shared.mjs",
@@ -669,14 +704,14 @@
         "packages/engine/src/cua-handoff.vibe"
       ],
       "status": "unverified",
-      "contractHash": "cc29147d275786f66d8769b65148682802589e22ddaf7bb8f62633e5fd1a42c3",
-      "notes": "Luma public calendar (lu.ma) discovery and CUA handoff URL validation. Offline tests use snapshots or injected HttpTransport."
+      "contractHash": "196fafa696700e3744fa55bb87fa24d3c3b753f8fd2c3bd45def578790e3d7c0",
+      "notes": "Luma public calendar (lu.ma) discovery and CUA handoff URL validation. Simulation uses snapshots or the shared loopback outreach service."
     },
     {
       "service": "luma",
       "kind": "http",
       "provider": "vibestack-custom",
-      "baseUrlEnv": "MARKETING_BASE_URL",
+      "baseUrlEnv": "OUTREACH_BASE_URL",
       "files": [
         "packages/emulators/service.mjs",
         "packages/emulators/shared.mjs",
@@ -688,8 +723,8 @@
         "packages/engine/src/cua-handoff.vibe"
       ],
       "status": "unverified",
-      "contractHash": "cc29147d275786f66d8769b65148682802589e22ddaf7bb8f62633e5fd1a42c3",
-      "notes": "Luma API (public-api.luma.com) IRL events discovery adapter. Offline tests use snapshots or injected HttpTransport."
+      "contractHash": "196fafa696700e3744fa55bb87fa24d3c3b753f8fd2c3bd45def578790e3d7c0",
+      "notes": "Luma API (public-api.luma.com) IRL events discovery adapter. Simulation uses snapshots or the shared loopback outreach service."
     },
     {
       "service": "mail",
@@ -708,7 +743,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "ea33cfb6c7fe889b1c295a6264f6c6c8654c119dd9fe5d659d91eba402b1feea",
+      "contractHash": "98d2efc7b79cfb93c9aa54fba84bbe9170a791c468b8de1e908f52ecf715327d",
       "notes": "Gmail full and projected profile, integer message and thread totals, history ID, Draft, separate Message, Sent thread and Message-ID via metadata. Mailbox history advances on observed changes to the local message index. The draft capability refuses submission. Google gmail.compose also permits sending. No OAuth, history feed or delivery evidence.",
       "startCommand": "node packages/emulators/service.mjs mail",
       "port": 47838,
@@ -728,7 +763,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "fe592855f5a4ac1d44f01d659c71cbaea5c40cd31b19f9b77e18a5879d9d96c1",
+      "contractHash": "54f3784c0624c341d75a051166ab0f2e5cb2ed93c14702e12cd370b2ab6c03a0",
       "notes": "Local form protocol. Lost ad acknowledgement, identical replay, altered budget conflict, one synthetic charge, STOP suppression and Craigslist refusal. No third-party website behavior.",
       "startCommand": "node packages/emulators/service.mjs marketing",
       "port": 47833,
@@ -760,7 +795,7 @@
         "packages/engine/src/mp4.vibe"
       ],
       "status": "unverified",
-      "contractHash": "0aa87a98320385ba68bf8359579ae3c79b1dd7682c885950ebdb4fbfbc3f8a9f",
+      "contractHash": "907c53e7411316f3556b5d8cf7a5efb261d98f9982ba0ddb7e5c136dbda704f9",
       "notes": "Use social for API simulations."
     },
     {
@@ -777,30 +812,45 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "fe592855f5a4ac1d44f01d659c71cbaea5c40cd31b19f9b77e18a5879d9d96c1",
+      "contractHash": "54f3784c0624c341d75a051166ab0f2e5cb2ed93c14702e12cd370b2ab6c03a0",
       "notes": "Rehearse community via marketing at /action/{channel}/{kind}."
     },
     {
       "service": "openings",
       "kind": "http",
       "provider": "vibestack-custom",
-      "baseUrlEnv": "OPENINGS_BASE_URL",
+      "baseUrlEnv": "OUTREACH_BASE_URL",
       "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json",
         "packages/engine/src/openings.vibe",
-        "packages/emulators/openings/emulator.vibe",
-        "packages/emulators/openings/fixtures/employer-boards.json",
-        "packages/emulators/openings/fixtures/himalayas.json",
-        "packages/emulators/openings/fixtures/jobicy.json",
-        "packages/emulators/openings/fixtures/remoteok.json",
-        "packages/emulators/openings/fixtures/remotive.json",
-        "packages/emulators/openings/fixtures/smartrecruiters.json",
-        "packages/emulators/openings/fixtures/weworkremotely-product.rss",
-        "packages/emulators/openings/fixtures/weworkremotely.rss",
-        "packages/emulators/openings/fixtures/workable.json"
+        "packages/engine/src/applications.vibe"
       ],
       "status": "unverified",
-      "contractHash": "d5d6df09370ab5a2f18afca792e1ea56467f771588be671583e05732739d9033",
+      "contractHash": "c76393c68f03d3d4ec6de739a8b3403ab72e1f7107f32f2207dad35658352edf",
       "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
+    },
+    {
+      "service": "outreach",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "OUTREACH_BASE_URL",
+      "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json",
+        "packages/engine/src/openings.vibe",
+        "packages/engine/src/applications.vibe",
+        "packages/engine/src/events-bridge.vibe",
+        "packages/engine/src/community-channels.vibe"
+      ],
+      "status": "unverified",
+      "contractHash": "51e58c553e4b919e17f29e338b08dd5c2bd5f0b4a96f6bff2d4502118826d5b9",
+      "notes": "Job board and employer feeds, local application forms, Luma and Eventbrite discovery, Discord, Telegram and Slack receipts. Fictional job listings, events and channels. No real application, RSVP, authorization or publication. A receipt only describes the local request.",
+      "startCommand": "node packages/emulators/service.mjs outreach",
+      "port": 47845,
+      "healthPath": "/health"
     },
     {
       "service": "page-reels",
@@ -820,7 +870,7 @@
         "packages/engine/src/social-flight.vibe"
       ],
       "status": "unverified",
-      "contractHash": "aa1be98f041793d4d4d99e79f0e440ccb4d3bac3e8fefe57c1bf82841b0f9bce",
+      "contractHash": "0367a6cb6ee1b8349e7289066d8007d2141b6d81169f0b47ba16b88e9ba1493b",
       "notes": "Facebook Page identity, Graph start, exact upload address and binary headers, finish acknowledgement, matching video status and one lifetime blue_reels_play_count. Proposed v27.0 projection based on the listed Meta references. The 24-byte file marker, upload digest, pre-finish 404, bearer refusal and instance binding are synthetic. No playable media, transcoding, live authorization, insight timing, availability, schema or audience visibility qualified.",
       "startCommand": "node packages/emulators/service.mjs page-reels",
       "port": 47843,
@@ -842,7 +892,7 @@
         "packages/engine/src/cua-handoff.vibe"
       ],
       "status": "unverified",
-      "contractHash": "cc29147d275786f66d8769b65148682802589e22ddaf7bb8f62633e5fd1a42c3",
+      "contractHash": "196fafa696700e3744fa55bb87fa24d3c3b753f8fd2c3bd45def578790e3d7c0",
       "notes": "Partiful strict supervised handoff (no public write API). Read-only URL validation and human-in-the-loop checklist only."
     },
     {
@@ -861,7 +911,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "7647a7aefae96a3b5f6989d33a5062bea8f8f80191fe68276a9bfc80cda5781b",
+      "contractHash": "9e742d0b8e834aee1a02522c92c67c35f0c24c49b776a1c24006afe8aec21a5b",
       "notes": "Account, public owned board, original image_base64 Pin ID, matching board owner, media type, title, alt text, description and link. The check uses a fictional board, sample PNG and reserved example link. Only the demo or constrained synthetic fields can be echoed. Newly provided copy is excluded from snapshots. No image processing or media retrieval qualified.",
       "startCommand": "node packages/emulators/service.mjs pinterest",
       "port": 47842,
@@ -881,7 +931,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "fe592855f5a4ac1d44f01d659c71cbaea5c40cd31b19f9b77e18a5879d9d96c1",
+      "contractHash": "54f3784c0624c341d75a051166ab0f2e5cb2ed93c14702e12cd370b2ab6c03a0",
       "notes": "Rehearse newswire via marketing at /action/{channel}/{kind}."
     },
     {
@@ -898,7 +948,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "fe592855f5a4ac1d44f01d659c71cbaea5c40cd31b19f9b77e18a5879d9d96c1",
+      "contractHash": "54f3784c0624c341d75a051166ab0f2e5cb2ed93c14702e12cd370b2ab6c03a0",
       "notes": "Rehearse producthunt, directory via marketing at /action/{channel}/{kind}."
     },
     {
@@ -914,7 +964,7 @@
         "packages/engine/src/social-network.vibe"
       ],
       "status": "unverified",
-      "contractHash": "a36a7dc8f398abd0c460ad45b382af39ab5c8cd93a505012fccbacdead0cb960",
+      "contractHash": "98c723ad67549f3e5425571cbdc5e4cb79e9c54ef6e5fe56a5089e2b92d7a753",
       "notes": "LinkedIn member ID, text post, one 201 x-restli-id and exact reader-visible author, copy and visibility. Protocol and marketing version pinned to the adapter. No member rights or access tier check.",
       "startCommand": "node packages/emulators/service.mjs professional",
       "port": 47840,
@@ -934,51 +984,39 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "fe592855f5a4ac1d44f01d659c71cbaea5c40cd31b19f9b77e18a5879d9d96c1",
+      "contractHash": "54f3784c0624c341d75a051166ab0f2e5cb2ed93c14702e12cd370b2ab6c03a0",
       "notes": "Rehearse reddit via marketing at /action/{channel}/{kind}."
     },
     {
       "service": "remoteok",
       "kind": "http",
       "provider": "vibestack-custom",
-      "baseUrlEnv": "OPENINGS_BASE_URL",
+      "baseUrlEnv": "OUTREACH_BASE_URL",
       "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json",
         "packages/engine/src/openings.vibe",
-        "packages/emulators/openings/emulator.vibe",
-        "packages/emulators/openings/fixtures/employer-boards.json",
-        "packages/emulators/openings/fixtures/himalayas.json",
-        "packages/emulators/openings/fixtures/jobicy.json",
-        "packages/emulators/openings/fixtures/remoteok.json",
-        "packages/emulators/openings/fixtures/remotive.json",
-        "packages/emulators/openings/fixtures/smartrecruiters.json",
-        "packages/emulators/openings/fixtures/weworkremotely-product.rss",
-        "packages/emulators/openings/fixtures/weworkremotely.rss",
-        "packages/emulators/openings/fixtures/workable.json"
+        "packages/engine/src/applications.vibe"
       ],
       "status": "unverified",
-      "contractHash": "d5d6df09370ab5a2f18afca792e1ea56467f771588be671583e05732739d9033",
+      "contractHash": "c76393c68f03d3d4ec6de739a8b3403ab72e1f7107f32f2207dad35658352edf",
       "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {
       "service": "remotive",
       "kind": "http",
       "provider": "vibestack-custom",
-      "baseUrlEnv": "OPENINGS_BASE_URL",
+      "baseUrlEnv": "OUTREACH_BASE_URL",
       "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json",
         "packages/engine/src/openings.vibe",
-        "packages/emulators/openings/emulator.vibe",
-        "packages/emulators/openings/fixtures/employer-boards.json",
-        "packages/emulators/openings/fixtures/himalayas.json",
-        "packages/emulators/openings/fixtures/jobicy.json",
-        "packages/emulators/openings/fixtures/remoteok.json",
-        "packages/emulators/openings/fixtures/remotive.json",
-        "packages/emulators/openings/fixtures/smartrecruiters.json",
-        "packages/emulators/openings/fixtures/weworkremotely-product.rss",
-        "packages/emulators/openings/fixtures/weworkremotely.rss",
-        "packages/emulators/openings/fixtures/workable.json"
+        "packages/engine/src/applications.vibe"
       ],
       "status": "unverified",
-      "contractHash": "d5d6df09370ab5a2f18afca792e1ea56467f771588be671583e05732739d9033",
+      "contractHash": "c76393c68f03d3d4ec6de739a8b3403ab72e1f7107f32f2207dad35658352edf",
       "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {
@@ -995,29 +1033,23 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "fe592855f5a4ac1d44f01d659c71cbaea5c40cd31b19f9b77e18a5879d9d96c1",
+      "contractHash": "54f3784c0624c341d75a051166ab0f2e5cb2ed93c14702e12cd370b2ab6c03a0",
       "notes": "Rehearse slack via marketing at /action/{channel}/{kind}."
     },
     {
       "service": "smartrecruiters",
       "kind": "http",
       "provider": "vibestack-custom",
-      "baseUrlEnv": "OPENINGS_BASE_URL",
+      "baseUrlEnv": "OUTREACH_BASE_URL",
       "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json",
         "packages/engine/src/openings.vibe",
-        "packages/emulators/openings/emulator.vibe",
-        "packages/emulators/openings/fixtures/employer-boards.json",
-        "packages/emulators/openings/fixtures/himalayas.json",
-        "packages/emulators/openings/fixtures/jobicy.json",
-        "packages/emulators/openings/fixtures/remoteok.json",
-        "packages/emulators/openings/fixtures/remotive.json",
-        "packages/emulators/openings/fixtures/smartrecruiters.json",
-        "packages/emulators/openings/fixtures/weworkremotely-product.rss",
-        "packages/emulators/openings/fixtures/weworkremotely.rss",
-        "packages/emulators/openings/fixtures/workable.json"
+        "packages/engine/src/applications.vibe"
       ],
       "status": "unverified",
-      "contractHash": "d5d6df09370ab5a2f18afca792e1ea56467f771588be671583e05732739d9033",
+      "contractHash": "c76393c68f03d3d4ec6de739a8b3403ab72e1f7107f32f2207dad35658352edf",
       "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {
@@ -1046,7 +1078,7 @@
         "packages/engine/src/mp4.vibe"
       ],
       "status": "unverified",
-      "contractHash": "0aa87a98320385ba68bf8359579ae3c79b1dd7682c885950ebdb4fbfbc3f8a9f",
+      "contractHash": "907c53e7411316f3556b5d8cf7a5efb261d98f9982ba0ddb7e5c136dbda704f9",
       "notes": "X profile defaults, text receipt, exact default text and unedited history, author and four post counters. Instagram image container, publishing status, distinct media ID and owner. The caller can allow synthetic X text readback until shutdown. Other submitted text is omitted. Profiles, image address and counters are synthetic. No media fetch, real processing, video, visibility or other social providers qualified.",
       "startCommand": "node packages/emulators/service.mjs social",
       "port": 47835,
@@ -1066,7 +1098,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "fe592855f5a4ac1d44f01d659c71cbaea5c40cd31b19f9b77e18a5879d9d96c1",
+      "contractHash": "54f3784c0624c341d75a051166ab0f2e5cb2ed93c14702e12cd370b2ab6c03a0",
       "notes": "Rehearse newsletter via marketing at /action/{channel}/{kind}."
     },
     {
@@ -1095,7 +1127,7 @@
         "packages/engine/src/mp4.vibe"
       ],
       "status": "unverified",
-      "contractHash": "0aa87a98320385ba68bf8359579ae3c79b1dd7682c885950ebdb4fbfbc3f8a9f",
+      "contractHash": "907c53e7411316f3556b5d8cf7a5efb261d98f9982ba0ddb7e5c136dbda704f9",
       "notes": "Use social for API simulations. The X emulator attaches a synthetic t.co media link to video post text. No link resolution or redirect is requested."
     },
     {
@@ -1112,7 +1144,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "fe592855f5a4ac1d44f01d659c71cbaea5c40cd31b19f9b77e18a5879d9d96c1",
+      "contractHash": "54f3784c0624c341d75a051166ab0f2e5cb2ed93c14702e12cd370b2ab6c03a0",
       "notes": "Rehearse telegram via marketing at /action/{channel}/{kind}."
     },
     {
@@ -1131,7 +1163,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "9710105fe4bc986f3b185c6eb43469d5b17c97e1a463a89811f641861224cc9c",
+      "contractHash": "6b99b8805bfb282e31ea43631e34f771570c493fb8c9af7516625177492611c7",
       "notes": "Text container, FINISHED, creation_id, PUBLISHED and owned TEXT_POST readback. Immediate state changes and duplicate container refusal.",
       "startCommand": "node packages/emulators/service.mjs threads",
       "port": 47841,
@@ -1166,7 +1198,7 @@
         "packages/engine/src/mp4.vibe"
       ],
       "status": "unverified",
-      "contractHash": "c5538c8ae5d49224102c11f019c430074f5437c5c8929afe0939546c0137a154",
+      "contractHash": "e6ca44f785846830ac62358caf42ed449adcb01578b76a9bd510072a706d20d0",
       "notes": "Rehearse tiktok, tiktok-ads via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -1195,29 +1227,23 @@
         "packages/engine/src/mp4.vibe"
       ],
       "status": "unverified",
-      "contractHash": "0aa87a98320385ba68bf8359579ae3c79b1dd7682c885950ebdb4fbfbc3f8a9f",
+      "contractHash": "907c53e7411316f3556b5d8cf7a5efb261d98f9982ba0ddb7e5c136dbda704f9",
       "notes": "Use social for API simulations."
     },
     {
       "service": "weworkremotely",
       "kind": "http",
       "provider": "vibestack-custom",
-      "baseUrlEnv": "OPENINGS_BASE_URL",
+      "baseUrlEnv": "OUTREACH_BASE_URL",
       "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json",
         "packages/engine/src/openings.vibe",
-        "packages/emulators/openings/emulator.vibe",
-        "packages/emulators/openings/fixtures/employer-boards.json",
-        "packages/emulators/openings/fixtures/himalayas.json",
-        "packages/emulators/openings/fixtures/jobicy.json",
-        "packages/emulators/openings/fixtures/remoteok.json",
-        "packages/emulators/openings/fixtures/remotive.json",
-        "packages/emulators/openings/fixtures/smartrecruiters.json",
-        "packages/emulators/openings/fixtures/weworkremotely-product.rss",
-        "packages/emulators/openings/fixtures/weworkremotely.rss",
-        "packages/emulators/openings/fixtures/workable.json"
+        "packages/engine/src/applications.vibe"
       ],
       "status": "unverified",
-      "contractHash": "d5d6df09370ab5a2f18afca792e1ea56467f771588be671583e05732739d9033",
+      "contractHash": "c76393c68f03d3d4ec6de739a8b3403ab72e1f7107f32f2207dad35658352edf",
       "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {
@@ -1234,29 +1260,23 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "fe592855f5a4ac1d44f01d659c71cbaea5c40cd31b19f9b77e18a5879d9d96c1",
+      "contractHash": "54f3784c0624c341d75a051166ab0f2e5cb2ed93c14702e12cd370b2ab6c03a0",
       "notes": "Rehearse whatsapp via marketing at /action/{channel}/{kind}."
     },
     {
       "service": "workable",
       "kind": "http",
       "provider": "vibestack-custom",
-      "baseUrlEnv": "OPENINGS_BASE_URL",
+      "baseUrlEnv": "OUTREACH_BASE_URL",
       "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json",
         "packages/engine/src/openings.vibe",
-        "packages/emulators/openings/emulator.vibe",
-        "packages/emulators/openings/fixtures/employer-boards.json",
-        "packages/emulators/openings/fixtures/himalayas.json",
-        "packages/emulators/openings/fixtures/jobicy.json",
-        "packages/emulators/openings/fixtures/remoteok.json",
-        "packages/emulators/openings/fixtures/remotive.json",
-        "packages/emulators/openings/fixtures/smartrecruiters.json",
-        "packages/emulators/openings/fixtures/weworkremotely-product.rss",
-        "packages/emulators/openings/fixtures/weworkremotely.rss",
-        "packages/emulators/openings/fixtures/workable.json"
+        "packages/engine/src/applications.vibe"
       ],
       "status": "unverified",
-      "contractHash": "d5d6df09370ab5a2f18afca792e1ea56467f771588be671583e05732739d9033",
+      "contractHash": "c76393c68f03d3d4ec6de739a8b3403ab72e1f7107f32f2207dad35658352edf",
       "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {
@@ -1288,7 +1308,7 @@
         "packages/engine/src/mp4.vibe"
       ],
       "status": "unverified",
-      "contractHash": "c5538c8ae5d49224102c11f019c430074f5437c5c8929afe0939546c0137a154",
+      "contractHash": "e6ca44f785846830ac62358caf42ed449adcb01578b76a9bd510072a706d20d0",
       "notes": "Rehearse x, x-ads via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -1305,7 +1325,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "fe592855f5a4ac1d44f01d659c71cbaea5c40cd31b19f9b77e18a5879d9d96c1",
+      "contractHash": "54f3784c0624c341d75a051166ab0f2e5cb2ed93c14702e12cd370b2ab6c03a0",
       "notes": "Rehearse hackernews via marketing at /action/{channel}/{kind}."
     },
     {
@@ -1343,7 +1363,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "78496dad3471347bcb4329f12bac99b284aff545b5ec5459bce30cb531f08e11",
+      "contractHash": "9406956b25c463361ccef1db5d6fcd2c1b8e15f9c5dd9fb0787b207c82ed32f6",
       "notes": "Rehearse youtube via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
     }
   ],

@@ -8,7 +8,7 @@ import { readWorkspaceMeta } from "./ledger-reader.ts";
 const USAGE = [
   "AutoGTM Local Operator Web Console (loopback 127.0.0.1 only, 0 external sends)",
   "",
-  "Usage: pnpm --filter @autogtm/app console [--db PATH] [--port PORT] [--media-dir PATH]",
+  "Usage: pnpm console [--db PATH] [--port PORT] [--media-dir PATH]",
   "",
   "Options:",
   "  --db PATH         SQLite ledger path (defaults to AUTOGTM_DB or ~/.autogtm/simulation.sqlite)",

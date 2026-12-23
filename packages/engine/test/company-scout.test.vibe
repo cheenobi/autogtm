@@ -16,6 +16,7 @@ module t {
   import { launchKit } from "../src/launch-kit.vibe";
   import { marketMap } from "../src/market-map.vibe";
   import { employerEvidence, marketGaps, marketRun, marketSources } from "../src/market-run.vibe";
+  import { prospecting } from "../src/prospecting.vibe";
   import { cycle } from "../src/cycle.vibe";
   import { brief, limits, prospect } from "../src/records.vibe";
   import { label } from "../src/html-kit.vibe";
@@ -98,6 +99,90 @@ module t {
     expect(w.store.verify()).toEqual(after);
     expect(network.lookup).not.toHaveBeenCalled();
     expect(network.get).not.toHaveBeenCalled();
+  }, 90_000);
+
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  // spec/engine/index.md, "Review an audience before working on its companies"
+  // spec/engine/index.md, "Start a market run with reviewed browser results"
+  // spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
+  it("rechecks segment focus and employer holds in directory, browser, mapping and saved shortlist work", async () => {
+    const segment = "venues";
+    const edit = (input: object) => prospecting(w, id, { ...input, reviewer: "sales-desk", revision: prospecting(w, id).revision });
+    const propose = (key: string) => edit({ op: "segment", id: key, name: key, problem: "Venues need audio tours",
+      roles: ["Director"], pitch: "We record guided walks", ask: "Review a pilot", evidence: "Venue interviews" });
+    const decide = (key: string, status: string) => edit({ op: "decide", id: key, status });
+    const employer = (status: string) => edit({ op: "company", segment, name: "Fictional Market", domain: "market.example",
+      status, value: 80, urgency: 40, evidence: "Public venue directory" });
+    const directory = { ...sample, segment, ...resource.exampleSelection };
+    const discover = () => marketSources(w, id, { id: "browser", productId: id, op: "discover", audienceId: segment,
+      market: "Brooklyn", goal: launch.brief.goals[0], titles: ["Director"], matchTerms: ["independent venue"] });
+    propose(segment);
+    const inspected = browser.inspections;
+    await expect(companyScout(w, id, directory)).rejects.toThrow("active prospecting segment");
+    expect(browser.inspections).toBe(inspected);
+    expect(discover).toThrow("active prospecting segment");
+    decide(segment, "approved");
+    const packet = discover();
+    if (packet.op !== "discover") throw new Error("Missing browser discovery");
+    const input = { ...packet.next.input, results: [{ name: "Fictional Market", url: resource.offlineResearch.url }] };
+    expect(marketSources(w, id, input)).toMatchObject({ op: "preview", crmSelection: { segment } });
+    const [query] = (await companyScout(w, id, directory)).marketMapRequests;
+    await w.research(id, resource.offlineResearch);
+    expect(marketMap(w, id, query).rollup.shortlisted).toBe(1);
+    const start = await marketRun(w, id, { op: "start", id: "directory", productId: id, directory });
+    if (!start.next.save) throw new Error("Missing shortlist preview");
+    const save = { ...start.next.save.input, reviewer: "operator" };
+    expect((await marketRun(w, id, save)).shortlist).toHaveLength(1);
+    employer("relationship");
+    expect(() => marketSources(w, id, input)).toThrow("employer");
+    const remaining = await companyScout(w, id, { ...sample, segment });
+    expect(remaining.leads.map(item => item.name)).toEqual(["Bay Gallery", "River Theatre"]);
+    await expect(companyScout(w, id, directory)).rejects.toThrow("retained");
+    const map = marketMap(w, id, query);
+    expect(map.companies[0]).toMatchObject({ decision: "excluded", observations: [], profiles: [], apolloSearch: null });
+    expect(await marketRun(w, id, start.next.resume.input)).toMatchObject({
+      companies: [{ state: "withheld" }, { state: "missing" }], withdrawn: 1, shortlist: [], next: { save: null, cycle: null },
+    });
+    employer("prospect");
+    await expect(marketRun(w, id, save)).rejects.toThrow("current eligible evidence");
+    const sources = marketSources(w, id, { ...packet.next.input, results: [{ name: "Harbor Studios", url: "https://example.org/about" }] });
+    if (sources.op !== "preview") throw new Error("Missing source preview");
+    const selected = marketSources(w, id, { ...sources.next.input, reviewer: "operator" });
+    if (selected.op !== "companies" || !selected.next.cycle) throw new Error("Missing market cycle");
+    const pending = selected.next.cycle.input;
+    const review = await cycle(w, id, pending);
+    if (review.op !== "preview") throw new Error("Missing cycle review");
+    const approved = { ...pending, preview: review.preview, reviewer: "operator" };
+    propose("other");
+    decide("other", "focused");
+    expect(() => marketMap(w, id, query)).toThrow("active prospecting segment");
+    await expect(marketRun(w, id, start.next.resume.input)).rejects.toThrow("active prospecting segment");
+    await expect(cycle(w, id, approved)).rejects.toThrow("active prospecting segment");
+    expect(network.lookup).not.toHaveBeenCalled();
+    decide("other", "disabled");
+    network.lookup.mockImplementationOnce(() => {
+      decide(segment, "disabled");
+      decide(segment, "approved");
+      return Promise.resolve([{ address }]);
+    });
+    await expect(companyScout(w, id, { segment, url: directoryUrl, intent: "public-read",
+      goal: sample.goal, markets: sample.markets, titles: sample.titles, matchTerms: sample.matchTerms })).rejects.toThrow(/paused/u);
+    await expect(cycle(w, id, approved)).rejects.toThrow("active prospecting segment");
+    const resumed = await marketRun(w, id, selected.next.resume.input);
+    if (!resumed.next.cycle) throw new Error("Missing resumed market cycle");
+    const fresh = await cycle(w, id, resumed.next.cycle.input);
+    if (fresh.op !== "preview") throw new Error("Missing fresh cycle preview");
+    network.lookup.mockImplementationOnce(() => {
+      decide(segment, "disabled");
+      return Promise.resolve([{ address }]);
+    });
+    expect(await cycle(w, id, { ...resumed.next.cycle.input, preview: fresh.preview, reviewer: "operator" }))
+      .toMatchObject({ status: "review" });
+    expect(w.tables(id).research.list().map(row => row.url)).toEqual([resource.offlineResearch.url]);
+    decide(segment, "approved");
+    expect(network.lookup).toHaveBeenCalledTimes(2);
+    expect(network.get).not.toHaveBeenCalled();
+    expect(() => marketSources(w, id, input)).toThrow("current source selection");
   }, 90_000);
 
   // spec/engine/index.md, "Resume a reviewed market shortlist without making requests"

@@ -15,7 +15,8 @@ module impl {
   } from "./mail.vibe";
   import { mailbox } from "./mail-mime.vibe";
   import { recordMailVerification } from "./mail-send.vibe";
-  import { mailReview, type MailReview } from "./mail-replies.vibe";
+  import type { MailReview } from "./mail-replies.vibe";
+  import { gmailBinding } from "./native-mail-status.vibe";
   import { browserProfile, createBrowserDraft, findBrowserSent, sendBrowserDraft, signInBrowserMail, verifyBrowserSender, type BrowserMail } from "./mail-browser.vibe";
   import { startGmailWebEmulator } from "./gmail-web-emulator.vibe";
   import { id, label, type Tables } from "./records.vibe";
@@ -43,9 +44,10 @@ module impl {
     finally { await service.close(); }
   }
 
+  // spec/engine/index.md, "Share progress without delegating dispatch"
   function connected(tables:Tables, key:string, productId:string, recovery = false) {
     const account = tables.accounts.get(key);
-    requireThat(account.productId === productId && mailbox(account.sender) && !account.takeover &&
+    requireThat(!tables.prospectObserver() && account.productId === productId && mailbox(account.sender) && !account.takeover &&
       !account.suspended && (active(tables, productId) || mayRecover(account.productId === productId, !account.takeover && !account.suspended, recovery)), "Mail account or workspace inactive");
     return account;
   }
@@ -273,19 +275,34 @@ module impl {
     });
   }
 
-  function reviews(workspace: Workspace, productId: string) {
-    return workspace.store.collection(productId, "mail-review", mailReview);
-  }
-
   // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
   export function mailReviews(workspace: Workspace, productId: string) {
-    const retained = new Set(workspace.tables(productId).mail.list().map(row => row.fingerprint));
-    return reviews(workspace, productId).list().filter(row => retained.has(row.actionDigest));
+    const tables = workspace.tables(productId);
+    const retained = new Set(tables.mail.list().map(row => row.fingerprint));
+    return tables.mailReviews.list().filter(row => retained.has(row.actionDigest));
   }
 
   const pollRequest = S.Struct({ id });
 
+  // spec/engine/index.md, "Reconcile a mailbox within its project"
+  function markRead(tables:Tables, saved:MailThread, at:number, failed:boolean) {
+    const mail = tables.mail.find(saved.actionId);
+    const binding = gmailBinding(saved);
+    if (!mail || gmailBinding(mail) !== binding) return;
+    const last = tables.gmailReads.find(saved.fingerprint);
+    const prior = last?.binding === binding ? last : undefined;
+    const pending = tables.mailReviews.list().some(item => item.actionDigest === saved.fingerprint);
+    const lastReadAt = failed || pending ? prior?.lastReadAt ?? null : at;
+    if (prior && failed === prior.failed && (
+      (at === prior.checkedAt && lastReadAt === prior.lastReadAt) ||
+      (!tables.prospectSegments.list().length && (pending || (prior.lastReadAt !== null && freshObservation(prior.lastReadAt,at,day))))
+    )) return;
+    tables.gmailReads.put(saved.fingerprint,{binding,checkedAt:at,lastReadAt,failed},at,
+      failed ? "Gmail thread read incomplete" : "Gmail thread checked");
+  }
+
   // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+  // spec/engine/index.md, "Reconcile a mailbox within its project"
   export async function pollMail(workspace:Workspace, productId:string, input:unknown, service?:{origin:string}) {
     const { id:key } = parse(pollRequest,input);
     const tables = workspace.tables(productId);
@@ -294,37 +311,43 @@ module impl {
     requireThat(!account.browser, "Import replies for a browser mail account with inbox-import");
     const saved = thread(tables,key);
     const skipped: MailReview[] = [];
-    const receipt = await connect(workspace, account.sender, service, transport =>
-      readGmailReplies(action, saved, transport, entry => skipped.push(entry)));
-    return workspace.store.transaction(() => {
-      const at = workspace.now();
-      const { packet } = action;
-      requireThat(packet.contactId && fingerprint(thread(tables, key)) === fingerprint(saved), "Mail binding changed during poll");
-      const contact = tables.contacts.get(packet.contactId);
-      requireThat(targetFor(contact, packet.channel) === saved.target, "Mail recipient changed during poll");
-      requireThat(connected(tables,packet.accountId,productId,true).sender === account.sender, "Mailbox changed during poll");
-      const pending = reviews(workspace, productId);
-      const replies = receipt.replies.map(message => {
-        const row = receive(tables, message, at, "gmail");
-        if (pending.find(message.id)) pending.erase(message.id, at);
-        return row;
-      });
-      let stopped = false;
-      for (const entry of skipped) {
-        if (tables.replies.find(entry.id)) continue;
-        const prior = pending.find(entry.id);
-        const newlyRestricted = entry.reason === "minor" && prior?.reason !== "minor";
-        if (prior && !newlyRestricted && (prior.reason === entry.reason || suppress(prior.reason))) continue;
-        pending.put(entry.id, entry, at, "mail awaiting review");
-        if (suppress(entry.reason) && (newlyRestricted || !isSuppressed(tables, contact.profiles))) {
-          block(tables, contact.profiles, at, entry.reason);
-          stopped = true;
+    try {
+      const receipt = await connect(workspace, account.sender, service, transport =>
+        readGmailReplies(action, saved, transport, entry => skipped.push(entry)));
+      return workspace.store.transaction(() => {
+        const at = workspace.now();
+        const { packet } = action;
+        requireThat(packet.contactId && fingerprint(thread(tables, key)) === fingerprint(saved), "Mail binding changed during poll");
+        const contact = tables.contacts.get(packet.contactId);
+        requireThat(targetFor(contact, packet.channel) === saved.target, "Mail recipient changed during poll");
+        requireThat(connected(tables,packet.accountId,productId,true).sender === account.sender, "Mailbox changed during poll");
+        const pending = tables.mailReviews;
+        const replies = receipt.replies.map(message => {
+          const row = receive(tables, message, at, "gmail");
+          if (pending.find(message.id)) pending.erase(message.id, at);
+          return row;
+        });
+        let stopped = false;
+        for (const entry of skipped) {
+          if (tables.replies.find(entry.id)) continue;
+          const prior = pending.find(entry.id);
+          const newlyRestricted = entry.reason === "minor" && prior?.reason !== "minor";
+          if (prior && !newlyRestricted && (prior.reason === entry.reason || suppress(prior.reason))) continue;
+          pending.put(entry.id, entry, at, "mail awaiting review");
+          if (suppress(entry.reason) && (newlyRestricted || !isSuppressed(tables, contact.profiles))) {
+            block(tables, contact.profiles, at, entry.reason);
+            stopped = true;
+          }
         }
-      }
-      if (stopped || replies.length) workspace.purge(at);
-      const review = receipt.review.filter(id => !tables.replies.find(fingerprint([saved.sender, id])));
-      return { replies, review };
-    });
+        if (stopped || replies.length) workspace.purge(at);
+        const review = receipt.review.filter(id => !tables.replies.find(fingerprint([saved.sender, id])));
+        markRead(tables,saved,at,false);
+        return { replies, review };
+      });
+    } catch (error) {
+      workspace.store.transaction(() => markRead(tables,saved,workspace.now(),true));
+      throw error;
+    }
   }
 
 }

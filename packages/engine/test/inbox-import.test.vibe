@@ -10,6 +10,7 @@ module t {
   import { deliver } from "../src/delivery.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { fingerprint } from "../src/ledger.vibe";
+  import { nativeMailStatus } from "../src/native-mail-status.vibe";
   import { outcomes } from "../src/outcomes.vibe";
   import { day } from "../src/contacts.vibe";
   import { replyWindow } from "../src/reply-window.vibe";
@@ -223,8 +224,9 @@ module t {
       expect(tables.actions.get("invitation").receipt).toBeUndefined();
     });
 
+    // spec/engine/index.md, "Reconcile a mailbox within its project"
     test("keeps unbound events and unverified bounces out of measured replies and delivery counts", async () => {
-      const { run, intake, batch, commit } = await fixture("file");
+      const { workspace, tables, run, intake, batch, commit } = await fixture("file");
       const [first,last] = batch.events;
       const input = { ...batch, events:[{...first,inReplyTo:"wrong"},{...last,inReplyTo:first.messageId},
         {...first,messageId:"notice",body:"Undeliverable"}, {...first,messageId:"early",receivedAt:batch.sentAt-1},
@@ -232,6 +234,7 @@ module t {
       expect(intake(commit(input))).toMatchObject({summary:{events:[{reason:"chronology"},{reason:"missing-parent"},
         {reason:"missing-parent"},{reason:"unverified-bounce"},{type:"away",decision:"match"}]}});
       expect(run("status")).toMatchObject({totals:{delivered:1,bounced:0,stopped:1,replies:0,ambiguousReplies:4}});
+      expect(nativeMailStatus(tables,workspace.now())).toMatchObject({clear:false,gmail:[],uncredited:3});
     });
 
     test("rehearses a private export with an actual local browser receipt and no live flags", {timeout:60000}, async () => {

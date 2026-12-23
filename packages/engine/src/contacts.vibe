@@ -1,5 +1,7 @@
 import { Schema as S } from "effect";
 import { keyedStopsReadable, aliasSuppressed, apolloAliasHeld, apolloOutreachSite, employerReference, employerStopIsPersonal, contactReview, correctAudience, correctedFit, correctedScope, eligiblePermission, employerCheckable, employerCorrection, employerProof, freshObservation, eligibleLead, fitCurrent, fitDecision, fitPoints, humanReply, mayOwn, messageFit, observedOrigin, permittedRoute, researchProvenance, researchRenewed, suppress, touchAllowed, craigslistOutboundAllowed, effectiveGmailDailyCap, localGmailDispatchable, shouldSuppressFromGmailPoll } from "../gen/engine.ts";
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
+import { prospectBinding } from "./prospect-wave.vibe";
 import { replySignals } from "./inbound.vibe";
 import { candidateRefusal } from "./policy.vibe";
 import { decode, fingerprint, parse, requireThat } from "./ledger.vibe";
@@ -25,7 +27,7 @@ export function requireOwnBrand(tables: Tables, productId: string, targets: read
 }
 
 export const day = 86_400_000;
-const postal = new Set(["email", "sales", "vc", "press", "partners", "creators", "podcast", "referral"]);
+export const postal = new Set(["email", "sales", "vc", "press", "partners", "creators", "podcast", "referral"]);
 const noSolicitation = new Set(["linkedin", "instagram", "telegram", "whatsapp", "sms", "imessage", "x", "discord", "slack"]);
 const messaging = new Set([...postal, ...noSolicitation, "facebook", "threads", "bluesky", "youtube", "reddit",
   "pinterest", "mastodon", "github", "newsletter", "community", "producthunt", "tiktok"]);
@@ -124,7 +126,7 @@ export function csvContactId(productId: string, profiles: Record<string, string>
   return "csv-" + fingerprint([productId, routes(profiles).sort()]);
 }
 
-function linkedKeys(tables: Tables, profiles: Record<string, string>) {
+export function linkedKeys(tables: Tables, profiles: Record<string, string>) {
   const keys = new Set<string>();
   for (const [channel, value] of personalRoutes(profiles)) {
     const ids = senderKeys(channel, value).map(fingerprint);
@@ -681,7 +683,7 @@ export function targetFor(contact: Contact, channel: string): string {
 // spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
 // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
 export function checkPermission(tables: Tables, productId:string, contact: Contact, channel: string, campaign: string, at:number,
-  packet?: Pick<Action["packet"], "kind"|"fitHash">) {
+  packet?: Pick<Action["packet"], "kind"|"fitHash"> | Action["packet"]) {
   checkSources(contact.sources, contact.profiles);
   const site = importedEmployer(productId, contact);
   const reviewed = contact.employerReview && tables.captures.find(contact.employerReview.capture)?.url;
@@ -703,6 +705,12 @@ export function checkPermission(tables: Tables, productId:string, contact: Conta
     channel === "sms" || channel === "whatsapp", contact.basis === "consent"), "Recipient lacks permission for this route and purpose");
   if (packet?.kind === "reply") requireThat(!contact.minor && !contact.banned && !isSuppressed(tables,contact.profiles),
     "Suppressed or restricted contact");
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  if ((packet?.kind === "message" || packet?.kind === "comment") && "id" in packet && tables.actions.find(packet.id)) {
+    const review = prospectBinding(tables, productId, packet, at);
+    requireThat(packet.prospectHash === review.prospectHash && packet.prospectEmployer === review.prospectEmployer,
+      "Prospecting review changed. Prepare a new draft");
+  }
   if (packet?.kind === "message") {
     // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
     const imported = !!(contact.csvOrigin ?? contact.apolloOrigin);

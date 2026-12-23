@@ -3,7 +3,7 @@ module impl {
   import { randomUUID } from "node:crypto";
   import { basename } from "node:path";
   import { Schema as S } from "effect";
-  import { lookAlikeForm, startOpeningsEmulator } from "../../emulators/openings/emulator.vibe";
+  import { lookAlikeForm, startOutreachEmulator } from "../../emulators/.shared/emulators/gtm/api/outreach-emulator.vibe";
   import {
     canClosePosting, canFindEmployerForm, canReportExternal, closesAfterFailures, dayStarts, decodeEvent, heldOnlyForWantOfAForm, isApplicationForm,
     isOnRecord, mailCounts, mailMatchesAmong, mailScore, mayBeSentNow, mayHaveGoneOut, onlyOwnerAtDiscovery, outcomeEvent, prefillable, priorHold,
@@ -795,17 +795,20 @@ module impl {
 
   // spec/engine/applications.md, "A rehearsal never sends to a real site"
   function rehearsalSite(site: FormSite): FormSite {
-    let service: Promise<{ origin: string; stop(): Promise<void> }> | undefined;
+    let service: Promise<{ origin: string; close(): Promise<void> }> | undefined;
     const local = async (url: string) => {
       if (loopbackHttp(url)) return url;
-      const origin = process.env.OPENINGS_BASE_URL;
-      service ??= origin ? Promise.resolve({ origin, stop: () => Promise.resolve() }) : startOpeningsEmulator();
+      const posting = URL.parse(url);
+      requireThat(posting?.protocol === "https:" && !posting.username && !posting.password,
+        "A rehearsal reads and sends only to a loopback look-alike form");
+      const origin = process.env.OPENINGS_BASE_URL ?? process.env.OUTREACH_BASE_URL;
+      service ??= origin ? Promise.resolve({ origin, close: () => Promise.resolve() }) : startOutreachEmulator();
       return lookAlikeForm((await service).origin, url);
     };
     return {
       read: async url => site.read(await local(url)),
       fill: async (url, values) => site.fill(await local(url), values),
-      close: async () => { try { await site.close(); } finally { await (await service)?.stop(); } },
+      close: async () => { try { await site.close(); } finally { await (await service)?.close(); } },
     };
   }
 

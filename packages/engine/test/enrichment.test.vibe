@@ -11,6 +11,8 @@ module t {
   import { expect, onTestFinished, test, vi } from "vitest";
   import { vibelangRegister } from "./cli-paths.vibe";
   import { startApolloEmulator } from "../src/apollo.vibe";
+  import { apolloCompanies } from "../src/apollo-companies.vibe";
+  import { prospecting } from "../src/prospecting.vibe";
   import { apolloImport } from "../src/apollo-import.vibe";
   import { buyerQueue } from "../src/buyer-queue.vibe";
   import { suppressionImport } from "../src/suppression-import.vibe";
@@ -93,6 +95,128 @@ module t {
       }
       return { w, api, run, control, advance, select, exclude };
     }
+
+    // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+    async function companySetup() {
+      const context = await setup();
+      const { w } = context;
+      const segment = "workshops";
+      const edit = (input: object) => prospecting(w, product, {
+        reviewer: "sales-desk", revision: prospecting(w, product).revision, ...input,
+      });
+      const propose = (id: string) => edit({ op: "segment", id, name: id, roles: ["Founder"], problem: "Guests need a guided tour",
+        pitch: "We make recorded tours", ask: "Review a pilot", evidence: "Venue interviews" });
+      propose(segment);
+      const decide = (status: string, id = segment) => edit({ op: "decide", id, status });
+      const employer = (status: string) => edit({ op: "company", segment, name: "Orbit Tools", domain: "orbit.example",
+        status, value: 70, urgency: 50, evidence: "Workshop directory" });
+      const filters = { segment, organization_locations: ["United States"], per_page: 1 };
+      const discover = (change: object = {}) => apolloCompanies(w, product, { ...filters, ...change });
+      return { ...context, propose, decide, employer, discover };
+    }
+
+    // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+    // spec/engine/index.md, "Keep paid discovery and social review separate from delivery"
+    test("reserves each reviewed company page once and shares the last credit with person matches", async () => {
+      const { propose, decide, employer, discover, control, api, select, w } = await companySetup();
+      await expect(discover()).rejects.toThrow(/active prospecting/u);
+      decide("approved");
+      for (const invalid of [{ page: 501 }, { per_page: 101 }, { organization_locations: ["person@orbit.example"] },
+        { organization_num_employees_ranges: ["50,10"] }, { q_organization_keyword_tags: ["patient"] },
+        { reveal_personal_emails: true }, { organization_industries: ["Bearer test"] }]) {
+        await expect(discover(invalid)).rejects.toThrow();
+      }
+      const { preview } = await discover();
+      await expect(discover({ page: 2, preview, reviewer })).rejects.toThrow(/Stale/u);
+      expect(await control.state()).toMatchObject({ searches: 0, credits: 0 });
+      const first = discover({ preview, reviewer });
+      await expect(discover({ preview, reviewer })).rejects.toThrow(/Stale/u);
+      expect(await first).toMatchObject({ credits: 1, cached: false, nextPage: 2,
+        companies: [{ name: "Orbit Tools", domain: "orbit.example", employees: 42 }] });
+      expect(await discover()).toMatchObject({ credits: 0, cached: true, nextPage: 2 });
+      expect(w.tables(product).contacts.list()).toEqual([]);
+      await expect(api.search(query)).rejects.toThrow(/approved employer/u);
+      employer("prospect");
+      propose("partners");
+      decide("focused", "partners");
+      await expect(discover()).rejects.toThrow(/active prospecting/u);
+      expect(await discover({ segment: "partners" })).toMatchObject({ cached: true, companies: [], withheld: 1 });
+      decide("approved", "partners");
+      await expect(api.search({ person_titles: ["Founder"] })).rejects.toThrow(/approved employer/u);
+      const old = await select();
+      employer("relationship");
+      await expect(api.enrich(old)).rejects.toThrow();
+      expect(await discover()).toMatchObject({ credits: 0, cached: true, companies: [], withheld: 1 });
+      expect(await control.state()).toMatchObject({ searches: 2, credits: 1, matches: 0 });
+      employer("prospect");
+      await expect(api.enrich(old)).rejects.toThrow();
+      const fresh = await select();
+      const offer = await discover({ page: 2 });
+      const second = discover({ page: 2, preview: offer.preview, reviewer });
+      expect(await api.enrich(fresh)).toMatchObject({ person: { verified: true, company: "Orbit Tools" } });
+      expect(await second).toMatchObject({ nextPage: null, companies: [{ domain: "pine.example" }] });
+      expect(await discover({ q_organization_keyword_tags: ["software"] })).toMatchObject({ canSpend: false, preview: null, daily: 3, monthly: 3 });
+      expect(await control.state()).toMatchObject({ searches: 4, credits: 3, matches: 1 });
+      expect(api.usage().map(row => row.status).sort()).toEqual(["charged", "charged", "matched"]);
+      decide("disabled");
+      expect(() => api.contact(subject)).toThrow();
+      await expect(api.search(query)).rejects.toThrow();
+      await expect(discover()).rejects.toThrow();
+      decide("approved");
+      expect(() => api.contact(subject)).toThrow();
+      expect(await api.enrich(await select())).toMatchObject({ cached: true });
+      expect(api.contact(subject).company).toBe("Orbit Tools");
+      expect(await control.state()).toMatchObject({ credits: 3, matches: 1 });
+      expect(w.store.verify().count).toBeGreaterThan(0);
+    });
+
+    // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+    // spec/engine/index.md, "Keep paid discovery and social review separate from delivery"
+    test("holds an uncertain page across stale reviews, rate limits and malformed provider results", async () => {
+      const { decide, discover, control, api, advance } = await companySetup();
+      decide("focused");
+      const path = "/api/v1/mixed_companies/search";
+      const { preview } = await discover();
+      await control.armFault({ path, status: 429, retryAfter: 1 });
+      await expect(discover({ preview, reviewer })).rejects.toThrow(/429/u);
+      expect(api.usage()).toMatchObject([{ status: "reserved", purpose: "companies", fingerprint: preview }]);
+      expect(await discover()).toMatchObject({ canSpend: false });
+      const receipt = { fingerprint: preview, charged: false, reviewer, evidence: "Provider denied the request before billing" };
+      expect(() => api.reconcile(receipt)).toThrow(/Wait/u);
+      advance(600000);
+      expect(api.reconcile(receipt)).toMatchObject({ status: "released" });
+      await expect(discover({ preview, reviewer })).rejects.toThrow(/Stale/u);
+      const retry = await discover();
+      await control.armFault({ path, status: 200, body: { organizations: "redacted private detail" } });
+      await expect(discover({ preview: retry.preview, reviewer })).rejects.toThrow("Invalid Apollo company response");
+      expect(await control.state()).toMatchObject({ searches: 0, credits: 0 });
+      const last = await discover({ page: 2 });
+      const pending = discover({ page: 2, preview: last.preview, reviewer });
+      decide("disabled");
+      await expect(pending).rejects.toThrow(/active prospecting/u);
+      expect(api.usage().map(row => row.status).sort()).toEqual(["released", "reserved", "reserved"]);
+      expect(await control.state()).toMatchObject({ searches: 1, credits: 1 });
+    });
+
+    // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+    // spec/engine/index.md, "Keep paid discovery and social review separate from delivery"
+    test("distinguishes incomplete company coverage from an exhausted search and discards conflicting domains", async () => {
+      const { decide, discover, control } = await companySetup();
+      decide("approved");
+      const path = "/api/v1/mixed_companies/search";
+      const pagination = { page: 1, per_page: 1, total_entries: 2, total_pages: 1 };
+      const organizations = [{ id: "company", name: "Orbit Tools", primary_domain: "orbit.example", website_url: "https://pine.example" }];
+      const { preview } = await discover();
+      await control.armFault({ path, status: 200, body: { pagination, organizations } });
+      await expect(discover({ preview, reviewer })).rejects.toThrow(/Inconsistent/u);
+      const filters = { q_organization_keyword_tags: ["software", "marketing"] };
+      const second = await discover(filters);
+      await control.armFault({ path, status: 200, body: { pagination, organizations, partial_results_only: true } });
+      expect(await discover({ ...filters, preview: second.preview, reviewer })).toMatchObject({
+        companies: [], partial: true, withheld: 1, cached: false,
+      });
+      expect(await discover({ q_organization_keyword_tags: ["Marketing", "Software"] })).toMatchObject({ cached: true, credits: 0 });
+    });
 
     test("bind a reviewed match to one masked ID after a multi-value query and decline unsafe input before reservation", async () => {
       const { api, control } = await setup();

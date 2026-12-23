@@ -11,6 +11,7 @@ import { publicJobLink, safeJobText } from "./job-privacy.vibe";
 import { watchDiscovery, watchPlan } from "./job-watch.vibe";
 import { fingerprint, requireThat } from "./ledger.vibe";
 import { criteria } from "./market-map.vibe";
+import { areaActive, companyVisible, prospectingEnabled } from "./prospecting-gates.vibe";
 import { id, label } from "./records.vibe";
 import { crmSelection } from "./targets.vibe";
 
@@ -45,6 +46,7 @@ function companySegment(audience: string, scoped: boolean) {
   return segment;
 }
 
+// spec/engine/index.md, "Review an audience before working on its companies"
 function search(w: Workspace, data: Request) {
   const { productId, audienceId, titles, matchTerms = [] } = data;
   const tables = w.tables(productId);
@@ -55,16 +57,20 @@ function search(w: Workspace, data: Request) {
   const goal = data.goal ?? (brief.goals.length === 1 ? brief.goals[0] : undefined);
   requireThat(active(tables, productId) && kind !== "hold" && market && goal,
     "Choose an active product or GPU sale with titles and matchTerms, or a hiring motion with titles. Select one market and goal.");
-  const selection = crmSelection(brief, brief.audience, audienceId);
-  const audience = brief.audiences?.find(row => row.id === selection.segment)?.audience ?? brief.audience;
+  const scoped = kind === "companies" && prospectingEnabled(tables);
+  const standalone = scoped && !brief.audiences;
+  const selection = crmSelection(brief, standalone && audienceId ? audienceId : brief.audience, standalone ? undefined : audienceId);
+  requireThat(!scoped || areaActive(tables, productId, selection.segment), "Choose an active prospecting segment");
+  const audience = brief.audiences?.find(row => row.id === selection.segment)?.audience ?? selection.segment;
   const segment = kind === "companies" ? companySegment(audience, !!selection.campaign) : audience;
-  const filter = filters({ segment, goal, markets: [market], titles, ...(audienceId ? { audienceId } : {}),
+  const filter = filters({ segment, goal, markets: [market], titles, ...(audienceId && !standalone ? { audienceId } : {}),
     ...(matchTerms.length ? { matchTerms } : {}) }, product);
   requireThat(S.is(terms)([market]) && !filter.blocked && [market, ...titles, ...matchTerms].every(value => precise(value) && safeJobText(value)),
     "Use only non-sensitive business terms and an eligible audience");
   const today = new Date(w.now()).toISOString().slice(0, 10);
-  const ticket = fingerprint([w.store.principal, w.simulated, productId, product.version, brief, data.id, filter.query, kind, matchTerms, today]);
-  return { kind, product, tables, market, filter, ticket, today };
+  const review = scoped ? [tables.prospectSegments.get(selection.segment).revision] : [];
+  const ticket = fingerprint([w.store.principal, w.simulated, productId, product.version, brief, data.id, filter.query, kind, matchTerms, today, ...review]);
+  return { kind, product, tables, market, filter, ticket, today, scoped };
 }
 type Search = ReturnType<typeof search>;
 
@@ -94,6 +100,7 @@ function check(item: Result, url: URL, context: Search) {
   "Choose available business sources without personal data or excluded accounts");
 }
 
+// spec/engine/index.md, "Review an audience before working on its companies"
 function companies(results: readonly Result[], context: Search) {
   const { filter, product } = context;
   requireThat(new Set(results.map(item => words(item.name))).size === results.length, "Resolve duplicate company names before review");
@@ -102,6 +109,8 @@ function companies(results: readonly Result[], context: Search) {
     requireThat(url && !providers.has(url.hostname) && externalCompany(url.hostname, product.brief.url),
       "Choose a direct external company landing page");
     check(item, url, context);
+    requireThat(!context.scoped || companyVisible(context.tables, product.brief.id, filter.selection.segment, item.name, url.hostname),
+      "Review this employer's identity, audience and relationship before adding it");
     return { name: item.name, domain: url.hostname };
   });
   const query = { ...filter.query, companies: selected };

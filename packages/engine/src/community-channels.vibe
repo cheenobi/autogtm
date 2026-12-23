@@ -4,6 +4,7 @@
 module impl {
   import { createHash, randomUUID } from "node:crypto";
   import { Schema as S } from "effect";
+  import { outreachCredentials, outreachTransport, startOutreachEmulator } from "../../emulators/.shared/emulators/gtm/api/outreach-emulator.vibe";
   import { active } from "./authority.vibe";
   import { isSuppressed } from "./contacts.vibe";
   import { reserve, settle } from "./dispatch.vibe";
@@ -128,16 +129,25 @@ module impl {
     return Math.min(86_400, Math.max(0, Math.ceil((timestamp - nowMs) / 1000)));
   }
 
-  function resolveMode(channel: CommunityChannel, explicit?: CommunityMode): CommunityMode {
+  type Settings = Readonly<Record<string, string | undefined>>;
+  const simulatedSettings: Settings = {
+    AUTOGTM_SOCIAL_DISCORD_BOT_TOKEN: outreachCredentials.discord,
+    AUTOGTM_SOCIAL_DISCORD_WEBHOOK: outreachCredentials.discordHook,
+    AUTOGTM_SOCIAL_TELEGRAM_BOT_TOKEN: outreachCredentials.telegram,
+    AUTOGTM_SOCIAL_SLACK_TOKEN: outreachCredentials.slack,
+    AUTOGTM_SOCIAL_SLACK_WEBHOOK: outreachCredentials.slackHook,
+  };
+
+  function resolveMode(channel: CommunityChannel, explicit: CommunityMode | undefined, settings: Settings): CommunityMode {
     if (channel === "telegram") {
       requireThat(explicit === undefined || explicit === "bot", "Telegram supports bot mode only");
       return "bot";
     }
     if (explicit) return explicit;
     if (channel === "discord") {
-      return process.env.AUTOGTM_SOCIAL_DISCORD_BOT_TOKEN?.trim() ? "bot" : "webhook";
+      return settings.AUTOGTM_SOCIAL_DISCORD_BOT_TOKEN?.trim() ? "bot" : "webhook";
     }
-    return process.env.AUTOGTM_SOCIAL_SLACK_TOKEN?.trim() ? "bot" : "webhook";
+    return settings.AUTOGTM_SOCIAL_SLACK_TOKEN?.trim() ? "bot" : "webhook";
   }
 
   function cleanBody(channel: CommunityChannel, body: string): string | undefined {
@@ -221,8 +231,8 @@ module impl {
     };
   }
 
-  function readToken(envName: string, pattern: RegExp): string | undefined {
-    const raw = process.env[envName]?.trim();
+  function readToken(settings: Settings, envName: string, pattern: RegExp): string | undefined {
+    const raw = settings[envName]?.trim();
     if (!raw || !pattern.test(raw)) return undefined;
     return raw;
   }
@@ -233,9 +243,10 @@ module impl {
     body: string,
     verifyReadback: boolean,
     transport: CommunityHttpTransport,
+    settings: Settings,
   ): Promise<CommunityBroadcastOutcome> {
     if (mode === "webhook") {
-      const webhook = readToken("AUTOGTM_SOCIAL_DISCORD_WEBHOOK", discordWebhookPattern);
+      const webhook = readToken(settings, "AUTOGTM_SOCIAL_DISCORD_WEBHOOK", discordWebhookPattern);
       if (!webhook) {
         return { state: "takeover", channel: "discord", mode, text: "Configure a valid HTTPS AUTOGTM_SOCIAL_DISCORD_WEBHOOK." };
       }
@@ -269,7 +280,7 @@ module impl {
     if (!snowflakePattern.test(target)) {
       return { state: "rejected", channel: "discord", mode, text: "Discord bot broadcasts require a numeric snowflake channelId." };
     }
-    const token = readToken("AUTOGTM_SOCIAL_DISCORD_BOT_TOKEN", /^[!-~]{20,256}$/u);
+    const token = readToken(settings, "AUTOGTM_SOCIAL_DISCORD_BOT_TOKEN", /^[!-~]{20,256}$/u);
     if (!token) {
       return { state: "takeover", channel: "discord", mode, text: "Configure AUTOGTM_SOCIAL_DISCORD_BOT_TOKEN." };
     }
@@ -323,11 +334,12 @@ module impl {
     target: string,
     body: string,
     transport: CommunityHttpTransport,
+    settings: Settings,
   ): Promise<CommunityBroadcastOutcome> {
     if (!telegramChatPattern.test(target)) {
       return { state: "rejected", channel: "telegram", mode: "bot", text: "Telegram broadcasts require a numeric chatId or @channel handle." };
     }
-    const token = readToken("AUTOGTM_SOCIAL_TELEGRAM_BOT_TOKEN", telegramTokenPattern);
+    const token = readToken(settings, "AUTOGTM_SOCIAL_TELEGRAM_BOT_TOKEN", telegramTokenPattern);
     if (!token) {
       return { state: "takeover", channel: "telegram", mode: "bot", text: "Configure AUTOGTM_SOCIAL_TELEGRAM_BOT_TOKEN." };
     }
@@ -407,9 +419,10 @@ module impl {
     target: string,
     body: string,
     transport: CommunityHttpTransport,
+    settings: Settings,
   ): Promise<CommunityBroadcastOutcome> {
     if (mode === "webhook") {
-      const webhook = readToken("AUTOGTM_SOCIAL_SLACK_WEBHOOK", slackWebhookPattern);
+      const webhook = readToken(settings, "AUTOGTM_SOCIAL_SLACK_WEBHOOK", slackWebhookPattern);
       if (!webhook) {
         return { state: "takeover", channel: "slack", mode, text: "Configure a valid HTTPS AUTOGTM_SOCIAL_SLACK_WEBHOOK." };
       }
@@ -442,7 +455,7 @@ module impl {
     if (!slackChannelPattern.test(target)) {
       return { state: "rejected", channel: "slack", mode, text: "Slack bot broadcasts require a Slack channelId (e.g. C01234567)." };
     }
-    const token = readToken("AUTOGTM_SOCIAL_SLACK_TOKEN", slackTokenPattern);
+    const token = readToken(settings, "AUTOGTM_SOCIAL_SLACK_TOKEN", slackTokenPattern);
     if (!token) {
       return { state: "takeover", channel: "slack", mode, text: "Configure AUTOGTM_SOCIAL_SLACK_TOKEN." };
     }
@@ -502,6 +515,10 @@ module impl {
     rawInput: unknown,
     transport: CommunityHttpTransport = defaultTransport,
   ): Promise<CommunityBroadcastOutcome> {
+    return publish(rawInput, transport, process.env);
+  }
+
+  async function publish(rawInput: unknown, transport: CommunityHttpTransport, settings: Settings): Promise<CommunityBroadcastOutcome> {
     const parsed = S.decodeUnknownOption(directInputSchema, { onExcessProperty: "error" })(rawInput);
     if (parsed._tag === "None") {
       return {
@@ -514,7 +531,7 @@ module impl {
     const input = parsed.value;
     let mode: CommunityMode;
     try {
-      mode = resolveMode(input.channel, input.mode);
+      mode = resolveMode(input.channel, input.mode, settings);
     } catch (error) {
       return {
         state: "rejected",
@@ -554,12 +571,12 @@ module impl {
     }
     try {
       if (input.channel === "discord") {
-        return await sendDiscord(mode, input.target, input.body, input.verifyReadback ?? false, transport);
+        return await sendDiscord(mode, input.target, input.body, input.verifyReadback ?? false, transport, settings);
       }
       if (input.channel === "telegram") {
-        return await sendTelegram(input.target, input.body, transport);
+        return await sendTelegram(input.target, input.body, transport, settings);
       }
-      return await sendSlack(mode, input.target, input.body, transport);
+      return await sendSlack(mode, input.target, input.body, transport, settings);
     } catch {
       return {
         state: "uncertain",
@@ -579,29 +596,6 @@ module impl {
     return false;
   }
 
-  function simulatedBroadcast(
-    channel: CommunityChannel,
-    mode: CommunityMode,
-    target: string,
-    body: string,
-    actionId: string,
-  ): CommunityBroadcastOutcome {
-    const digest = communityContentHash({ channel, target, body }).slice(0, 16);
-    const idToken = fingerprint([channel, target, actionId, digest]).slice(0, 12);
-    const receipt = channel === "telegram"
-      ? "sim-telegram:" + target + ":" + idToken
-      : "sim-" + channel + ":" + mode + ":" + target + ":" + idToken;
-    return {
-      state: "confirmed",
-      channel,
-      mode,
-      receipt,
-      messageId: idToken,
-      readbackVerified: true,
-      text: "Simulated " + channel + " " + mode + " broadcast recorded without external network calls.",
-    };
-  }
-
   // spec/engine/index.md, "Story: Publish social posts"
   // spec/engine/index.md, "Story: Review an action before release"
   // spec/engine/index.md, "Story: Freeze and isolate products"
@@ -619,7 +613,8 @@ module impl {
     requireThat(S.is(channelSchema)(packet.channel) && packet.kind === "post",
       "Community broadcast supports approved discord, telegram or slack post actions");
     const channel = packet.channel;
-    const mode = resolveMode(channel, input.mode);
+    const settings = workspace.simulated ? simulatedSettings : process.env;
+    const mode = resolveMode(channel, input.mode, settings);
     requireThat(!isGloballyStoppedOrSuppressed(tables, channel, packet.target),
       "Global STOP or channel suppression blocks this community broadcast");
     const expectedContentHash = communityContentHash({ channel, target: packet.target, body: packet.body });
@@ -628,17 +623,19 @@ module impl {
       requireThat(input.contentHash === expectedContentHash || input.contentHash === rawBodyHash,
         "Approved content SHA-256 fingerprint mismatch");
     }
+    // spec/engine/index.md, "Only a local simulation may submit to the rehearsal service"
     const token = randomUUID();
-    const claimed = workspace.store.transaction(() => {
-      const at = workspace.now();
-      return reserve(tables, productId, input.id, at, input.fingerprint, { token });
-    });
-
+    const origin = workspace.simulated ? process.env.OUTREACH_BASE_URL : undefined;
+    const service = workspace.simulated && !transport && origin === undefined ? await startOutreachEmulator() : undefined;
+    const http = transport ?? service?.transport ?? (workspace.simulated ? outreachTransport(origin ?? "") : defaultTransport);
     let outcome: CommunityBroadcastOutcome;
-    if (workspace.simulated && !transport) {
-      outcome = simulatedBroadcast(channel, mode, packet.target, packet.body, claimed.packet.id);
-    } else {
-      outcome = await publishCommunityBroadcast({
+    try {
+      workspace.store.transaction(() => {
+        requireThat(!isGloballyStoppedOrSuppressed(tables, channel, packet.target),
+          "Global STOP or channel suppression blocks this community broadcast");
+        reserve(tables, productId, input.id, workspace.now(), input.fingerprint, { token });
+      });
+      outcome = await publish({
         channel,
         mode,
         target: packet.target,
@@ -647,7 +644,11 @@ module impl {
         stopped: false,
         suppressed: false,
         verifyReadback: input.verifyReadback ?? (channel === "discord" && mode === "bot"),
-      }, transport ?? defaultTransport);
+      }, http, settings);
+    } finally { await service?.close(); }
+    if (workspace.simulated && outcome.receipt) {
+      const suffix = fingerprint([input.id, expectedContentHash, outcome.receipt]).slice(0, 12);
+      outcome = { ...outcome, receipt: "sim-" + outcome.receipt + ":" + suffix, text: "Simulated " + outcome.text };
     }
 
     const settled = workspace.store.transaction(() => {

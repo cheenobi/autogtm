@@ -2,7 +2,7 @@
 // spec/engine/index.md, "A launch kit proposes one unarmed pilot campaign"
 module t {
   import { execFile } from "node:child_process";
-  import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+  import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { fileURLToPath } from "node:url";
@@ -246,6 +246,7 @@ module t {
       const run = (...flags: string[]) => execute(process.execPath, ["--import", vibelangRegister, cli, "connections", ...flags],
         { cwd: root, env: {
           NODE_COMPILE_CACHE: cache, APOLLO_API_KEY: "sensitive-api-value", AUTOGTM_GMAIL_TOKEN: "   ",
+          INSTANTLY_API_KEY: "sensitive-read-token", INSTANTLY_ORGANIZATION_ID: "sensitive-workspace",
           AUTOGTM_SOCIAL_X_TOKEN: "sensitive-user-token", AUTOGTM_SOCIAL_X_VIDEO: "sensitive-disabled",
           AUTOGTM_SOCIAL_PINTEREST_TOKEN: "sensitive-user-token", AUTOGTM_SOCIAL_PINTEREST_ACCESS: "standard",
           AUTOGTM_SOCIAL_FACEBOOK_REELS: "publish", AUTOGTM_SOCIAL_INSTAGRAM_MEDIA_ORIGIN: "https://sensitive.example",
@@ -266,10 +267,13 @@ module t {
         expect(all.stdout).not.toContain(root);
         const providers = read(JSON.parse(all.stdout)).providers;
         expect(providers.map(p => p.provider).sort()).toEqual(["apollo", "bluesky", "discord", "email", "eventbrite",
-          "facebook", "instagram", "linkedin", "luma", "mastodon", "pinterest", "reddit", "slack", "telegram",
+          "facebook", "instagram", "instantly", "linkedin", "luma", "mastodon", "pinterest", "reddit", "slack", "telegram",
           "threads", "tiktok", "x", "youtube"]);
         const checks = (provider: string) => providers.find(p => p.provider === provider)?.checks;
         expect(checks("apollo")?.[0].state).toBe("unverified");
+        // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+        expect(checks("instantly")?.[0].state).toBe("unverified");
+        expect(read(JSON.parse((await run("instantly")).stdout)).providers).toEqual(providers.filter(p => p.provider === "instantly"));
         expect(checks("email")?.[0].state).toBe("missing");
         expect(checks("pinterest")?.map(x => x.state)).toEqual(["unverified", "missing"]);
         expect(checks("facebook")?.[1].settings[1]).toEqual({ key: "AUTOGTM_SOCIAL_FACEBOOK_REELS", state: "present" });
@@ -301,6 +305,11 @@ module t {
         const { stdout } = await run();
         expect(stdout.split("\n---\n")).toHaveLength(2);
         expect(stdout.startsWith("---\nname: autogtm\ndescription: ")).toBe(true);
+        const installed = readFileSync(new URL("../../../.agents/skills/autogtm/SKILL.md", __metaUrl), "utf8");
+        expect(stdout.startsWith(installed.trimEnd() + "\n\n## Engine command reference")).toBe(true);
+        expect(installed).toContain("autogtm/projects/ID.json");
+        expect(installed).toContain("## Daily review");
+        expect(installed).toContain("## Weekly review");
         expect(stdout).not.toContain(root);
         expect(stdout).not.toContain("private-worker-name");
         expect(stdout).not.toContain("private-owner-name");
@@ -326,6 +335,79 @@ module t {
         rmSync(cache, { recursive: true, force: true });
       }
     }, 60000);
+
+    // spec/engine/index.md, "Story: Coordinate parallel agents"
+    test("previews daily and weekly reviews and records a private daily handoff only once", async () => {
+      const root = mkdtempSync(join(tmpdir(), "operator review-"));
+      const skill = new URL("../../../.agents/skills/autogtm/", __metaUrl);
+      const script = fileURLToPath(new URL("scripts/brief.mjs", skill));
+      const run = (...args: string[]) => execute(process.execPath, [script, root, ...args], { cwd: root, env: {} });
+      const day = "2025-01-03";
+      const product = "field-notes";
+      const record = (report: object) => {
+        const request = run(product, "daily", day, "--record");
+        request.child.stdin?.end(JSON.stringify(report));
+        return request;
+      };
+      try {
+        mkdirSync(join(root, "autogtm", "projects"), { recursive: true });
+        copyFileSync(new URL("assets/project.json", skill), join(root, "autogtm", "projects", product + ".json"));
+        writeFileSync(join(root, ".gitignore"), "/autogtm/runs/\n");
+        writeFileSync(join(root, "README.md"), "Venues may request a pilot.\n");
+        mkdirSync(join(root, "data"));
+        await expect(run(product, "daily", day)).rejects.toMatchObject({ code: 1, stdout: "", stderr: expect.stringContaining("data/pilots.csv") });
+        expect(readdirSync(join(root, "autogtm"))).toEqual(["projects"]);
+        writeFileSync(join(root, "data", "pilots.csv"), "date,status\n2025-01-02,completed\n");
+        const before = readdirSync(root, { recursive: true }).sort();
+        const daily = S.decodeUnknownSync(S.Struct({ project: S.JsonObject, handoff: S.JsonObject }))(JSON.parse((await run(product, "daily", day)).stdout));
+        const weekly: unknown = JSON.parse((await run(product, "weekly", day)).stdout);
+        expect(daily.project).toMatchObject({ id: product, domain: "field-notes.example" });
+        expect(daily.handoff).toMatchObject({ project: product, cadence: "daily", window: { start: day, end: day },
+          decision: "hold", metrics: { "completed-pilots": null } });
+        expect(weekly).toMatchObject({ window: { start: "2024-12-27", end: "2025-01-02" } });
+        await expect(run("invalid id", "daily", day)).rejects.toMatchObject({ code: 1, stdout: "" });
+        await expect(run(product, "weekly", "2025-02-29")).rejects.toMatchObject({ code: 1, stdout: "" });
+        expect(readdirSync(root, { recursive: true }).sort()).toEqual(before);
+        const report = { ...daily.handoff, summary: "Reviewed local sources.",
+          evidence: [{ source: "claims", asOf: day, finding: "Pilot terms need review." }], holds: ["Terms need review."],
+          next: { owner: "Partnerships lead", action: "Check terms.", due: "2025-01-06" } };
+        await expect(record({ ...report, project: "another-product" })).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("identity") });
+        await expect(record({ ...report, summary: "Private person@example.com" })).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("Remove contact") });
+        const metrics = { "completed-pilots": { groups: { direct: { value: 1, basis: "One completed pilot." }, other: null } } };
+        await expect(record({ ...report, metrics })).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("evidence") });
+        const validation = run(product, "daily", day, "--validate");
+        validation.child.stdin?.end(JSON.stringify(report));
+        const verified: unknown = JSON.parse((await validation).stdout);
+        expect(verified).toMatchObject({ valid: true, saved: false });
+        expect(readdirSync(join(root, "autogtm"))).toEqual(["projects"]);
+        const recorded: unknown = JSON.parse((await record(report)).stdout);
+        const target = "autogtm/runs/field-notes/daily/2025-01-03.json";
+        expect(recorded).toMatchObject({ saved: true, target });
+        const folder = join(root, "autogtm", "runs", product, "daily");
+        const saved = () => readFileSync(join(folder, day + ".json"), "utf8");
+        const original = saved();
+        const stored: unknown = JSON.parse(original);
+        expect(stored).toMatchObject(report);
+        const repeated: unknown = JSON.parse((await record(report)).stdout);
+        expect(repeated).toMatchObject({ saved: false, unchanged: true, target });
+        await expect(record({ ...report, summary: "Different result." })).rejects.toMatchObject({
+          code: 1, stdout: "", stderr: expect.stringContaining("different handoff") });
+        expect(saved()).toEqual(original);
+        expect(readdirSync(folder)).toEqual([day + ".json"]);
+        const review: unknown = JSON.parse((await run(product, "weekly", "2025-01-04")).stdout);
+        expect(review).toMatchObject({ history: { daily: { prior: target, inWindow: [target] } } });
+        const result = S.decodeUnknownSync(S.Struct({ handoff: S.JsonObject }))(review);
+        const request = run(product, "weekly", "2025-01-04", "--record");
+        request.child.stdin?.end(JSON.stringify({ ...report, ...result.handoff, metrics, summary: "One pilot.",
+          evidence: [{ source: "outcomes", asOf: "2025-01-02", finding: "One confirmed completion." }],
+          decision: "continue", next: report.next }));
+        expect((await request).stdout).toContain("weekly/2025-01-04.json");
+        writeFileSync(join(folder, day + ".json"), JSON.stringify({ ...report, project: "another-product" }));
+        await expect(run(product, "weekly", "2025-01-04")).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("Mismatched prior") });
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }, 15000);
 
     // spec/engine/index.md, "Story: Coordinate parallel agents"
     test("previews without a workspace, then creates the reviewed pilot and claims its real first task", async () => {

@@ -12,6 +12,7 @@
     "dev:cf": "ALCHEMY_FAST_DISTILLED=1 alchemy dev",
     "studio": "spec studio --open",
     "cli": "node apps/cli/src/main.ts",
+    "console": "node apps/app/server/console.ts",
     "gtm": "node --import vibelang/register packages/engine/src/main.vibe",
     "qa:sync": "node packages/emulators/shared.mjs",
     "qa:full": "spec gen && node packages/emulators/offline.mjs --full",
@@ -73,7 +74,7 @@
     "vibelang": "catalog:",
     "vibelang-runtime": "catalog:",
     "vibelang-vite": "catalog:",
-    "vibestack": "https://github.com/lalalune/vibestack/releases/download/v0.7.0/vibestack-0.7.0.tgz",
+    "vibestack": "https://github.com/lalalune/vibestack/releases/download/v0.7.1/vibestack-0.7.1.tgz",
     "vite": "catalog:",
     "vitest": "catalog:",
     "@effect/platform-node": "4.1.6"

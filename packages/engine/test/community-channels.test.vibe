@@ -6,7 +6,8 @@ module t {
   import { mkdtempSync, rmSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
-  import { afterEach, expect, it } from "vitest";
+  import { afterEach, expect, it, onTestFinished } from "vitest";
+  import { outreachCredentials, startOutreachEmulator } from "../../emulators/.shared/emulators/gtm/api/outreach-emulator.vibe";
   import {
     broadcastCommunity, communityContentHash, parseRetryAfter, publishCommunityBroadcast,
     type CommunityHttpRequest, type CommunityHttpTransport,
@@ -61,53 +62,18 @@ module t {
 
   // spec/engine/index.md, "Story: Publish social posts"
   it("broadcasts approved messages to Discord webhook/bot, Telegram bot, and Slack bot/webhook with verified receipts", async () => {
-    const slackBotFixture = ["xoxb", "000000000000", "0000000000000", "testfixturetoken"].join("-");
-    const slackHookFixture = ["https://hooks.slack.com/services", "T00000000", "B00000000", "testfixturewebhook000000"].join("/");
-    setEnv("AUTOGTM_SOCIAL_DISCORD_WEBHOOK", ["https://discord.com/api/webhooks", "123456789012345678", "TestFixtureWebhookToken0123456789012345"].join("/"));
-    setEnv("AUTOGTM_SOCIAL_DISCORD_BOT_TOKEN", "discord-bot-fixture-token-value-1234567890");
-    setEnv("AUTOGTM_SOCIAL_TELEGRAM_BOT_TOKEN", ["123456789", "AAH_fixture_telegram_token_123456789"].join(":"));
-    setEnv("AUTOGTM_SOCIAL_SLACK_TOKEN", slackBotFixture);
-    setEnv("AUTOGTM_SOCIAL_SLACK_WEBHOOK", slackHookFixture);
+    const service = await startOutreachEmulator();
+    onTestFinished(service.close);
+    setEnv("AUTOGTM_SOCIAL_DISCORD_WEBHOOK", outreachCredentials.discordHook);
+    setEnv("AUTOGTM_SOCIAL_DISCORD_BOT_TOKEN", outreachCredentials.discord);
+    setEnv("AUTOGTM_SOCIAL_TELEGRAM_BOT_TOKEN", outreachCredentials.telegram);
+    setEnv("AUTOGTM_SOCIAL_SLACK_TOKEN", outreachCredentials.slack);
+    setEnv("AUTOGTM_SOCIAL_SLACK_WEBHOOK", outreachCredentials.slackHook);
 
     const seen: CommunityHttpRequest[] = [];
-    const transport: CommunityHttpTransport = async req => {
+    const transport: CommunityHttpTransport = req => {
       seen.push(req);
-      if (req.url.includes("/webhooks/")) {
-        return {
-          status: 200,
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ id: "987654321098765432", channel_id: "111222333444555666", content: "Release v1 live" }),
-        };
-      }
-      if (req.url.startsWith("https://discord.com/api/v10/channels/") && req.method === "POST") {
-        return {
-          status: 200,
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ id: "987654321098765433", channel_id: "111222333444555666", content: "Discord bot post" }),
-        };
-      }
-      if (req.url.startsWith("https://discord.com/api/v10/channels/") && req.method === "GET") {
-        return {
-          status: 200,
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ id: "987654321098765433", channel_id: "111222333444555666", content: "Discord bot post" }),
-        };
-      }
-      if (req.url.startsWith("https://api.telegram.org/bot")) {
-        return {
-          status: 200,
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ ok: true, result: { message_id: 4242, chat: { id: -10099887766 }, text: "Telegram update" } }),
-        };
-      }
-      if (req.url === "https://slack.com/api/chat.postMessage") {
-        return {
-          status: 200,
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ ok: true, channel: "C0123456789", ts: "1760000000.000100" }),
-        };
-      }
-      return { status: 200, headers: { "x-slack-req-id": "req-abc123" }, body: "ok" };
+      return service.transport(req);
     };
 
     const discordWebhook = await publishCommunityBroadcast({
@@ -172,6 +138,9 @@ module t {
       body: "Slack webhook update",
       approvalFingerprint: communityContentHash({ channel: "slack", target: "general", body: "Slack webhook update" }),
     }, transport);
+    expect(seen.filter(r => r.method === "GET").map(r => r.url)).toEqual([
+      "https://discord.com/api/v10/channels/111222333444555666/messages/987654321098765433",
+    ]);
     expect(slackHook.state).toBe("confirmed");
     expect(slackHook.receipt).toMatch(/^slack:webhook:req-abc123:[a-f0-9]{24}$/u);
   });
@@ -221,17 +190,15 @@ module t {
   // spec/engine/index.md, "Story: Publish social posts"
   it("honors 429 Retry-After without auto-resending and marks uncertain network failures without leaking secrets", async () => {
     const fakeSlackToken = ["xoxb", "999888777666", "9998887776665", "supersecretneverleak"].join("-");
-    setEnv("AUTOGTM_SOCIAL_TELEGRAM_BOT_TOKEN", ["999888777", "AAH_supersecret_token_never_leak_999"].join(":"));
+    const service = await startOutreachEmulator();
+    onTestFinished(service.close);
+    setEnv("AUTOGTM_SOCIAL_TELEGRAM_BOT_TOKEN", outreachCredentials.telegram);
     setEnv("AUTOGTM_SOCIAL_SLACK_TOKEN", fakeSlackToken);
 
     let attempts = 0;
-    const rateLimitedTransport: CommunityHttpTransport = async () => {
+    const rateLimitedTransport: CommunityHttpTransport = req => {
       attempts++;
-      return {
-        status: 429,
-        headers: { "retry-after": "37" },
-        body: JSON.stringify({ ok: false, error_code: 429, parameters: { retry_after: 42 } }),
-      };
+      return service.transport(req);
     };
 
     const body = "Status notice";
@@ -245,6 +212,7 @@ module t {
     expect(limited).toMatchObject({ state: "rejected", rateLimited: true, retryAfterSeconds: 42 });
     expect(attempts).toBe(1);
     expect(JSON.stringify(limited)).not.toContain("supersecret");
+    expect(JSON.stringify(limited)).not.toContain(outreachCredentials.telegram);
 
     expect(parseRetryAfter("12")).toBe(12);
     expect(parseRetryAfter("Wed, 21 Oct 2026 07:28:00 GMT", Date.parse("Wed, 21 Oct 2026 07:27:00 GMT"))).toBe(60);
@@ -328,6 +296,48 @@ module t {
       expect(calls).toBe(1);
       expect(result.outcome.state).toBe("uncertain");
       expect(result.action.state.phase).toBe("Uncertain");
+    } finally {
+      w.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // spec/engine/index.md, "Only a local simulation may submit to the rehearsal service"
+  // spec/engine/index.md, "Story: Publish social posts"
+  it("confirms a simulated broadcast against a loopback message and refuses replay", async () => {
+    const service = await startOutreachEmulator();
+    onTestFinished(service.close);
+    const { dir, w } = setupWorkspace("discord");
+    try {
+      setEnv("AUTOGTM_SOCIAL_DISCORD_BOT_TOKEN", "private-operator-sentinel");
+      const id = "shared-1";
+      const target = "111222333444555666";
+      const body = "Workshop update";
+      const draft = w.run("demo-prod", "draft", {
+        id, accountId: "acc-1", channel: "discord", kind: "post", target, body,
+        source: "operator-brief", campaign: "nyc-launch", review: "Checked by Nubs", rights: "Original copy",
+      }) as { fingerprint: string };
+      const input = { id, fingerprint: draft.fingerprint };
+      w.run("demo-prod", "approve", { ...input, reviewer: "nubs" });
+      const actions = w.tables("demo-prod").actions;
+      setEnv("OUTREACH_BASE_URL", "https://remote.example");
+      await expect(broadcastCommunity(w, "demo-prod", input)).rejects.toThrow(/loopback/i);
+      expect(actions.get(id).state).toEqual({ phase: "Approved", attempts: 0 });
+      setEnv("OUTREACH_BASE_URL", service.origin);
+      const result = await broadcastCommunity(w, "demo-prod", input);
+      expect(result).toMatchObject({
+        simulated: true, outcome: { state: "confirmed", readbackVerified: true, messageId: "987654321098765432" },
+      });
+      expect(result.outcome.receipt).toMatch(/^sim-discord:bot:111222333444555666:987654321098765432:[a-f0-9]{12}$/u);
+      expect(actions.get(id)).toMatchObject({ state: { phase: "Confirmed" }, receipt: result.outcome.receipt });
+      const read = (message: string) => service.transport({
+        method: "GET", url: "https://discord.com/api/v10/channels/" + target + "/messages/" + message,
+        headers: { authorization: "Bot " + outreachCredentials.discord },
+      });
+      expect(JSON.parse((await read("987654321098765432")).body)).toMatchObject({ content: body, channel_id: target });
+      await expect(broadcastCommunity(w, "demo-prod", input)).rejects.toThrow(/unapproved|approve|reserved|confirmed/i);
+      expect((await read("987654321098765433")).status).toBe(404);
+      expect(JSON.stringify(result)).not.toMatch(/sentinel|discord-bot-fixture/);
     } finally {
       w.close();
       rmSync(dir, { recursive: true, force: true });

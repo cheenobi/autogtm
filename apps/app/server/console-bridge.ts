@@ -1,11 +1,14 @@
 import { execFile } from "node:child_process";
-import { createReadStream, existsSync, lstatSync, statSync } from "node:fs";
+import { createReadStream, lstatSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { Schema as S } from "effect";
 import {
   type AccountSummary,
   type AudienceSummary,
@@ -20,6 +23,11 @@ import {
   type ProviderCheck,
   type ProviderConnection,
   type ProviderSetting,
+  prospectingInput,
+  prospectingView,
+  prospectSocialInput,
+  prospectSocialItem,
+  prospectSocialQueue,
 } from "../src/console/types.ts";
 import {
   ID_PATTERN,
@@ -46,7 +54,6 @@ import {
 
 const execFileAsync = promisify(execFile);
 const MAX_BODY_BYTES = 64 * 1024;
-const LOOPBACK_ORIGIN = /^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d{1,5})?$/u;
 const LOOPBACK_HOST = /^(?:127\.0\.0\.1|localhost)(?::\d{1,5})?$/u;
 const LABEL_PATTERN = /^[^\p{Cc}]{1,320}$/u;
 
@@ -70,26 +77,17 @@ export function defaultEngineMainPath(): string {
   return fileURLToPath(new URL("../../../packages/engine/src/main.vibe", import.meta.url));
 }
 
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
 export function resolveConsoleDbPath(explicitPath?: string): string {
-  const candidates = [
-    explicitPath,
-    process.env.AUTOGTM_DB,
-    join((process.env.AUTOGTM_HOME?.trim() || "~/.autogtm").replace(/^~(?=\/|$)/u, homedir()), "simulation.sqlite"),
-  ];
-  for (const candidate of candidates) {
-    if (!candidate || !candidate.trim()) continue;
-    const resolved = resolve(candidate.trim());
-    if (!existsSync(resolved)) continue;
-    const info = lstatSync(resolved);
-    if (!info.isFile()) {
-      throw new ConsoleBridgeError(400, "AUTOGTM_DB must point to a regular SQLite file");
-    }
-    return resolved;
+  const home = (process.env.AUTOGTM_HOME?.trim() || "~/.autogtm").replace(/^~(?=\/|$)/u, homedir());
+  const candidate = explicitPath ?? process.env.AUTOGTM_DB ?? join(home, "simulation.sqlite");
+  const path = resolve(candidate.trim());
+  const info = lstatSync(path, { throwIfNoEntry: false });
+  if (!info) throw new ConsoleBridgeError(404, "SQLite ledger not found. Check the selected --db PATH or AUTOGTM_DB.");
+  if (!info.isFile()) {
+    throw new ConsoleBridgeError(400, "AUTOGTM_DB must point to a regular SQLite file");
   }
-  throw new ConsoleBridgeError(
-    404,
-    "No SQLite ledger found. Set AUTOGTM_DB or pass --db PATH (default checks ~/.autogtm/simulation.sqlite).",
-  );
+  return path;
 }
 
 function resolveVibelangRegisterUrl(): string {
@@ -110,17 +108,22 @@ function extractEngineErrorMessage(error: unknown): string {
   return "AutoGTM engine command failed";
 }
 
-async function runEngine(engineMainPath: string, args: readonly string[]): Promise<unknown> {
+async function runEngine(engineMainPath: string, args: readonly string[], input?: object): Promise<unknown> {
   const vibelangRegister = resolveVibelangRegisterUrl();
   try {
-    const { stdout } = await execFileAsync(
+    const execution = execFileAsync(
       process.execPath,
-      ["--import", vibelangRegister, engineMainPath, ...args],
+      ["--import", vibelangRegister, engineMainPath, ...args, ...(input ? ["-"] : [])],
       {
         encoding: "utf8",
         maxBuffer: 16 * 1024 * 1024,
       },
     );
+    const stdin = execution.child.stdin;
+    const [{ stdout }] = await Promise.all([
+      execution,
+      stdin && input ? pipeline(Readable.from([JSON.stringify(input)]), stdin) : undefined,
+    ]);
     const trimmed = stdout.trim();
     if (!trimmed) return {};
     return JSON.parse(trimmed);
@@ -430,16 +433,16 @@ function sendJson(res: ServerResponse, status: number, payload: unknown): void {
 
 function checkLoopbackHeaders(req: IncomingMessage, isMutation: boolean): void {
   const host = req.headers.host;
-  if (typeof host === "string" && host.length > 0 && !LOOPBACK_HOST.test(host)) {
+  if (!host || !LOOPBACK_HOST.test(host)) {
     throw new ConsoleBridgeError(403, "Console API accepts loopback Host headers only");
   }
-  if (!isMutation) return;
   const origin = req.headers.origin;
-  if (typeof origin === "string" && origin.length > 0 && !LOOPBACK_ORIGIN.test(origin)) {
-    throw new ConsoleBridgeError(403, "Console mutations accept loopback origins only");
+  if (origin !== undefined && origin !== "http://" + host) {
+    throw new ConsoleBridgeError(403, "Console requests must come from the same loopback origin");
   }
+  if (!isMutation) return;
   const contentType = req.headers["content-type"];
-  if (typeof contentType !== "string" || !contentType.toLowerCase().includes("application/json")) {
+  if (typeof contentType !== "string" || contentType.split(";")[0].trim().toLowerCase() !== "application/json") {
     throw new ConsoleBridgeError(415, "Console mutations require application/json");
   }
 }
@@ -654,11 +657,39 @@ function handleStaticGetRoute(
   return Promise.resolve(false);
 }
 
-export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridge {
-  const dbPath = resolve(options.dbPath);
-  if (!existsSync(dbPath) || !statSync(dbPath).isFile()) {
-    throw new ConsoleBridgeError(404, `SQLite ledger not found: ${dbPath}`);
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
+const prospectPath = /^\/api\/console\/products\/([^/]+)\/(prospecting|prospect-social)$/u;
+
+async function prospectOperation(
+  engineMainPath: string,
+  context: MetaBridgeContext,
+  route: RegExpExecArray,
+  body?: Record<string, unknown>,
+) {
+  const productId = decodeSegment(route[1], "product ID");
+  const { productIds, mode } = readWorkspaceMeta(context.dbPath);
+  if (!productIds.includes(productId)) throw new ConsoleBridgeError(404, "Unknown product");
+  const social = route[2] === "prospect-social";
+  const command = social ? "prospect-social" : "prospecting";
+  const args = [...context.dbArgs(mode.simulated), command, productId];
+  const schema = social ? prospectSocialInput : prospectingInput;
+  const parsed = body && S.decodeUnknownOption(schema, { onExcessProperty: "error" })(body);
+  if (parsed?._tag === "None") throw new ConsoleBridgeError(400, "Invalid local review operation");
+  const raw = await runEngine(engineMainPath, args, parsed?.value);
+  if (social && body) {
+    const item = S.decodeUnknownOption(prospectSocialItem)(raw);
+    if (item._tag !== "Some") throw new ConsoleBridgeError(502, "Refresh to check the social decision");
+    return { productId, item: item.value };
   }
+  const result = S.decodeUnknownOption(social ? prospectSocialQueue : prospectingView)(raw);
+  if (result._tag !== "Some" || result.value.productId !== productId || result.value.simulated !== mode.simulated) {
+    throw new ConsoleBridgeError(502, "Unexpected prospecting response. Check the selected ledger and refresh.");
+  }
+  return result.value;
+}
+
+export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridge {
+  const dbPath = resolveConsoleDbPath(options.dbPath);
   const mediaDir = options.mediaDir ? resolve(options.mediaDir) : null;
   const engineMainPath = options.engineMainPath ? resolve(options.engineMainPath) : defaultEngineMainPath();
   const skillsDir = options.skillsDir ? resolve(options.skillsDir) : undefined;
@@ -764,6 +795,11 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
     res: ServerResponse,
     pathname: string,
   ): Promise<boolean> => {
+    const route = prospectPath.exec(pathname);
+    if (route) {
+      sendJson(res, 200, await prospectOperation(engineMainPath, metaContext, route));
+      return true;
+    }
     if (
       await handleStaticGetRoute(dbPath, mediaDir, req, res, pathname, {
         getBootstrap,
@@ -792,6 +828,11 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
     pathname: string,
   ): Promise<boolean> => {
     const body = await readJsonBody(req);
+    const route = prospectPath.exec(pathname);
+    if (route) {
+      sendJson(res, 200, await enqueueMutation(() => prospectOperation(engineMainPath, metaContext, route, body)));
+      return true;
+    }
     const approveMatch = /^\/api\/console\/products\/([^/]+)\/drafts\/([^/]+)\/approve$/u.exec(pathname);
     if (approveMatch) {
       const productId = decodeSegment(approveMatch[1], "product ID");
@@ -859,16 +900,15 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
 
   const handleRequest = async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
     const rawUrl = req.url ?? "/";
-    const parsedUrl = new URL(rawUrl, "http://127.0.0.1");
-    if (!parsedUrl.pathname.startsWith("/api/console/")) return false;
+    if (!rawUrl.startsWith("/api/console/")) return false;
     const method = (req.method ?? "GET").toUpperCase();
     try {
       checkLoopbackHeaders(req, method === "POST");
       if (method === "GET" || method === "HEAD") {
-        return await handleGet(req, res, parsedUrl.pathname);
+        return await handleGet(req, res, rawUrl);
       }
       if (method === "POST") {
-        return await handlePost(req, res, parsedUrl.pathname);
+        return await handlePost(req, res, rawUrl);
       }
       sendJson(res, 405, { error: "Method not allowed" });
       return true;

@@ -28,16 +28,18 @@ receiptPattern: ^(?:https://(?:www\.)?linkedin\.com/(?:feed/update/urn:li:(?:act
 
 ## Safe Navigation, Inbox, Reply & Post Workflow
 
+Stay within the owner's instructions for `packet.productId`. Submit only the exact approved action after the operator confirms the preview. A draft or rehearsal ends before live submission.
+
 1. **Verify isolated Chrome profile & member identity:** Attach ONLY the product's isolated Chrome profile (`browserProfile.profileId`, `--user-data-dir=<profileDir>`, `singleAccountRequired: true`) and confirm exactly 1 signed-in LinkedIn profile or owned Page matching `packet.sender`. Never operate from an unowned, cross-product, or shared account.
 2. **Check safety gates first:** Pause immediately on LinkedIn login, email/SMS challenge, Arkose/CAPTCHA check, identity verification, or Sales Navigator/Premium checkout dialogs.
 3. **Member post workflow:**
    - Navigate to `https://www.linkedin.com/feed/` and click **Start a post**.
    - Attach ONLY the verified regular local file in `packet.media` if present (no symlinks, `<= 16252928` bytes, exact SHA-256).
    - Paste `packet.approvedCopy.body` verbatim matching `packet.contentSha256`.
-   - Visually verify visibility setting (Anyone / Connections), link preview (`peon.biz/join` or `ntwrk.party/join`), and formatting with the human operator.
+   - Check visibility (Anyone / Connections) and formatting with the human operator. If the approved copy contains a link, verify its preview leads to that exact project destination. Never add a link.
    - Click **Post** ONCE and copy the live activity/post permalink.
 4. **Inbox / comment reply workflow:**
-   - Observe incoming comments or opted-in messages read-only and ingest via `meta-network` `triage-ingest`.
+   - Read incoming comments or opted-in messages only within the owner's scope. Route any reply through this project's review process and wait for approval of the exact response.
    - Zero automated connection requests, zero cold InMail/DM sequences, zero profile scraping, and zero endorsement/comment bots.
 
 ## Conservative Pacing Budget
@@ -51,7 +53,7 @@ receiptPattern: ^(?:https://(?:www\.)?linkedin\.com/(?:feed/update/urn:li:(?:act
 
 - Explicitly disclose AI-assisted drafting/coordination when responding to inbound inquiries; the member owns and approves every word before posting.
 - Never run connection automation, automated profile visits, bulk messaging, or scraping of member directories/emails.
-- Focus LinkedIn distribution on the `career` (`peon.biz/join`) and `ntwrk` (`ntwrk.party/join`) doors for adults (18+) in NYC and SF.
+- Restrict distribution to the approved adult audience (18+) and markets for this project.
 - Honor every `STOP`, decline, or invitation refusal immediately and permanently.
 
 ## Hard CuaSafetyGates

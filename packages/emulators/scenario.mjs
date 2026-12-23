@@ -1,4 +1,5 @@
 // spec/engine/index.md, "Story: Rehearse the plan offline"
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -19,6 +20,7 @@ const commands = [
   "deliver", "lookup", "reconcile", "reply", "advance", "challenge", "resolve", "lease", "pause", "resume",
   "mail-verify", "mail-draft", "mail-send", "mail-poll", "mail-review",
   "board", "apollo-search", "apollo-match", "credits", "apollo-profile", "apollo-reconcile",
+  "prospecting", "apollo-companies", "prospect-social", "instantly", "prospect-sync",
   "simulate-publish", "social-metrics", "community-seed", "community-pull", "community-inbox",
   "community-link", "community-draft", "community-release", "ad-results", "paid-close", "allocation", "field-proof",
   "press-watch", "event-watch", "inbox-import", "visibility", "experiment", "opportunity", "opportunities", "agenda", "outcomes",
@@ -26,6 +28,7 @@ const commands = [
 ];
 const step = S.Struct({
   id: key, command: S.Literals(commands), input: S.optionalKey(S.Unknown), refusal: S.optionalKey(S.NonEmptyString),
+  observer: S.optionalKey(S.Literal(true)),
   expect: S.optionalKey(S.Record(S.NonEmptyString, S.Union([S.Boolean, S.String, S.Number, S.Null]))),
 });
 const read = S.decodeUnknownSync(S.Struct({
@@ -79,12 +82,35 @@ function expand(input, prior) {
   return Object.fromEntries(Object.entries(input).map(([key, value]) => [key, expand(value, prior)]));
 }
 
-async function invoke(product, command, input, home, env) {
+// spec/engine/index.md, "Share progress without delegating dispatch"
+function scenarioInput(command, input, prior) {
+  if (command !== "prospect-sync" || input?.op !== "import") return expand(input, prior);
+  const { snapshot, ...fields } = input;
+  assert.deepEqual(Object.keys(snapshot), ["$from"]);
+  assert.match(snapshot.$from, /^[a-z][a-z0-9-]{0,63}\.snapshot$/);
+  const handoff = lookup(prior, snapshot.$from);
+  assert.equal(handoff.format, "autogtm-prospect-1");
+  assert.equal(handoff.simulated, true);
+  return { ...expand(fields, prior), snapshot: handoff };
+}
+
+async function invoke(product, command, input, home, env, observer) {
   const program = join(root, "packages/engine/src/main.vibe");
   const register = import.meta.resolve("vibelang/register");
   const standalone = command === "create" || command === "board";
-  const args = ["--import", register, program, "--db", join(home, "rehearsal.sqlite"), command, ...(standalone ? [] : [product]), "-"];
+  if (observer) assert.ok(["create", "prospecting", "prospect-sync"].includes(command), "Use the observer only for progress handoffs");
+  const ledger = join(home, observer ? "observer.sqlite" : "rehearsal.sqlite");
+  const args = ["--import", register, program, "--db", ledger, command, ...(standalone ? [] : [product]), "-"];
   if (command === "create") assert.equal(input?.brief?.id, product);
+  if (command === "instantly") {
+    assert.equal(input?.simulated, true, "Use a simulated Instantly mailbox");
+    assert.ok(env.INSTANTLY_BASE_URL, "Start the shared Instantly mailbox");
+  }
+  if (command === "prospect-social") {
+    assert.notEqual(input?.op, "record", "Never record a live interaction in a rehearsal");
+    assert.ok(env.ENGAGEMENT_BASE_URL, "Start the shared social engagement service");
+  }
+  if (command === "apollo-companies") assert.ok(env.APOLLO_BASE_URL, "Start the shared Apollo service");
   if (command === "press-watch") assert.ok(input?.op === "refresh" && Array.isArray(input.feeds), "Use inline RSS or Atom");
   if (command === "deliver") assert.equal(input?.intent, "rehearse");
   assert.ok(!Object.hasOwn(input ?? {}, "path"), "Use in-memory records and local fixtures only");
@@ -149,13 +175,13 @@ async function runScenario(path) {
     env.PLAYWRIGHT_BROWSERS_PATH = process.env.PLAYWRIGHT_BROWSERS_PATH || chromium.executablePath().split(/[/\\]chromium-\d+[/\\]/)[0];
     const prior = Object.create(null);
     const results = [];
-    for (const { command, id, input, expect, refusal } of steps) {
+    for (const { command, id, input, expect, refusal, observer } of steps) {
       assert.ok(!Object.hasOwn(prior, id), "Duplicate step " + id);
       assert.ok(!refusal || !expect, "Check either a refusal or a result");
       if (command === "event-watch") assert.deepEqual(input, { $fixture: "launch/event-watch.json" }, "Use the saved event calendar");
-      const value = expand(input ?? {}, prior);
+      const value = scenarioInput(command, input ?? {}, prior);
       const path = command === "work" ? home : [home, "/usr/local/bin", "/usr/bin", "/bin"].join(delimiter);
-      const result = await invoke(product, command, value, home, { ...env, PATH: path });
+      const result = await invoke(product, command, value, home, { ...env, PATH: path }, observer);
       const observations = {};
       if (refusal) {
         assert.ok(result.error?.includes(refusal), id + " unexpected refusal or success " + (result.error ?? ""));
@@ -168,7 +194,7 @@ async function runScenario(path) {
         }
       }
       prior[id] = result.output;
-      results.push({ id, command, state: refusal ? "refused" : "accepted", observations });
+      results.push({ id, command, ...(observer ? { observer } : {}), state: refusal ? "refused" : "accepted", observations });
     }
     return { synthetic: true, product, steps: results.length, results };
   } finally {

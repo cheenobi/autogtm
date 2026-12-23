@@ -7,6 +7,7 @@
     "*.css"
   ],
   "exports": {
+    ".": "./src/Input.tsx",
     "./tokens.json": "./tokens.json",
     "./tokens.css": "./generated/tokens.css",
     "./theme.css": "./generated/theme.css"
@@ -15,8 +16,12 @@
     "build": "spec tokens build",
     "check": "spec tokens check"
   },
+  "dependencies": {
+    "react": "catalog:"
+  },
   "devDependencies": {
+    "@types/react": "catalog:",
     "tailwindcss": "catalog:",
-    "vibestack": "https://github.com/lalalune/vibestack/releases/download/v0.7.0/vibestack-0.7.0.tgz"
+    "vibestack": "https://github.com/lalalune/vibestack/releases/download/v0.7.1/vibestack-0.7.1.tgz"
   }
 }

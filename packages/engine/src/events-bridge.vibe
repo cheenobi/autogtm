@@ -4,6 +4,7 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 module impl {
   import { Schema as S } from "effect";
+  import { outreachCredentials, outreachTransport, startOutreachEmulator } from "../../emulators/.shared/emulators/gtm/api/outreach-emulator.vibe";
   import { active } from "./authority.vibe";
   import { type CommunityHttpRequest, type CommunityHttpResponse, type CommunityHttpTransport } from "./community-channels.vibe";
   import { isSuppressed } from "./contacts.vibe";
@@ -342,6 +343,15 @@ module impl {
     return raw;
   }
 
+  // spec/engine/index.md, "Only a local simulation may submit to the rehearsal service"
+  async function simulatedTransport(request: EventsHttpRequest): Promise<EventsHttpResponse> {
+    const origin = process.env.OUTREACH_BASE_URL;
+    if (origin !== undefined) return outreachTransport(origin)(request);
+    const service = await startOutreachEmulator();
+    try { return await service.transport(request); }
+    finally { await service.close(); }
+  }
+
   function filterCandidates(
     tables: Tables,
     productId: string,
@@ -611,9 +621,7 @@ module impl {
     if (input.snapshot !== undefined) {
       payload = input.snapshot;
     } else {
-      requireThat(!workspace.simulated || transport !== undefined,
-        "Simulated workspaces require an offline snapshot or injected transport for event discovery");
-      const http = transport ?? defaultTransport;
+      const http = transport ?? (workspace.simulated ? simulatedTransport : defaultTransport);
       if (input.provider === "luma") {
         if (input.publicCalendar && input.calendarId) {
           source = "luma-public-calendar";
@@ -624,7 +632,7 @@ module impl {
           payload = JSON.parse(response.body);
         } else {
           source = "luma-api";
-          const token = readEnvToken("AUTOGTM_EVENTS_LUMA_TOKEN");
+          const token = workspace.simulated ? outreachCredentials.luma : readEnvToken("AUTOGTM_EVENTS_LUMA_TOKEN");
           requireThat(token, "Configure AUTOGTM_EVENTS_LUMA_TOKEN or use publicCalendar + calendarId");
           const query = input.calendarId ? "?calendar_api_id=" + encodeURIComponent(input.calendarId) : "";
           const response = await http({
@@ -639,7 +647,7 @@ module impl {
         }
       } else {
         source = "eventbrite-api";
-        const token = readEnvToken("AUTOGTM_EVENTS_EVENTBRITE_TOKEN");
+        const token = workspace.simulated ? outreachCredentials.eventbrite : readEnvToken("AUTOGTM_EVENTS_EVENTBRITE_TOKEN");
         requireThat(token, "Configure AUTOGTM_EVENTS_EVENTBRITE_TOKEN");
         requireThat(input.organizationId || input.eventId,
           "Provide organizationId or eventId for Eventbrite API discovery");
@@ -675,6 +683,7 @@ module impl {
       op: "discover" as const,
       provider: input.provider,
       source,
+      simulated: workspace.simulated,
       readOnly: true as const,
       authorizesRelease: false as const,
       scanned: candidates.length,

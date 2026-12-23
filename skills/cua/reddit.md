@@ -29,6 +29,8 @@ receiptPattern: ^(?:https://(?:www\.|old\.)?reddit\.com/r/[A-Za-z0-9_]{2,21}/com
 
 ## Safe Navigation, Inbox, Reply & Post Workflow
 
+Stay within the owner's instructions for `packet.productId`. Submit only the exact approved action after the operator confirms the preview. A draft or rehearsal ends before live submission.
+
 1. **Verify isolated Chrome profile, account & subreddit rules:** Attach ONLY the product's isolated Chrome profile (`browserProfile.profileId`, `--user-data-dir=<profileDir>`, `singleAccountRequired: true`), confirm exactly 1 signed-in Reddit username matching `packet.sender`, AND confirm the target subreddit `r/<sub_name>` is explicitly allowlisted and its sidebar self-promotion rules permit the post or reply. Never share profiles across products.
 2. **Check safety gates first:** Pause immediately on Reddit login, 2FA, reCAPTCHA/Turnstile, rate-limit timer ("you are doing that too much"), or Reddit Premium/Gold payment dialogs.
 3. **Post / reply workflow:**
@@ -39,7 +41,7 @@ receiptPattern: ^(?:https://(?:www\.|old\.)?reddit\.com/r/[A-Za-z0-9_]{2,21}/com
    - Visually verify disclosure, formatting, and subreddit fit with the human operator.
    - Click **Post** / **Comment** ONCE and capture the live permalink or `t3_<id>`.
 4. **Inbox triage workflow:**
-   - Observe replies in `https://www.reddit.com/message/inbox` read-only and ingest into `meta-network` `triage-ingest`.
+   - Read replies in `https://www.reddit.com/message/inbox` only within the owner's scope. Return any proposed response to this project's review queue before replying.
    - Never cold-DM Reddit users who did not ask for a link or invite.
 
 ## Conservative Pacing Budget
@@ -51,7 +53,7 @@ receiptPattern: ^(?:https://(?:www\.|old\.)?reddit\.com/r/[A-Za-z0-9_]{2,21}/com
 
 ## AI Disclosure & Non-Spam Norms
 
-- Always disclose affiliation transparently (e.g., building/hosting The Network, AI-assisted operator support) and lead with genuine local usefulness (NYC / SF public events, honest answers) before any link.
+- Disclose the actual project affiliation and AI assistance. Answer the thread's question directly. Include a link only when the subreddit permits it and the exact project destination appears in the approved copy.
 - Zero cross-posting blasts across multiple subreddits, zero vote manipulation or astroturfing, zero unsolicited chat/DM spam, zero scraping of user histories into shadow profiles.
 - Adults (18+) only; respect every subreddit rule and abstain when moderator permission is unclear.
 - Honor every `STOP` or negative reply immediately and permanently.

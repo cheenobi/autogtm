@@ -5,7 +5,7 @@ is [AGENTS.md](AGENTS.md); the stages of
 `pnpm check` are [below](#stages-of-pnpm-check).
 
 Paths under `packages/vibestack/`, `examples/`, `template/`, and `selftest/` name
-files of the [vibestack repository](https://github.com/lalalune/vibestack), which
+files of the [vibestack repository](https://github.com/SlopDotCash/vibestack), which
 the installed package does not ship. There, "the order example" is
 `examples/order/spec/index.md` and "the tracker example" is
 `examples/dashboard/spec/tracker.md`. In the starter template (`template/`),
@@ -166,7 +166,8 @@ the first word of its info string is `quint`.
 ### Writing a rule in controlled English
 
 A `rules` block can describe a complete machine. Keep a declaration on
-one line or indent its continuation. End the declaration with a period.
+one line or indent its continuation, including any extra parameter lines
+in a `Check` or `Compute` signature. End the declaration with a period.
 The compiler keeps every line in place, generates Quint in memory and
 passes that model through the usual type, simulation and proof checks.
 The rule heading remains its review key. Use one source language per heading.
@@ -192,6 +193,11 @@ match. The collection and type rules below still apply. Arithmetic uses
 `plus`, `minus`, `times`, `divided by` and `modulo`. Use parentheses to make
 the order explicit. The existing `always`, `step`, `law`, `sometimes` and
 `leadsTo` name conventions select what the checker runs.
+
+Write `x is equal to not(y)` for equality to a negation. The shorter
+`x is not(y)` means inequality. In a parameter or field declaration,
+`copy of Order` names a value called `copy` of type `Order`. Inside a
+record update, `copy of o` copies the fields of `o`.
 
 For a legacy file run `pnpm exec vibestack english spec/index.md`.
 It prints a translated copy only after each translated block lowers to
@@ -1201,6 +1207,12 @@ with its `gen/`:
 
 The `traces` stage runs the real application against each state machine's
 spec, in the package whose code it is, with the events the simulator found.
+When the simulator evaluated a guard without taking its transition, the
+planner can also try the event if the guard supplied every argument,
+including the sender when required. The planner tries missing transitions
+from new states reached by a saved journey within the depth limit. It
+reserves space for distinct refusals before repeating a refusal in another
+state. Only a run through the driver counts toward accepted or refused coverage.
 `gen/<name>.ts` is the oracle; the application is reached three ways:
 
 | | Is | Runs |

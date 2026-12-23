@@ -45,6 +45,7 @@ module impl {
     "",
     "With PRODUCT",
     "  Owner     setup  answers",
+    "  Prospects prospecting  prospecting-tools  apollo-companies  prospect-social  instantly  prospect-sync",
     "  Plan      record-plan  audiences  plan  replan  cycle  agenda  outcomes  experiment  allocation",
     "            paid-close  economics  growth",
     "  Research  research  research-history  research-review  discovery  market-map  market-run",
@@ -222,6 +223,30 @@ module impl {
     });
   }
 
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  async function prospectCommand(command:string, first:string|undefined, second:string|undefined,
+    db:string|undefined, out:string|undefined, live:boolean|undefined) {
+    const file = ledgerFile(db, live);
+    const key = productOf(command, first);
+    const tools = command === "prospecting-tools";
+    const privateFile = second?.startsWith("@") && second.length > 1 ? second.slice(1) : undefined;
+    requireThat(existsSync(file) && out === undefined && (second === undefined || !tools && (second === "-" || privateFile)),
+      "Select one existing ledger and project. Use an owner-only @file or stdin for a local command, without --out");
+    const { privateJson } = await import("./private-input.vibe");
+    const value = privateFile ? privateJson(privateFile, 1048576, "Supply a private JSON file of up to 1 MiB") :
+      second === "-" ? json(second) : {};
+    const workspace = new Workspace(file, !live, undefined, "review");
+    try {
+      workspace.tables(key);
+      if (tools) return await (await import("./prospecting-tools.vibe")).serveProspecting(workspace, key);
+      if (command === "prospect-sync") return (await import("./prospect-sync.vibe")).prospectSync(workspace, key, value);
+      if (command === "prospect-social") return await (await import("./prospect-social.vibe")).prospectSocial(workspace, key, value);
+      if (command === "instantly") return await (await import("./instantly.vibe")).instantly(workspace, key, value);
+      if (command === "apollo-companies") return await (await import("./apollo-companies.vibe")).apolloCompanies(workspace, key, value);
+      return (await import("./prospecting.vibe")).prospecting(workspace, key, value);
+    } finally { workspace.close(); }
+  }
+
   async function execute(args: string[]) {
     const { values, positionals } = parseArgs({ args, allowPositionals:true, options:{
       live:{type:"boolean"}, db:{type:"string"}, out:{type:"string"}, help:{type:"boolean", short:"h"},
@@ -231,6 +256,11 @@ module impl {
     if (!command || values.help || command === "help") return help;
     requireThat(positionals.length <= 3, "Too many arguments. Pass one JSON object or @file.");
     switch (command) {
+      // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+      case "prospecting": case "prospecting-tools": case "apollo-companies":
+      case "prospect-social": case "instantly": case "prospect-sync": {
+        return prospectCommand(command, first, second, db, out, live);
+      }
       // spec/engine/index.md, "Story: Coordinate parallel agents"
       // spec/engine/index.md, "Offline commands open no ledger and grant nothing"
       case "plan-tools": case "plan-tools-http": {

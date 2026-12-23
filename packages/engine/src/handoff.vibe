@@ -17,6 +17,8 @@ module impl {
   import { label, prototype, stamp } from "./html-kit.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import { opportunityBinding } from "./opportunities.vibe";
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  import { socialCapacity } from "./prospect-wave.vibe";
   import { id, type Action } from "./records.vibe";
   import { currentBrief } from "./revisions.vibe";
   import { requireList } from "./unsubscribe.vibe";
@@ -116,13 +118,15 @@ module impl {
       const used = tables.actions.list().filter(other => other.packet.id !== packet.id && counted(other)
         && (reserved(other) || Math.floor((other.reservedAt ?? 0) / day) === Math.floor(at / day)));
       const onAccount = used.filter(other => other.packet.accountId === account.id);
-      requireThat(!onAccount.some(reserved) && onAccount.length < account.dailyCap, "Another claim or a revised account cap blocks review");
+      const social = socialCapacity(tables, at, account.id);
+      const sent = onAccount.length + social.onAccount;
+      requireThat(!onAccount.some(reserved) && !social.pending && sent < account.dailyCap, "Another claim or a revised account cap blocks review");
       if (packet.contactId) {
         requireThat(tables.permissions.find(packet.contactId), "Require a current operator permission review");
-        requireThat(outreachSendable(contactSafetyEligible(false, false, false, product.paused), used.filter(other => other.packet.contactId || other.packet.community).length,
+        requireThat(outreachSendable(contactSafetyEligible(false, false, false, product.paused), used.filter(other => other.packet.contactId || other.packet.community).length + social.total,
           product.limits.sends), "Outreach capacity has changed");
         safe("Check current contact permission, suppression, local time and sender safety",
-          () => checkRecipient(tables, row, at, onAccount.length, account.dailyCap));
+          () => checkRecipient(tables, row, at, sent, account.dailyCap));
       }
       safe("Review campaign, opportunity and creative evidence again", () => {
         requireCampaignEvidence(tables, packet, at);

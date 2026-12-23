@@ -1,3 +1,4 @@
+import { prospectSyncObserver } from "./prospect-sync-role.vibe";
 import { pageReelStorage } from "./page-reel-store.vibe";
 import { paidReceiptStore } from "./ad-binding.vibe";
 import { paidEvidenceStore } from "./paid-guard.vibe";
@@ -102,7 +103,7 @@ export const draft = S.Struct({
 export const communityBinding = S.Struct({ key:id, digest:id, fingerprint:id, transport:label });
 const replaces = struct({ id, fingerprint: id, cancellationHash: id });
 const actionHistorySchema = S.Array(S.Struct({ at: amount, reason: label, hash: id }));
-const packet = S.Struct({ ...draft.fields, unsubscribe:opt(label), fitHash:opt(id), replaces:opt(replaces), community:opt(communityBinding), briefHash:opt(id), opportunityHash:opt(id), productId: id, sender: label, target: label, accountHash:id, assetHash:opt(id) });
+const packet = S.Struct({ ...draft.fields, prospectHash:opt(digest), prospectEmployer:opt(digest), unsubscribe:opt(label), fitHash:opt(id), replaces:opt(replaces), community:opt(communityBinding), briefHash:opt(id), opportunityHash:opt(id), productId: id, sender: label, target: label, accountHash:id, assetHash:opt(id) });
 const dispatch = struct({ phase: S.Literals(["Draft", "Approved", "Reserved", "Uncertain", "Confirmed", "Cancelled"]), attempts: amount });
 const metrics = struct({ spentCents: amount, impressions: amount, clicks: amount });
 export const performance = S.Struct({ actionId:id, observed:amount, evidence:text, ...metrics.fields });
@@ -139,6 +140,12 @@ const action = S.Struct({
 export type Action = typeof action.Type;
 export const replyInput = S.Struct({
   id, actionId: id, from: label, body: text, subject: opt(label), headers: opt(S.Record(S.String, S.String)),
+});
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+export const mailSignal = S.Literals(["stop", "report", "bounce", "decline", "minor"]);
+export const mailReview = S.Struct({
+  id:digest, actionDigest:digest,
+  reason:S.Union([mailSignal,S.Literals(["unresolved-parent","invalid-ancestry","ambiguous-envelope","unreadable"])]),
 });
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 export const inboxCredit = "owner reply credited";
@@ -302,8 +309,45 @@ function captureStore(store: Ledger, scope: string) {
   };
 }
 
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
+const points = amount.check(S.isLessThanOrEqualTo(100));
+const calendarDay = S.String.check(S.isPattern(/^\d{4}-\d{2}-\d{2}$/u), S.makeFilter(value => {
+  const time = Date.parse(value);
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
+}));
+const reviewed = { reviewer: personAlias, at: amount };
+export const segmentFields = {
+  id, name: label, problem: label, roles: S.Array(label).check(S.isBetweenLength(1, 8)), pitch: label, ask: label, evidence: label,
+};
+export const segmentDecision = S.Literals(["approved", "focused", "disabled"]);
+export const companyFields = {
+  domain: label, name: label, segment: id, status: S.Literals(["prospect", "relationship", "excluded"]),
+  value: points, urgency: points, evidence: label,
+};
+export const buyerFields = {
+  contactId: id, domain: label, authority: S.Literals(["buyer", "approver", "champion", "user", "blocker", "contributor"]), evidence: label,
+};
+export const signalFields = {
+  domain: label, kind: S.Literals(["hiring", "funding", "competitor", "inbound", "engagement", "event", "change", "referral", "visit"]),
+  source: label, observedOn: calendarDay, evidence: label,
+};
+export const followupFields = {
+  contactId: id, owner: personAlias, due: calendarDay, next: label, status: S.Literals(["open", "done"]),
+};
+const prospectSegment = S.Struct({
+  ...segmentFields, ...reviewed, status: S.Union([S.Literal("proposed"), segmentDecision]), briefHash: digest, revision: amount,
+});
+
 export function collections(store: Ledger, scope: string) {
   return {
+    prospectObserver: () => prospectSyncObserver(store, scope),
+    prospectSocial: <T>(schema: S.Decoder<T>) => store.collection(scope, "prospect-social", schema),
+    prospectSocialHistory: store.collection(scope, "prospect-social-history", S.Struct({ accountId: id, at: amount, receipt: digest })),
+    prospectSegments: store.collection(scope, "prospect-segment", prospectSegment),
+    prospectCompanies: store.collection(scope, "prospect-company", S.Struct({ ...companyFields, ...reviewed })),
+    prospectBuyers: store.collection(scope, "prospect-buyer", S.Struct({ ...buyerFields, ...reviewed })),
+    prospectSignals: store.collection(scope, "prospect-signal", S.Struct({ ...signalFields, ...reviewed, key: digest })),
+    prospectFollowups: store.collection(scope, "prospect-followup", S.Struct({ ...followupFields, ...reviewed })),
     mode: store.collection("workspace", "mode", clock),
     products: store.collection("workspace", "product", product),
     revisions: store.collection(scope,"brief-revision",S.Struct({ brief, version:id, revision:amount, reviewer:label, reason:text, at:amount })),
@@ -336,6 +380,11 @@ export function collections(store: Ledger, scope: string) {
     ).all(scope, key)),
     mail: store.collection(scope, "mail", S.Struct({ actionId:id, fingerprint:id, messageId:text, digest:id, created:amount,
       threadId:opt(label), draftId:opt(label), draftMessageId:opt(label) })),
+    // spec/engine/index.md, "Reconcile a mailbox within its project"
+    mailReviews: store.collection(scope, "mail-review", mailReview),
+    gmailReads: store.collection(scope, "gmail-read", S.Struct({
+      binding:digest, checkedAt:amount, lastReadAt:S.NullOr(amount), failed:flag,
+    })),
     inboxMessages: store.collection(scope, "inbox-message", ownerMessage),
     replies: store.collection(scope, "reply", reply),
     // spec/engine/index.md, "Count an owner export only on the confirmed conversation"
@@ -393,7 +442,7 @@ export function collections(store: Ledger, scope: string) {
     attestations: store.collection(scope, "attestation", S.Struct({ url: text, observedOn: label, claim: text, reviewer: label, note: text, at: amount })),
     // spec/engine/index.md, "Story: Research markets"
     research: store.collection(scope, "research", observation),
-    evidenceSequence(collection: "attestation" | "capture" | "permission", key: string) {
+    evidenceSequence(collection: "attestation" | "capture" | "permission" | "prospect-company" | "prospect-buyer", key: string) {
       const latest = store.db.prepare("SELECT coalesce(max(seq), 0) AS seq FROM events WHERE scope=? AND collection=? AND key=?");
       return decode(checkpointSchema, latest.get(scope, collection, key)).seq;
     },
@@ -430,6 +479,12 @@ export function collections(store: Ledger, scope: string) {
     analyticsSources: store.collection(scope, "analytics-source", analyticsSource),
     analyticsCounts: store.collection(scope, "analytics-counts", analyticsCounts),
     analyticsSeen: store.collection(scope, "analytics-seen", S.Literal(true)),
+    // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+    instantlyInbox: store.collection(scope, "instantly-scan", S.Struct({
+      accountId:id, scope:digest, binding:digest, failed:flag, reading:opt(digest), checkedAt:amount, lastReadAt:S.NullOr(amount),
+      entries:S.Array(S.Struct({ key:digest, thread:digest, digest, safety:flag, reviewed:flag,
+        suppression:opt(S.Struct({ commitment:digest, reviewerHash:digest, proof:digest })) })),
+    })),
   };
 }
 export type Tables = ReturnType<typeof collections>;

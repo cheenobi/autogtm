@@ -4,6 +4,7 @@ import { ConnectionsDrawer } from "./ConnectionsDrawer.tsx";
 import { compactPath, formatTimestamp } from "./format.ts";
 import { MetaCuaPanel } from "./MetaCuaPanel.tsx";
 import { OverviewTasksPanel } from "./OverviewTasksPanel.tsx";
+import { ProspectingPanel } from "./ProspectingPanel.tsx";
 import {
   type ConsoleBootstrap,
   type ConsoleClient,
@@ -14,6 +15,8 @@ import {
   type MetaTriageItem,
   type PortfolioSummary,
   type ProductDetail,
+  type ProspectingInput,
+  type ProspectingView,
 } from "./types.ts";
 import { VideoScreeningPanel } from "./VideoScreeningPanel.tsx";
 
@@ -25,7 +28,31 @@ const SAFETY_REASONS = [
   "Rehearsal safety check",
 ] as const;
 
-type ConsoleTab = "approvals" | "video" | "overview" | "meta";
+type ConsoleTab = "approvals" | "video" | "overview" | "meta" | "prospecting";
+
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
+function useProspecting(client: ConsoleClient, setBusyKey: (value: string | null) => void) {
+  const [view, setView] = useState<ProspectingView | null>(null);
+  const [error, setError] = useState("");
+  const sync = async (detail: ProductDetail, input?: ProspectingInput) => {
+    setBusyKey("prospecting");
+    setError("");
+    try {
+      const result = await (input ? client.updateProspecting?.(detail.productId, input) : client.loadProspecting?.(detail.productId));
+      if (!result || result.productId !== detail.productId || result.simulated !== detail.mode.simulated) {
+        throw new Error("Check the selected project and ledger mode.");
+      }
+      setView(result);
+    } catch (reason) {
+      if (!input) setView(null);
+      setError(reason instanceof Error ? reason.message : "The local pipeline was unavailable.");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+  const socialBusy = (saving: boolean) => setBusyKey(saving ? "prospect-social" : null);
+  return { client, view, error, sync, socialBusy };
+}
 
 function fallbackMetaSnapshot(productId: string): MetaCuaSnapshot {
   return {
@@ -319,6 +346,7 @@ function PortfolioSwitcher({
 
 function ConsoleViewTabs({
   detail,
+  prospecting,
   activeTab,
   pendingDraftCount,
   pendingTriageCount,
@@ -336,6 +364,7 @@ function ConsoleViewTabs({
   onGenerateMetaHandoffLink,
 }: {
   detail: ProductDetail;
+  prospecting: ReturnType<typeof useProspecting>;
   activeTab: ConsoleTab;
   pendingDraftCount: number;
   pendingTriageCount: number;
@@ -400,6 +429,21 @@ function ConsoleViewTabs({
           </button>
           <button
             type="button"
+            data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"'
+            data-quint="prospectDecision"
+            aria-pressed={activeTab === "prospecting"}
+            disabled={busyKey !== null}
+            onClick={() => { onTabChange("prospecting"); void prospecting.sync(detail); }}
+            className={
+              activeTab === "prospecting"
+                ? "rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm"
+                : "rounded-md border border-border bg-card px-4 py-2 text-xs font-medium text-foreground hover:bg-accent"
+            }
+          >
+            Prospecting
+          </button>
+          <button
+            type="button"
             data-story='spec/app/index.md, "Story: Browse the workspace"'
             data-quint="open"
             onClick={() => onTabChange("meta")}
@@ -452,6 +496,20 @@ function ConsoleViewTabs({
       ) : null}
 
       {activeTab === "overview" ? <OverviewTasksPanel detail={detail} /> : null}
+
+      {activeTab === "prospecting" ? (
+        <ProspectingPanel
+          key={detail.productId}
+          detail={detail}
+          client={prospecting.client}
+          reviewer={reviewer}
+          view={prospecting.view?.productId === detail.productId ? prospecting.view : null}
+          error={prospecting.error}
+          busy={busyKey !== null}
+          onSocialBusy={prospecting.socialBusy}
+          onSync={(input) => void prospecting.sync(detail, input)}
+        />
+      ) : null}
 
       {activeTab === "meta" ? (
         <MetaCuaPanel
@@ -625,6 +683,7 @@ export function OperatorConsole({
   const [safetyReason, setSafetyReason] = useState<string>(SAFETY_REASONS[0]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const prospecting = useProspecting(client, setBusyKey);
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
   const isLocked = Boolean(bootstrap.lockdown?.locked);
@@ -646,6 +705,7 @@ export function OperatorConsole({
       setDetail(nextDetail);
       setSelectedDraftId(nextDetail.drafts[0]?.id ?? null);
       setHighlightedAssetId(null);
+      if (activeTab === "prospecting") await prospecting.sync(nextDetail);
       if (
         (nextDetail.drafts.length === 0 && activeTab === "approvals") ||
         (nextDetail.assets.length === 0 && activeTab === "video")
@@ -670,6 +730,7 @@ export function OperatorConsole({
         const nextDetail = await client.loadProduct(targetId);
         setActiveProductId(targetId);
         setDetail(nextDetail);
+        if (activeTab === "prospecting") await prospecting.sync(nextDetail);
       }
       setNotice({ tone: "ok", text: "Ledger refreshed from SQLite" });
     } catch (error) {
@@ -710,12 +771,7 @@ export function OperatorConsole({
   };
 
   const { handleApproveMetaTriage, handleDismissMetaTriage, handleGenerateMetaHandoffLink } = createMetaCuaHandlers({
-    activeProductId,
-    reviewer,
-    client,
-    setBusyKey,
-    setNotice,
-    applyMutationResult,
+    activeProductId, reviewer, client, setBusyKey, setNotice, applyMutationResult,
   });
 
   const handleApproveDraft = async (draft: DraftAction) => {
@@ -755,6 +811,7 @@ export function OperatorConsole({
       const result = isPaused
         ? await client.resumeProduct(activeProductId, safetyReason)
         : await client.pauseProduct(activeProductId, safetyReason);
+      if (activeTab === "prospecting") await prospecting.sync(result.detail);
       applyMutationResult(
         result,
         isPaused ? `Resumed ${activeProductId}` : `Paused ${activeProductId} in ledger`,
@@ -774,6 +831,7 @@ export function OperatorConsole({
       const result = isLocked
         ? await client.unlockWorkspace(safetyReason, reviewer)
         : await client.lockdownWorkspace(safetyReason, reviewer);
+      if (activeTab === "prospecting") await prospecting.sync(result.detail);
       applyMutationResult(
         result,
         isLocked ? "Workspace lockdown lifted" : "Global workspace lockdown engaged",
@@ -827,6 +885,7 @@ export function OperatorConsole({
         {detail ? (
           <ConsoleViewTabs
             detail={detail}
+            prospecting={prospecting}
             activeTab={activeTab}
             pendingDraftCount={pendingDraftCount}
             pendingTriageCount={pendingTriageCount}
