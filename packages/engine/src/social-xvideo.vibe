@@ -109,6 +109,14 @@ module impl {
         const held = previous ?? receipt;
         return {state:"uncertain",text:error.message,...(held ? {receipt:held} : {})};
       }
+      // spec/engine/index.md, "X refuses a duplicate post without challenging the account"
+      if (error instanceof SocialFailure && error.state === "rejected" && attempted && receipt?.startsWith("upload:x:uncertain:")) {
+        return {
+          state:"rejected",refused:true,text:error.message,
+          ...(error.retryAfterSeconds !== undefined ? {retryAfterSeconds:error.retryAfterSeconds} : {}),
+          ...(error.retryAfterAt !== undefined ? {retryAfterAt:error.retryAfterAt} : {}),
+        };
+      }
       const text = attempted ? (receipt?.startsWith("upload:x:check:") ? reviewPost : uncertain) : manual;
       return {state:"uncertain",text,...(receipt ? {receipt} : {})};
     }

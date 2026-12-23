@@ -110,7 +110,7 @@ module impl {
   function bearer(channel: SocialChannel, local?: string) {
     if (local) return "Bearer rehearsal-" + channel;
     const token = process.env["AUTOGTM_SOCIAL_" + channel.toUpperCase() + "_TOKEN"];
-    if (!token || token.length > 8192 || !/^[A-Za-z0-9._~+/-]+=*$/.test(token)) {
+    if (!token || token.length > 8192 || !/^[A-Za-z0-9._~+/!-]+=*$/.test(token)) {
       throw new SocialFailure("takeover", "Configure the provider's user or Page access token.");
     }
     return "Bearer " + token;

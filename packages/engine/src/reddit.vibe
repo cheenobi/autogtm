@@ -106,8 +106,6 @@ module impl {
       id,
       fingerprint: sha256Hex,
       approvedSubreddits: S.Array(S.NonEmptyString.check(S.isTrimmed(), S.isMaxLength(32))).check(S.isBetweenLength(1, 50)),
-      kind: S.optionalKey(S.Literals(["self", "link"])),
-      url: S.optionalKey(S.NonEmptyString.check(S.isTrimmed(), S.isMaxLength(2048))),
       reviewer: S.optionalKey(label),
     }),
     S.Struct({
@@ -594,9 +592,13 @@ module impl {
     const allowed = new Set(input.approvedSubreddits.map(item => normalizeSubreddit(item).toLowerCase()));
     requireThat(allowed.has(subreddit.toLowerCase()), "Subreddit r/" + subreddit + " is not in approvedSubreddits");
     requireThat(!redditSuppressed(tables, subreddit), "Global STOP or subreddit suppression blocks Reddit post");
-    const title = packet.subject ?? packet.body.split(/\r?\n/u, 1)[0].slice(0, 300);
-    const kind = input.kind ?? (input.url ? "link" : "self");
-    const postUrl = input.url ?? packet.link;
+    // spec/engine/index.md, "A post publishes only when approved, authorized, healthy, due and unpaused"
+    requireThat(!packet.asset && !packet.imageUrl && !packet.videoUrl,
+      "Reddit submit sends only the approved title and text. Post approved media through a supervised handoff.");
+    const title = packet.subject ?? packet.body.split(/\r?\n/u, 1)[0].slice(0, 300).trim();
+    requireThat(title.length <= 300, "Reddit titles hold 300 characters. Draft a shorter subject.");
+    requireThat(!unsafeCopy.test(title) && !unsafeCopy.test(packet.body), "Reddit copy contains disallowed secrets or bidi controls.");
+    if (!workspace.simulated || transport) redditUserAgent();
     const token = randomUUID();
     const claimed = workspace.store.transaction(() => {
       const at = workspace.now();
@@ -618,16 +620,16 @@ module impl {
     } else {
       const approvalFingerprint = redditPostFingerprint({
         subreddit,
-        kind,
+        kind: "self",
         title,
-        ...(kind === "self" ? { text: packet.body } : { url: postUrl }),
+        text: packet.body,
       });
       outcome = await submitRedditPost({
         subreddit,
         approvedSubreddits: input.approvedSubreddits,
-        kind,
+        kind: "self",
         title,
-        ...(kind === "self" ? { text: packet.body } : { url: postUrl }),
+        text: packet.body,
         approvalFingerprint,
         stopped: false,
         suppressed: false,

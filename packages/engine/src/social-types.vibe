@@ -27,6 +27,7 @@ export interface SocialOutcome {
   state: "confirmed" | "uncertain" | "rejected" | "takeover";
   receipt?: string;
   processingReel?: true;
+  refused?: true;
   retryAfterSeconds?: number;
   retryAfterAt?: string;
   text: string;

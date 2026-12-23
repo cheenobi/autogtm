@@ -487,6 +487,9 @@ module impl {
         input.targetUrl,
       );
       checkCommentTarget(packet, targetUrl);
+      // spec/engine/index.md, "A post publishes only when approved, authorized, healthy, due and unpaused"
+      requireThat(packet.asset || (!packet.imageUrl && !packet.videoUrl),
+        "Register the approved image or video as an asset before a supervised handoff");
       const media = verifyMediaFile(tables, packet, input.mediaPath);
 
       let reserved = row.state.phase === "Reserved";
