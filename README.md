@@ -61,33 +61,13 @@ For a trusted local MCP client, start `pnpm -s gtm --db "$DB" mcp --project "$PR
 
 For private command inputs append `-` for stdin or supply an owner-only `@file`. Do not paste a contact list, email body, session token or credentials into command arguments. Keep a separate browser profile for each project and account. Browser sign-in and any challenges belong to the operator. Never share the profile directory or expose a remote debugging port to collaborators.
 
-### Rehearse a multi-project pipeline in HQ
+### Rehearse the whole outreach loop
 
-Use a separate, empty simulation ledger for the five example projects. The example names, audiences, contact details, accounts and claims are test inputs. Keep them away from real profiles, inboxes and outreach. From the checkout, run the following commands.
+Run `pnpm qa:offline packages/emulators/scenarios/qa-loop.json` for sixteen days of fictional outreach on one clock. Two companies and three people go from a reviewed segment to a first email, the 48-hour wait between colleagues, a STOP, the single follow-up after 14 days and an answer that holds the company. The [scenario](packages/emulators/scenarios/qa-loop.json) lists each step and its expected result.
 
-```sh
-umask 077
-HQ_DB="$(mktemp -d)/hq.sqlite"
-pnpm -s gtm --db "$HQ_DB" projects '{"op":"seed-v2"}'
-pnpm -s gtm --db "$HQ_DB" waves alpha-phone '{"op":"status"}'
-pnpm console --db "$HQ_DB"
-```
+The console has four screens. **Today** ranks the projects by what needs a person. A project shows its segments, companies, people, warm-up, email, results and posts. **Inbox** holds replies to answer, messages to approve and messages to send by hand. **Setup** holds your name, projects, accounts and domains. Start it with `pnpm console --db "$DB"`.
 
-The console has four screens. **Today** ranks the projects by what needs a person. A project shows its segments, companies, people, warm-up, email, results and posts. **Inbox** holds replies to answer, messages to approve and messages to send by hand. **Setup** holds your name, projects, accounts and domains. Keep prospecting decisions on the separate practice ledger. Creating a segment there makes the supervised wave checks authoritative for that project, including while the segment is disabled. To run the full mail, wave, tracking and STOP scenario instead of seeding the examples, use `pnpm -s gtm --db "$(mktemp -d)/practice.sqlite" simulate-e2e` on another fresh ledger.
-
-The [practice skill](.agents/skills/autogtm-simulate/SKILL.md) covers rehearsals and the local agent server, `pnpm -s gtm --db "$HQ_DB" mcp`. This session can read and modify multiple simulated projects. The CLI and MCP server reject live ledgers for these commands. A rehearsal outcome gives no permission to use a real account. Domain checks can make public DNS queries. Use `checkMx: false` for offline email syntax checks and leave domain audits off when offline.
-
-A snapshot from `projects '{"op":"export"}'` can contain simulated contacts, drafts, and account references. Keep it private. An import on an existing ledger verifies an unchanged snapshot and refuses to overwrite changed projects. To review a different snapshot, save the export in a private file and use a fresh simulation for the import. For collaboration on actual projects use [prospect-sync](#share-progress-through-a-private-project-repository) and the project-scoped agent connection above.
-
-The following commands take a raw snapshot from `$HQ_EXPORT`, wrap it in the import request, and open a second local ledger. Treat all imported data as untrusted. Never use a snapshot to grant dispatch authority.
-
-```sh
-umask 077
-REVIEW="$(mktemp -d)"
-jq -e '{op:"import",snapshot:.}' "$HQ_EXPORT" > "$REVIEW/import.json"
-pnpm -s gtm --db "$REVIEW/hq.sqlite" projects "@$REVIEW/import.json"
-pnpm -s gtm --db "$REVIEW/hq.sqlite" projects
-```
+The [practice skill](.agents/skills/autogtm-simulate/SKILL.md) covers rehearsals and the local agent server. A rehearsal outcome gives no permission to use a real account. Use [prospect-sync](#share-progress-through-a-private-project-repository) to share actual projects with a colleague. Domain checks can make public DNS queries.
 
 ### Skills for each decision
 
@@ -109,6 +89,7 @@ Each decision has one skill in [.agents/skills](.agents/skills/autogtm/SKILL.md)
 | [`autogtm-jobs`](.agents/skills/autogtm-jobs/SKILL.md) | “Find me a job”, “apply to these”, “find me gigs” |
 | [`autogtm-raise`](.agents/skills/autogtm-raise/SKILL.md) | “Raise a round”, “find investors” |
 | [`autogtm-simulate`](.agents/skills/autogtm-simulate/SKILL.md) | “Try it out”, “rehearse” |
+| [`cua`](.agents/skills/cua/SKILL.md) | “Open their LinkedIn”, “stage this in Gmail”, “use my Chrome” |
 
 ## Daily and weekly marketing
 
@@ -211,7 +192,7 @@ This checkout includes the [operator skills](.agents/skills/autogtm/SKILL.md). T
 ```sh
 for base in "$HOME/.agents/skills" "$HOME/.claude/skills"; do
   mkdir -p "$base"
-  for skill in "$PWD"/.agents/skills/autogtm*; do
+  for skill in "$PWD"/.agents/skills/autogtm* "$PWD"/.agents/skills/cua; do
     link="$base/$(basename "$skill")"
     if [ ! -e "$link" ] && [ ! -L "$link" ]; then ln -s "$skill" "$link"; fi
   done
@@ -1780,6 +1761,7 @@ pnpm qa:full
 | `pnpm qa:offline` | Runs the engine suite with a fresh home, a restricted environment, one test worker and OS network isolation. Includes the browser, contract and agent journeys. |
 | `pnpm qa:offline packages/emulators/scenarios/qa.json` | Walks the real CLI through 20 [saved steps](packages/emulators/scenarios/qa.json) in isolation. It checks refusals, replay, usage, a synthetic email and persisted state between processes. |
 | `pnpm qa:offline packages/emulators/scenarios/qa-conversation.json` | Checks event research, local delivery, owner reply imports, replay, competing answers and a disputed STOP. |
+| `pnpm qa:offline packages/emulators/scenarios/qa-loop.json` | Walks sixteen days of fictional outreach, from a segment to a STOP, one follow-up and an answer, and checks every hold on the way. |
 | `pnpm qa:offline packages/emulators/scenarios/qa-field.json` | Reopens a synthetic venue review, checks the deadline and clears a local reminder with separate testimony. |
 | `pnpm qa:offline packages/emulators/scenarios/qa-measurement.json` | Checks the sample activation experiment, empty ad and retention reports, two reviewed search exports, a stale approval and a comparison across ledger restarts. |
 | `pnpm --silent qa:pack > inspection.html` | Builds one [offline report](prototype/inspection.html) in network isolation with the [launch coverage](prototype/coverage.html), the [browser archive](prototype/pages.html) of each distinct HTML response, HTTP inputs and outputs, worker results and both CLI runs. The box opens and exercises the completed file before exporting it. |
@@ -1793,7 +1775,7 @@ pnpm qa:full
 
 On an enabled Vibestack remote, run these commands normally. The setup phase needs package and tool downloads. The offline test phase on Linux starts a network namespace with only loopback, checks its interfaces, then runs the engine tests. If unprivileged namespaces are unavailable it uses noninteractive sudo for network setup and drops privileges before running the tests. The box needs Chromium, ffmpeg with drawtext and x264, DejaVu Sans and iproute2. The [provisioning step](packages/emulators/provision.sh) installs the media and network tools on a Debian-based box. On macOS the launcher uses the system sandbox. An unsupported host fails closed. The interactive directory is separate from the network-isolated test process. Use the local address printed by the remote runner. The server checks the loopback host and port. Use the same free port locally and remotely.
 
-To try your own flow, copy [the scenario](packages/emulators/scenarios/qa.json) and run `pnpm qa:offline path/to/scenario.json`. Supply a product ID and up to 80 steps using the [allowed CLI commands](packages/emulators/scenario.mjs). Each step has a unique `id`, a `command` and optional JSON `input`. Use `{"$fixture":"launch/product.json"}` for a checked-in example or `{"$from":"note.fingerprint"}` for a scalar from an earlier result. Set `expect` to a map of dotted paths and literal values, or use `refusal` to require a specific rejection. The runner starts with a new disposable ledger and prints only selected observations. Keep inputs fictional.
+To try your own flow, copy [the scenario](packages/emulators/scenarios/qa.json) and run `pnpm qa:offline path/to/scenario.json`. Supply a product ID, an optional `start` time for the practice clock and up to 80 steps using the [allowed CLI commands](packages/emulators/scenario.mjs). Each step has a unique `id`, a `command` and optional JSON `input`. Use `{"$fixture":"launch/product.json"}` for a checked-in example or `{"$from":"note.fingerprint"}` for a scalar from an earlier result. Set `expect` to a map of dotted paths and literal values, or use `refusal` to require a specific rejection. The runner starts with a new disposable ledger and prints only selected observations. Keep inputs fictional.
 
 The [measurement scenario](packages/emulators/scenarios/qa-measurement.json) accepts only the two fictional Search Console CSV files shipped with the project. For these imports, a `$fixture` can also take a `preview` from a prior step and a fictional `reviewer`. The two sample periods show 48 and 24 clicks at 1,200 impressions for the pilot page. Missing pages and unchecked zeros remain unknown. This partial page report gives no property-wide or causal result.
 

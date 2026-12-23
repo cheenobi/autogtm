@@ -12,6 +12,8 @@ module t {
   import { Schema as S } from "effect";
   import { chromium } from "playwright";
   import { expect, test } from "vitest";
+  import { listenFixture } from "../../emulators/.shared/emulators/data/fixture-server.vibe";
+  import { openMarket } from "../src/rehearsal-market.vibe";
   import { vibelangRegister } from "./cli-paths.vibe";
 
   export function register(__metaUrl: string) {
@@ -219,6 +221,52 @@ module t {
       expect(step("final")?.observations).toMatchObject({ "actions.length": 0, "totals.sent": 0 });
       expect(stdout).not.toMatch(/@|organizer|Avery Rowan|schedule a demo|unsubscribe me|[a-f0-9]{64}/iu);
     }, 240000);
+
+    // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+    // spec/engine/index.md, "Rank each company once and preserve the first pass"
+    // spec/engine/index.md, "Follow up once after the list is exhausted"
+    test("walks the outreach loop from a segment to a STOP, one follow-up and an answer on one practice clock", async () => {
+      const runner = fileURLToPath(new URL("../../emulators/scenario.mjs", __metaUrl));
+      const fixture = fileURLToPath(new URL("../../emulators/scenarios/qa-loop.json", __metaUrl));
+      const { stdout } = await execute(process.execPath, ["--import", vibelangRegister, runner, fixture], {
+        env: { PLAYWRIGHT_BROWSERS_PATH: chromium.executablePath().split(/[/\\]chromium-\d+[/\\]/)[0] }, encoding: "utf8",
+      });
+      const { results } = S.decodeUnknownSync(S.Struct({ synthetic: S.Literal(true), results: S.Array(S.JsonObject) }))(JSON.parse(stdout));
+      const step = (id: string) => results.find(row => row.id === id)?.observations;
+      expect(results.filter(row => row.command === "deliver").map(row => row.id)).toEqual(["first-avery-sent", "first-devin-sent", "second-sam-sent", "last-avery-sent"]);
+      expect(step("held")).toEqual({ "wave.0.ready": false, "wave.0.reason": "Daily outreach cap reached" });
+      expect(step("too-soon")).toEqual({ "emails.length": 0, "held.0.reason": "Wait 48 hours after the last company attempt" });
+      expect(step("stopped")).toMatchObject({ "held.0.reason": "Suppressed or restricted contact" });
+      expect(step("conversation")).toMatchObject({ "emails.length": 0, "held.length": 2 });
+      expect(step("final")).toMatchObject({ "actions.length": 4, "totals.sent": 4 });
+      expect(stdout).not.toMatch(/@|Avery Rowan|two-minute sample|[a-f0-9]{64}/iu);
+    }, 300000);
+
+    // spec/engine/index.md, "Story: Rehearse the plan offline"
+    test("moves the ledger and a simulated market together, and stops when they disagree on the time", async () => {
+      const start = Date.parse("2026-01-05T14:00:00Z");
+      let now = start, skew = 0;
+      const server = await listenFixture((req, res) => {
+        let body = "";
+        req.on("data", (part: Buffer) => { body += part.toString("utf8"); });
+        req.on("end", () => {
+          if (req.method === "POST") now += Number(/"advance_ms":(\d+)/u.exec(body)?.[1]) + skew;
+          res.setHeader("content-type", "application/json");
+          res.end(JSON.stringify(req.url === "/__control/violations" ? { violations: [{ rule: "after-stop" }] } : { now_ms: now }));
+        });
+      });
+      const { origin } = server;
+      try {
+        await expect(openMarket(origin, start + 1)).rejects.toThrow("2026-01-05T14:00:00.000Z");
+        const market = await openMarket(origin, start);
+        await market.advance(1000, start + 1000);
+        expect(now).toBe(start + 1000);
+        expect(await market.violations()).toEqual(["after-stop"]);
+        skew = 5;
+        await expect(market.advance(1000, start + 2000)).rejects.toThrow("no longer agree");
+        await expect(openMarket("https://market.example", start)).rejects.toThrow("on this machine");
+      } finally { await server.close(); }
+    });
 
     // spec/engine/index.md, "Review owned Search Console page exports"
     test("replays the CLI measurement scenario and keeps missing pages distinct from a measured zero", async () => {

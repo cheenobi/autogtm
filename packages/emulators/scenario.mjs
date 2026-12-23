@@ -9,7 +9,9 @@ import { join, delimiter } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { Schema as S } from "effect";
+import { Workspace } from "../engine/src/engine.vibe";
 import { startLabServices } from "../engine/src/lab-services.vibe";
+import { openMarket } from "../engine/src/rehearsal-market.vibe";
 import { fixtureAgents } from "./binaries.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -32,7 +34,8 @@ const step = S.Struct({
   expect: S.optionalKey(S.Record(S.NonEmptyString, S.Union([S.Boolean, S.String, S.Number, S.Null]))),
 });
 const read = S.decodeUnknownSync(S.Struct({
-  product: key, steps: S.NonEmptyArray(step).check(S.isMaxLength(80)),
+  product: key, start: S.optionalKey(S.String.check(S.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/))),
+  steps: S.NonEmptyArray(step).check(S.isMaxLength(80)),
 }), { onExcessProperty: "error" });
 const parse = path => {
   const bytes = readFileSync(path);
@@ -161,7 +164,7 @@ async function invoke(product, command, input, home, env, observer) {
 }
 
 async function runScenario(path) {
-  const { product, steps } = read(parse(path));
+  const { product, start, steps } = read(parse(path));
   const home = mkdtempSync(join(tmpdir(), "autogtm-scenario-"));
   let services;
   try {
@@ -173,6 +176,12 @@ async function runScenario(path) {
       env[name.toUpperCase() + "_BASE_URL"] = origin;
     }
     env.PLAYWRIGHT_BROWSERS_PATH = process.env.PLAYWRIGHT_BROWSERS_PATH || chromium.executablePath().split(/[/\\]chromium-\d+[/\\]/)[0];
+    const began = start && Date.parse(start);
+    if (began) {
+      const w = new Workspace(join(home, "rehearsal.sqlite"));
+      try { w.startClock(began); } finally { w.close(); }
+    }
+    const market = began && services.endpoints.world ? await openMarket(services.endpoints.world, began) : undefined;
     const prior = Object.create(null);
     const results = [];
     for (const { command, id, input, expect, refusal, observer } of steps) {
@@ -187,6 +196,7 @@ async function runScenario(path) {
         assert.ok(result.error?.includes(refusal), id + " unexpected refusal or success " + (result.error ?? ""));
       } else {
         assert.ok(!result.error, id + " failed " + (result.error ?? ""));
+        if (command === "advance") await market?.advance(value.milliseconds, result.output.time);
         for (const [property, expected] of Object.entries(expect ?? {})) {
           const returned = lookup(result.output, property);
           assert.equal(returned, expected, id + " shape or value changed at " + property);
@@ -196,7 +206,9 @@ async function runScenario(path) {
       prior[id] = result.output;
       results.push({ id, command, ...(observer ? { observer } : {}), state: refusal ? "refused" : "accepted", observations });
     }
-    return { synthetic: true, product, steps: results.length, results };
+    const violations = await market?.violations();
+    assert.deepEqual(violations ?? [], [], "The outreach broke a market rule");
+    return { synthetic: true, product, steps: results.length, ...(violations ? { violations: violations.length } : {}), results };
   } finally {
     try { await services?.close(); }
     finally { rmSync(home, { force: true, recursive: true }); }

@@ -1,0 +1,33 @@
+// spec/engine/index.md, "Story: Rehearse the plan offline"
+module impl {
+  import { Schema as S } from "effect";
+  import { requireThat } from "./ledger.vibe";
+
+  const clock = S.decodeUnknownSync(S.Struct({ now_ms: S.Int }));
+  const breaches = S.decodeUnknownSync(S.Struct({ violations: S.Array(S.Struct({ rule: S.String })) }));
+
+  async function control(origin: string, path: string, body?: object): Promise<unknown> {
+    const response = await fetch(origin + "/__control/" + path, {
+      redirect: "error", signal: AbortSignal.timeout(30000),
+      ...(body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}),
+    });
+    requireThat(response.ok, "The simulated market refused " + path);
+    return response.json();
+  }
+
+  export async function openMarket(origin: string, start: number) {
+    requireThat(/^http:\/\/127\.0\.0\.1:\d+$/u.test(origin), "Use the simulated market on this machine");
+    const began = clock(await control(origin, "clock")).now_ms;
+    requireThat(began === start, "Start the ledger when the simulated market starts, " + new Date(began).toISOString());
+    return {
+      async advance(milliseconds: number, ledgerTime: number) {
+        const { now_ms: time } = clock(await control(origin, "clock", { advance_ms: milliseconds }));
+        requireThat(time === ledgerTime, "The ledger and the simulated market no longer agree on the time");
+      },
+      async violations() {
+        return breaches(await control(origin, "violations")).violations.map(({ rule }) => rule);
+      },
+    };
+  }
+}
+export { openMarket } from impl;
