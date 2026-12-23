@@ -2,6 +2,7 @@ import { Schema as S } from "effect";
 import { keyedStopsReadable, aliasSuppressed, apolloAliasHeld, apolloOutreachSite, employerReference, employerStopIsPersonal, contactReview, correctAudience, correctedFit, correctedScope, eligiblePermission, employerCheckable, employerCorrection, employerProof, freshObservation, eligibleLead, fitCurrent, fitDecision, fitPoints, humanReply, mayOwn, messageFit, observedOrigin, permittedRoute, researchProvenance, researchRenewed, suppress, touchAllowed, craigslistOutboundAllowed, effectiveGmailDailyCap, localGmailDispatchable, shouldSuppressFromGmailPoll } from "../gen/engine.ts";
 // spec/engine/index.md, "Story: Run a local prospecting pipeline"
 import { prospectBinding } from "./prospect-wave.vibe";
+import { keepProspectReply } from "./prospect-message.vibe";
 import { replySignals } from "./inbound.vibe";
 import { candidateRefusal } from "./policy.vibe";
 import { decode, fingerprint, parse, requireThat } from "./ledger.vibe";
@@ -680,10 +681,8 @@ export function targetFor(contact: Contact, channel: string): string {
   return route;
 }
 
-// spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
 // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
-export function checkPermission(tables: Tables, productId:string, contact: Contact, channel: string, campaign: string, at:number,
-  packet?: Pick<Action["packet"], "kind"|"fitHash"> | Action["packet"]) {
+export function checkSafety(tables: Tables, productId: string, contact: Contact) {
   checkSources(contact.sources, contact.profiles);
   const site = importedEmployer(productId, contact);
   const reviewed = contact.employerReview && tables.captures.find(contact.employerReview.capture)?.url;
@@ -691,6 +690,13 @@ export function checkPermission(tables: Tables, productId:string, contact: Conta
   requireThat(apolloOutreachSite(!!site, !current,
     !!current && restrictedEmployerSite(tables, productId, contact.company, site.domain, site.url, reviewed)), "Apollo employer site is unavailable or restricted");
   requireThat(!importedSiteStop(tables, contact), "Recipient unavailable or restricted");
+}
+
+// spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
+// spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
+export function checkPermission(tables: Tables, productId:string, contact: Contact, channel: string, campaign: string, at:number,
+  packet?: Pick<Action["packet"], "kind"|"fitHash"> | Action["packet"]) {
+  checkSafety(tables, productId, contact);
   const denied = excluded(tables,productId,contact);
   const approval = tables.permissions.find(contact.id);
   requireThat(eligiblePermission(tables.mode.get("clock").simulated, !!approval && approval.contactId === contact.id, denied),
@@ -812,6 +818,7 @@ export function receive(tables: Tables, input: unknown, at: number, origin:"manu
     requireThat(digest === prior.digest, "Conflicting reply ID");
     return prior;
   }
+  if (!minorOptOut && type !== "minor") keepProspectReply(tables, message, packet.contactId, origin, at);
   if (!tracked || action.state.phase !== "Confirmed") {
     const keys = linkedKeys(tables, contact.profiles);
     const known = senderKeys(packet.channel, message.from).some(route => keys.has(fingerprint(route)));

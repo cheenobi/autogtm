@@ -22,6 +22,42 @@ export function currentSignal(observedOn: string, at: number) {
   return prospectRecent(Math.floor(at / day) - Math.floor(Date.parse(observedOn) / day));
 }
 
+type Rows<T> = {
+  find: (key: string) => T | undefined; get: (key: string) => T; list: () => T[];
+  erase: (key: string, at: number) => void; put: (id: string, value: T, at: number, reason: string) => T;
+};
+
+function once<T>(read: () => T) {
+  let saved: { value: T } | undefined;
+  return () => (saved ??= { value: read() }).value;
+}
+
+function remember<T>(rows: Rows<T>): Rows<T> {
+  const found = new Map<string, T | undefined>();
+  const find = (key: string) => {
+    if (!found.has(key)) found.set(key, rows.find(key));
+    return found.get(key);
+  };
+  return { ...rows, find, get: key => find(key) ?? rows.get(key), list: once(rows.list) };
+}
+
+// spec/engine/index.md, "Rank each company once and preserve the first pass"
+export function readOnce(tables: Tables): Tables {
+  return {
+    ...tables,
+    prospectObserver: once(tables.prospectObserver),
+    products: remember(tables.products), control: remember(tables.control), mode: remember(tables.mode),
+    contacts: remember(tables.contacts), actions: remember(tables.actions), accounts: remember(tables.accounts),
+    aliases: remember(tables.aliases), suppressed: remember(tables.suppressed),
+    suppressionBridges: remember(tables.suppressionBridges), permissions: remember(tables.permissions),
+    optouts: remember(tables.optouts), attestations: remember(tables.attestations), research: remember(tables.research),
+    prospectSegments: remember(tables.prospectSegments), prospectCompanies: remember(tables.prospectCompanies),
+    prospectBuyers: remember(tables.prospectBuyers), prospectSignals: remember(tables.prospectSignals),
+    prospectFollowups: remember(tables.prospectFollowups), prospectOpeners: remember(tables.prospectOpeners),
+    deliveryHistory: once(() => tables.deliveryHistory()),
+  };
+}
+
 export function prospectingEnabled(tables: Tables) {
   return tables.prospectSegments.list().length > 0;
 }
@@ -73,7 +109,7 @@ export function contactCompany(tables: Tables, contact: Contact) {
   const employer = contact.apolloOrigin?.employerDomain ?? contact.csvOrigin?.employerDomain;
   const names = tables.prospectCompanies.list().filter(row => firmName(row.name) === firmName(contact.company));
   const email = contact.profiles.email?.split("@").at(1);
-  const domain = employer ?? (email && !shared.test(email.toLowerCase()) ? email : undefined);
+  const domain = employer ?? (email && !shared.test(email.toLowerCase()) && !personalMail.test(email) ? email : undefined);
   const matches = domain ? names.filter(row => excludesEmployer(domain, row.domain)) : names;
   return matches.length === 1 ? matches[0].domain : domain && normalize(domain);
 }

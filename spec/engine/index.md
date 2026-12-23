@@ -6973,6 +6973,8 @@ Check lawJobRehearsalIsPrivate(simulated of boolean, builtIn of boolean, freshBo
 > As a project operator, I want my local agents and dashboard to work from one reviewed list of
 > markets, organizations and people so I can explain the next step and avoid contacting anyone twice.
 
+The [outreach wave](./wave.md) checks these contact limits together on two companies and three people.
+
 ### Review an audience before working on its companies
 
 A new or edited segment starts as a proposal. Approval applies to the current brief and pitch.
@@ -6992,11 +6994,12 @@ Check lawProspectFocusNarrows(briefCurrent of boolean, reviewed of boolean) when
 
 For a product with prospecting segments, use the same reviewed message and ask for its segment.
 Use fit, organization value, urgency, buying role and a recent signal to rank candidates. Scores
-are ordering points. Each eligible company contributes at most its highest ranked person. A prior
-initial message to the person, pending mail or a reply at the company holds new outreach. Wait at
+are ordering points. Each eligible company contributes at most its highest ranked person. A person
+receives one first email. Pending mail or a reply at the company holds new outreach. Wait at
 least 48 hours between colleagues. Keep existing consent, routing, safety and longer cooldown rules.
-Exhausting the list opens a research decision. It never resets contact history or schedules another
-cold pass. A verified conversation can still receive a separately reviewed reply.
+Exhausting the list never resets contact history or repeats a first email. It opens the one reviewed
+follow-up below and a research decision. A verified conversation can still receive a separately
+reviewed reply.
 
 ```rules
 Compute prospectRank(fit of integer, value of integer, urgency of integer, authority of string, signal of boolean) returning integer using
@@ -7011,6 +7014,56 @@ Check lawProspectCannotRepeat(elapsed of integer, first of boolean) when
 Check lawProspectEmployerWait(elapsed of integer, pending of boolean, replied of boolean) when
   prospectFirst(true, true, false, pending, replied, elapsed, true) implies
     (not(pending) and not(replied) and elapsed is at least 172800000).
+```
+
+### Follow up once after the list is exhausted
+
+A follow-up opens only when every eligible buyer in the active segments has had a first email. It
+goes to a person whose single first email was confirmed at least 14 days ago, with the follow-up
+pitch and ask reviewed for that segment. The 48-hour company wait still applies. A reply, bounce,
+STOP, open conversation or set-aside company ends the sequence. Nobody receives a third email.
+
+```rules
+Value prospectFollowupWait of integer equals 1209600000.
+Check prospectFollowup(active of boolean, qualified of boolean, sent of integer, confirmed of boolean, held of boolean, remaining of integer, sinceFirst of integer, elapsed of integer, first of boolean) when
+  active and qualified and sent is 1 and confirmed and not(held) and remaining is 0 and
+    sinceFirst is at least prospectFollowupWait and elapsed is at least 172800000 and first.
+Check lawProspectNoThirdEmail(sent of integer, remaining of integer, sinceFirst of integer, elapsed of integer) when
+  sent is at least 2 implies not(prospectFollowup(true, true, sent, true, false, remaining, sinceFirst, elapsed, true)).
+Check lawProspectFollowupsAreLast(held of boolean, remaining of integer, sinceFirst of integer, elapsed of integer) when
+  prospectFollowup(true, true, 1, true, held, remaining, sinceFirst, elapsed, true) implies
+    (not(held) and remaining is 0 and sinceFirst is at least prospectFollowupWait).
+Value sinceFirstValues equals Set(0, 1209599999, 1209600000).
+```
+
+### Open a first email with one reviewed sentence
+
+One personal sentence of at most 240 characters can come before the reviewed pitch and ask. It has no
+link and names a public page already recorded for that person, their company or one of its signals. A
+greeting may use the person's first name. The first email carries the saved sentence exactly, and the
+rest is the reviewed pitch, ask and sender footer. A follow-up carries no opening sentence. Changing
+the sentence returns a prepared draft to review.
+
+```rules
+Check prospectOpener(characters of integer, sentences of integer, links of integer, known of boolean) when
+  characters is greater than 0 and characters is at most 240 and sentences is 1 and links is 0 and known.
+Check prospectMessage(copyExact of boolean, footerExact of boolean, openerExact of boolean, extra of integer) when
+  copyExact and footerExact and openerExact and extra is 0.
+Check lawProspectOpenerIsSourced(characters of integer, sentences of integer, links of integer, known of boolean) when
+  prospectOpener(characters, sentences, links, known) implies (known and links is 0).
+Check lawProspectNoUnreviewedCopy(footerExact of boolean, openerExact of boolean, extra of integer) when
+  not(prospectMessage(false, footerExact, openerExact, extra)) and not(prospectMessage(true, footerExact, false, extra)).
+```
+
+### Close a bounced address without closing its company
+
+A hard bounce ends outreach to that person and leaves colleagues eligible after the usual wait. Two
+bounces at one company hold it. Saving the company again after the latest bounce records the review
+and lifts the hold.
+
+```rules
+Check prospectBounceHold(bounces of integer, reviewed of boolean) when bounces is at least 2 and not(reviewed).
+Check lawProspectOneBounceKeepsCompany(reviewed of boolean) when not(prospectBounceHold(1, reviewed)).
 ```
 
 ### Keep paid discovery and social review separate from delivery
@@ -7028,6 +7081,53 @@ Check prospectSocialReady(active of boolean, sameAccount of boolean, eligible of
   active and sameAccount and eligible and fresh and not(duplicate).
 Check lawProspectGuards(room of boolean, eligible of boolean) when
   not(prospectPage(true, true, room, true)) and not(prospectSocialReady(true, false, eligible, true, false)).
+```
+
+### Warm up a public profile without holding email
+
+Following, connecting, liking and one public comment are optional and never delay an email. They need a
+reviewed adult business contact whose fit is current and who has a public source, on a consent, business,
+introduction or research basis. A person receives at most one such touch a day. STOP, suppression, open
+conversations, pending mail and the daily caps still apply. A direct message needs consent.
+
+```rules
+Check prospectWarmup(adult of boolean, publicSource of boolean, basis of string, stopped of boolean, touchedToday of boolean) when
+  adult and publicSource and not(stopped) and not(touchedToday) and
+    (basis is "consent" or basis is "business" or basis is "intro" or basis is "research").
+Check lawProspectWarmupLimits(adult of boolean, publicSource of boolean, basis of string) when
+  not(prospectWarmup(adult, publicSource, basis, true, false)) and not(prospectWarmup(adult, publicSource, basis, false, true)) and
+    not(prospectWarmup(false, publicSource, basis, false, false)) and not(prospectWarmup(adult, false, basis, false, false)).
+```
+
+### Give every person and company a stage
+
+Compute a person's stage from the records. The furthest of Found, Enriched, Warming, Ready, Emailed,
+Replied, Meeting and Closed applies, and Do not contact overrides them all. Enriched needs a verified route
+and a buying role. Warming lasts 14 days after a social touch or while an invitation is pending. Every
+company appears with a stage. Unless someone there can be contacted now, it also says why not.
+
+```rules
+Compute prospectStage(blocked of boolean, closed of boolean, meeting of boolean, replied of boolean, emailed of boolean, ready of boolean, warming of boolean, enriched of boolean) returning string using
+  if (blocked) "Do not contact" else if (closed) "Closed" else if (meeting) "Meeting" else if (replied) "Replied"
+  else if (emailed) "Emailed" else if (ready) "Ready" else if (warming) "Warming" else if (enriched) "Enriched" else "Found".
+Compute prospectStageRank(stage of string) returning integer using
+  if (stage is "Closed") 8 else if (stage is "Meeting") 7 else if (stage is "Replied") 6 else if (stage is "Emailed") 5
+  else if (stage is "Ready") 4 else if (stage is "Warming") 3 else if (stage is "Enriched") 2 else if (stage is "Found") 1 else 0.
+Check prospectListed(stage of string, ready of boolean, explained of boolean) when stage is not "" and (ready or explained).
+Check lawProspectBlockedOverrides(closed of boolean, meeting of boolean, replied of boolean, emailed of boolean, ready of boolean, warming of boolean, enriched of boolean) when
+  prospectStage(true, closed, meeting, replied, emailed, ready, warming, enriched) is "Do not contact".
+Check lawProspectNobodyVanishes(closed of boolean, meeting of boolean, replied of boolean, emailed of boolean, ready of boolean, warming of boolean, enriched of boolean) when
+  prospectStageRank(prospectStage(false, closed, meeting, replied, emailed, ready, warming, enriched)) is at least 1 and
+    not(prospectListed("Found", false, false)).
+```
+
+### Learn why early users leave
+
+Record an early user by alias with the day they joined, their community and whether they left within a
+minute. Count the stated reasons of those who left. This log grants no contact permission.
+
+```rules
+Check testerReasonCounted(leftWithinMinute of boolean, reason of string) when leftWithinMinute and reason is not "".
 ```
 
 ### Reconcile a mailbox within its project
@@ -7050,15 +7150,16 @@ Check lawProspectNoPartialInbox(workspaceMatches of boolean, accountMatches of b
 
 ### Share progress without delegating dispatch
 
-The local prospecting MCP session is pinned to one product. Live sessions read progress and
-simulation sessions can also change local reviews. Share only a redacted checkpoint through the
+The local prospecting MCP session is pinned to one product. Live and simulation sessions read
+progress and change local reviews. No session can send, approve an outgoing message, spend, lift a
+hold or grant permission. Share only a redacted checkpoint through the
 project's private Git repository. A second ledger can observe a non-conflicting sequence for
 the same product and mode. Receiving a checkpoint never grants permission to send.
 
 ```rules
-Check prospectTool(simulated of boolean, reading of boolean) when simulated or reading.
+Check prospectTool(reading of boolean, reviewing of boolean, acting of boolean) when (reading or reviewing) and not(acting).
 Check prospectSyncNext(sameProject of boolean, sameMode of boolean, baseCurrent of boolean, sequential of boolean, conflict of boolean) when
   sameProject and sameMode and baseCurrent and sequential and not(conflict).
-Check lawProspectScope(baseCurrent of boolean, sequential of boolean) when
-  not(prospectTool(false, false)) and not(prospectSyncNext(false, true, baseCurrent, sequential, false)).
+Check lawProspectScope(reading of boolean, reviewing of boolean, baseCurrent of boolean, sequential of boolean) when
+  not(prospectTool(reading, reviewing, true)) and not(prospectTool(false, false, false)) and not(prospectSyncNext(false, true, baseCurrent, sequential, false)).
 ```

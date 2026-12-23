@@ -131,11 +131,17 @@ module t {
       await expect(social({op:"review",...select(skipped),...verified})).rejects.toThrow("closed");
     });
 
-    test("keeps suggestions local without consent and erases them on forget", async () => {
-      const { w,social,propose,run } = setup("x",true,false);
-      const item = await social(propose);
+    // spec/engine/index.md, "Warm up a public profile without holding email"
+    test("follows a sourced business contact without consent, holds a comment for consent and erases both on forget", async () => {
+      const { w,social,approved,propose,run } = setup("x",true,false);
+      const item = await social({...propose,kind:"comment",post:"https://x.com/organizer/status/5",body:"Is there a waitlist?"});
       expect(item).toMatchObject({held:true,status:"proposed"});
       await expect(social({op:"review",...select(item),...verified})).rejects.toThrow("consent");
+      expect(await social({op:"rehearse",...await approved()})).toMatchObject({status:"rehearsed"});
+      const [person] = prospecting(w,productId).people;
+      expect(person).toMatchObject({stage:"Warming",lastTouchAt:w.now()});
+      const like = {...propose,kind:"like",post:"https://x.com/organizer/status/9"};
+      await expect(approved(like)).rejects.toThrow("One warm touch per person per day");
       expect(run("forget",{id:contactId})).toMatchObject({erased:true});
       expect(await social()).toEqual({productId,simulated:true,items:[]});
       expect(w.store.verify().count).toBeGreaterThan(0);
@@ -200,13 +206,30 @@ module t {
       await expect(social({op:"rehearse",...other})).rejects.toThrow("prior contact");
     });
 
+    // spec/engine/index.md, "Warm up a public profile without holding email"
+    test("a warm touch never delays the first email and still stops after STOP", async () => {
+      const { w,social,run,propose,approved } = setup("x",true,false);
+      const check = {id:contactId,source:"https://orbit.example/team",basis:"business",adultConfirmed:true,permission:"Published business route",
+        scope:{channel:"email",campaign}};
+      run("contact-review",{...check,...preview(run("contact-review",check)),reviewer});
+      expect(prospecting(w,productId).wave).toMatchObject([{contactId,ready:true}]);
+      await social({op:"rehearse",...await approved()});
+      expect(prospecting(w,productId)).toMatchObject({wave:[{contactId,ready:true}],people:[{stage:"Ready"}]});
+      run("advance",{milliseconds:86_400_000});
+      const next = {...propose,kind:"like",post:"https://x.com/organizer/status/9",observedAt:w.now()};
+      const selected = await approved(next);
+      run("stop",{contactId,reason:"Opt out"});
+      await expect(social({op:"rehearse",...selected})).rejects.toThrow("contact");
+      expect(prospecting(w,productId)).toMatchObject({wave:[{ready:false}],people:[{stage:"Do not contact"}]});
+    });
+
     test("a new UTC day does not clear the recipient's local-day limit", async () => {
       const { w,social,run,propose,approved } = setup("x",true,true,"America/Los_Angeles");
       const firstAction = await approved();
       const nextAction = await approved({...propose,kind:"like",post:"https://x.com/organizer/status/9"});
       await social({op:"rehearse",...firstAction});
       run("advance",{milliseconds:12 * 3_600_000});
-      expect(prospecting(w,productId).wave).toMatchObject([{ready:false,reason:"Pending or same-day social interaction"}]);
+      expect(prospecting(w,productId).wave[0].reason).not.toContain("social");
       await expect(social({op:"rehearse",...nextAction})).rejects.toThrow("prior contact");
       run("advance",{milliseconds:8 * 3_600_000});
       expect(await social({op:"rehearse",...nextAction})).toMatchObject({status:"rehearsed"});
@@ -270,11 +293,10 @@ module t {
       } finally { peer.close(); }
       await expect(social({op:"rehearse",...read})).rejects.toThrow("Review before rehearsal");
       run("advance",{milliseconds:86_400_000});
-      const blocked = {contactId,ready:false,reason:"Pending or same-day social interaction"};
-      expect(prospecting(w,productId).wave).toMatchObject([blocked]);
+      expect(prospecting(w,productId)).toMatchObject({people:[{contactId,stage:"Warming"}]});
+      expect(prospecting(w,productId).wave[0].reason).not.toContain("social");
       expect(await social({op:"recover",...read})).toMatchObject({status:"rehearsed",...accepted});
       expect(prospectSync(w,productId,{op:"export",reviewer,base:handoff.digest})).toMatchObject({snapshot:{summary:{needsReceipt:false}}});
-      expect(prospecting(w,productId).wave).toMatchObject([blocked]);
       expect(run("forget",{id:contactId})).toMatchObject({erased:true});
       expect(await social()).toMatchObject({items:[]});
       expect(prospectSocialUsage(w.tables(productId),w.now())).toEqual([{accountId,pending:false,at:w.now()}]);

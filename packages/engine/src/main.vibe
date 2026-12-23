@@ -299,7 +299,7 @@ module impl {
       if (command === "prospect-social") return await (await import("./prospect-social.vibe")).prospectSocial(workspace, key, value);
       if (command === "instantly") return await (await import("./instantly.vibe")).instantly(workspace, key, value);
       if (command === "apollo-companies") return await (await import("./apollo-companies.vibe")).apolloCompanies(workspace, key, value);
-      return (await import("./prospecting.vibe")).prospecting(workspace, key, value);
+      return (await import("./prospecting.vibe")).prospectingCommand(workspace, key, value);
     } finally { workspace.close(); }
   }
 

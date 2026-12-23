@@ -48,7 +48,7 @@ The practice buyer should be held. A company match and a high score cannot grant
 
 ### Local agent connection
 
-For a trusted local MCP client, start `pnpm -s gtm --db "$DB" prospecting-tools "$PRODUCT"` over stdio in the checkout. Supply the full path and product ID as literal arguments when configuring a client without a shell. Call `gtm_prospecting_status` with an empty object. Inspect the mode, ID, observer flag, revision and next decision. The six simulation tools use that revision. A live session is read-only. Leave the local server private. The separate HTTP assistant does not expose these tools.
+For a trusted local MCP client, start `pnpm -s gtm --db "$DB" prospecting-tools "$PRODUCT"` over stdio in the checkout. Supply the full path and product ID as literal arguments when configuring a client without a shell. Call `gtm_prospecting_status` with an empty object. Inspect the mode, ID, observer flag, revision and next decision. Every review tool uses that revision, in live and simulation sessions. None can send, approve an outgoing message, spend, lift a hold or grant permission. Leave the local server private. The separate HTTP assistant does not expose these tools.
 
 | Command after choosing the ledger | Read or review |
 | --- | --- |
