@@ -48,7 +48,7 @@ module t {
     expect(astraSkillRaw).toContain("18+");
     expect(astraSkillRaw).toContain("armed: false");
 
-    const composePath = resolve(core.dir, "../../infra/oss-gtm-stack.compose.yml");
+    const composePath = resolve(core.dir, "../../../packages/engine/tools/oss-gtm-stack.compose.yml");
     const composeRaw = readFileSync(composePath, "utf8");
     expect(composeRaw.toLowerCase()).not.toContain("quickly");
     expect(composeRaw).toContain("reacherhq/backend");
@@ -64,7 +64,7 @@ module t {
       expect(line).toContain("127.0.0.1:");
     }
     expect(composeRaw).not.toMatch(/(?:sk-|ghp_|AKIA[A-Z0-9]{16}|password:\s*["']?[A-Za-z0-9]{6,})/u);
-    expect(existsSync(join(extended.dir, "AUTOGTM_AGENT_SKILL.md"))).toBe(true);
+    expect(existsSync(join(extended.dir, "SKILL.md"))).toBe(true);
   });
 
   export const loaded = true;

@@ -47,11 +47,13 @@ module impl {
   // spec/engine/index.md, "Offline commands open no ledger and grant nothing"
   function portableGuide(library: URL) {
     const load = (path: string) => readFileSync(new URL(path, library), "utf8").trimEnd();
-    const names = readdirSync(library).filter(name => /^autogtm-[a-z]+$/u.test(name)).sort();
+    const names = readdirSync(library).filter(name => /^(?:autogtm-[a-z]+|cua)$/u.test(name)).sort();
     const pages = ["autogtm", ...names].flatMap(name => {
-      const notes = new URL(name + "/references/", library);
-      const references = existsSync(notes) ? readdirSync(notes).filter(file => file.endsWith(".md")).sort() : [];
-      return [...(name === "autogtm" ? [] : [name + "/SKILL.md"]), ...references.map(file => name + "/references/" + file)];
+      const notes = ["", "references/"].flatMap(folder => {
+        const dir = new URL(name + "/" + folder, library);
+        return existsSync(dir) ? readdirSync(dir).filter(file => file.endsWith(".md") && file !== "SKILL.md").sort().map(file => name + "/" + folder + file) : [];
+      });
+      return [...(name === "autogtm" ? [] : [name + "/SKILL.md"]), ...notes];
     }).map(load).filter(page => !page.startsWith("---\nplatform: "));
     const plain = pages.map(page => page.replace(/^---\n[\s\S]*?\n---\n+/u, "").replace(/^#/gmu, "##")
       .replace(/\[([^\]]+)\]\((?!https?:)[^)]+\)/gu, "$1"));

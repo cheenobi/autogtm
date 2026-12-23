@@ -30,11 +30,11 @@ A reply, a STOP or an open conversation holds the whole company. A bounce closes
 7. The person approves each one there, or runs `approve PRODUCT` with the `id`, `fingerprint` and their alias as `reviewer`. Then they send it: the project's Gmail with `mail-draft` and their own `mail-confirm`, as in [browser Gmail](references/browser-gmail.md). Never report an email as sent until the ledger shows it.
 8. When nobody is left for a first email, `pass` shows when follow-ups open. Write the segment's `followup` with the operator before that date: a new fact or a smaller ask, never "just checking in".
 
-If `opener` or `preview` is refused with "Supply a valid prospecting review", the checkout is older and cannot store an opener. Show the operator the plain message, then queue it with `draft PRODUCT -`. The body is the exact pitch, one space and the ask, a blank line, then the footer:
+## The sending limit
 
-```json
-{"id":"robin-vale-first","accountId":"gmail","channel":"email","kind":"message","contactId":"robin-vale","campaign":"CAMPAIGN_ID","subject":"Quiet stalls at Canal Hall","source":"https://field-notes.example/","body":"We make a self-guided audio walk that leads visitors past every stall. Could I send you a two-minute sample?\n\nstudio@field-notes.example · 100 Example Plaza, Brooklyn NY 11201\nReply STOP to opt out."}
-```
+A new project can start with a sending limit of zero. Then everyone in `wave` is held with "Daily outreach cap reached". To see the limit, read `settings.limits` in `status PRODUCT`: `sends` is how many messages the whole project may send in a day. Each account has its own `dailyCap` as well.
+
+Ask the operator for a number, and start with 5 to 10 on a new address. Then pipe the complete `limits` object to `limits PRODUCT -` with only `sends` changed, because the command replaces every limit at once.
 
 ## The three sentences
 

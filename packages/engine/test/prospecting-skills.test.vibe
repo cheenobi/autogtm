@@ -18,13 +18,15 @@ module t {
   const skill = join(library, "autogtm/scripts/pipeline.mjs");
   const fixture = join(library, "autogtm-simulate/assets/project.json");
   const names = ["autogtm", "autogtm-community", "autogtm-content", "autogtm-deals", "autogtm-email", "autogtm-inbox", "autogtm-jobs",
-    "autogtm-learn", "autogtm-prospects", "autogtm-raise", "autogtm-segments", "autogtm-simulate", "autogtm-social", "autogtm-warm"];
+    "autogtm-learn", "autogtm-prospects", "autogtm-raise", "autogtm-segments", "autogtm-simulate", "autogtm-social", "autogtm-warm", "cua"];
   const listing = S.decodeUnknownSync(S.Array(S.Struct({ id: S.String, description: S.String })));
   const example = S.decodeUnknownSync(S.Struct({
     account: S.JsonObject, segment: S.JsonObject, decision: S.JsonObject, company: S.JsonObject, contact: S.JsonObject,
     buyer: S.JsonObject, review: S.JsonObject, signal: S.JsonObject, followup: S.JsonObject,
   }));
   const review = S.decodeUnknownSync(S.Struct({ preview: S.String, committed: S.Literal(false) }));
+  const previewed = S.decodeUnknownSync(S.Struct({ preview: S.String, emails: S.Array(S.Struct({ body: S.String })) }));
+  const limits = (value: unknown) => S.decodeUnknownSync(S.Struct({ settings: S.Struct({ limits: S.JsonObject }) }))(value).settings.limits;
   const view = S.decodeUnknownSync(S.Struct({
     productId: S.Literal("field-notes"), simulated: S.Literal(true), revision: S.String,
     segments: S.Array(S.Struct({ id: S.String, active: S.Boolean, status: S.String })),
@@ -70,7 +72,7 @@ module t {
     for (const row of list) {
       const guide = readFileSync(join(target, row.id, "SKILL.md"), "utf8");
       expect(guide).toBe((await run("show", row.id)).stdout);
-      expect(guide.startsWith("---\nname: " + row.id + "\ndescription: " + row.description + "\n---\n")).toBe(true);
+      expect(guide.split("\n").slice(0, 4), row.id).toEqual(["---", "name: " + row.id, "description: " + (row.description.includes(": ") ? "'" + row.description + "'" : row.description), "---"]);
     }
     for (const file of files) {
       const copy = join(target, relative(library, file));
@@ -132,14 +134,24 @@ module t {
     const done = await step(reopened.revision, { ...sample.followup, status: "done" });
     expect(done.wave).toMatchObject([{ contactId: "robin-vale", ready: true }]);
     const email = guides.find(guide => guide.file === join("autogtm-email", "SKILL.md"))?.text ?? "";
-    const message = all(email, /```json\n(\{"id"[^\n]*)\n```/gu).map(json => json.replace("CAMPAIGN_ID", "market-pilot"));
-    expect(message).toHaveLength(1);
-    const queued: unknown = JSON.parse((await call(["draft", "field-notes", "-"], S.decodeUnknownSync(S.JsonObject)(JSON.parse(message[0])))).stdout);
-    expect(queued).toMatchObject({ packet: { contactId: "robin-vale", target: "robin@canal-hall.example" }, state: { phase: "Draft", attempts: 0 } });
+    const record = S.decodeUnknownSync(S.JsonObject);
+    const [opener, ...others] = all(email, /```json\n\s*(\{[^\n]*\})\n\s*```/gu).map(json => record(JSON.parse(json)));
+    expect(others).toEqual([]);
+    const written = await read({ ...opener, revision: done.revision, reviewer: "demo-owner" });
+    expect(written.wave).toMatchObject([{ contactId: "robin-vale", ready: true }]);
+    const [request] = all(email, /`(\{"op":"preview"[^`]*\})`/gu).map(json => record(JSON.parse(json)));
+    const ask = async (data: object): Promise<unknown> => JSON.parse((await call(["prospecting", "field-notes", "-"], data)).stdout);
+    const seen = previewed(await ask(request));
+    for (const line of [opener.text, sample.segment.pitch, sample.segment.ask, "Reply STOP"]) expect(seen.emails[0]?.body).toContain(line);
+    await ask({ ...request, op: "draft", preview: seen.preview });
+    const status: unknown = JSON.parse((await call(["status", "field-notes"])).stdout);
+    expect(status).toMatchObject({ settings: { limits: { sends: 10 } }, actions: [{ campaign: "market-pilot", channel: "email", kind: "message", phase: "Draft" }] });
+    await call(["limits", "field-notes", "-"], { ...limits(status), sends: 0 });
+    expect(limits(JSON.parse((await call(["status", "field-notes"])).stdout))).toEqual({ ...limits(status), sends: 0 });
   }, 90000);
 
   test("keeps every skill short, named, described and linked", () => {
-    expect(readdirSync(library).filter(name => name.startsWith("autogtm")).sort()).toEqual(names);
+    expect(readdirSync(library).filter(name => /^(?:autogtm|cua)/u.test(name)).sort()).toEqual(names);
     for (const { file, folder, text } of guides) {
       const lines = text.trimEnd().split("\n");
       expect(lines.length, file).toBeLessThanOrEqual(basename(file) === "SKILL.md" ? 120 : 150);
@@ -150,8 +162,8 @@ module t {
       if (basename(file) !== "SKILL.md") continue;
       const [, name, description] = /^---\nname: ([a-z-]+)\ndescription: ([^\n]+)\n---\n/u.exec(text) ?? [];
       expect(name).toBe(basename(folder));
-      expect(description, file).toMatch(/Use (?:for|before|this).*"/u);
-      expect(description, file).not.toMatch(/: | #/u);
+      expect(description, file).toMatch(/Use (?:for|before|whenever|this).*"/u);
+      expect(description, file).toMatch(/^(?:'(?:[^']|'')+'|(?!.*(?:: | #))[^'"].*)$/u);
       expect(description.length, file).toBeLessThanOrEqual(1024);
       for (const heading of ["## Ask the operator", "## Never", "## Example", "## Finish"]) {
         expect(all(text, new RegExp("^" + heading + "$", "gmu")), file + " " + heading).toHaveLength(1);
@@ -160,11 +172,9 @@ module t {
     const linked = new Set(guides.flatMap(({ folder, text }) => all(text, /\]\((?!https?:)([^)#]+)[^)]*\)/gu).map(link => join(folder, link))));
     const router = guides.find(guide => guide.file === join("autogtm", "SKILL.md"))?.text;
     for (const { file } of guides) {
-      if (file.includes("references") && basename(file) !== "freefall.md" && basename(file) !== "gmail.md" && basename(file) !== "video-upload.md") {
-        expect(linked.has(join(library, file)), file + " is never linked").toBe(true);
-      }
+      if (basename(file) !== "SKILL.md") expect(linked.has(join(library, file)), file + " is never linked").toBe(true);
     }
-    for (const name of names.slice(1)) expect(router).toContain("`" + name + "`");
+    for (const name of names.filter(row => row.startsWith("autogtm-"))) expect(router).toContain("`" + name + "`");
   });
 
   test("quotes only commands, operations and tools that exist", async () => {
@@ -172,7 +182,7 @@ module t {
     const listed = help.split("\n").filter(line => line.startsWith("  ")).join("\n").replace(/\([^)]*\)/gu, "");
     const commands = new Set(all(listed, /(?<![\w-])[a-z]+(?:-[a-z]+)*(?![\w-])/gu));
     for (const command of ["agent-skill", "prospecting", "contact-review", "mail-confirm"]) expect(commands).toContain(command);
-    const notCommands = new Set(["pnpm", "chrome-devtools", "prepare-email", "browser-read", "gmail-web", "launch-videos", "demo-owner",
+    const notCommands = new Set(["pnpm", "chrome-devtools", "prepare-email", "browser-read", "ready-to-click", "gmail-web", "launch-videos", "demo-owner",
       ...names]);
     const code = (text: string) => all(text, /`([^`\n]+)`/gu);
     expect(unknown(commands, text => all(text, /pnpm -s gtm(?: --live| --db "[^"]+")* ([a-z][a-z-]*)/gu))).toEqual([]);
@@ -181,12 +191,11 @@ module t {
     const sources = readdirSync(source).filter(file => file.endsWith(".vibe")).map(file => readFileSync(join(source, file), "utf8")).join("\n");
     const declared = all(sources, /\bop\s*(?::|\()\s*((?:S\.optionalKey\(|opt\()?S\.(?:Literals?|tagDefaultOmit)\([^)]*\)|"[a-z-]+")/gu)
       .flatMap(found => all(found, /"([a-z][a-z-]*)"/gu));
-    const added = ["opener", "companies", "tester", "preview", "draft"];
-    const operations = new Set([...declared, ...added]);
-    for (const op of ["segment", "decide", "company", "buyer", "signal", "followup", "propose", "scan", "export"]) expect(declared).toContain(op);
+    const operations = new Set(declared);
+    for (const op of ["segment", "decide", "company", "buyer", "signal", "followup", "propose", "scan", "export", "opener", "companies", "tester", "preview", "draft"]) expect(declared).toContain(op);
     expect(unknown(operations, text => all(text, /"op":\s*"([^"]+)"/gu))).toEqual([]);
-    const tools = new Set(["gtm_projects", "gtm_status", "gtm_next", "gtm_review", "gtm_preview_email", "gtm_inbox", "gtm_report_done",
-      "gtm_simulate", "gtm_launch_kit"]);
+    const tools = new Set(["agent-server.vibe", "plan-tools.vibe"].flatMap(file => all(readFileSync(join(source, file), "utf8"), /\bname: "(gtm_[a-z_]+)"/gu)));
+    for (const tool of ["gtm_review", "gtm_preview_email", "gtm_report_done"]) expect(tools).toContain(tool);
     expect(unknown(tools, text => all(text, /\bgtm_[a-z_]+/gu))).toEqual([]);
   }, 60000);
 
@@ -194,7 +203,7 @@ module t {
   test("states one pacing rule everywhere and leaves the last click to the person", () => {
     const rule = /one first email per person\. At least 48 hours between two people at the same company\. One follow-up per person, at least 14 days after the first email and only after everyone on the list has had theirs\. Never a third\./iu;
     expect(guides.filter(({ text }) => rule.test(text)).map(({ file }) => file).sort()).toEqual([
-      join("autogtm-email", "SKILL.md"), join("autogtm-social", "references", "README.md"), join("autogtm", "SKILL.md")]);
+      join("autogtm-email", "SKILL.md"), join("autogtm", "SKILL.md"), join("cua", "README.md")]);
     for (const { file, text } of guides) {
       for (const sentence of text.split(/[.\n|](?=\s)/u)) {
         if (/same company|colleague|another director/iu.test(sentence)) {

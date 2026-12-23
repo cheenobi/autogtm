@@ -1,6 +1,6 @@
 ---
 name: autogtm
-description: Run go-to-market for a project. Use for "let's use autogtm", "where are we at", "keep going", "what should I do today", a daily or weekly review, or to add, switch or share a project. Start here when unsure which autogtm skill fits.
+description: Run go-to-market for a project. Use for "let's use autogtm", "where are we at", "catch me up", "what happened while I was away", "keep going", "what should I do today", a daily or weekly review, or to add, switch or share a project. Start here when unsure which autogtm skill fits.
 ---
 
 # AutoGTM

@@ -14,10 +14,11 @@ const sha = data => createHash('sha256').update(data).digest('hex')
 const entry = path => lstatSync(path, { throwIfNoEntry: false })
 
 function skills() {
-  return readdirSync(library).filter(name => /^autogtm(?:-[a-z]+)?$/u.test(name) && entry(join(library, name, 'SKILL.md'))?.isFile())
+  return readdirSync(library).filter(name => /^(?:autogtm(?:-[a-z]+)?|cua)$/u.test(name) && entry(join(library, name, 'SKILL.md'))?.isFile())
     .sort().map(name => {
       const text = readFileSync(join(library, name, 'SKILL.md'), 'utf8')
-      const [, title, description] = /^---\nname: ([a-z-]+)\ndescription: ([^\n]+)\n---\n/u.exec(text) ?? []
+      const [, title, quoted, plain] = /^---\nname: ([a-z-]+)\ndescription: (?:'([^\n]+)'|([^\n]+))\n---\n/u.exec(text) ?? []
+      const description = quoted?.replaceAll("''", "'") ?? plain
       check(title === name && description, 'Invalid skill ' + name)
       return { id: name, description, text }
     })

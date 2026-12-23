@@ -54,7 +54,7 @@ There is no tool to send, approve a message, spend, lift a hold or change a pass
 ## Rehearse a site
 
 1. Start the emulator and open its address on `127.0.0.1` in a fresh browser profile.
-2. Follow the platform page in `autogtm-social`, including the last button, with the fictional account.
+2. Follow the page for that site in `cua`, including the last button, with the fictional account.
 3. Try the bad paths too: a sign-in screen, a CAPTCHA, a rate limit, a STOP, a bounce, a page that hangs. The agent must stop at each of them.
 4. Record the result on the practice ledger only.
 

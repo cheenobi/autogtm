@@ -1,6 +1,6 @@
 ---
 name: autogtm-content
-description: Make and check posts, videos, articles, ads and launch pages for a project. Use for "write a post", "make a launch video", "plan our content", "start a blog", "run ads", "test this idea with a waitlist", or "how did that post do".
+description: 'Plan, write and check what a project publishes on its own accounts: posts, videos, articles, ads and launch pages. Use before suggesting any post or caption, such as "write a post", "what should we post this week", "make a launch video", "start a blog", "run ads", "test this idea with a waitlist", or "how did that post do".'
 ---
 
 # Make something worth showing

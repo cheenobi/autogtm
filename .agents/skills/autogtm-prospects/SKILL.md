@@ -35,8 +35,6 @@ Preview `pnpm -s gtm --live contact-review PRODUCT -`:
 
 `basis` is `business` for a relevant work contact, `intro` for an introduction, or `consent` when they asked. The campaign ID is in `audiences PRODUCT`. Show the preview to the operator. After a yes, send the same object with the returned `preview` and the operator's alias as `reviewer`. The person then shows as ready in `wave`, or with the reason they are held. To add a profile later, repeat the review with the complete `profiles`; it is refused while a draft to them is open.
 
-If `companies` or `enrich` is refused, the checkout is older. Send one `company` at a time, and find the route with Apollo or on the company's own pages.
-
 ## Ask the operator
 
 - Which companies are off limits or already yours? Save those with status `relationship` or `excluded` before you search.
