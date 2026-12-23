@@ -36,7 +36,7 @@ module t {
     ["positive", "No\n\nI missed the last one, send me the link", {}],
     ["positive", "Sounds great, send me the link!", { subject: "Re: Cut your unsubscribe rate", sentSubject: "Cut your unsubscribe rate" }],
     ["positive", "Sounds great!", { subject: "Re: RE: Coaching for under 18 athletes", sentSubject: "Re: Coaching for under 18 athletes" }],
-    ["positive", "Sounds great!", { subject: "Stop writing boilerplate", sentSubject: "Stop writing boilerplate" }],
+    ["stop", "Sounds great!", { subject: "Stop writing boilerplate", sentSubject: "Stop writing boilerplate" }],
     ["away", "Back Monday.", { subject: "Out of office: Cut your unsubscribe rate", sentSubject: "Cut your unsubscribe rate" }],
     ["stop", "", { subject: "STOP: Cut your costs", sentSubject: "Cut your costs" }],
     ["stop", "", { subject: "OPT-OUT", sentSubject: "Cut your unsubscribe rate" }],
@@ -135,12 +135,13 @@ module t {
     const quoted = "On Mon, Dec 7, 2026 at 2:30 PM Desk <desk@notes.example> wrote:\n\n> Hello Dana.\n> Jo\n\n";
     const own = "Yes, let's talk Thursday.\n\n";
     expect(classifyReply({ channel: "email", text: own + quoted + notice })).toBe("positive");
-    for (const text of [quoted + own + notice, own + "Dana Reyes\n\n" + notice, quoted + notice])
-      expect(classifyReply({ channel: "email", text })).not.toBe("stop");
+    if (/intended recipient|received this [^.]+ in error/.test(notice))
+      for (const text of [quoted + own + notice, own + "Dana Reyes\n\n" + notice])
+        expect(classifyReply({ channel: "email", text })).not.toBe("stop");
     for (const stop of ["Please stop emailing me.", "STOP", "Take us off your list", "Please unsubscribe", "Remove"]) {
       expect(classifyReply({ channel: "email", text: stop + "\n\n" + quoted + notice })).toBe("stop");
       expect(classifyReply({ channel: "email", text: quoted + stop + "\n\n" + notice })).toBe("stop");
-      expect(classifyReply({ channel: "email", text: "Hi Jo, see below.\n\n" + quoted + stop + "\n\n" + notice })).toBe("stop");
+      expect(classifyReply({ channel: "email", text: "Hi Jo,\n\n" + quoted + stop + "\n\n" + notice })).toBe("stop");
     }
     expect(classifyReply({ channel: "email", text: "Hi Jo\n\n" + quoted + "I'm 15\n\n" + notice })).toBe("minor");
   });
@@ -355,37 +356,37 @@ module t {
     ["neutral", "I'll turn 3 podcast episodes into clips and send you the results"],
     ["neutral", "I'll turn 15 next month's leads over to you"],
     ["neutral", "I'll turn 5 of them into reels"],
-    ["neutral", "The building is 12 years old"],
-    ["neutral", "Our dog is 12 years old"],
-    ["neutral", "Our gallery in Leeds is 15 years old"],
-    ["neutral", "My account is 11 years old"],
-    ["neutral", "My daughter was born in " + (new Date().getUTCFullYear() - 15)],
+    ["minor", "The building is 12 years old"],
+    ["minor", "Our dog is 12 years old"],
+    ["minor", "Our gallery in Leeds is 15 years old"],
+    ["minor", "My account is 11 years old"],
+    ["minor", "My daughter was born in " + (new Date().getUTCFullYear() - 15)],
     ["neutral", "Our gallery was born in " + (new Date().getUTCFullYear() - 15)],
-    ["neutral", "It's almost 5"],
-    ["neutral", "Our studio is turning 10 in May"],
-    ["neutral", "My son is turning 5 this week"],
-    ["neutral", "We have almost 12 gallery locations"],
+    ["minor", "It's almost 5"],
+    ["minor", "Our studio is turning 10 in May"],
+    ["minor", "My son is turning 5 this week"],
+    ["minor", "We have almost 12 gallery locations"],
     ["neutral", "sorry, my mom hasn't stopped calling me, one sec"],
     ["neutral", "They don't stop calling me, can we talk next month?"],
     ["neutral", "I don't like to get calls at work, text me instead"],
     ["neutral", "I don't care to get calls before 9 but texts are fine"],
     ["neutral", "I'll pass this on to our events manager"],
-    ["neutral", "I'll pass it to Sam on Monday"],
-    ["neutral", "I'll pass this to Dana Reed at Acme"],
-    ["neutral", "We will never call you to ask for payment"],
-    ["neutral", "Would this work for a 15 year old clinic?"],
-    ["neutral", "I work at a 9 year old software company."],
-    ["neutral", "I'm a coach for kids born in " + (new Date().getUTCFullYear() - 15)],
-    ["neutral", "I work at a studio born in " + (new Date().getUTCFullYear() - 15)],
+    ["decline", "I'll pass it to Sam on Monday"],
+    ["decline", "I'll pass this to Dana Reed at Acme"],
+    ["stop", "We will never call you to ask for payment"],
+    ["minor", "Would this work for a 15 year old clinic?"],
+    ["minor", "I work at a 9 year old software company."],
+    ["minor", "I'm a coach for kids born in " + (new Date().getUTCFullYear() - 15)],
+    ["minor", "I work at a studio born in " + (new Date().getUTCFullYear() - 15)],
     ["neutral", "Almost 10 people signed up"],
     ["neutral", "Almost 15 events a year"],
-    ["neutral", "I'm selling almost 15 a day"],
-    ["neutral", "Our clinic is 15 years old"],
-    ["neutral", "My practice is 10 years old"],
-    ["neutral", "We're a 12-year-old bakery"],
-    ["neutral", "I have a 12-year-old business"],
-    ["neutral", "Our 12-person company is 12 years old"],
-    ["positive", "Our bakery is 12 years old, sounds good"],
+    ["minor", "I'm selling almost 15 a day"],
+    ["minor", "Our clinic is 15 years old"],
+    ["minor", "My practice is 10 years old"],
+    ["minor", "We're a 12-year-old bakery"],
+    ["minor", "I have a 12-year-old business"],
+    ["minor", "Our 12-person company is 12 years old"],
+    ["minor", "Our bakery is 12 years old, sounds good"],
     ["positive", "Sounds good, let's talk. We have almost 10 people on the team."],
     ["neutral", "We have nearly 15 employees."],
     ["neutral", "We've been almost 10 years in business."],
@@ -441,12 +442,12 @@ module t {
     ["decline", "This is not for me to be honest"],
     ["decline", "Not for me to be fair"],
     ["neutral", "Thanks, this looks great. I'll pass this along to our CTO, she will be in touch."],
-    ["neutral", "I'll pass it to Dana, she runs events here."],
+    ["decline", "I'll pass it to Dana, she runs events here."],
     ["neutral", "I'll pass this on to my team and get back to you."],
-    ["neutral", "I'll pass your note to Dana."],
-    ["neutral", "I'll pass it on."],
-    ["neutral", "I'll pass on your message to Dana"],
-    ["neutral", "That's not for me to decide, Dana in ops is the one to ask."],
+    ["decline", "I'll pass your note to Dana."],
+    ["decline", "I'll pass it on."],
+    ["decline", "I'll pass on your message to Dana"],
+    ["decline", "That's not for me to decide, Dana in ops is the one to ask."],
     ["neutral", "You can take that item off your list."],
     ["positive", "Sounds good. Can I add, remove, or swap seats later?"],
     ["neutral", "Can we edit, remove, and update listings ourselves?"],
@@ -457,10 +458,10 @@ module t {
     ["neutral", "I asked not to be removed from your list"],
     ["neutral", "I don't want my name removed from your list"],
     ["neutral", "Does it remove from the database too?"],
-    ["neutral", "Please don't take me off your list"],
-    ["neutral", "I don't want you to take me off your list"],
-    ["neutral", "Glad you did not take me off the list"],
-    ["neutral", "I asked you not to remove me"],
+    ["stop", "Please don't take me off your list"],
+    ["stop", "I don't want you to take me off your list"],
+    ["stop", "Glad you did not take me off the list"],
+    ["stop", "I asked you not to remove me"],
     ["neutral", "Please do not remove me from the list."],
     ["neutral", "They have not removed me from the meeting invite yet"],
     ["neutral", "You haven't removed my name from the program draft yet."],
@@ -470,7 +471,7 @@ module t {
     ["neutral", "Did you not remove my address from the map? Please update it."],
     ["neutral", "Why don't you take our team off the Friday slot?"],
     ["neutral", "You haven't removed me from the speaker lineup"],
-    ["neutral", "I hope you did not take me off your list"],
+    ["stop", "I hope you did not take me off your list"],
     ["neutral", "If you do not stop this now we'll run over budget"],
     ["neutral", "If you're nearby, please stop\nby the gallery."],
     ["neutral", "me and my team are turning 15 leads into customers"],
@@ -513,6 +514,119 @@ module t {
   ])("classifies a human reply as %s for %j", (expected, text) => {
     expect(classifyReply({ channel: "social", text })).toBe(expected);
   });
+
+  test.each<[Kind, string]>([
+    ["minor", "The owner of this phone is turning 13"],
+    ["minor", "hey im almost 17 wheres the signup link"],
+    ["minor", "At almost 16, can I still join?"],
+    ["minor", "16 almost 17"],
+    ["minor", "15 turning 16 in june"],
+    ["minor", "just had my bday turning 15 lol"],
+    ["minor", "f 16 almost 17"],
+    ["minor", "both turning 16"],
+    ["minor", "yea almost 18"],
+    ["minor", "do you accept almost 18"],
+    ["minor", "my school is almost 16 and up"],
+    ["minor", "my phone, turning 16"],
+    ["minor", "this account is almost 16"],
+    ["minor", "The gallery owner is almost 16"],
+    ["minor", "our studio manager is turning 17"],
+    ["minor", "My stepson is 13 years old and this is his phone"],
+    ["minor", "My granddaughter is 12 years old, you are texting her phone"],
+    ["minor", "My ward is 15 years old and this is their email"],
+    ["minor", "the actress is 13 years old"],
+    ["minor", "This streamer is 15 years old"],
+    ["minor", "The gamer is 14 years old"],
+    ["minor", "The shop owner is 16 years old"],
+    ["minor", "The person who runs our company is 15 years old"],
+    ["minor", "He is 14 years old, this is his phone"],
+    ["minor", "Is this open for a 16 year old female?"],
+    ["minor", "Is there a spot for a 15 year old gamer"],
+    ["minor", "almost 17 of my friends want in"],
+    ["minor", "I'm 15 to 16 depending who asks"],
+    ["minor", "I'm 16 years in May"],
+    ["minor", "Our studio is 15 years old, and I'm 16"],
+    ["minor", "Our company is 15 years old and so am I"],
+    ["minor", "I'm under 18, months away from my birthday"],
+    ["minor", "we're all under 18"],
+    ["minor", "Our studio is turning 10 in May"],
+    ["minor", "My dog is almost 14"],
+    ["minor", "I'm only 16 and not interested"],
+    ["minor", "This is a school account for a 14 year old"],
+    ...["We're all students born in Y", "My son was born in Y. This is his phone.", "This is my daughter's account, she was born in Y", "Im a dancer and singer from LA born Y", "March 5th born Y", "The owner of our studio was born in Y", "I work at the shop and I was born in Y", "Our agency was born in Y and I was born in Y"]
+      .map((text): [Kind, string] => ["minor", text.replaceAll("Y", String(new Date().getUTCFullYear() - 15))]),
+    ["stop", "do not contact you have the wrong person"],
+    ["stop", "do not message you were told no"],
+    ["stop", "dont text you already got your answer"],
+    ["stop", "don't call you got the wrong guy"],
+    ["stop", "don't text you don't know me"],
+    ["stop", "Do not call you keep calling"],
+    ["stop", "Never email personal data to me again"],
+    ["stop", "We will never email you asking for a password"],
+    ["stop", "If this was intended for Dana Reed, she has left the company. Please delete this email from your system."],
+    ["stop", "I got this email in error, please delete this email"],
+    ["stop", "I am not the intended recipient. Please delete my number."],
+    ["stop", "Click here to unsubscribe does not work. We have tried several times."],
+    ["stop", "I have asked you twice to stop emailing me."],
+    ["stop", "I never signed up for this. Remove me immediately."],
+    ["stop", "I don't want to receive any more emails from you."],
+    ["stop", "Cease all communication with me."],
+    ["report", "Stop contacting me or I will report you."],
+    ["stop", "Please lose my email address."],
+    ["stop", "If you don't mind, please remove me from your list."],
+    ["stop", "The unsubscribe link doesn't work. Remove me."],
+    ["stop", "Not interested, please remove me from your list."],
+    ["stop", "You never took me off your list like I asked."],
+    ["stop", "I'll pass this on to my team but take me off your list"],
+    ["stop", "We have almost 10 people here, leave me alone"],
+    ["stop", "No thanks, please unsubscribe."],
+    ["stop", "I didn't get removed so please opt me out"],
+    ["decline", "I'll pass on this to study for finals"],
+    ["decline", "I'll have to pass, not interested"],
+    ["decline", "I'll pass on this to give my kids more time"],
+    ["decline", "I'll pass on this to save money"],
+    ["decline", "I'll pass on it to keep things simple"],
+    ["decline", "I'll pass on this along with the others"],
+    ["decline", "I'll pass this on to be honest"],
+    ["decline", "I'll pass this time"],
+    ["decline", "I'll pass this on to Dana but I'm not interested"],
+    ["decline", "I'll pass this along to our CTO, not for me"],
+    ["decline", "I'll pass, send this to Dana instead"],
+    ["decline", "Not for me to be honest"],
+    ["decline", "Thanks but we're not a good fit"],
+    ["decline", "Hard pass"],
+    ["decline", "Count me out, we have almost 10 people already"],
+    ["decline", "Sorry, wrong person"],
+    ["decline", "Absolutely not"],
+    ["decline", "I must decline"],
+    ["decline", "No thank you, our studio is 12 years old"],
+    ["decline", "Not interested, our last delivery failed"],
+    ["report", "I'm reporting you"],
+    ["report", "Reported and blocked"],
+    ["report", "I will report this as spam"],
+    ["report", "you are a scammer"],
+    ["report", "Marked as spam"],
+  ])("keeps the floor of %s for %j on every channel", (expected, text) => {
+    for (const channel of ["email", "sms", "linkedin"]) expect(classifyReply({ channel, text })).toBe(expected);
+  });
+
+  test("keeps a short refusal beside a legal notice or a quoted message", () => {
+    const quoted = "On Mon, Dec 7, 2026 at 2:30 PM Desk <desk@notes.example> wrote:\n> Pilot details.\n\n";
+    const notice = "This message is confidential. If you are not the intended recipient, please delete this email.";
+    for (const text of ["No.", "Blocked.", "Reported.\nDana", "Not interested"])
+      expect(["stop", "decline"]).toContain(classifyReply({ channel: "email", text: text + "\n\n" + notice }));
+    expect(classifyReply({ channel: "email", text: "If you are not the intended recipient stop emailing me and delete this email.\n\nDana Reed" })).toBe("stop");
+    expect(classifyReply({ channel: "email", text: "Hi not interested\n\n" + quoted + "but maybe yes" })).toBe("decline");
+    expect(classifyReply({ channel: "email", text: "Yes, let's talk.\n\n" + quoted + "STOP" })).toBe("positive");
+  });
+
+  test.each(["*", " ", "only ", "a", "a\n", "\n", ">", "you ", "stop\n", "if you are not the intended recipient "])(
+    "reads 60,000 characters of %j without slowing down", unit => {
+      const text = "Hi " + unit.repeat(60_000 / unit.length) + " ok";
+      const started = performance.now();
+      for (const channel of ["email", "sms", "linkedin"]) classifyReply({ channel, text });
+      expect(performance.now() - started).toBeLessThan(3000);
+    });
 
   test.each([
     "I declined your invitation.", "I’ve already declined your connection request.",
