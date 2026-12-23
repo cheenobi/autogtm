@@ -271,6 +271,7 @@ function decodeApprovalQueue(raw: unknown): GojiberryApprovalItem[] {
     channel: str(item.channel),
     target: str(item.target),
     preview: str(item.preview),
+    body: typeof item.body === "string" ? item.body : undefined,
     status: decodeApprovalStatus(item.status),
     rawStatus: str(item.rawStatus),
     fingerprint: str(item.fingerprint),

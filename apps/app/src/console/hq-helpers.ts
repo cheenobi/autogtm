@@ -1,11 +1,56 @@
 import {
+  type AccountRosterEntry,
   type GojiberryApprovalItem,
+  type GojiberryCuaAction,
   type GojiberrySnapshot,
   type HqPlaybooksSnapshot,
 } from "./gojiberry-types.ts";
 
 export type HqThemeSetting = "system" | "light" | "dark";
 export type IrBadgeKind = "clear" | "review" | null;
+export type ChannelKey = "all" | "email" | "x" | "linkedin" | "messaging" | "social" | "reddit" | "luma" | "github";
+export type WorkspaceSection = "people" | "accounts" | "campaigns" | "agent";
+export type NavSelection =
+  | { kind: "channel"; channel: ChannelKey }
+  | { kind: "workspace"; section: WorkspaceSection };
+
+export interface ChannelMeta {
+  key: ChannelKey;
+  label: string;
+}
+
+export const HQ_CHANNELS: readonly ChannelMeta[] = [
+  { key: "all", label: "All" },
+  { key: "email", label: "Email" },
+  { key: "x", label: "X / Twitter" },
+  { key: "linkedin", label: "LinkedIn" },
+  { key: "messaging", label: "Telegram & iMessage" },
+  { key: "social", label: "Instagram & TikTok" },
+  { key: "reddit", label: "Reddit" },
+  { key: "luma", label: "Luma & Events" },
+  { key: "github", label: "GitHub & HN" },
+];
+
+export interface UnifiedInboxMessage {
+  id: string;
+  source: "cua" | "approval";
+  channelKey: Exclude<ChannelKey, "all">;
+  channelLabel: string;
+  bucket: "review" | "staged" | "approved" | "skipped";
+  recipient: string;
+  subject: string;
+  preview: string;
+  body: string;
+  copyVariant: string | null;
+  waveLabel: string | null;
+  needsIrReview: boolean;
+  campaignLabel: string;
+  stopBeforeButton: string | null;
+  screenshotUrl: string | null;
+  createdAt: number;
+  approvalItem?: GojiberryApprovalItem;
+  cuaAction?: GojiberryCuaAction;
+}
 
 export interface PipelineLeadRow {
   id: string;
@@ -22,6 +67,11 @@ export interface PipelineLeadRow {
   irStatus: IrBadgeKind;
   isReplied: boolean;
   isFenced: boolean;
+  email: string | null;
+  linkedin: string | null;
+  xHandle: string | null;
+  signalSummary: string | null;
+  whySurfaced: string[];
 }
 
 const PROJECT_LABELS: Readonly<Record<string, string>> = {
@@ -40,12 +90,23 @@ const PROJECT_ORDER: readonly string[] = [
   "slop-tech",
 ];
 
+const PROJECT_HANDLES: Readonly<Record<string, string>> = {
+  "alpha-phone": "@alphaphone",
+  "the-network-vip": "@thenetwork_vip",
+  "meat-proxy": "@meatproxy_app",
+  "slop-cash": "@slop_cash",
+  "slop-tech": "@slop_tech",
+};
+
 export function formatProjectLabel(productId: string): string {
-  return PROJECT_LABELS[productId] ?? productId
-    .split(/[-_]+/u)
-    .filter(Boolean)
-    .map((part) => part[0]?.toUpperCase() + part.slice(1))
-    .join(" ");
+  return (
+    PROJECT_LABELS[productId] ??
+    productId
+      .split(/[-_]+/u)
+      .filter(Boolean)
+      .map((part) => (part[0]?.toUpperCase() ?? "") + part.slice(1))
+      .join(" ")
+  );
 }
 
 export function sortProductIds(productIds: readonly string[]): string[] {
@@ -109,23 +170,20 @@ export function nextTwoStateTheme(current: HqThemeSetting): HqThemeSetting {
   return target === systemScheme ? "system" : target;
 }
 
-export function extractIrStatus(
-  summary: string | null | undefined,
-  vertical: string | null | undefined,
-  keywords?: readonly string[],
-): IrBadgeKind {
-  const kw = keywords ?? [];
-  if (kw.includes("ir-review-required")) return "review";
-  if (kw.includes("ir-clear")) return "clear";
-  const combined = `${vertical ?? ""} ${summary ?? ""}`;
-  if (/\[NEEDS IR REVIEW\]|IR:yes/iu.test(combined)) return "review";
-  if (/\[IR CLEAR\]|IR:no/iu.test(combined)) return "clear";
-  return null;
-}
-
-export function extractCopyVariant(text: string): string | null {
-  const match = /\bCopy\s+([A-C])\b/iu.exec(text);
-  return match?.[1] ? match[1].toUpperCase() : null;
+export function normalizeChannelKey(raw: string): Exclude<ChannelKey, "all"> {
+  const value = raw.trim().toLowerCase();
+  if (value === "email" || value === "gmail" || value === "apollo" || value === "instantly") return "email";
+  if (value === "x" || value === "twitter" || value === "x-ads") return "x";
+  if (value === "linkedin") return "linkedin";
+  if (value === "telegram" || value === "imessage" || value === "sms" || value === "whatsapp" || value === "discord") {
+    return "messaging";
+  }
+  if (value === "reddit") return "reddit";
+  if (value === "instagram" || value === "tiktok" || value === "youtube" || value === "facebook" || value === "meta-ads") {
+    return "social";
+  }
+  if (value === "luma" || value === "events" || value === "partiful") return "luma";
+  return "github";
 }
 
 export function formatChannelName(raw: string): string {
@@ -136,10 +194,11 @@ export function formatChannelName(raw: string): string {
     x: "X",
     linkedin: "LinkedIn",
     instagram: "Instagram",
+    tiktok: "TikTok",
     luma: "Luma",
     reddit: "Reddit",
     github: "GitHub",
-    hackernews: "Show HN",
+    hackernews: "Hacker News",
     youtube: "YouTube",
     facebook: "Facebook",
     discord: "Discord",
@@ -148,12 +207,286 @@ export function formatChannelName(raw: string): string {
     "meta-ads": "Meta / X Ads",
     "x-ads": "X Ads",
     telegram: "Telegram",
+    imessage: "iMessage",
     events: "Luma",
   };
   return labels[normalized] ?? raw;
 }
 
-function inferChannelFromSignal(kind: string, email: string | null, linkedin: string | null, xHandle: string | null): string {
+export function extractIrStatus(
+  summary: string | null | undefined,
+  vertical: string | null | undefined,
+  keywords?: readonly string[],
+): IrBadgeKind {
+  const kw = keywords ?? [];
+  if (kw.includes("ir-review-required")) return "review";
+  if (kw.includes("ir-clear")) return "clear";
+  const combined = `${vertical ?? ""} ${summary ?? ""}`;
+  if (/\[NEEDS IR REVIEW\]|IR:yes|Needs IR\/Legal Review:\s*YES/iu.test(combined)) return "review";
+  if (/\[IR CLEAR\]|IR:no|Needs IR\/Legal Review:\s*NO/iu.test(combined)) return "clear";
+  return null;
+}
+
+function cleanDisplayText(raw: string): string {
+  return raw
+    .replace(/\s*\[(?:NEEDS IR REVIEW|IR CLEAR|Copy [A-C]|W\d-\d{3}|OPEN-SOURCE[^\]]*)\]\s*/giu, " ")
+    .replace(/^W\d-\d{3}\s+/u, "")
+    .replace(/\s*\(Wave\s+\d+,\s*Copy\s+[A-C]\)/giu, "")
+    .replace(/\s*\(Copy\s+A\/B\)/giu, "")
+    .replace(/\s+/gu, " ")
+    .trim();
+}
+
+function cleanHumanSummary(raw: string): string {
+  return raw
+    .replace(/^\[(?:NEEDS IR REVIEW|IR CLEAR)\]\s*/giu, "")
+    .replace(/^\[W\d-\d{3}\]\s*/giu, "")
+    .replace(/^\[[^\]]+\]\s*—\s*/u, "")
+    .replace(/\s*—\s*Depends on:.*$/iu, "")
+    .replace(/\s*copySha256[^.\n]*\.?/giu, "")
+    .replace(/\s*Claims:\s*S\d+(?:,\s*S\d+)*/giu, "")
+    .replace(/\s+/gu, " ")
+    .trim();
+}
+
+function humanRecipientFromPersona(persona: string, productId: string): string {
+  if (persona === "cami-ai") return "Cami (AI Host)";
+  if (persona === "astro-video") return `${formatProjectLabel(productId)} Video`;
+  if (persona === "technical-blog") return `${formatProjectLabel(productId)} Builders`;
+  if (persona === "official") return PROJECT_HANDLES[productId] ?? formatProjectLabel(productId);
+  return cleanDisplayText(persona);
+}
+
+function parseDraftContent(
+  rawTitle: string,
+  rawBody: string,
+  rawTarget: string,
+  productId: string,
+): { recipient: string; subject: string; body: string; needsIrReview: boolean; copyVariant: string | null } {
+  const copyMatch = /\bCopy\s+([A-C])\b/iu.exec(`${rawTitle} ${rawBody}`);
+  const copyVariant = copyMatch?.[1] ? copyMatch[1].toUpperCase() : null;
+  const needsIrReview = extractIrStatus(`${rawTitle}\n${rawBody}`, null) === "review";
+
+  let recipient = humanRecipientFromPersona(rawTarget, productId);
+  let subject = cleanDisplayText(rawTitle);
+  const lines = rawBody.split(/\r?\n/u);
+  const keptLines: string[] = [];
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    const targetMatch = /^Target:\s*([^·\n]+)/iu.exec(trimmed);
+    if (targetMatch?.[1]) {
+      const cleanedTarget = targetMatch[1].replace(/\s*\([^)]*\)\s*$/u, "").trim();
+      if (cleanedTarget) recipient = cleanedTarget;
+      continue;
+    }
+    const subjectMatch = /^Subject:\s*(.+)$/iu.exec(trimmed);
+    if (subjectMatch?.[1]) {
+      subject = cleanDisplayText(subjectMatch[1]);
+      continue;
+    }
+    if (/^(?:Needs IR\/Legal Review|Claims:|Route:|Depends on:)/iu.test(trimmed)) continue;
+    keptLines.push(line);
+  }
+
+  const cleanedBody = keptLines
+    .join("\n")
+    .replace(/\s*\(Wave\s+\d+,\s*Copy\s+[A-C]\)/giu, "")
+    .replace(/\s*\(human-reviewed submission only\)/giu, "")
+    .replace(/\n{3,}/gu, "\n\n")
+    .trim();
+
+  return {
+    recipient,
+    subject: subject || cleanDisplayText(rawTitle),
+    body: cleanedBody || cleanHumanSummary(rawBody),
+    needsIrReview,
+    copyVariant,
+  };
+}
+
+function firstPreviewLine(body: string): string {
+  const singleLine = body
+    .split(/\r?\n/u)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(" ");
+  if (singleLine.length <= 140) return singleLine;
+  const sliced = singleLine.slice(0, 140);
+  const lastSpace = sliced.lastIndexOf(" ");
+  const cut = lastSpace > 80 ? sliced.slice(0, lastSpace) : sliced;
+  return `${cut.replace(/[,:;.\-\s]+$/u, "")}…`;
+}
+
+function inferCampaignName(
+  productId: string,
+  channelKey: Exclude<ChannelKey, "all">,
+  title: string,
+  playbooks: HqPlaybooksSnapshot,
+): string {
+  const campaigns = playbooks.projectPlaybooks[productId]?.campaigns ?? [];
+  const lower = title.toLowerCase();
+  if (productId === "alpha-phone") {
+    if (lower.includes("cami") || lower.includes("astro") || channelKey === "social") {
+      return campaigns[2]?.name ?? "Official & Cami Launch Videos";
+    }
+    if (
+      lower.includes("eliza") ||
+      lower.includes("show hn") ||
+      lower.includes("launcher") ||
+      lower.includes("docs pr") ||
+      channelKey === "github"
+    ) {
+      return campaigns[1]?.name ?? "OSS Launcher Launch";
+    }
+    return campaigns[0]?.name ?? "Enterprise MDM / Field-Service Pilot";
+  }
+  if (productId === "the-network-vip") {
+    if (lower.includes("club") || lower.includes("bounce") || channelKey === "social") {
+      return campaigns[2]?.name ?? "Dense IRL Clubs & 60s Bounce Loop";
+    }
+    if (lower.includes("dinner")) return campaigns[0]?.name ?? "SF Autonomous Dinner Party";
+    return campaigns[1]?.name ?? "Reverse Networking & Corgi Cafe";
+  }
+  if (productId === "meat-proxy") {
+    if (lower.includes("ad") || lower.includes("video")) return campaigns[1]?.name ?? "Micro-Budget Paid Ads ICP Test";
+    return campaigns[0]?.name ?? "High-Intent Social Replies";
+  }
+  if (productId === "slop-cash") {
+    if (lower.includes("oss") || lower.includes("pool") || lower.includes("pr")) {
+      return campaigns[1]?.name ?? "Funded OSS Maintainer PR Payout Pools";
+    }
+    return campaigns[0]?.name ?? "DeFi Smart-Contract Bug Bounties";
+  }
+  if (productId === "slop-tech") {
+    if (lower.includes("dev-shop") || lower.includes("agency") || channelKey === "email") {
+      return campaigns[1]?.name ?? "US 5-20 Dev-Shop Cold Email";
+    }
+    return campaigns[0]?.name ?? "Tech Streamer Live Co-Build";
+  }
+  return campaigns[0]?.name ?? formatProjectLabel(productId);
+}
+
+export function buildInboxMessages(
+  snapshot: GojiberrySnapshot,
+  playbooks: HqPlaybooksSnapshot,
+): UnifiedInboxMessage[] {
+  const items: UnifiedInboxMessage[] = [];
+
+  for (const cua of snapshot.cuaActions) {
+    const channelKey = normalizeChannelKey(cua.platform);
+    const cleanedBody = cua.exactCopy
+      .replace(/\s*\(Wave\s+\d+,\s*Copy\s+[A-C]\)/giu, "")
+      .trim();
+    const subject = cleanDisplayText(cua.subject ?? `${formatChannelName(cua.platform)} message`);
+    const recipient = cua.companyDomain ? `${cua.target} · ${cua.companyDomain}` : cua.target;
+    items.push({
+      id: `cua:${cua.actionId}`,
+      source: "cua",
+      channelKey,
+      channelLabel: formatChannelName(cua.platform),
+      bucket: "staged",
+      recipient,
+      subject,
+      preview: firstPreviewLine(cleanedBody),
+      body: cleanedBody,
+      copyVariant: cua.copyVariant ? `Copy ${cua.copyVariant}` : null,
+      waveLabel: cua.waveNumber ? `Wave ${cua.waveNumber}` : null,
+      needsIrReview: false,
+      campaignLabel: inferCampaignName(snapshot.productId, channelKey, subject, playbooks),
+      stopBeforeButton: cua.stopBeforeButton,
+      screenshotUrl: cua.screenshotUrl ?? null,
+      createdAt: cua.recordedAt ?? cua.issuedAt,
+      cuaAction: cua,
+    });
+  }
+
+  for (const item of snapshot.approvalQueue) {
+    const channelKey = normalizeChannelKey(item.channel);
+    if (item.kind === "warm_touch") {
+      const warm = snapshot.warmTouches.find((w) => w.id === item.id);
+      const person = warm ? `${warm.name} · ${warm.companyDomain}` : cleanDisplayText(item.title);
+      const verb = warm?.touchKind === "like" ? "Like recent post" : "Follow profile";
+      const platformName = formatChannelName(item.channel);
+      const body = `${verb} for ${person} on ${platformName} 24 hours before sending first outreach.\n\nProfile: ${item.target}`;
+      items.push({
+        id: `appr:${item.kind}:${item.id}`,
+        source: "approval",
+        channelKey,
+        channelLabel: platformName,
+        bucket: item.status === "pending" ? "review" : item.status === "approved" ? "approved" : "skipped",
+        recipient: person,
+        subject: `${verb} on ${platformName}`,
+        preview: "24h warm touch before first email",
+        body,
+        copyVariant: null,
+        waveLabel: "Warm touch",
+        needsIrReview: false,
+        campaignLabel: inferCampaignName(snapshot.productId, channelKey, item.title, playbooks),
+        stopBeforeButton: null,
+        screenshotUrl: null,
+        createdAt: item.createdAt,
+        approvalItem: item,
+      });
+      continue;
+    }
+
+    const rawBody = item.body ?? item.preview;
+    const parsed = parseDraftContent(item.title, rawBody, item.target, snapshot.productId);
+    items.push({
+      id: `appr:${item.kind}:${item.id}`,
+      source: "approval",
+      channelKey,
+      channelLabel: formatChannelName(item.channel),
+      bucket: item.status === "pending" ? "review" : item.status === "approved" ? "approved" : "skipped",
+      recipient: parsed.recipient,
+      subject: parsed.subject,
+      preview: firstPreviewLine(parsed.body),
+      body: parsed.body,
+      copyVariant: parsed.copyVariant ? `Copy ${parsed.copyVariant}` : null,
+      waveLabel: null,
+      needsIrReview: parsed.needsIrReview,
+      campaignLabel: inferCampaignName(snapshot.productId, channelKey, parsed.subject, playbooks),
+      stopBeforeButton: null,
+      screenshotUrl: null,
+      createdAt: item.createdAt,
+      approvalItem: item,
+    });
+  }
+
+  return items.sort((a, b) => {
+    const rank = (m: UnifiedInboxMessage) => (m.bucket === "staged" ? 0 : m.bucket === "review" ? 1 : 2);
+    return rank(a) - rank(b) || b.createdAt - a.createdAt || a.id.localeCompare(b.id);
+  });
+}
+
+export function formatAccountLocation(account: AccountRosterEntry): string {
+  if (account.platform.toLowerCase() === "imessage" || account.chromeProfile.startsWith("Mac ·")) {
+    return account.chromeProfile;
+  }
+  return `Chrome: ${account.chromeProfile}`;
+}
+
+export function findChannelAccount(
+  accounts: readonly AccountRosterEntry[],
+  channelKey: ChannelKey,
+  preferredPlatform?: string,
+): AccountRosterEntry | null {
+  if (preferredPlatform) {
+    const exact = accounts.filter((acc) => acc.platform.toLowerCase() === preferredPlatform.toLowerCase());
+    if (exact.length > 0) return exact.find((acc) => acc.loginStatus === "ready") ?? exact[0] ?? null;
+  }
+  if (channelKey === "all") return null;
+  const matching = accounts.filter((acc) => normalizeChannelKey(acc.platform) === channelKey);
+  return matching.find((acc) => acc.loginStatus === "ready") ?? matching[0] ?? null;
+}
+
+function inferChannelFromSignal(
+  kind: string,
+  email: string | null,
+  linkedin: string | null,
+  xHandle: string | null,
+): string {
   if (email) return "Email";
   if (kind === "luma_event") return "Luma";
   if (kind === "reddit_hn_thread") return "Web / HN";
@@ -162,17 +495,21 @@ function inferChannelFromSignal(kind: string, email: string | null, linkedin: st
   return "Social";
 }
 
-function cleanDisplayText(raw: string): string {
-  return raw.replace(/\s*\[(?:NEEDS IR REVIEW|IR CLEAR|Copy [A-C])\]\s*/giu, " ").replace(/\s+/gu, " ").trim();
-}
 function formatSlotStatus(status: string, waveStatus: string): { label: string; tone: PipelineLeadRow["statusTone"] } {
-  if (waveStatus === "fenced_stopped" || status === "stopped") return { label: "Fenced (STOP)", tone: "danger" };
-  if (waveStatus === "fenced_bounced" || status === "bounced") return { label: "Fenced (Bounce)", tone: "danger" };
+  if (waveStatus === "fenced_stopped" || status === "stopped") return { label: "Fenced", tone: "danger" };
+  if (waveStatus === "fenced_bounced" || status === "bounced") return { label: "Bounced", tone: "danger" };
   if (waveStatus === "paused_replied" || status === "replied") return { label: "Replied", tone: "ok" };
   if (status === "sent") return { label: "Sent", tone: "ok" };
-  if (status === "warm_completed") return { label: "Warm Ready", tone: "ok" };
+  if (status === "warm_completed") return { label: "Warm ready", tone: "ok" };
   if (status === "warm_staged") return { label: "Staged", tone: "warn" };
   return { label: "Queued", tone: "neutral" };
+}
+
+function cleanWhyList(list: readonly string[]): string[] {
+  return list
+    .filter((entry) => !/\bAuthority\s+\d+\b|IR:(?:yes|no)/iu.test(entry))
+    .map((entry) => cleanDisplayText(entry))
+    .filter(Boolean);
 }
 
 export function buildPipelineRows(snapshot: GojiberrySnapshot): PipelineLeadRow[] {
@@ -219,6 +556,11 @@ export function buildPipelineRows(snapshot: GojiberrySnapshot): PipelineLeadRow[
         irStatus: slotIr,
         isReplied,
         isFenced,
+        email: slot.email,
+        linkedin: slot.linkedin,
+        xHandle: slot.xHandle,
+        signalSummary: matchedSignal ? cleanHumanSummary(matchedSignal.summary) : null,
+        whySurfaced: matchedSignal ? cleanWhyList(matchedSignal.whySurfaced) : [],
       });
     }
   }
@@ -239,9 +581,9 @@ export function buildPipelineRows(snapshot: GojiberrySnapshot): PipelineLeadRow[
     const waveLabel = waveMatch ? `Wave ${waveMatch[1]}` : "Wave 1";
     const statusLabel =
       irStatus === "review"
-        ? "Needs IR"
+        ? "IR review"
         : irStatus === "clear"
-          ? "IR Clear"
+          ? "IR clear"
           : sig.tier === "hot"
             ? "Hot"
             : sig.tier === "warm"
@@ -270,18 +612,15 @@ export function buildPipelineRows(snapshot: GojiberrySnapshot): PipelineLeadRow[
       irStatus,
       isReplied: false,
       isFenced: false,
+      email: sig.email,
+      linkedin: sig.linkedin,
+      xHandle: sig.xHandle,
+      signalSummary: cleanHumanSummary(sig.summary),
+      whySurfaced: cleanWhyList(sig.whySurfaced),
     });
   }
 
   return rows;
-}
-
-export function approvalIrStatus(item: GojiberryApprovalItem): IrBadgeKind {
-  return extractIrStatus(`${item.title} ${item.preview}`, null);
-}
-
-export function approvalCopyVariant(item: GojiberryApprovalItem): string | null {
-  return extractCopyVariant(`${item.title} ${item.preview}`);
 }
 
 export const DEFAULT_HQ_PLAYBOOKS: HqPlaybooksSnapshot = {
@@ -291,14 +630,14 @@ export const DEFAULT_HQ_PLAYBOOKS: HqPlaybooksSnapshot = {
       client: "Skydive",
       command: "pnpm gtm mcp",
       prompt:
-        "Connect to AutoGTM via `gtm mcp`, call `gtm_next_action` for {{project}}, stage the exact copy in the assigned Chrome profile, STOP right before Send/Post, capture a screenshot, and log `staged_ready_for_click` via `gtm_record_outcome`. Zero autonomous sends.",
+        "Connect to AutoGTM via `gtm mcp`, call `gtm_next_action` for {{project}}, stage the draft in the assigned Chrome profile, pause before Send, capture a screenshot, and log `staged_ready_for_click` via `gtm_record_outcome`.",
     },
     {
       id: "codex",
       client: "Codex",
       command: "pnpm gtm mcp",
       prompt:
-        "Use the `autogtm` MCP server (`gtm_accounts`, `gtm_signals`, `gtm_next_action`, `gtm_record_outcome`) for {{project}}. Pull the next ready non-fenced action, verify profile isolation, stage draft only (never click Send), and report back.",
+        "Use the `autogtm` MCP server (`gtm_accounts`, `gtm_signals`, `gtm_next_action`, `gtm_record_outcome`) for {{project}}. Pull the next ready non-fenced action, verify profile isolation, stage draft only without sending, and report back.",
     },
     {
       id: "antigravity",
@@ -312,7 +651,7 @@ export const DEFAULT_HQ_PLAYBOOKS: HqPlaybooksSnapshot = {
       client: "Claude",
       command: "pnpm gtm mcp",
       prompt:
-        "Attach to `gtm mcp` (`armed: false`, `autoSend: false`). Review pending items in `gtm_approval_queue` for {{project}}, surface hot non-fenced leads from `gtm_signals`, and prep one CUA draft via `gtm_next_action` without sending.",
+        "Attach to `gtm mcp`. Review pending items in `gtm_approval_queue` for {{project}}, surface hot non-fenced leads from `gtm_signals`, and prep one Chrome draft via `gtm_next_action` without sending.",
     },
   ],
   networkGuerrilla: {
@@ -378,7 +717,7 @@ export const DEFAULT_HQ_PLAYBOOKS: HqPlaybooksSnapshot = {
           name: "Enterprise MDM / Field-Service Pilot",
           status: "Active",
           channel: "Email · LinkedIn",
-          summary: "122 real Wave-1 targets with Copy A/B reply tracking, 7-day company wave pacing, and IR Clear / Needs IR flags.",
+          summary: "122 Wave-1 targets with Copy A/B reply tracking, 7-day company wave pacing, and IR sign-off tracking.",
         },
         {
           id: "ap-camp-oss-launcher",
@@ -389,14 +728,14 @@ export const DEFAULT_HQ_PLAYBOOKS: HqPlaybooksSnapshot = {
         },
         {
           id: "ap-camp-official-cami-video",
-          name: "Official + \"Cami\" AI Persona Launch Videos",
+          name: "Official & Cami Launch Videos",
           status: "Staged",
           channel: "X · YouTube · IG",
-          summary: "Paired @alphaphone official enterprise demos and explicitly disclosed Cami AI host vertical launch clips.",
+          summary: "Paired @alphaphone enterprise demos and disclosed Cami AI host vertical launch clips.",
         },
       ],
       bullets: [
-        "Respect IR review gates: run IR Clear developer/open-source contacts first; hold Needs IR Review items for IR sign-off.",
+        "Run IR-clear developer and open-source outreach first; hold press and public-company items for IR sign-off.",
         "Enforce 7-day company wave pacing and instant company-wide fence on STOP or human reply.",
       ],
     },
@@ -416,7 +755,7 @@ export const DEFAULT_HQ_PLAYBOOKS: HqPlaybooksSnapshot = {
           name: "Reverse Networking Luma + Corgi Coffee + Wingman Coasters",
           status: "Ready",
           channel: "Luma · IRL · Print",
-          summary: "100 strangers / 100 AI agents bar night paired with $6/match Corgi Cafe coffees and 2,000 AI Wingman bar coasters.",
+          summary: "100 strangers / 100 AI agents bar night paired with $6/match Corgi Cafe coffees and 2,000 AI Wingman coasters.",
         },
         {
           id: "nw-camp-irl-clubs",
@@ -499,7 +838,7 @@ export const DEFAULT_HQ_PLAYBOOKS: HqPlaybooksSnapshot = {
         },
         {
           id: "st-camp-devshop-email",
-          name: "Low-Volume US 5-20 Employee Dev-Shop / Agency Cold Email (Copy A/B)",
+          name: "Low-Volume US 5-20 Employee Dev-Shop Cold Email",
           status: "Ready",
           channel: "Email · LinkedIn",
           summary: "Targeted Copy A/B outreach to boutique US software agencies replacing brittle AI scaffolding.",

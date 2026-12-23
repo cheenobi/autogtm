@@ -50,6 +50,20 @@ function makeCleanHqFixtures() {
       notes: null,
       updatedAt: 1798782982000,
     },
+    {
+      id: "ap-telegram",
+      projectId: "alpha-phone",
+      platform: "telegram",
+      label: "Alpha Phone Founders Telegram",
+      handleOrEmail: "@alphaphone_ops",
+      chromeProfile: "Alpha Phone · Telegram Execs",
+      owner: "nubs",
+      loginStatus: "ready",
+      status: "ready",
+      vaultRef: "1Password · GTM Vault / Alpha Telegram",
+      notes: "Warm OSS maintainers",
+      updatedAt: 1798782982000,
+    },
   ];
 
   const alphaGojiberry: GojiberrySnapshot = {
@@ -337,10 +351,25 @@ function makeCleanHqFixtures() {
         channel: "linkedin",
         target: "@alphaphone",
         preview: "Deploy the MIT-licensed Alpha Enterprise launcher APK onto your existing Android fleet.",
+        body: "Target: Devon Brooks (Wrench Group) · Needs IR/Legal Review: NO (open-source)\nClaims: S1, S2\nSubject: MIT Android launcher APK for existing field fleets\n\nDeploy the MIT-licensed Alpha Enterprise launcher APK onto your existing Android fleet.",
         status: "pending",
         rawStatus: "pending_approval",
         fingerprint: "a".repeat(64),
         createdAt: 1798782982000,
+        autoSend: false,
+      },
+      {
+        id: "ap-telegram-oss-checkin",
+        kind: "content_item",
+        title: "elizaOS DevRel — MIT Launcher Docs PR",
+        channel: "telegram",
+        target: "official",
+        preview: "Quick check-in on opening a docs PR for the MIT Android launcher APK.",
+        body: "Target: elizaOS DevRel (@elizaos_devrel)\nSubject: Quick check-in on the Alpha MIT Android launcher docs PR\n\nHey — dropping a quick note ahead of our MIT Android launcher APK release. Want me to open a small docs PR this week?",
+        status: "pending",
+        rawStatus: "pending_approval",
+        fingerprint: "c".repeat(64),
+        createdAt: 1798782981000,
         autoSend: false,
       },
     ],
@@ -516,7 +545,7 @@ function makeCleanHqFixtures() {
 }
 
 // spec/app/index.md, "Story: Browse the workspace"
-it("renders 4-tab minimalist Clean HQ with 5 projects, CUA screenshot preview, pipeline filters, accounts roster form, and SF guerrilla playbooks", async () => {
+it("renders 3-column Clean HQ across channels, messaging, People, Accounts, and Campaigns", async () => {
   const fixtures = makeCleanHqFixtures();
   const state = {
     bootstrap: fixtures.bootstrap,
@@ -631,37 +660,60 @@ it("renders 4-tab minimalist Clean HQ with 5 projects, CUA screenshot preview, p
     />,
   );
 
-  await expect.element(page.getByText("DISARMED · 0 LIVE SENDS")).toBeVisible();
-  await expect.element(page.getByRole("button", { name: "Alpha Phone" })).toBeVisible();
-  await expect.element(page.getByRole("button", { name: "The Network" })).toBeVisible();
-  await expect.element(page.getByRole("button", { name: "Meat Proxy" })).toBeVisible();
-  await expect.element(page.getByRole("button", { name: "Slop.cash" })).toBeVisible();
-  await expect.element(page.getByRole("button", { name: "Slop.tech" })).toBeVisible();
-  expect(document.querySelectorAll('[role="tab"]').length).toBe(4);
+  await expect.element(page.getByText("Local sandbox")).toBeVisible();
+  expect(document.body.textContent).not.toContain("DISARMED · 0 LIVE SENDS");
   expect(document.body.textContent).not.toContain("a".repeat(64));
+  expect(document.body.textContent).not.toContain("copySha256");
+  expect(document.body.textContent).not.toContain("Claims: S1");
 
-  await expect.element(page.getByText("Stop before: Send")).toBeVisible();
-  await page.getByRole("button", { name: "Preview Screenshot" }).click();
+  await page.getByRole("button", { name: "Switch project" }).click();
+  await expect.element(page.getByRole("option", { name: "Alpha Phone" })).toBeVisible();
+  await expect.element(page.getByRole("option", { name: "The Network" })).toBeVisible();
+  await expect.element(page.getByRole("option", { name: "Meat Proxy" })).toBeVisible();
+  await expect.element(page.getByRole("option", { name: "Slop.cash" })).toBeVisible();
+  await expect.element(page.getByRole("option", { name: "Slop.tech" })).toBeVisible();
+  await page.getByRole("button", { name: "Switch project" }).click();
+
+  await expect.element(page.getByRole("button", { name: /^Email\b/u })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /^X \/ Twitter\b/u })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /^LinkedIn\b/u })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /^Telegram & iMessage\b/u })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /^Instagram & TikTok\b/u })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /^Reddit\b/u })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /^Luma & Events\b/u })).toBeVisible();
+
+  await expect.element(page.getByText("Staged in Chrome — paused before Send")).toBeVisible();
+  await page.getByRole("button", { name: "Expand screenshot" }).click();
   await expect.element(page.getByRole("button", { name: "Close" })).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
 
+  await page.getByRole("button", { name: /^Telegram & iMessage\b/u }).click();
+  await expect.element(page.getByText(/@alphaphone_ops · Chrome: Alpha Phone · Telegram Execs · Nubs/u)).toBeVisible();
+  await expect.element(page.getByRole("heading", { name: "Quick check-in on the Alpha MIT Android launcher docs PR" })).toBeVisible();
+
+  await page.getByRole("button", { name: /^LinkedIn\b/u }).click();
+  expect(document.body.textContent).not.toContain("Needs IR/Legal Review:");
+  expect(document.body.textContent).not.toContain("Claims: S1");
   await page.getByRole("button", { name: "Approve", exact: true }).click();
   await expect.element(page.getByText(/Approved Alpha Enterprise Pilot/u)).toBeVisible();
 
-  await page.getByRole("tab", { name: /Pipeline/u }).click();
-  await expect.element(page.getByText("Copy A vs Copy B Reply Rate")).toBeVisible();
+  await page.getByRole("button", { name: /^People\b/u }).click();
   await expect.element(page.getByText("Wrench Group")).toBeVisible();
-  await page.getByRole("button", { name: /IR Clear/u }).click();
+  await page.getByRole("tab", { name: /IR Clear/u }).click();
   await expect.element(page.getByText("elizaOS")).toBeVisible();
   await expect.element(page.getByText("MKBHD")).toBeVisible();
   await expect.element(page.getByText("Dave2D")).toBeVisible();
   await expect.element(page.getByText("r/AI_Agents")).toBeVisible();
   await expect.element(page.getByText("r/androiddev")).toBeVisible();
-  await page.getByRole("button", { name: /Fenced/u }).click();
+  await page.getByText("MKBHD").click();
+  await expect.element(page.getByRole("complementary", { name: "Person detail" })).toBeVisible();
+  await page.getByRole("button", { name: "Close person details" }).click();
+  await page.getByRole("tab", { name: /Fenced/u }).click();
   await expect.element(page.getByText("DPR Construction")).toBeVisible();
 
-  await page.getByRole("tab", { name: /Accounts & Profiles/u }).click();
+  await page.getByRole("button", { name: /^Accounts\b/u }).click();
   await expect.element(page.getByText("enterprise@alphacompute.ai")).toBeVisible();
+  await expect.element(page.getByText("@alphaphone_ops")).toBeVisible();
   await page.getByRole("button", { name: "+ Add Account" }).click();
   await page.getByLabelText("Account Label").fill("Alpha YouTube");
   await page.getByLabelText("Handle or Email").fill("@alphaphone_yt");
@@ -671,18 +723,21 @@ it("renders 4-tab minimalist Clean HQ with 5 projects, CUA screenshot preview, p
   await expect.element(page.getByText("@alphaphone_yt")).toBeVisible();
   expect(state.calls.some((c) => c.includes("@alphaphone_yt"))).toBe(true);
 
-  await page.getByRole("button", { name: "The Network" }).click();
-  await page.getByRole("tab", { name: /Playbooks & Share/u }).click();
-  await expect.element(page.getByText("Autonomous Dinner Party (SF / NYC AI Bouncer FOMO Stunt)")).toBeVisible();
+  await page.getByRole("button", { name: "Switch project" }).click();
+  await page.getByRole("option", { name: "The Network" }).click();
+  await page.getByRole("button", { name: /^Campaigns\b/u }).click();
+  await expect.element(page.getByText(/Autonomous Dinner Party \(SF \/ NYC AI Bouncer FOMO Stunt\)/u)).toBeVisible();
   await expect.element(page.getByText("Corgi Cafe", { exact: true })).toBeVisible();
   await expect.element(page.getByText("Mr. Mahjong's", { exact: true })).toBeVisible();
   await expect.element(page.getByText("Cold Drinks Bar", { exact: true })).toBeVisible();
   await expect.element(page.getByText("Agent Builders Breakfast", { exact: true })).toBeVisible();
   await expect.element(page.getByText("Dense IRL Clubs Cross-Pollination + 60-Second Bounce Loop")).toBeVisible();
+
+  await page.getByRole("button", { name: /^Agent & Sync\b/u }).click();
   await expect.element(page.getByText("Skydive", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Export JSON for Shaw" }).click();
-  await expect.element(page.getByText(/Exported zero-secret shared state JSON/u)).toBeVisible();
+  await expect.element(page.getByText(/Exported shared state JSON for Shaw/u)).toBeVisible();
 
-  await page.getByRole("button", { name: "Classic Audit View" }).click();
+  await page.getByRole("button", { name: "Audit", exact: true }).click();
   await expect.element(page.getByText("SIMULATION — 0 LIVE SENDS")).toBeVisible();
 });
