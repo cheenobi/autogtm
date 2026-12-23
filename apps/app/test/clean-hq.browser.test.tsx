@@ -84,7 +84,7 @@ function makeCleanHqFixtures() {
         linkedin: null,
         xHandle: null,
         vertical: "open-source · IR:no",
-        summary: "[IR CLEAR] [W1-001] Run your agent on Alpha docs PR",
+        summary: "[IR CLEAR] [W1-001] [OPEN-SOURCE] — Run your agent on Alpha docs PR — Route: Warm intro [OWNER: introducer] — Depends on: [ENG: confirm APK]",
         keywords: ["ir-clear", "open-source"],
         employeeRange: null,
         foundedYear: null,
@@ -683,11 +683,13 @@ it("renders 3-column Clean HQ across channels, messaging, People, Accounts, and 
   await expect.element(page.getByRole("button", { name: /^Luma & Events\b/u })).toBeVisible();
 
   await expect.element(page.getByText("Staged in Chrome — paused before Send")).toBeVisible();
+  await expect.element(page.getByText("j/k move", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Expand screenshot" }).click();
   await expect.element(page.getByRole("button", { name: "Close" })).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
 
   await page.getByRole("button", { name: /^Telegram & iMessage\b/u }).click();
+  await expect.element(page.getByText("j/k move · a approve · s skip", { exact: true })).toBeVisible();
   await expect.element(page.getByText(/@alphaphone_ops · Chrome: Alpha Phone · Telegram Execs · Nubs/u)).toBeVisible();
   await expect.element(page.getByRole("heading", { name: "Quick check-in on the Alpha MIT Android launcher docs PR" })).toBeVisible();
 
@@ -705,8 +707,11 @@ it("renders 3-column Clean HQ across channels, messaging, People, Accounts, and 
   await expect.element(page.getByText("Dave2D")).toBeVisible();
   await expect.element(page.getByText("r/AI_Agents")).toBeVisible();
   await expect.element(page.getByText("r/androiddev")).toBeVisible();
-  await page.getByText("MKBHD").click();
+  await page.getByText("elizaOS").click();
   await expect.element(page.getByRole("complementary", { name: "Person detail" })).toBeVisible();
+  expect(document.body.textContent).not.toContain("[OWNER:");
+  expect(document.body.textContent).not.toContain("[ENG:");
+  expect(document.body.textContent).not.toContain("— Route:");
   await page.getByRole("button", { name: "Close person details" }).click();
   await page.getByRole("tab", { name: /Fenced/u }).click();
   await expect.element(page.getByText("DPR Construction")).toBeVisible();

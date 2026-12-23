@@ -230,6 +230,7 @@ export function extractIrStatus(
 function cleanDisplayText(raw: string): string {
   return raw
     .replace(/\s*\[(?:NEEDS IR REVIEW|IR CLEAR|Copy [A-C]|W\d-\d{3}|OPEN-SOURCE[^\]]*)\]\s*/giu, " ")
+    .replace(/\s*\[(?:OWNER|ENG|LEGAL|IR|PR|SALES|TODO|TBD)(?::[^\]]*)?\]/giu, "")
     .replace(/^W\d-\d{3}\s+/u, "")
     .replace(/\s*\(Wave\s+\d+,\s*Copy\s+[A-C]\)/giu, "")
     .replace(/\s*\(Copy\s+A\/B\)/giu, "")
@@ -242,9 +243,13 @@ function cleanHumanSummary(raw: string): string {
     .replace(/^\[(?:NEEDS IR REVIEW|IR CLEAR)\]\s*/giu, "")
     .replace(/^\[W\d-\d{3}\]\s*/giu, "")
     .replace(/^\[[^\]]+\]\s*—\s*/u, "")
+    .replace(/\s*—\s*Route:.*$/iu, "")
     .replace(/\s*—\s*Depends on:.*$/iu, "")
+    .replace(/\s*—\s*Ask:\s*/iu, " Ask: ")
+    .replace(/\s*\[(?:OWNER|ENG|LEGAL|IR|PR|SALES|TODO|TBD)(?::[^\]]*)?\]/giu, "")
     .replace(/\s*copySha256[^.\n]*\.?/giu, "")
     .replace(/\s*Claims:\s*S\d+(?:,\s*S\d+)*/giu, "")
+    .replace(/\s+([.,;])/gu, "$1")
     .replace(/\s+/gu, " ")
     .trim();
 }
@@ -353,10 +358,13 @@ function inferCampaignName(
     return campaigns[0]?.name ?? "High-Intent Social Replies";
   }
   if (productId === "slop-cash") {
-    if (lower.includes("oss") || lower.includes("pool") || lower.includes("pr")) {
+    if (/\b(?:defi|smart-contract|bug|bounties|bounty)\b/u.test(lower)) {
+      return campaigns[0]?.name ?? "DeFi / Protocol Smart-Contract Agent Bug Bounties";
+    }
+    if (/\b(?:oss|pool|pools|pr|prs|treasury)\b/u.test(lower) || channelKey === "github") {
       return campaigns[1]?.name ?? "Funded OSS Maintainer PR Payout Pools";
     }
-    return campaigns[0]?.name ?? "DeFi Smart-Contract Bug Bounties";
+    return campaigns[0]?.name ?? "DeFi / Protocol Smart-Contract Agent Bug Bounties";
   }
   if (productId === "slop-tech") {
     if (lower.includes("dev-shop") || lower.includes("agency") || channelKey === "email") {
@@ -467,18 +475,89 @@ export function formatAccountLocation(account: AccountRosterEntry): string {
   return `Chrome: ${account.chromeProfile}`;
 }
 
+function pickReadyAccount(list: readonly AccountRosterEntry[]): AccountRosterEntry | null {
+  return list.find((acc) => acc.loginStatus === "ready") ?? list[0] ?? null;
+}
+
 export function findChannelAccount(
   accounts: readonly AccountRosterEntry[],
   channelKey: ChannelKey,
   preferredPlatform?: string,
+  preferredHint?: string,
 ): AccountRosterEntry | null {
+  const hint = (preferredHint ?? "").toLowerCase();
+  const isCami = hint.includes("cami");
+
   if (preferredPlatform) {
-    const exact = accounts.filter((acc) => acc.platform.toLowerCase() === preferredPlatform.toLowerCase());
-    if (exact.length > 0) return exact.find((acc) => acc.loginStatus === "ready") ?? exact[0] ?? null;
+    const plat = preferredPlatform.trim().toLowerCase();
+    if (plat === "email" || plat === "gmail") {
+      const gmails = accounts.filter((acc) => acc.platform.toLowerCase() === "gmail");
+      if (gmails.length > 0) return pickReadyAccount(gmails);
+      const emails = accounts.filter((acc) => acc.platform.toLowerCase() === "email");
+      if (emails.length > 0) return pickReadyAccount(emails);
+      const ops = accounts.filter((acc) => {
+        const p = acc.platform.toLowerCase();
+        return p === "apollo" || p === "instantly";
+      });
+      return pickReadyAccount(ops);
+    }
+    if (plat === "x" || plat === "twitter") {
+      const xs = accounts.filter((acc) => {
+        const p = acc.platform.toLowerCase();
+        return p === "x" || p === "twitter";
+      });
+      if (xs.length === 0) return null;
+      const personaFiltered = xs.filter((acc) => {
+        const hay = `${acc.id} ${acc.label} ${acc.handleOrEmail}`.toLowerCase();
+        return isCami ? hay.includes("cami") : !hay.includes("cami");
+      });
+      return pickReadyAccount(personaFiltered.length > 0 ? personaFiltered : xs);
+    }
+    if (plat === "discord" || plat === "telegram" || plat === "imessage" || plat === "sms" || plat === "whatsapp") {
+      return pickReadyAccount(accounts.filter((acc) => acc.platform.toLowerCase() === plat));
+    }
+    if (plat === "youtube" || plat === "instagram" || plat === "tiktok" || plat === "facebook") {
+      const exact = accounts.filter((acc) => acc.platform.toLowerCase() === plat);
+      if (exact.length === 0) return null;
+      if (isCami) {
+        const camiMatch = exact.filter((acc) =>
+          `${acc.id} ${acc.label} ${acc.handleOrEmail}`.toLowerCase().includes("cami"),
+        );
+        if (camiMatch.length > 0) return pickReadyAccount(camiMatch);
+      }
+      return pickReadyAccount(exact);
+    }
+    if (plat === "github" || plat === "hackernews") {
+      return pickReadyAccount(
+        accounts.filter((acc) => {
+          const p = acc.platform.toLowerCase();
+          return p === "github" || p === "hackernews";
+        }),
+      );
+    }
+    return pickReadyAccount(accounts.filter((acc) => acc.platform.toLowerCase() === plat));
   }
+
   if (channelKey === "all") return null;
-  const matching = accounts.filter((acc) => normalizeChannelKey(acc.platform) === channelKey);
-  return matching.find((acc) => acc.loginStatus === "ready") ?? matching[0] ?? null;
+  if (channelKey === "email") {
+    const gmails = accounts.filter((acc) => acc.platform.toLowerCase() === "gmail");
+    if (gmails.length > 0) return pickReadyAccount(gmails);
+  }
+  if (channelKey === "messaging") {
+    const tg = accounts.filter((acc) => acc.platform.toLowerCase() === "telegram");
+    if (tg.length > 0) return pickReadyAccount(tg);
+    const im = accounts.filter((acc) => acc.platform.toLowerCase() === "imessage");
+    if (im.length > 0) return pickReadyAccount(im);
+  }
+  if (channelKey === "x") {
+    const officialX = accounts.filter(
+      (acc) =>
+        normalizeChannelKey(acc.platform) === "x" &&
+        !`${acc.id} ${acc.label} ${acc.handleOrEmail}`.toLowerCase().includes("cami"),
+    );
+    if (officialX.length > 0) return pickReadyAccount(officialX);
+  }
+  return pickReadyAccount(accounts.filter((acc) => normalizeChannelKey(acc.platform) === channelKey));
 }
 
 function inferChannelFromSignal(

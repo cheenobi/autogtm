@@ -56,7 +56,7 @@ export function HqAgentSyncView({
   };
 
   return (
-    <section aria-label="Agent and sync settings" className="min-w-0 flex-1 overflow-y-auto bg-background lg:h-screen">
+    <section aria-label="Agent and sync settings" className="flex min-h-0 min-w-0 flex-1 flex-col bg-background lg:h-full">
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-border px-6">
         <h1 className="font-medium text-foreground">Agent &amp; Sync</h1>
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -65,7 +65,8 @@ export function HqAgentSyncView({
         </span>
       </header>
 
-      <div className="max-w-2xl space-y-8 px-6 py-7">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="max-w-2xl space-y-8 px-6 py-7">
         <div className="space-y-2 border-b border-border pb-6">
           <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
             MCP Connection
@@ -179,6 +180,7 @@ export function HqAgentSyncView({
             </button>
           </div>
         </div>
+      </div>
       </div>
     </section>
   );

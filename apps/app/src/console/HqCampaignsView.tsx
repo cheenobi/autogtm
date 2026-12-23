@@ -44,10 +44,10 @@ export function HqCampaignsView({
   };
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col lg:h-screen lg:flex-row">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:h-full lg:flex-row">
       <section
         aria-label="Campaign list"
-        className="flex shrink-0 flex-col border-b border-border lg:h-screen lg:w-80 lg:border-r lg:border-b-0"
+        className="flex min-h-0 shrink-0 flex-col border-b border-border lg:h-full lg:w-80 lg:border-r lg:border-b-0"
       >
         <header className="flex h-12 shrink-0 items-center justify-between border-b border-border px-4">
           <h1 className="font-medium text-foreground">Campaigns</h1>
@@ -81,7 +81,7 @@ export function HqCampaignsView({
         </div>
       </section>
 
-      <section aria-label="Campaign brief" className="min-w-0 flex-1 overflow-y-auto bg-background px-8 py-7">
+      <section aria-label="Campaign brief" className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-background px-8 py-7 lg:h-full">
         <div className="max-w-2xl space-y-7">
           {selected ? (
             <div className="border-b border-border pb-6">

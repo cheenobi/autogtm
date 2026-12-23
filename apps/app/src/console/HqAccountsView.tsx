@@ -302,7 +302,7 @@ export function HqAccountsView({
   };
 
   return (
-    <section aria-label="Accounts and Chrome profiles" className="flex min-w-0 flex-1 flex-col lg:h-screen">
+    <section aria-label="Accounts and Chrome profiles" className="flex min-h-0 min-w-0 flex-1 flex-col lg:h-full">
       <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border px-5">
         <div className="flex items-center gap-3">
           <h1 className="font-medium text-foreground">Accounts</h1>
@@ -335,7 +335,7 @@ export function HqAccountsView({
         role="region"
         aria-label="Accounts table"
         data-hq-table-wrap=""
-        className="min-w-0 flex-1"
+        className="min-h-0 min-w-0 flex-1 overflow-auto"
       >
         <table className="w-full table-fixed border-collapse text-left text-xs">
           <thead className="border-b border-border bg-muted text-muted-foreground">

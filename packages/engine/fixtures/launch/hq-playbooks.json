@@ -22,7 +22,7 @@
       "id": "claude",
       "client": "Claude",
       "command": "pnpm gtm mcp",
-      "prompt": "Attach to `gtm mcp` (`armed: false`, `autoSend: false`). Review pending items in `gtm_approval_queue` for {{project}}, surface hot non-fenced leads from `gtm_signals`, and prep one CUA draft via `gtm_next_action` without sending."
+      "prompt": "Attach to `gtm mcp`. Review pending items in `gtm_approval_queue` for {{project}}, surface hot non-fenced leads from `gtm_signals`, and prep one Chrome draft via `gtm_next_action` without sending."
     }
   ],
   "networkGuerrilla": {
@@ -218,7 +218,7 @@
       "bullets": [
         "Lead with reproducible PoC quality: zero noisy false-positive reports — protocols pay only on verified critical/high bugs ($2k/bug).",
         "Position monthly OSS treasury pools as turnkey contributor growth for well-funded open-source repos.",
-        "Stage every disclosure and outreach note for human sign-off with armed=false and zero autonomous sends."
+        "Stage every disclosure and outreach note for human sign-off before sending."
       ]
     },
     "slop-tech": {
