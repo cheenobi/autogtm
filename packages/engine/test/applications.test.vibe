@@ -125,6 +125,13 @@ module t {
       ["Initech", "Designer (100% Remote)", "emea"], ["Initech", "Designer (EMEA) (f/m/x)", "emea"], ["Initech", "Designer", "emea"]]) {
       expect(await elsewhere("again", employer, role)).toEqual({ op: "add", added: false, duplicateOf });
     }
+    for (const [index, [one, two, same]] of ([["Designer (EMEA)", "Designer (Europe)", true], ["Designer (London)", "Designer (UK)", true],
+      ["Designer (Remote, Germany)", "Designer [EMEA]", true], ["Designer (m/w/d, Remote)", "Designer (Berlin or Zürich)", true],
+      ["Designer (Freelance)", "Designer (San Francisco)", true], ["Designer (Brand, London)", "Designer (Brand) (f/m/x)", true],
+      ["Designer (Brand, London)", "Designer (Product, London)", false], ["Designer (Brand)", "Designer (Motion, EMEA)", false]] as const).entries()) {
+      expect(await job("one-" + index, "Studio " + index, one)).toMatchObject({ added: true });
+      expect(await elsewhere("two-" + index, "Studio " + index, two)).toMatchObject(same ? { added: false, duplicateOf: "one-" + index } : { added: true });
+    }
     expect(await call({ op: "report", employer: "Acme", role: "Software Engineer (Frontend)" })).toMatchObject({ id: "front", recorded: true });
     expect(await call({ op: "mail", messages: [
       { from: "no-reply@greenhouse.example", subject: "Your application to Acme", body: "Thank you for applying to Acme for the Software Engineer (Backend) role." },
@@ -143,6 +150,34 @@ module t {
     expect(row("one").state.stage).toBe("Queued");
     expect(await job("page", "Umbrella", "Analyst", { url: "https://umbrella.example/jobs/7" })).toMatchObject({ added: true });
     expect(await job("anchor", "Umbrella", "Analyst II", { url: "https://umbrella.example/jobs/7#apply" })).toMatchObject({ duplicateOf: "page" });
+  });
+
+  // spec/engine/applications.md, "A reply in the inbox moves only the application it names"
+  it("leaves an opening queued when the reply names another role in its brackets", async () => {
+    const { w, call, store, row, job } = setup();
+    expect(await job("only", "Soylent", "Software Engineer (Frontend, EMEA)")).toMatchObject({ added: true });
+    const queued = row("only");
+    const about = (role: string) => ({ from: "no-reply@greenhouse.example", subject: "Your Software Engineer application",
+      body: "Thank you for applying to Soylent for the " + role + " role." });
+    expect(await call({ op: "mail", messages: [about("Software Engineer (Backend)"), about("Software Engineer (Remote) [Backend]")] }))
+      .toMatchObject({ messages: [{ matched: null }, { matched: null }] });
+    expect(row("only").state.stage).toBe("Queued");
+    for (const role of ["Software Engineer (Req 10432)", "Software Engineer (Frontend)", "Software Engineer"]) {
+      expect(await call({ op: "mail", messages: [about(role)] })).toMatchObject({ messages: [{ matched: "only" }] });
+      w.store.transaction(() => store.rows.put("only", queued, 0, "queued again"));
+    }
+  });
+
+  // spec/engine/applications.md, "The same listing from another source is the same opening"
+  it("finds an opening saved before its link kept the route by the link it holds now", async () => {
+    const { w, call, store, row, job } = setup();
+    const careers = "https://careers.vandelay.example/";
+    expect(await job("one", "Vandelay", "Product Designer", { url: careers + "#/jobs/101" })).toMatchObject({ added: true });
+    w.store.transaction(() => store.rows.put("one", { ...row("one"), canonical: "https://careers.vandelay.example" }, 0, "saved before routes were kept"));
+    expect(await job("again", "Vandelay", "Designer III", { url: careers + "#/jobs/101" })).toMatchObject({ duplicateOf: "one" });
+    expect(await job("other", "Vandelay", "Accountant", { url: careers + "#/jobs/404" })).toMatchObject({ added: true });
+    expect(await call({ op: "report", employer: "Globex", role: "Archivist" })).toMatchObject({ created: true });
+    expect(await call({ op: "report", url: careers + "#/jobs/101" })).toMatchObject({ id: "one", recorded: true });
   });
 
   // spec/engine/applications.md, "Story: Prepare an application"

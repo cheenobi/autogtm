@@ -128,25 +128,51 @@ module impl {
     return "https://" + host + path + keptQuery(url.searchParams) + (route ? "#/" + route : "");
   }
 
+  // spec/engine/applications.md, "The same listing from another source is the same opening"
+  export function sameLink(row: Pick<OpeningRow, "url" | "canonical">, link: string): boolean {
+    return row.canonical === link || (!row.url.startsWith("elsewhere:") && canonicalUrl(row.url) === link);
+  }
+
   const placeWords = /\b(?:(?:fully |100 ?% ?)?(?:remote|hybrid|onsite|on-site|contract|full[- ]time|part[- ]time|temporary|us|usa|united states)(?:-first|[ -](?:only|based))?)\b/giu;
-  const genders = /[([]\s*(?:all genders|(?:[mfwdxhv]|nb)(?:\s*[/|]\s*(?:[mfwdxhv]|nb))+)\s*[)\]]/giu;
+  const genders = /\b(?:all genders|(?:[mfwdxhv]|nb)(?:\s*[/|]\s*(?:[mfwdxhv]|nb))+)\b/giu;
+  const brackets = /\([^)]*\)|\[[^\]]*\]/gu;
 
   export function titleWords(text: string): string {
     return (text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+(?:[+#]+(?![\p{L}\p{N}+#]))?/gu) ?? []).join(" ");
   }
 
   export function roleKey(role: string): string {
-    return titleWords(role.normalize("NFKC").replace(genders, " ").replace(placeWords, " "));
+    return titleWords(role.normalize("NFKC").replace(brackets, part => part.replace(genders, " ")).replace(placeWords, " "));
   }
 
   export function roleBase(role: string): string {
-    return roleKey(role.normalize("NFKC").replace(/\([^)]*\)|\[[^\]]*\]/gu, " "));
+    return roleKey(role.normalize("NFKC").replace(brackets, " "));
+  }
+
+  const unaccented = (text: string) => titleWords(text).normalize("NFD").replace(/\p{M}/gu, "");
+  const letters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+  const countries = new Intl.DisplayNames("en", { type: "region", fallback: "none" });
+  const placesAndTerms = [
+    ...letters.flatMap(a => letters.map(b => countries.of(a + b) ?? "")), ...Intl.supportedValuesOf("timeZone").map(zone => zone.split("/").at(-1) ?? ""),
+    "EMEA", "APAC", "LATAM", "MENA", "DACH", "Nordics", "Benelux", "EU", "EEA", "Europe", "Asia", "Africa", "Oceania", "Americas", "Middle East",
+    "North America", "South America", "Latin America", "Central America", "U.S.", "UK", "U.K.", "UAE", "Great Britain", "England", "Scotland", "Wales",
+    "Hong Kong", "San Francisco", "Bay Area", "New York City", "NYC", "Boston", "Seattle", "Austin", "Atlanta", "Miami", "California", "Texas",
+    "Munich", "Hamburg", "Frankfurt", "Cologne", "Barcelona", "Milan", "Manchester", "Edinburgh", "Montreal", "Tel Aviv", "Kyiv",
+    "Bangalore", "Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Pune", "worldwide", "global", "anywhere",
+    "freelance", "freelancer", "contractor", "permanent", "fixed term", "temp", "to hire", "based", "only", "within", "in", "or", "and",
+  ].map(unaccented).filter(Boolean).sort((a, b) => b.length - a.length);
+  const placeOrTerm = new RegExp("(?<= )(?:" + placesAndTerms.join("|") + ")(?= )", "gu");
+
+  // spec/engine/applications.md, "The same listing from another source is the same opening"
+  export function roleDetail(role: string): string {
+    const inside = role.normalize("NFKC").match(brackets)?.join(" ") ?? "";
+    return titleWords((" " + unaccented(roleKey(inside)) + " ").replace(placeOrTerm, " "));
   }
 
   // spec/engine/applications.md, "The same listing from another source is the same opening"
   export function sameRole(a: string, b: string): boolean {
-    const [one, two, base] = [roleKey(a), roleKey(b), roleBase(a)];
-    return one === two || (base === roleBase(b) && (one === base || two === base));
+    const [one, two] = [roleDetail(a), roleDetail(b)];
+    return roleKey(a) === roleKey(b) || (roleBase(a) === roleBase(b) && (one === two || !one || !two));
   }
 
   export function employerKey(employer: string): string {
@@ -157,6 +183,6 @@ module impl {
 
 export {
   boardScoped, boardSlug, canonicalUrl, defaultSwitches, employerKey, machineState, opening, openingSource, openingSources, openingState,
-  openingStore, OpeningRefusal, ownerDay, ownState, roleBase, roleKey, sameRole, sentToday, step, switches, titleWords, type OpeningRow,
+  openingStore, OpeningRefusal, ownerDay, ownState, roleBase, roleDetail, roleKey, sameLink, sameRole, sentToday, step, switches, titleWords, type OpeningRow,
   type OpeningSource, type Schedule, type Switches,
 } from impl;
