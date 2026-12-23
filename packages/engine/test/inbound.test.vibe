@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 module t {
   import { expect, test } from "vitest";
-  import { classifyReply } from "../src/inbound.vibe";
+  import { classifyReply, replySignals } from "../src/inbound.vibe";
 
   type Kind = ReturnType<typeof classifyReply>;
   type Message = Parameters<typeof classifyReply>[0];
@@ -610,6 +610,171 @@ module t {
     for (const channel of ["email", "sms", "linkedin"]) expect(classifyReply({ channel, text })).toBe(expected);
   });
 
+  test.each<[Kind, string]>([
+    ["minor", "We're a girls dance crew aged 13 to 19, can we still do it?"],
+    ["minor", "We are all aged 14 to 19"],
+    ["minor", "Yes! our band is aged 14 to 19"],
+    ["minor", "my kids are aged 12 to 20"],
+    ["minor", "kids aged 5 to 9 in our class"],
+    ["minor", "im in the age 14 to 19 bracket"],
+    ["minor", "the girls are age 12 to 19 so you need their parents"],
+    ["minor", "no thanks we are all aged 14 to 19"],
+    ["minor", "we're aged 13-19"],
+    ["minor", "we are aged 13 to 18"],
+    ["minor", "im 15 to 20 depending"],
+    ["minor", "im almost 18 people say i look older"],
+    ["minor", "im almost 18 venues wont book me yet"],
+    ["minor", "I'm almost 18 events near me are all 21+"],
+    ["minor", "im turning 16 people dont take me seriously"],
+    ["minor", "turning 17 people keep saying im too young"],
+    ["minor", "almost sixteen people say i look older"],
+    ["minor", "i turn 17 people always ask"],
+    ["minor", "im almost 18, people think im older"],
+    ["minor", "we're almost 18 people think we're older"],
+    ["minor", "Yes! Our studio is 15 years old, same as me"],
+    ["minor", "our shop was born in " + (new Date().getUTCFullYear() - 15) + ", same year as me"],
+    ["minor", "The studio was born in " + (new Date().getUTCFullYear() - 15) + ". So was I"],
+    ["minor", "our studio is 14 years old. So am I!"],
+    ["minor", "the shop is 15 years old, me too"],
+    ["minor", "our business is 14 years old, i am too"],
+    ["minor", "our studio is 16 years old and so am i"],
+    ["minor", "our studio is 15 years old, a year older than me"],
+    ["minor", "our studio is 15 years old and we are 15 too"],
+    ["minor", "im under 18 months away from my birthday tho"],
+    ["minor", "im under 18 months till im legal"],
+    ["minor", "im under 18 months to go"],
+    ["minor", "im under 18, months away"],
+    ["minor", "we are under 18 months away from it"],
+    ["positive", "Yes, I'm interested. I will turn 10 in on Monday."],
+    ["positive", "Sounds good, I'll turn 12 in by Friday."],
+    ["positive", "Send me the link, I'll turn 10 in this week"],
+    ["neutral", "I'll turn 12 in for review"],
+    ["neutral", "I'll turn 10, 12 and 14 around by Monday"],
+    ["neutral", "I'll turn 12 in by Friday and send the rest next week."],
+    ["neutral", "I'll turn 10 in on Monday"],
+    ["neutral", "I won't turn 10 in until Friday"],
+    ["neutral", "I'll turn 11 on for you, it's the spare line"],
+    ["positive", "Yes please, just opt me in."],
+    ["positive", "Sounds good, so opt us in for the pilot."],
+    ["positive", "OK, so take us through the next steps."],
+    ["objection", "Just take me through the pricing on Thursday."],
+    ["neutral", "Could you just take us through a demo?"],
+    ["neutral", "Just opt me into the beta please."],
+    ["neutral", "Just take us to the booking page."],
+    ["positive", "Yes please, I'd love to see it. Could you just take us through a demo on Thursday?"],
+    ["objection", "Can you just take me through the pricing first?"],
+    ["positive", "Sounds good, so take me through how it works."],
+    ["positive", "Yes! Just take us to the booking page."],
+    ["positive", "Yes, just opt us in for the trial."],
+    ["neutral", "Just opt me in please"],
+    ["neutral", "It will just take us five minutes."],
+    ["neutral", "That'd just take me an hour."],
+    ["positive", "No.\nGo ahead."],
+    ["positive", "Hi Sam,\n\nNo.\n\nPlease go ahead.\n\nDana"],
+    ["positive", "No.\nSounds good."],
+    ["positive", "Nope.\nAll clear.\nLooking forward to Thursday"],
+    ["neutral", "No, not today.\nTomorrow works."],
+    ["neutral", "No.\nThursday works"],
+    ["neutral", "No\n\nTuesday works"],
+    ["neutral", "No.\n\nThursday works better."],
+    ["neutral", "Hi Jo,\n\nNo, not yet.\n\nThursday works better"],
+    ["neutral", "No\n\nAny time works"],
+    ["neutral", "No\n\nVery interested"],
+    ["neutral", "No\n\nPlease continue"],
+    ["neutral", "No\n\nCall anytime"],
+    ["neutral", "No\nworries"],
+    ["positive", "Yes, I booked Thursday at 3pm.\n\nReschedule\nCancel"],
+    ["positive", "Yes, booked.\n\nNeed to make changes?\nCancel\nReschedule"],
+    ["neutral", "Meeting accepted.\nYes\nNo\nMaybe\nCancel"],
+    ["positive", "Tell me more\n\nDana\nPalo\nAlto"],
+    ["positive", "Hi Alto,\n\nYes, sounds great. Can we talk Thursday?"],
+    ["positive", "Happy to talk. Is there a contract, or can we just\nquit\nwhenever?"],
+    ["positive", "It works for me, but Friday is better than Thursday. Please cancel\nThursday's call."],
+    ["neutral", "This looks great. If we sign up for the yearly plan, at what point can we\ncancel?"],
+    ["positive", "Yes, we do.\nCan I still\ncancel?"],
+    ["neutral", "How do I\ncancel?"],
+    ["neutral", "Yes, sounds good. Our event has a 9am start and I am not sure yet when it will\nend."],
+    ["neutral", "What time does it\nend?"],
+    ["positive", "Yes please!\n\nStart:\n9am\n\nEnd:\n5pm"],
+    ["positive", "Yes, here are the details.\nVenue: Baja\nLeeds Dock"],
+    ["neutral", "Yes, sounds good. Call me Thursday.\n\nDana Ruiz\nBlue Door Ltd\n\nIf you do not wish to receive emails from Blue Door, please let us know."],
+    ["neutral", "Yes, sounds good.\n\nIf you no longer wish to receive these emails, contact marketing."],
+    ["neutral", "Sounds good\n\nLe mar. 16 déc. 2026 à 09:14, Sam a écrit :\nIf you do not wish to receive these emails just tell me."],
+    ["neutral", "I don't want you to remove me from your list, I like these."],
+    ["neutral", "Please make sure I don't get removed from the list, I want these."],
+    ["neutral", "Please check that we haven't been removed from your list, we want to stay on it."],
+    ["neutral", "No need to be removed from the list, we like it."],
+    ["positive", "Yes please. My assistant asked to be removed from the list, I am staying on it."],
+    ["neutral", "If you haven't deleted my number yet, give me a call tomorrow."],
+    ["objection", "Please take off the list price and send me the net price."],
+    ["neutral", "Please remove from the list the two venues we already booked and send me the rest."],
+    ["neutral", "We asked to be removed from the list of closed venues on Google. Can you help with that?"],
+    ["neutral", "If you haven't removed us yet, we'd still love to take part!"],
+    ["neutral", "If you haven't taken us off the list, count us in!"],
+    ["neutral", "I see you haven't removed us from your list, great, we're keen now."],
+    ["neutral", "Great to see we weren't removed from the list, count us in."],
+    ["neutral", "Glad we haven't been taken off the list! Yes please."],
+    ["neutral", "Our venue was not removed from the list, right? We are still interested."],
+    ["neutral", "You never stopped sending us leads, love it. Yes, renew."],
+    ["positive", "Yes, please remove from the list the two venues in Leeds, the rest is great."],
+    ["neutral", "Please remove from the list any date in March, the others work."],
+    ["neutral", "Looks great, please take off the list the first two items."],
+    ["neutral", "Please delete from these records the duplicates, then we can start."],
+    ["neutral", "take our business off the list of closed venues, we are open"],
+    ["stop", "please take my name off the list and add Sam, he'd love to come"],
+    ["neutral", "I don't wish to receive calls before 9, but email is great."],
+    ["neutral", "I do not wish to receive calls after 6pm, mornings are best."],
+    ["neutral", "I don't wish to get texts after 9pm, but yes, let's talk."],
+    ["neutral", "I don't care to get any calls before noon, email me the details."],
+    ["neutral", "I don't like to get any calls at work, please email me instead. Yes interested."],
+    ["minor", "I'll turn 17 in may"],
+    ["minor", "I'll turn 18 on the 5th"],
+    ["stop", "Take my name off your list, I'm keen on quiet"],
+    ["stop", "Yes please remove from your list"],
+    ["stop", "I still haven't been removed from your list"],
+    ["stop", "Not for me.\nStop\nDana"],
+    ["stop", "Our studio is 12 years old. Please cancel\nDana"],
+    ["stop", "Hola,\nalto\nJuan"],
+    ["stop", "I do not wish to receive emails after 12/31/2026"],
+    ["stop", "Yes, that works\nstop\nDana"],
+  ])("reads %s from the words around an age, a command or a list in %j", (expected, text) => {
+    for (const channel of ["email", "sms", "instagram"]) expect(classifyReply({ channel, text })).toBe(expected);
+  });
+
+  test.each<[Kind, string]>([
+    ["positive", "Hi Dana,\n\nOn Tue, Dec 22, 2026 at 9:14 AM Dana <dana@example.com> wrote:\n> Paid sets, nobody\nunder 18.\n> Dana\n\nSounds good, send me the link"],
+    ["stop", "Hi Sam,\n\nIf you are not the right person to talk to, tell me who is, because you sent this message in error. Please delete this email from your system.\n\nDana Ruiz"],
+    ["stop", "If you believe you have the right person, you sent this message in error. Please delete this email from your system.\n\nBob Smith"],
+    ["stop", "If you received our address from a broker, they gave you this address in error. Delete this email immediately.\n\nBob Smith"],
+    ["stop", "Hi Sam, I do events.\n\nIf you are not aware, I am not the intended recipient. Delete this email."],
+    ["stop", "Hi Sam,\n\nIf you are not the intended recipient, please notify the sender and delete this email.\n\nDana Ruiz\nBlue Door Ltd"],
+    ["stop", "If you are not the intended recipient, please notify the sender and delete this email.\n\nSent from my iPhone"],
+    ["stop", "Regards,\nBob Smith\n\nIf you are not the intended recipient, please delete this email."],
+    ["stop", "Dana Ruiz\nDirector of Events at Blue Door Ltd\n+44 20 7946 0000\n\nIf you are not the intended recipient, please delete this email."],
+    ["stop", "Not interested\n\nIf you are not the intended recipient, please delete this email."],
+    ["stop", "Hi unsubscribe please\n\nOn Tue, Dec 16, 2026 at 9:14 AM Sam Poe <sam@x.example> wrote:\n\n> Worth a chat?\n\n> --\nLast unsubscribe request: address not found."],
+    ["stop", "hi unsubscribe\n\nOn Dec 1, 2026 Sam wrote:\n> x\n\nthe message not delivered"],
+    ["positive", "On Tue, Dec 16, 2026 at 9:14 AM Sam Poe <sam@x.example> wrote:\n\n> We help venues. Not for you? Reply STOP to\nunsubscribe.\n\nYes, sounds good"],
+    ["positive", "On Tue, Dec 16, 2026 at 9:14 AM Sam Poe <sam@x.example> wrote:\n\n> We help venues. Reply no if this is not\nfor you or if you are not interested.\n\nYes, sounds good"],
+    ["positive", "On Mon, Dec 7, 2026 at 2:30 PM Desk <desk@notes.example> wrote:\n> Hello Dana.\n> Reply STOP to opt out.\n\nYes please, Thursday works.\n\nUnsubscribe | Manage preferences | Privacy policy"],
+    ["positive", "On Mon, Dec 7, 2026 at 2:30 PM Desk <desk@notes.example> wrote:\n> Hello Dana.\n> Reply STOP to opt out.\n\nYes please, Thursday works.\n\nTo unsubscribe from this group and stop receiving emails from it, send an email to a@b.example."],
+    ["positive", "On Mon, Dec 7, Desk <d@n.example> wrote:\n> Hello Dana. If you would rather not hear from me, just let me know. Reply\nSTOP to opt out.\n\nYes please, Thursday works."],
+    ["positive", "On Mon, Dec 7, Desk <d@n.example> wrote:\n> We run weekend programs for schools and studios. Coaching for\nunder 18 athletes.\n\nYes please, Thursday works."],
+    ["bounce", "Delivery has failed to these recipients or groups:\n\na@b.example\nThe email address you entered couldn't be found. Please check the address and try again. If the problem continues, please contact us."],
+    ["bounce", "We were unable to deliver to a@b.example. Address not found."],
+    ["delay", "The recipient's mailbox is full. mailbox full. Try again or call us."],
+    ["stop", "Cancel please\n\nIf you are not the intended recipient, please delete this email."],
+    ["stop", "No mas\n\nIf you are not the intended recipient, please delete this email."],
+    ["minor", "I'm 15\n\nIf you are not the intended recipient, please delete this email."],
+  ])("reads %s from a signed, quoted or returned email in %j", (expected, text) => {
+    expect(classifyReply({ channel: "email", text })).toBe(expected);
+  });
+
+  test("keeps the opt-out of a minor above a misdelivery notice", () => {
+    const text = "I'm 15\n\nIf you are not the intended recipient, please delete this email.";
+    expect(replySignals({ channel: "email", text })).toEqual({ type: "minor", minorOptOut: true });
+  });
+
   test("keeps a short refusal beside a legal notice or a quoted message", () => {
     const quoted = "On Mon, Dec 7, 2026 at 2:30 PM Desk <desk@notes.example> wrote:\n> Pilot details.\n\n";
     const notice = "This message is confidential. If you are not the intended recipient, please delete this email.";
@@ -620,7 +785,7 @@ module t {
     expect(classifyReply({ channel: "email", text: "Yes, let's talk.\n\n" + quoted + "STOP" })).toBe("positive");
   });
 
-  test.each(["*", " ", "only ", "a", "a\n", "\n", ">", "you ", "stop\n", "if you are not the intended recipient "])(
+  test.each(["*", " ", "only ", "a", "a\n", "\n", ">", "you ", "stop\n", "if you are not the intended recipient ", "said 'a ", "replied 'yes "])(
     "reads 60,000 characters of %j without slowing down", unit => {
       const text = "Hi " + unit.repeat(60_000 / unit.length) + " ok";
       const started = performance.now();
