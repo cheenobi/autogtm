@@ -1,0 +1,20 @@
+{
+  "origin": "journey \"Reach two companies in one wave\" / \"Nothing goes out after STOP\"",
+  "seed": 1,
+  "trace": [
+    [
+      "wave",
+      {
+        "type": "send",
+        "who": "Ana"
+      }
+    ],
+    [
+      "wave",
+      {
+        "type": "stop",
+        "who": "Ana"
+      }
+    ]
+  ]
+}

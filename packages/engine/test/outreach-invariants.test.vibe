@@ -1,0 +1,290 @@
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
+// spec/engine/index.md, "Follow up once after the list is exhausted"
+// spec/engine/index.md, "Rank each company once and preserve the first pass"
+module t {
+  import { mkdtempSync, rmSync } from "node:fs";
+  import { tmpdir } from "node:os";
+  import { join } from "node:path";
+  import { Schema as S } from "effect";
+  import { describe, expect, onTestFinished, test } from "vitest";
+  import { Workspace } from "../src/engine.vibe";
+  import { sha256Hex } from "../src/ledger.vibe";
+  import { prospectSocial } from "../src/prospect-social.vibe";
+  import { attach, brief, dayMs, firm, footer, outreach, page, product, reviewer, segment } from "./outreach-fixture.vibe";
+
+  type World = ReturnType<typeof outreach>;
+  type Mail = { who: string; at: number; pass: 1 | 2; email: boolean };
+  type Member = { domain: string; route: boolean; stopped: boolean; bounced: boolean; heard: boolean; asked: boolean; same: Set<string> };
+  type Book = { people: Map<string, Member>; mails: Mail[]; held: Set<string>; bounces: Map<string, number> };
+  const companies = ["north.example", "south.example", "west.example", "east.example"];
+  const selected = S.decodeUnknownSync(S.Struct({ key: sha256Hex, digest: sha256Hex }));
+  const sibling = "sister-trial";
+  const days = 30;
+
+  function random(seed: number) {
+    let state = seed * 2654435761 >>> 0;
+    const next = () => {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let mixed = Math.imul(state ^ state >>> 15, 1 | state);
+      mixed = mixed + Math.imul(mixed ^ mixed >>> 7, 61 | mixed) ^ mixed;
+      return ((mixed ^ mixed >>> 14) >>> 0) / 4294967296;
+    };
+    return { next, pick: <T>(list: readonly T[]) => list[Math.floor(next() * list.length)] };
+  }
+
+  function build(seed: number) {
+    const { next } = random(seed + 1000);
+    const dir = seed % 5 === 0 ? mkdtempSync(join(tmpdir(), "outreach-walk-")) : undefined;
+    const file = dir ? join(dir, "walk.sqlite") : ":memory:";
+    const world = outreach(file);
+    const people = new Map<string, Member>();
+    const member = (id: string, domain: string, route: boolean): Member =>
+      ({ domain, route, stopped: false, bounced: false, heard: false, asked: false, same: new Set([id]) });
+    const fit = { audience: true, market: true, stage: true, size: true };
+    const mails: Mail[] = [];
+    if (seed % 2) {
+      world.run("contact", { id: "prior", name: "Earlier guide", company: firm("west.example").name, segment: segment.id, role: "buyer",
+        title: "Director", profiles: { email: "prior@aol.com" }, sources: [page("west.example")], timeZone: "UTC", basis: "business",
+        permission: "Published business route", minor: false, banned: false, fit });
+      world.run("draft", { id: "before", accountId: "desk", channel: "email", contactId: "prior", source: brief.url, campaign: "before",
+        kind: "message", subject: "Visits", body: "An earlier offer.\n\n" + footer });
+      world.deliver("before");
+      mails.push({ who: "prior", at: world.w.now(), pass: 1, email: true });
+      people.set("prior", member("prior", "west.example", false));
+    }
+    world.open();
+    world.w.create({ brief: { ...brief, id: sibling, name: "Sister Trial", url: "https://sister.example/" } });
+    world.run("account", { ...desk(), id: "social", channel: "x", sender: "@field" });
+    for (const [index, domain] of companies.entries()) {
+      world.change({ op: "company", ...firm(domain, 40 + Math.floor(next() * 50)) });
+      for (const [place, authority] of (["buyer", "champion", "user"] as const).slice(0, 2 + index % 2).entries()) {
+        const id = domain.split(".")[0] + "-" + place;
+        const route = place !== 1 || index % 2 === 0;
+        world.add({ id, domain, authority, ...(route ? {} : { email: "" }), more: { x: "@" + id.replace("-", "_") } });
+        people.set(id, member(id, domain, route));
+      }
+      const id = domain.split(".")[0] + "-9", handle = "@" + id.replace("-", "_");
+      world.run("contact", { id, name: "Invited " + id, company: firm(domain).name, segment: segment.id, role: "buyer", title: "Director",
+        profiles: { x: handle }, sources: [page(domain)], timeZone: "UTC", basis: "consent", permission: "Asked for a message",
+        scope: { channel: "x", campaign: segment.id }, minor: false, banned: false, fit });
+      world.change({ op: "buyer", contactId: id, domain, authority: "contributor", evidence: "Named on the public team page" });
+      people.set(id, member(id, domain, false));
+    }
+    return { world, people, mails, dir, file };
+  }
+
+  function desk() {
+    return { dailyCap: 20, warmupDay: 30, suspended: false, risk: 0, linkFree: true };
+  }
+
+  function check(world: World, book: Book, last: string) {
+    const { people } = book;
+    const view = world.view();
+    const place = "day " + (world.w.now() - Date.parse("2026-01-05T12:00:00Z")) / dayMs + " after " + last;
+    expect(view.companies.map(row => row.domain).sort(), place).toEqual([...companies].sort());
+    for (const { domain, stage, held: hold } of view.companies) {
+      const ready = view.wave.filter(row => row.domain === domain && row.ready);
+      expect(ready.length, place + " " + domain).toBeLessThanOrEqual(1);
+      expect(stage.length > 0 && (hold === null) === (ready.length === 1), place + " " + domain + " " + stage + " " + hold).toBe(true);
+    }
+    expect([...new Set(view.inbox.threads.map(row => row.contactId))].sort(), place + " inbox").toEqual(
+      [...people].filter(([, member]) => member.asked && !member.stopped && !member.bounced).map(([id]) => id).sort());
+    for (const person of view.people) expect(person.stage && person.reason, place + " " + person.contactId).toBeTruthy();
+    expect(Object.values(view.counts).reduce((sum, count) => sum + count, 0), place).toBe(people.size);
+    const ready = view.wave.filter(row => row.ready);
+    expect(ready.map(row => row.score), place).toEqual(ready.map(row => row.score).sort((a, b) => b - a));
+    for (const row of ready) {
+      const member = people.get(row.contactId);
+      const better = view.wave.find(other => other.domain === row.domain && other.score > row.score && open(other.contactId, book));
+      if (row.pass === 1) expect(better?.contactId, place + " " + row.contactId + " outranked").toBeUndefined();
+      expect(member?.stopped, place).toBe(false);
+    }
+    return view;
+  }
+
+  const identity = (id: string, people: Map<string, Member>) => [...people.get(id)?.same ?? []];
+
+  function quiet(domain: string, { people, held, bounces }: Book) {
+    return !held.has(domain) && (bounces.get(domain) ?? 0) < 2 && ![...people.values()].some(row => row.domain === domain && row.heard);
+  }
+
+  function open(id: string, book: Book) {
+    const { people, mails } = book, member = people.get(id);
+    return !!member?.route && quiet(member.domain, book) && identity(id, people).every(other => {
+      const row = people.get(other);
+      return !row?.stopped && !row?.bounced && !mails.some(mail => mail.who === other);
+    });
+  }
+
+  function audit({ who, at, pass, email }: Mail, book: Book) {
+    const { people, mails } = book;
+    const same = identity(who, people), domain = people.get(who)?.domain ?? "";
+    const place = who + " pass " + pass + " at day " + (at - Date.parse("2026-01-05T12:00:00Z")) / dayMs;
+    const before = mails.filter(mail => same.includes(mail.who));
+    expect(same.some(id => people.get(id)?.stopped), place + " after STOP").toBe(false);
+    expect(same.some(id => people.get(id)?.bounced), place + " after a bounce").toBe(false);
+    expect(quiet(domain, book), place + " into a held company").toBe(true);
+    const window = mails.filter(mail => people.get(mail.who)?.domain === domain && at - mail.at < 2 * dayMs);
+    expect(window, place + " inside the company window").toEqual([]);
+    if (pass === 1) expect(before, place + " repeated").toEqual([]);
+    else {
+      expect(before.map(mail => [mail.pass, mail.email]), place + " third contact").toEqual([[1, email]]);
+      expect(at - before[0].at, place + " too soon").toBeGreaterThanOrEqual(14 * dayMs);
+      expect([...people.keys()].filter(id => open(id, book)), place + " before the list was finished").toEqual([]);
+    }
+  }
+
+  async function walk(seed: number) {
+    const { next, pick } = random(seed);
+    const built = build(seed);
+    const { people, mails, dir, file } = built;
+    let { world } = built;
+    onTestFinished(() => {
+      world.w.close();
+      if (dir) rmSync(dir, { recursive: true, force: true });
+    });
+    const book: Book = { people, mails, held: new Set(), bounces: new Map() };
+    const { held, bounces } = book;
+    const tally = { first: 0, followup: 0, stop: 0, bounce: 0, reply: 0, warm: 0, direct: 0, discard: 0 };
+    const start = world.w.now();
+    const send = (who: string) => {
+      const row = world.view().wave.find(item => item.contactId === who);
+      const at = world.w.now();
+      if (!world.send(who)) return false;
+      const { packet: { body } } = world.sent(who).at(-1) ?? { packet: { body: "" } };
+      const pass = body.includes(segment.followup.pitch) ? 2 : 1;
+      expect(row).toMatchObject({ ready: true, pass });
+      audit({ who, at, pass, email: true }, book);
+      mails.push({ who, at, pass, email: true });
+      tally[pass === 1 ? "first" : "followup"]++;
+      return true;
+    };
+    const steps = {
+      next() {
+        const [best] = world.view().wave.filter(row => row.ready);
+        if (!best) return;
+        expect(send(best.contactId), best.contactId).toBe(true);
+      },
+      any() { send(pick([...people.keys()])); },
+      direct() {
+        const who = pick([...people.keys()].filter(id => id.endsWith("-9")));
+        const at = world.w.now(), id = "direct-" + mails.length, handle = "@" + who.replace("-", "_");
+        try {
+          world.run("draft", { id, accountId: "social", channel: "x", contactId: who, source: "https://x.com/" + handle.slice(1) + "/status/7",
+            campaign: segment.id, kind: "message", body: "Can you confirm the visit date?" });
+          world.deliver(id);
+        } catch { return; }
+        audit({ who, at, pass: 1, email: false }, book);
+        mails.push({ who, at, pass: 1, email: false });
+        tally.direct++;
+      },
+      discard() {
+        const [best] = world.view().wave.filter(row => row.ready);
+        const id = best && world.draft(best.contactId);
+        if (!id) return;
+        world.deliver(id, "cancelled");
+        expect(world.view().wave.find(row => row.contactId === best.contactId), "discarded " + id).toEqual(best);
+        tally.discard++;
+      },
+      async warm() {
+        const contactId = pick([...people.keys()]);
+        try {
+          const item = selected(await prospectSocial(world.w, product, { op: "propose", accountId: "social", contactId, campaign: "guides",
+            kind: "like", post: "https://x.com/" + contactId.replace("-", "_") + "/status/" + (1 + Math.floor(next() * 1e6)),
+            observedAt: world.w.now(), reason: "Shared a public visitor plan" }));
+          const approved = selected(await prospectSocial(world.w, product, { op: "review", ...item, reviewer, profile: "@field",
+            target: "@" + contactId.replace("-", "_"), sourceCurrent: true }));
+          await prospectSocial(world.w, product, { op: "rehearse", ...approved });
+        } catch { return; }
+        expect(identity(contactId, people).some(id => people.get(id)?.stopped)).toBe(false);
+        tally.warm++;
+      },
+      reply() {
+        const mail = mails.length ? pick(mails) : undefined;
+        const member = mail && people.get(mail.who);
+        if (!mail || !member || next() < 0.6) return;
+        world.reply(mail.who);
+        Object.assign(member, { heard: true, asked: true });
+        tally.reply++;
+      },
+      stop() {
+        const who = pick([...people.keys()]);
+        if (next() < 0.7) return;
+        world.stop(who);
+        for (const id of identity(who, people)) Object.assign(people.get(id) ?? {}, { stopped: true });
+        if (mails.some(mail => mail.who === who)) Object.assign(people.get(who) ?? {}, { heard: true });
+        tally.stop++;
+      },
+      bounce() {
+        const mail = mails.filter(item => item.email).at(-1);
+        const member = mail && people.get(mail.who);
+        if (!mail || !member || member.bounced || next() < 0.5) return;
+        world.bounce(mail.who);
+        for (const id of identity(mail.who, people)) Object.assign(people.get(id) ?? {}, { bounced: true });
+        bounces.set(member.domain, (bounces.get(member.domain) ?? 0) + 1);
+        tally.bounce++;
+      },
+      enrich() {
+        const missing = [...people].find(([id, member]) => id !== "prior" && !member.route && !member.stopped && !member.bounced);
+        if (!missing) return;
+        const [id, member] = missing;
+        world.permit(id, member.domain, { email: id + "@" + member.domain });
+        member.route = true;
+      },
+      link() {
+        const domain = pick(companies);
+        const [one, two] = [...people].filter(([, member]) => member.domain === domain && member.route);
+        if (next() < 0.8 || !two || one[1].same.size + two[1].same.size > 2) return;
+        world.run("contact", { id: "shared-" + domain.split(".")[0], name: "Shared desk", company: firm(domain).name, segment: segment.id,
+          role: "buyer", title: "Director", profiles: { email: one[0] + "@" + domain, sales: two[0] + "@" + domain }, sources: [page(domain)],
+          timeZone: "UTC", basis: "research", minor: false, banned: false,
+          fit: { audience: true, market: true, stage: true, size: true } }, sibling);
+        const same = new Set([...one[1].same, ...two[1].same]);
+        const stopped = one[1].stopped || two[1].stopped, bounced = one[1].bounced || two[1].bounced;
+        for (const id of same) Object.assign(people.get(id) ?? {}, { same, stopped, bounced });
+      },
+      review() {
+        const domain = pick(companies), aside = held.has(domain);
+        if (!aside && next() < 0.7) return;
+        world.change({ op: "company", ...firm(domain), ...(aside ? {} : { status: "relationship" }) });
+        bounces.delete(domain);
+        if (aside) held.delete(domain);
+        else held.add(domain);
+      },
+      reopen() {
+        if (!dir) return;
+        world.w.close();
+        world = attach(new Workspace(file));
+      },
+    };
+    const names = ["next", "next", "any", "direct", "discard", "warm", "reply", "stop", "bounce", "enrich", "link", "review", "reopen"] as const;
+    while (world.w.now() - start < days * dayMs) {
+      for (let count = 1 + Math.floor(next() * 3); count > 0; count--) {
+        const name = pick(names);
+        await steps[name]();
+        check(world, book, name);
+      }
+      steps.next();
+      world.advance();
+      check(world, book, "day");
+    }
+    return tally;
+  }
+
+  describe("a month of outreach", () => {
+    const total = { first: 0, followup: 0, stop: 0, bounce: 0, reply: 0, warm: 0, direct: 0, discard: 0 };
+    test.each(Array.from({ length: 50 }, (_, index) => index + 1))("keeps every contact limit in walk %i", async seed => {
+      const tally = await walk(seed);
+      for (const key of ["first", "followup", "stop", "bounce", "reply", "warm", "direct", "discard"] as const) total[key] += tally[key];
+    }, 120_000);
+
+    test("the walks reach every kind of event", () => {
+      for (const count of Object.values(total)) expect(count).toBeGreaterThan(10);
+    });
+  });
+
+  export const loaded = true;
+}
+
+import { loaded } from t;
+void loaded;
