@@ -912,7 +912,7 @@ module t {
     expect(await call({ op: "tick" })).toMatchObject({ ran: true, closed: [id], run: { worked: [] } });
 
     const control = createEmulatorControlClient(server.origin);
-    const feed = (ids: number[]) => control.armFault({ path: "/jobicy/api/v2/remote-jobs", status: 200, body: { jobCount: ids.length,
+    const feed = (ids: number[]) => control.armFault({ path: "/jobicy/api/jobs", status: 200, body: { jobCount: ids.length,
       jobs: ids.map(n => ({ id: n, url: "https://jobicy.com/jobs/" + n, jobTitle: n % 2 ? "C# Developer" : "C++ Developer", companyName: "Firm " + n,
         pubDate: "2026-12-15 10:00:00", jobDescription: "<p>Work.</p>" })) } });
     await call({ op: "schedule", days, everyMinutes: 1, titles: ["C#"], sources: [{ source: "jobicy" }] });

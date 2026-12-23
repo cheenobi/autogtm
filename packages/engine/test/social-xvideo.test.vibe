@@ -59,6 +59,12 @@ module t {
       expect(view).toMatchObject({data:{id:"100002", edit_history_tweet_ids:["100002"], author_id:xVideoExample.accountId}});
       expect(view).not.toHaveProperty("data.text");
       expect(JSON.stringify(view)).not.toContain(input.text);
+      const current = "/2/tweets/100002?post.fields=attachments,created_at,entities,public_metrics" +
+        "&expansions=attachments.media_keys,author_id&media.fields=media_key,type,public_metrics";
+      const response = await fetch(restored.origin + current, { headers: { authorization:"Bearer rehearsal-x" }, redirect:"error" });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({data:{id:"100002",edit_history_post_ids:["100002"],
+        author_id:xVideoExample.accountId,public_metrics:{repost_count:3}}});
       const changed = await local("success",{...snapshot,xVideos:{mode:"success",jobs:[{...job,assetHash:"f".repeat(64)}]}});
       await expect(xVideoPublication(lookup(sent.receipt),changed,audit)).rejects.toThrow();
     });

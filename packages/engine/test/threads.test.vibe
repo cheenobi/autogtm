@@ -97,8 +97,13 @@ module t {
       expect(browser.status).toBe(400);
       await browser.body?.cancel();
       const anonymous = await fetch(service.origin + "/v1.0/me?fields=id", { redirect: "error" });
-      expect(anonymous.status).toBe(401);
-      await anonymous.body?.cancel();
+      expect(anonymous.status).toBe(400);
+      expect(await anonymous.json()).toMatchObject({ error: { code: 190, type: "OAuthException" } });
+      const invalid = await fetch(service.origin + "/v1.0/me?fields=id", {
+        redirect: "error", headers: { authorization: "Bearer invalid" },
+      });
+      expect(invalid.status).toBe(401);
+      await invalid.body?.cancel();
       const url = service.origin + "/v1.0/" + accountId + "/threads";
       for (const fields of ["media_type=TEXT&text=a&text=b", "media_type=TEXT&text=a&topic_tag=b", "media_type=IMAGE&text=a"]) {
         const response = await fetch(url, { method: "POST", redirect: "error", headers, body: new URLSearchParams(fields) });
@@ -199,6 +204,13 @@ module t {
     it("stops at a redirected, misdirected, oversized or contradictory create response and redacts the failure", async () => {
       const local = await startThreadsProbe();
       onTestFinished(local.close);
+      for (const [mode, expected] of [["expired", "takeover"], ["invalid", "rejected"]] as const) {
+        local.select(mode);
+        const outcome = await publishThreads(threadsExample, local);
+        expect(outcome.state).toBe(expected);
+        expect(JSON.stringify(outcome)).not.toContain("private-value");
+        expect(local.requests.map(row => row.verb)).toEqual(["GET"]);
+      }
       for (const mode of ["redirect", "misdirected", "oversize", "conflict"] as const) {
         local.select(mode);
         const outcome = await publishThreads(threadsExample, local);

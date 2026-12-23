@@ -16,7 +16,7 @@ module t {
   import { outcomes } from "../src/outcomes.vibe";
   import { prospectSync } from "../src/prospect-sync.vibe";
   import {
-    createGmailDraft, readGmailReplies, saveMailDraft, startMailEmulator, verifyGmailSender, type MailThread,
+    checkMailCredential, createGmailDraft, readGmailReplies, saveMailDraft, startMailEmulator, verifyGmailSender, type MailThread,
   } from "../src/mail.vibe";
 
   const sender = "pilot@studio.example";
@@ -159,6 +159,18 @@ module t {
     await expect(verifyGmailSender(sender, service)).resolves.toEqual({ sender });
     await expect(verifyGmailSender(target, service)).rejects.toMatchObject({ state: "takeover" });
     await expect(verifyGmailSender("invalid", service)).rejects.toThrow("single Gmail sender");
+    expect(service.calls).toEqual([profile, profile]);
+    for (const token of ["rehearsal-gmail", "rehearsal-gmail-send"]) {
+      vi.stubEnv("AUTOGTM_GMAIL_TOKEN", token);
+      expect(() => checkMailCredential(true)).toThrow("AUTOGTM_GMAIL_TOKEN");
+    }
+    for (const [path, method] of [["profile?fields=emailAddress", "GetProfile"], ["messages/example?format=full", "GetMessage"],
+      ["messages/example?format=metadata", "GetMessage"], ["threads/example?format=metadata", "GetThread"]]) {
+      const response = await fetch(service.origin + route + path, { redirect: "error" });
+      expect(response.status).toBe(401);
+      expect(await response.json()).toMatchObject({ error: { code: 401, status: "UNAUTHENTICATED",
+        details: [{ reason: "CREDENTIALS_MISSING", metadata: { method: "caribou.api.proto.MailboxService." + method } }] } });
+    }
     expect(service.calls).toEqual([profile, profile]);
   });
 

@@ -86,6 +86,9 @@ module t {
             data: { ...defaults, author_id: account.id, public_metrics: { impression_count: 83 } },
           });
         }
+        expect(await read(service.origin, "tweets/100001?post.fields=attachments,public_metrics&expansions=author_id")).toMatchObject({
+          data: { id: "100001", edit_history_post_ids: ["100001"], author_id: account.id, public_metrics: { repost_count: 2 } },
+        });
         expect(await read(service.origin, "tweets/100003")).toEqual({ data: { id: "100003", edit_history_tweet_ids: ["100003"] } });
         expect(await read(service.origin, "tweets/search/recent?query=Fictional")).toEqual({ meta: { result_count: 0 } });
         const duplicate = await postHidden();
@@ -209,6 +212,14 @@ module t {
     it("keeps an Instagram container distinct from media and never publishes before ready", async () => {
       const service = await startContainerProbe();
       try {
+        for (const [mode, expected] of [["access", "takeover"], ["invalid", "rejected"]] as const) {
+          service.select(mode);
+          const outcome = await publishSocial(socialExamples.instagram, service);
+          expect(outcome.state).toBe(expected);
+          expect(JSON.stringify(outcome)).not.toContain("private-value");
+          expect(service.requests.map(row => row.verb)).toEqual(["GET"]);
+        }
+        service.select("processing");
         const result = await publishSocial(socialExamples.instagram, service);
         expect(result).toMatchObject({ state: "takeover", receipt: "container:100" });
         await expect(socialMetrics({ channel: "instagram", accountId: "103", receipt: result.receipt }, service)).rejects.toThrow();
@@ -264,7 +275,9 @@ module t {
         const lookup = { channel: "x", accountId: "101", receipt: "123" };
         expect(await socialMetrics(lookup, service)).toEqual({ likes: 1, comments: 2, shares: 3, views: null });
         expect(service.requests.at(-1)?.url).toBe("/2/tweets/123?tweet.fields=attachments,author_id,public_metrics");
-        for (const variant of ["otherPost", "otherAuthor", "missing", "video", "nullMedia",
+        service.select("reposts");
+        expect(await socialMetrics(lookup, service)).toEqual({ likes: 1, comments: 2, shares: 0, views: 4 });
+        for (const variant of ["otherPost", "otherAuthor", "missing", "video", "nullMedia", "missingReposts", "conflictingReposts",
           "negative", "fraction", "overflow", "text"] as const) {
           service.select(variant);
           await expect(socialMetrics(lookup, service)).rejects.toThrow(

@@ -127,6 +127,11 @@ module t {
       readbackVerified: true,
     });
 
+    const request = seen.find(item => item.url.startsWith("https://api.telegram.org/"));
+    expect(JSON.parse(request?.body ?? "{}")).toEqual({
+      chat_id: -10099887766, text: "Telegram update", link_preview_options: { is_disabled: true },
+    });
+
     const slackBot = await publishCommunityBroadcast({
       channel: "slack",
       mode: "bot",
@@ -150,8 +155,63 @@ module t {
     expect(seen.filter(r => r.method === "GET").map(r => r.url)).toEqual([
       "https://discord.com/api/v10/channels/111222333444555666/messages/987654321098765433",
     ]);
+    expect(seen.filter(item => item.url.startsWith("https://discord.com/")).map(item => item.headers["user-agent"]))
+      .toEqual(Array(3).fill("DiscordBot (https://github.com/eliza-research/autogtm, 0.1.0)"));
     expect(slackHook.state).toBe("confirmed");
+    expect(slackHook.readbackVerified).toBe(false);
     expect(slackHook.receipt).toMatch(/^slack:webhook:req-abc123:[a-f0-9]{24}$/u);
+  });
+
+  // spec/engine/index.md, "Story: Publish social posts"
+  it("requires matching provider text and holds Slack partial failures without a retry", async () => {
+    setEnv("AUTOGTM_SOCIAL_DISCORD_BOT_TOKEN", outreachCredentials.discord);
+    setEnv("AUTOGTM_SOCIAL_TELEGRAM_BOT_TOKEN", outreachCredentials.telegram);
+    setEnv("AUTOGTM_SOCIAL_SLACK_TOKEN", outreachCredentials.slack);
+    const body = "Workshop alert";
+    const discord = { channel: "discord", target: "111222333444555666", body } as const;
+    const telegram = { channel: "telegram", target: "-10099887766", body } as const;
+    const slack = { channel: "slack", target: "C0123456789", body } as const;
+    const posted = { id: "987654321098765432", channel_id: discord.target };
+    const result = { message_id: 41, chat: { id: -10099887766 } };
+    const ack = { ok: true, channel: slack.target, ts: "1760000000.000100" };
+    const message = { type: "message", text: body, ts: ack.ts };
+    for (const [input, response] of [
+      [discord, posted],
+      [discord, { ...posted, content: "different" }],
+      [telegram, { ok: true, result }],
+      [telegram, { ok: true, result: { ...result, chat: { id: telegram.target }, text: body } }],
+      [slack, ack],
+      [slack, { ...ack, message: { ...message, text: "different" } }],
+      [slack, { ...ack, message: { ...message, ts: "1760000000.000101" } }],
+      [slack, { ok: false, error: "internal_error" }],
+      [slack, { ok: false, error: "fatal_error" }],
+    ] as const) {
+      const calls: string[] = [];
+      const outcome = await publishCommunityBroadcast({
+        ...input, mode: "bot", approvalFingerprint: communityContentHash(input),
+      }, request => {
+        calls.push(request.method);
+        return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify(response) });
+      });
+      expect(calls).toEqual(["POST"]);
+      expect(outcome.state).toBe("uncertain");
+      expect(outcome.receipt).toBeUndefined();
+    }
+    const bot = { ...discord, mode: "bot", verifyReadback: true, approvalFingerprint: communityContentHash(discord) };
+    const creation = await publishCommunityBroadcast({ ...bot, verifyReadback: false }, request => {
+      expect(request.method).toBe("POST");
+      return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify({ ...posted, content: body }) });
+    });
+    expect(creation).toMatchObject({ state: "confirmed", messageId: posted.id, readbackVerified: false });
+    const missing = await publishCommunityBroadcast(bot, request => Promise.resolve({
+      status: 200, headers: {}, body: JSON.stringify(request.method === "POST" ? { ...posted, content: body } : posted),
+    }));
+    expect(missing).toMatchObject({ state: "uncertain", messageId: posted.id });
+    expect(missing.receipt).toBeUndefined();
+    const limited = await publishCommunityBroadcast(bot, () => Promise.resolve({
+      status: 429, headers: {}, body: JSON.stringify({ global: false, retry_after: 36.5, message: "Rate limited" }),
+    }));
+    expect(limited).toMatchObject({ state: "rejected", rateLimited: true, retryAfterSeconds: 37 });
   });
 
   // spec/engine/index.md, "Story: Review an action before release"
@@ -193,6 +253,12 @@ module t {
     expect(suppressed.state).toBe("rejected");
     expect(suppressed.text).toContain("suppressed");
 
+    for (const target of ["-4503599627370496", "012345"]) {
+      const input = { channel: "telegram", target, body: "Approved body" } as const;
+      const invalid = await publishCommunityBroadcast({ ...input, approvalFingerprint: communityContentHash(input) }, transport);
+      expect(invalid.state).toBe("rejected");
+      expect(invalid.text).toContain("numeric chatId");
+    }
     expect(calls).toBe(0);
   });
 
@@ -404,7 +470,7 @@ module t {
       expect(actions.get(id)).toMatchObject({ state: { phase: "Confirmed" }, receipt: result.outcome.receipt });
       const read = (message: string) => service.transport({
         method: "GET", url: "https://discord.com/api/v10/channels/" + target + "/messages/" + message,
-        headers: { authorization: "Bot " + outreachCredentials.discord },
+        headers: { authorization: "Bot " + outreachCredentials.discord, "user-agent": "DiscordBot (https://github.com/eliza-research/autogtm, 0.1.0)" },
       });
       expect(JSON.parse((await read("987654321098765432")).body)).toMatchObject({ content: body, channel_id: target });
       await expect(broadcastCommunity(w, "demo-prod", input)).rejects.toThrow(/unapproved|approve|reserved|confirmed/i);

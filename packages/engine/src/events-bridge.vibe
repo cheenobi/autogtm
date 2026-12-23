@@ -190,7 +190,7 @@ module impl {
 
   export function validateEventUrl(provider: EventsProvider, raw: string): string {
     const parsed = publicUrl(raw.trim());
-    requireThat(parsed && parsed.protocol === "https:" && !parsed.search && !parsed.hash,
+    requireThat(parsed && parsed.protocol === "https:" && !/[?#]/u.test(raw),
       "Expected a clean public HTTPS event URL without tracking parameters");
     const host = parsed.hostname.replace(/^www\./iu, "").toLowerCase();
     if (provider === "luma") {
@@ -218,7 +218,7 @@ module impl {
       automatedWriteAllowed: false,
       eventUrl: canonical,
       checklist: [
-        "Open the verified Partiful URL in your own signed-in browser session: " + canonical,
+        "Confirm the invitation and host before opening this Partiful link in your own browser: " + canonical,
         "Pause for human action on any phone/SMS login, CAPTCHA or host approval gate — never automate or bypass.",
         "Review host, venue, timing and RSVP terms manually before submitting an RSVP.",
         "Never scrape or export private Partiful guest lists without explicit participant consent.",
@@ -247,7 +247,7 @@ module impl {
 
   function normalizeLumaPayload(payload: unknown): IrlEventCandidate[] {
     const root = record(payload);
-    requireThat(root, "Expected a Luma calendar JSON object");
+    requireThat(root && (Array.isArray(root.entries) || Array.isArray(root.events)), "Expected a Luma calendar listing");
     const rawItems = Array.isArray(root.entries)
       ? root.entries
       : Array.isArray(root.events)
@@ -258,6 +258,8 @@ module impl {
       const box = record(entry);
       if (!box) continue;
       const ev = record(box.event) ?? box;
+      if ((ev.visibility !== undefined && ev.visibility !== "public") || ev.registration_open === false || ev.spots_remaining === 0 ||
+        ev.cancelled_at || ev.canceled_at || (ev.platform !== undefined && ev.platform !== "luma")) continue;
       const title = str(ev.name ?? ev.title);
       const startAt = str(ev.start_at ?? ev.startAt);
       const rawUrl = str(ev.url);
@@ -267,14 +269,18 @@ module impl {
       try { url = validateEventUrl("luma", candidateUrl); } catch { continue; }
       const geo = record(ev.geo_address_json) ?? record(ev.geo_address_info);
       const city = str(geo?.city ?? geo?.city_state ?? ev.city);
-      const venue = str(geo?.address ?? geo?.place_id ?? ev.venue);
-      const address = str(geo?.full_address ?? geo?.description ?? ev.address);
+      const locationVisibility = ev.location_visibility ?? ev.geo_address_visibility;
+      const publicLocation = locationVisibility === undefined || locationVisibility === "public";
+      const venue = publicLocation ? str(geo?.address ?? ev.venue) : "";
+      const address = publicLocation ? str(geo?.full_address ?? ev.address) : "";
       const meeting = str(ev.meeting_url ?? ev.zoom_meeting_url);
-      const hasVenue = Boolean(city || venue || address);
-      const attendanceMode: AttendanceMode = hasVenue && meeting ? "hybrid" : hasVenue ? "in-person" : meeting ? "online" : "unknown";
+      const location = str(ev.location_type);
+      const hasVenue = location === "offline" || (!location && Boolean(city || venue || address));
+      const online = Boolean(meeting) || (location !== "" && location !== "offline" && location !== "missing");
+      const attendanceMode: AttendanceMode = hasVenue && online ? "hybrid" : hasVenue ? "in-person" : online ? "online" : "unknown";
       const endAt = str(ev.end_at ?? ev.endAt) || null;
       const organizer = str(record(ev.calendar)?.name ?? record(box.calendar)?.name ?? ev.organizer);
-      const externalId = str(ev.api_id ?? box.api_id ?? ev.id) || undefined;
+      const externalId = str(ev.id ?? ev.api_id ?? box.api_id) || undefined;
       const capacity = typeof ev.max_capacity === "number" && Number.isSafeInteger(ev.max_capacity) && ev.max_capacity >= 0
         ? ev.max_capacity : undefined;
       const free = typeof ev.is_free === "boolean" ? ev.is_free : undefined;
@@ -300,17 +306,18 @@ module impl {
 
   function normalizeEventbritePayload(payload: unknown): IrlEventCandidate[] {
     const root = record(payload);
-    requireThat(root, "Expected an Eventbrite JSON object");
+    requireThat(root && (Array.isArray(root.events) || str(root.id)), "Expected an Eventbrite event or listing");
     const rawItems = Array.isArray(root.events) ? root.events : root.id ? [root] : [];
     const results: IrlEventCandidate[] = [];
     for (const item of rawItems) {
       const ev = record(item);
       if (!ev) continue;
       const status = str(ev.status).toLowerCase();
-      if (status && !["live", "started"].includes(status)) continue;
+      if ((status && !["live", "started"].includes(status)) || ev.listed === false || ev.invite_only === true ||
+        ev.password || ev.hide_start_date === true) continue;
       const title = str(record(ev.name)?.text ?? ev.name);
       const startAt = str(record(ev.start)?.utc ?? record(ev.start)?.local ?? ev.start_at);
-      const endAt = str(record(ev.end)?.utc ?? record(ev.end)?.local ?? ev.end_at) || null;
+      const endAt = ev.hide_end_date === true ? null : str(record(ev.end)?.utc ?? record(ev.end)?.local ?? ev.end_at) || null;
       const rawUrl = str(ev.url);
       if (!title || !startAt || !rawUrl) continue;
       let url: string;
@@ -321,7 +328,7 @@ module impl {
       const venue = str(venueObj?.name ?? ev.venue_name);
       const address = str(addrObj?.localized_address_display ?? addrObj?.address_1);
       const isOnline = ev.online_event === true;
-      const attendanceMode: AttendanceMode = isOnline ? (venue || city ? "hybrid" : "online") : (venue || city ? "in-person" : "unknown");
+      const attendanceMode: AttendanceMode = isOnline ? "online" : venue || city ? "in-person" : "unknown";
       const externalId = str(ev.id) || undefined;
       const organizer = str(record(ev.organizer)?.name ?? ev.organizer_name);
       const free = typeof ev.is_free === "boolean" ? ev.is_free : undefined;
@@ -348,14 +355,27 @@ module impl {
 
   async function defaultTransport(request: EventsHttpRequest): Promise<EventsHttpResponse> {
     const response = await fetch(request.url, {
-      method: request.method,
+      method: "GET",
       headers: request.headers,
-      ...(request.body !== undefined ? { body: request.body } : {}),
+      credentials: "omit",
       redirect: "error",
       signal: AbortSignal.timeout(15_000),
     });
-    const buffer = Buffer.from(await response.arrayBuffer());
-    if (buffer.length > MAX_RESPONSE_BYTES) throw new Error("Events API response exceeded maximum size");
+    const chunks: Uint8Array[] = [];
+    const reader = response.body?.getReader();
+    let size = 0;
+    if (reader) {
+      try {
+        for (;;) {
+          const part = await reader.read();
+          if (part.done) break;
+          size += part.value.byteLength;
+          requireThat(size <= MAX_RESPONSE_BYTES, "Events API response exceeded maximum size");
+          chunks.push(part.value);
+        }
+      } finally { await reader.cancel(); }
+    }
+    const buffer = Buffer.concat(chunks);
     const headers: Record<string, string> = {};
     response.headers.forEach((value, key) => { headers[key.toLowerCase()] = value; });
     return {
@@ -370,19 +390,42 @@ module impl {
     return page?.has_more === true || record(page?.pagination)?.has_more_items === true;
   }
 
-  async function readPages(http: EventsHttpTransport, first: string, cursorName: string, headers: Record<string, string>,
-    check: (status: number) => void): Promise<unknown[]> {
+  async function readPages(http: EventsHttpTransport, first: string, cursorName: "pagination_cursor" | "continuation",
+    headers: Record<string, string>, check: (status: number, body: string) => void, expectedId?: string): Promise<unknown[]> {
+    const luma = cursorName === "pagination_cursor";
     const pages: unknown[] = [];
+    const seen = new Set<string>();
     let cursor = "";
     do {
       const url = cursor ? first + (first.includes("?") ? "&" : "?") + cursorName + "=" + encodeURIComponent(cursor) : first;
       const response = await http({ url, method: "GET", headers });
-      check(response.status);
-      const payload: unknown = JSON.parse(response.body);
-      pages.push(payload);
+      check(response.status, response.body);
+      const contentType = response.headers["content-type"];
+      requireThat(!contentType || /^application\/json(?:\s*;|$)/iu.test(contentType), "Expected an events JSON response");
+      let payload: unknown;
+      try { payload = JSON.parse(response.body); }
+      catch { throw new Error("Invalid events API JSON response"); }
       const page = record(payload);
-      cursor = hasMore(payload) ? str(page?.next_cursor ?? record(page?.pagination)?.continuation) : "";
-    } while (cursor && pages.length < MAX_PAGES);
+      if (!luma && expectedId) {
+        requireThat(page?.id === expectedId && !Array.isArray(page.events), "Unexpected Eventbrite event identity");
+        return [payload];
+      }
+      const rows = luma ? page?.entries : page?.events;
+      requireThat(Array.isArray(rows), "Expected an events page");
+      if (luma && expectedId) {
+        requireThat(rows.every((entry: unknown) => record(entry)?.calendar_id === expectedId),
+          "Luma event does not belong to the requested calendar");
+      }
+      pages.push(payload);
+      const pagination = record(page?.pagination);
+      const more = luma ? page?.has_more : pagination?.has_more_items;
+      requireThat(typeof more === "boolean", "Invalid event pagination flag");
+      if (!more) break;
+      const next = luma ? page?.next_cursor : pagination?.continuation;
+      if (typeof next !== "string" || !/^[!-~]{1,4096}$/u.test(next) || seen.has(next)) break;
+      seen.add(next);
+      cursor = next;
+    } while (pages.length < MAX_PAGES);
     return pages;
   }
 
@@ -693,7 +736,8 @@ module impl {
     } else {
       const http = transport ?? (workspace.simulated ? simulatedTransport : defaultTransport);
       if (input.provider === "luma") {
-        if (input.publicCalendar && input.calendarId) {
+        if (input.publicCalendar) {
+          requireThat(input.calendarId, "A public Luma read requires a calendarId");
           source = "luma-public-calendar";
           const url = "https://api.lu.ma/calendar/get-items?calendar_api_id=" + encodeURIComponent(input.calendarId);
           pages = await readPages(http, url, "pagination_cursor", { accept: "application/json" }, status => {
@@ -704,20 +748,20 @@ module impl {
           source = "luma-api";
           const token = workspace.simulated ? outreachCredentials.luma : readEnvToken("AUTOGTM_EVENTS_LUMA_TOKEN");
           requireThat(token, "Configure AUTOGTM_EVENTS_LUMA_TOKEN or use publicCalendar + calendarId");
-          const query = input.calendarId ? "?calendar_api_id=" + encodeURIComponent(input.calendarId) : "";
-          pages = await readPages(http, "https://public-api.luma.com/v1/calendar/list-events" + query, "pagination_cursor",
-            { "x-luma-api-key": token, accept: "application/json" }, status => {
+          pages = await readPages(http, "https://public-api.luma.com/v1/calendars/events/list", "pagination_cursor",
+            { "x-luma-api-key": token, accept: "application/json" }, (status, body) => {
               requireThat(status !== 429, "Luma API rate limit reached");
-              requireThat(status !== 401 && status !== 403, "Luma API credentials rejected");
+              requireThat(status !== 401 && status !== 403 && !(status === 400 && body.includes("Please provide an API key.")),
+                "Luma API credentials rejected");
               requireThat(status === 200, "Luma API discovery failed (HTTP " + String(status) + ")");
-            });
+            }, input.calendarId);
         }
       } else {
         source = "eventbrite-api";
         const token = workspace.simulated ? outreachCredentials.eventbrite : readEnvToken("AUTOGTM_EVENTS_EVENTBRITE_TOKEN");
         requireThat(token, "Configure AUTOGTM_EVENTS_EVENTBRITE_TOKEN");
-        requireThat(input.organizationId || input.eventId,
-          "Provide organizationId or eventId for Eventbrite API discovery");
+        requireThat(Boolean(input.organizationId) !== Boolean(input.eventId),
+          "Provide either organizationId or eventId for Eventbrite API discovery");
         const url = input.eventId
           ? "https://www.eventbriteapi.com/v3/events/" + encodeURIComponent(input.eventId) + "/?expand=venue"
           : "https://www.eventbriteapi.com/v3/organizations/" + encodeURIComponent(input.organizationId ?? "") + "/events/?expand=venue&status=live";
@@ -725,7 +769,7 @@ module impl {
           requireThat(status !== 429, "Eventbrite API rate limit reached");
           requireThat(status !== 401 && status !== 403, "Eventbrite API credentials rejected");
           requireThat(status === 200, "Eventbrite API discovery failed (HTTP " + String(status) + ")");
-        });
+        }, input.eventId);
       }
     }
 

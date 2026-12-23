@@ -14,6 +14,7 @@ module impl {
     type OpeningRow, type OpeningSource as Source,
   } from "./opening-store.vibe";
   import { amount, label } from "./records.vibe";
+  import { beforeApplicationDeadline } from "./vertical.vibe";
 
   export type OpeningSource = Source;
   const object = S.Record(S.String, S.Unknown);
@@ -72,22 +73,30 @@ module impl {
     return null;
   }
 
-  function isoDate(value: unknown): string | null {
-    if (typeof value === "number" && Number.isFinite(value) && value > 0) return new Date(value < 1e12 ? value * 1000 : value).toISOString();
+  function isoDate(value: unknown, key = "postedAt"): string | null {
+    if (typeof value === "number") {
+      const time = value < 1e12 ? value * 1000 : value;
+      if (!(time > 0 && time <= 8.64e15)) throw new Failure(key, "Expected a valid timestamp");
+      return new Date(time).toISOString();
+    }
     if (typeof value !== "string" || !value.trim()) return null;
     const text = value.trim();
     const time = Date.parse(/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/u.test(text) ? text.replace(" ", "T") + "Z" : text);
-    if (!Number.isFinite(time)) throw new Failure("postedAt", "Expected a valid date");
+    if (!Number.isFinite(time)) throw new Failure(key, "Expected a valid date");
     return new Date(time).toISOString();
   }
 
   // spec/engine/applications.md, "Pay is quoted from the posted range by the owner's strategy and never below the floor"
-  function money(low: unknown, high: unknown, unit: "year" | "hour", currency = "") {
+  function money(low: unknown, high: unknown, period: string, currency = "") {
     const a = typeof low === "number" && low > 0 ? low : undefined, b = typeof high === "number" && high > 0 ? high : undefined;
     if (!a && !b) return null;
     const code = currency.toUpperCase();
-    const [first, sign] = code && code !== "USD" ? [code + " ", ""] : ["$", "$"];
-    return first + (a ?? b ?? 0).toLocaleString("en-US") + " - " + sign + (b ?? a ?? 0).toLocaleString("en-US") + (unit === "year" ? " a year" : " an hour");
+    const annual = ["annual", "yearly", "year"].includes(period);
+    const hourly = ["hourly", "hour"].includes(period);
+    const usd = (!code || code === "USD") && (annual || hourly);
+    const first = usd ? "$" : (code || "USD") + " ";
+    const unit = annual ? "a year" : hourly ? "an hour" : period;
+    return first + (a ?? b ?? 0).toLocaleString("en-US") + " - " + (usd ? "$" : "") + (b ?? a ?? 0).toLocaleString("en-US") + " " + unit;
   }
 
   function posting(value: Omit<Posting, "url"> & { url: string }): Posting {
@@ -123,7 +132,9 @@ module impl {
       return posting({
         id: str(row, "shortcode"), url: str(row, "url") || str(row, "shortlink"), employer: str(account, "name") || board, role: str(row, "title"),
         location: [str(row, "city"), str(row, "state"), str(row, "country")].filter(Boolean).join(", "),
-        workplace: row.telecommuting === true ? "remote" : null, employment: employmentLabel(str(row, "employment_type")),
+        workplace: row.workplace_type === "hybrid" ? "hybrid" : row.workplace_type === "on_site" ? "onsite"
+          : row.workplace_type === "remote" || row.telecommuting === true ? "remote" : null,
+        employment: employmentLabel(str(row, "employment_type")),
         postedAt: isoDate(row.published_on ?? row.created_at), description, payText: null,
       });
     },
@@ -143,13 +154,11 @@ module impl {
     },
     himalayas(row: Record<string, unknown>): Posting {
       const places = Array.isArray(row.locationRestrictions) ? row.locationRestrictions.filter(p => typeof p === "string") : [];
-      const low = row.minSalary, high = row.maxSalary;
-      const hourly = typeof high === "number" && high > 0 && high < 400;
       return posting({
-        id: str(row, "guid"), url: str(row, "guid"), employer: str(row, "companyName"), role: str(row, "title"),
+        id: str(row, "guid"), url: str(row, "applicationLink") || str(row, "guid"), employer: str(row, "companyName"), role: str(row, "title"),
         location: places.join(", ") || "Remote", workplace: "remote", employment: employmentLabel(str(row, "employmentType")),
         postedAt: isoDate(row.pubDate), description: plainText(str(row, "description") || str(row, "excerpt")),
-        payText: money(low, high, hourly ? "hour" : "year", str(row, "currency")),
+        payText: money(row.minSalary, row.maxSalary, str(row, "salaryPeriod") || "annual", str(row, "currency")),
       });
     },
     jobicy(row: Record<string, unknown>): Posting {
@@ -157,7 +166,10 @@ module impl {
       return posting({
         id: str(row, "id"), url: str(row, "url"), employer: str(row, "companyName"), role: str(row, "jobTitle"),
         location: str(row, "jobGeo") || "Remote", workplace: "remote", employment: employmentLabel(kinds), postedAt: isoDate(row.pubDate),
-        description: plainText(str(row, "jobDescription") || str(row, "jobExcerpt")), payText: money(row.annualSalaryMin, row.annualSalaryMax, "year", str(row, "salaryCurrency")),
+        description: plainText(str(row, "jobDescription") || str(row, "jobExcerpt")),
+        payText: "salaryMin" in row || "salaryMax" in row
+          ? money(row.salaryMin, row.salaryMax, str(row, "salaryPeriod") || "period unspecified", str(row, "salaryCurrency"))
+          : money(row.annualSalaryMin, row.annualSalaryMax, "year", str(row, "salaryCurrency")),
       });
     },
   };
@@ -165,7 +177,7 @@ module impl {
   function rssItems(xml: string): Record<string, string>[] {
     if (!/<rss\b|<channel\b/u.test(xml)) throw new Failure("body", "Expected an RSS feed");
     return [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gu)].map(([, body]) => Object.fromEntries(
-      ["title", "region", "type", "link", "guid", "pubDate", "description"].map(tag => {
+      ["title", "region", "type", "link", "guid", "pubDate", "expires_at", "description"].map(tag => {
         const hit = new RegExp("<" + tag + "\\b[^>]*>([\\s\\S]*?)</" + tag + ">", "u").exec(body);
         return [tag, hit ? hit[1].replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/u, "$1").trim() : ""];
       })));
@@ -174,7 +186,7 @@ module impl {
   function wwrRow(item: Record<string, string>): Posting {
     const title = plainText(item.title);
     const split = title.indexOf(":");
-    const description = plainText(item.description);
+    const description = plainText(item.description.replace(/&lt;/gu, "<").replace(/&gt;/gu, ">"));
     return posting({
       id: plainText(item.guid || item.link), url: plainText(item.link || item.guid), employer: split > 0 ? title.slice(0, split).trim() : "",
       role: split > 0 ? title.slice(split + 1).trim() : title, location: plainText(item.region) || "Remote", workplace: "remote",
@@ -182,25 +194,39 @@ module impl {
     });
   }
 
-  async function get(url: string, signal: AbortSignal, accept: string) {
+  type Scan = { signal: AbortSignal; remaining: number };
+  async function get(url: string, scan: Scan, accept: string) {
+    const { signal } = scan;
     let response: Response;
     try {
       response = await fetch(url, { signal, redirect: "error", headers: { accept }, credentials: "omit" });
     } catch {
       throw new Failure(signal.aborted ? "timeout" : "http", signal.aborted ? "Public read timed out" : "Could not read the public feed");
     }
-    if (response.status !== 200) throw new Failure("http", "The source did not return a public feed", response.status);
-    const length = Number(response.headers.get("content-length") ?? 0);
-    if (length > maxBytes) throw new Failure("size", "Feed exceeds 32 MiB");
-    const body = await response.text().catch(() => {
-      throw new Failure("http", "Incomplete response");
-    });
-    if (body.length > maxBytes) throw new Failure("size", "Feed exceeds 32 MiB");
-    return body;
+    const reader = response.body?.getReader();
+    try {
+      if (response.status !== 200 || !reader) throw new Failure("http", "The source did not return a public feed", response.status);
+      if (response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== accept) {
+        throw new Failure("content-type", "Unexpected public feed format");
+      }
+      if (Number(response.headers.get("content-length")) > scan.remaining) throw new Failure("size", "Feed exceeds 32 MiB");
+      const chunks: Uint8Array[] = [];
+      for (;;) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        scan.remaining -= chunk.value.byteLength;
+        if (scan.remaining < 0) throw new Failure("size", "Feed exceeds 32 MiB");
+        chunks.push(chunk.value);
+      }
+      return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
+    } catch (error) {
+      if (error instanceof Failure) throw error;
+      throw new Failure(signal.aborted ? "timeout" : "body", signal.aborted ? "Public read timed out" : "Expected a complete UTF-8 feed");
+    } finally { await reader?.cancel().catch(() => undefined); }
   }
 
-  async function getJson(url: string, signal: AbortSignal) {
-    const body = await get(url, signal, "application/json");
+  async function getJson(url: string, scan: Scan) {
+    const body = await get(url, scan, "application/json");
     try {
       return JSON.parse(body) as unknown;
     } catch {
@@ -208,15 +234,16 @@ module impl {
     }
   }
 
-  function endpoint(kind: OpeningSource, board: string | undefined, local: string | undefined, offset: number) {
+  function endpoint(kind: OpeningSource, board: string | undefined, local: string | undefined, offset: number, cursor = "") {
     const origin = (real: string) => local ? local + "/" + kind : real;
     const tag = board ? encodeURIComponent(board) : undefined;
+    const continuation = cursor ? "&cursor=" + encodeURIComponent(cursor) : "";
     if (kind === "smartrecruiters") return origin("https://api.smartrecruiters.com") + "/v1/companies/" + board + "/postings?limit=100&offset=" + offset;
-    if (kind === "workable") return origin("https://apply.workable.com") + "/api/v1/widget/accounts/" + board;
+    if (kind === "workable") return origin("https://apply.workable.com") + "/api/v1/widget/accounts/" + board + "?details=true";
     if (kind === "remoteok") return origin("https://remoteok.com") + "/api" + (tag ? "?tag=" + tag : "");
     if (kind === "remotive") return origin("https://remotive.com") + "/api/remote-jobs" + (tag ? "?category=" + tag : "");
-    if (kind === "himalayas") return origin("https://himalayas.app") + "/jobs/api?limit=20&offset=" + offset;
-    if (kind === "jobicy") return origin("https://jobicy.com") + "/api/v2/remote-jobs?count=50" + (tag ? "&tag=" + tag : "");
+    if (kind === "himalayas") return origin("https://himalayas.app") + "/jobs/api?limit=20" + continuation;
+    if (kind === "jobicy") return origin("https://jobicy.com") + "/api/jobs?count=50" + (tag ? "&tag=" + tag : "") + continuation;
     return origin("https://weworkremotely.com") + "/categories/" + (board ?? "remote-design-jobs") + ".rss";
   }
 
@@ -229,16 +256,30 @@ module impl {
     return url.origin;
   }
 
-  function count(data: Record<string, unknown>, keys: string[]) {
-    for (const key of keys) if (typeof data[key] === "number") return data[key];
-    return undefined;
+  function checkFeed(data: Record<string, unknown>) {
+    if (data.success === false || data.error || data.errors || data.complete === false ||
+      ["partial", "truncated", "isPartial", "isTruncated", "has_more", "next", "nextPage", "next_cursor"].some(key => data[key])) {
+      throw new Failure("page", "The feed reported an error or an unsupported continuation");
+    }
+  }
+
+  function nextCursor(data: Record<string, unknown>, tokens: Set<string>) {
+    const next = data.nextCursor;
+    const more = next !== undefined && next !== null;
+    if (data.hasMore !== undefined && data.hasMore !== more) throw new Failure("page", "Conflicting cursor and continuation flag");
+    if (!more) return "";
+    if (typeof next !== "string" || !next.trim() || next.length > 4096 || /\p{Cs}/u.test(next) || tokens.has(next)) {
+      throw new Failure("page", "Invalid or repeated feed cursor");
+    }
+    tokens.add(next);
+    return next;
   }
 
   const latestOnly: readonly OpeningSource[] = ["remoteok", "jobicy", "weworkremotely"];
 
   // spec/engine/index.md, "A board watch compares only complete readings"
   export async function readOpenings(input: { source: OpeningSource; board?: string; limit?: number; previous?: readonly string[] },
-    transport?: { origin: string }, at = Date.now()): Promise<OpeningsReading> {
+    transport?: { origin: string }, at = Date.now(), verify?: () => void): Promise<OpeningsReading> {
     const kind = input.source;
     requireThat(S.is(source)(kind), "Choose a supported openings source");
     requireThat(input.board === undefined || S.is(slug)(input.board), "Use a board slug of letters, digits, - or _");
@@ -249,13 +290,19 @@ module impl {
       source: kind, ...(input.board ? { board: input.board } : {}), mode: local ? "emulated" : "live", fetchedAt: new Date(at).toISOString(),
       postings: [], errors: [], complete: false, removed: [],
     };
-    const signal = AbortSignal.timeout(local ? 5000 : 60_000);
+    const scan = { signal: AbortSignal.timeout(local ? 5000 : 60_000), remaining: maxBytes };
     const seen = new Set<string>();
     let exhausted = false;
     const take = (rows: unknown[], page: number, parse: (row: Record<string, unknown>) => Posting | undefined) => {
       for (const [index, raw] of rows.entries()) {
         try {
           if (!S.is(object)(raw)) throw new Failure("row", "Expected a posting object");
+          const expiry = kind === "weworkremotely" ? raw.expires_at : raw.expiryDate;
+          if (expiry !== undefined && expiry !== null && expiry !== "") {
+            const deadline = isoDate(expiry, "expiryDate");
+            if (!deadline) throw new Failure("expiryDate", "Expected an expiry date");
+            if (!beforeApplicationDeadline(deadline, at)) continue;
+          }
           const item = parse(raw);
           if (!item) continue;
           if (seen.has(item.id)) throw new Failure("id", "Duplicate posting");
@@ -269,38 +316,60 @@ module impl {
     };
     let page = 1;
     try {
-      if (kind === "smartrecruiters" || kind === "himalayas") {
+      if (kind === "smartrecruiters" || kind === "himalayas" || kind === "jobicy") {
+        const tokens = new Set<string>();
+        let cursor = "";
+        let expected: number | undefined;
         let offset = 0;
-        while (!exhausted) {
+        while (!exhausted && reading.postings.length < limit) {
           if (page > maxPages) throw new Failure("page", "Source exceeds the scan budget");
-          const data = await getJson(endpoint(kind, input.board, local, offset), signal);
+          verify?.();
+          const data = await getJson(endpoint(kind, input.board, local, offset, cursor), scan);
           if (!S.is(object)(data)) throw new Failure("body", "Expected a paged feed");
+          checkFeed(data);
           const rows = data[kind === "smartrecruiters" ? "content" : "jobs"];
-          const total = count(data, ["totalFound", "totalCount"]);
-          if (!Array.isArray(rows) || total === undefined) throw new Failure("jobs", "Expected postings and a total");
-          take(rows, page, row => kind === "smartrecruiters" ? rowsOf.smartrecruiters(row, input.board ?? "") : rowsOf.himalayas(row));
+          if (!Array.isArray(rows)) throw new Failure("jobs", "Expected postings");
+          const total = kind === "smartrecruiters" ? data.totalFound : kind === "jobicy" ? data.jobCount : data.totalCount;
+          if (typeof total !== "number" || !Number.isSafeInteger(total) || total < 0) throw new Failure("count", "Expected a feed count");
+          if (kind === "smartrecruiters") {
+            expected ??= total;
+            if (data.offset !== offset || expected !== total || offset + rows.length > total || data.nextCursor || data.hasMore) {
+              throw new Failure("page", "Inconsistent posting offsets or totals");
+            }
+            take(rows, page, row => rowsOf.smartrecruiters(row, input.board ?? ""));
+            exhausted = offset + rows.length === total;
+          } else {
+            if (kind === "himalayas" && !rows.length && (total > 0 || offset > 0)) {
+              throw new Failure("page", "Empty results did not establish the end of this scan");
+            }
+            if (kind === "jobicy" && total !== rows.length) throw new Failure("count", "Published count does not match this page");
+            take(rows, page, rowsOf[kind]);
+            cursor = nextCursor(data, tokens);
+            exhausted = !cursor;
+          }
           offset += rows.length;
-          exhausted = offset >= total;
-          if (!exhausted && rows.length === 0) throw new Failure("page", "Feed ended before its published total");
+          if (!exhausted && rows.length === 0) throw new Failure("page", "Feed returned an empty nonterminal page");
           page++;
         }
       } else if (kind === "weworkremotely") {
-        const items = rssItems(await get(endpoint(kind, input.board, local, 0), signal, "application/rss+xml"));
+        const items = rssItems(await get(endpoint(kind, input.board, local, 0), scan, "application/rss+xml"));
         take(items, page, row => wwrRow(Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v === "string" ? v : ""]))));
         exhausted = true;
       } else {
-        const data = await getJson(endpoint(kind, input.board, local, 0), signal);
+        const data = await getJson(endpoint(kind, input.board, local, 0), scan);
         if (kind === "remoteok") {
           if (!Array.isArray(data)) throw new Failure("body", "Expected a RemoteOK list");
           take(data, page, row => "legal" in row && !("id" in row) ? undefined : rowsOf.remoteok(row));
         } else {
           if (!S.is(object)(data) || !Array.isArray(data.jobs)) throw new Failure("jobs", "Expected a jobs list");
+          checkFeed(data);
           const rows = data.jobs;
-          const total = count(data, ["job-count", "jobCount"]);
           if (kind === "workable") take(rows, page, row => rowsOf.workable(row, input.board ?? "", data));
-          else take(rows, page, row => kind === "remotive" ? rowsOf.remotive(row) : rowsOf.jobicy(row));
-          if (total !== undefined && total !== rows.length) reading.errors.push({ page, field: "count", message: "Published count does not match this feed" });
-          if (["partial", "truncated", "hasMore", "has_more", "next"].some(key => data[key])) throw new Failure("page", "Incomplete single-page feed");
+          else take(rows, page, rowsOf.remotive);
+          if (["job-count", "total-job-count", "jobCount"].some(key => key in data && data[key] !== rows.length)) {
+            throw new Failure("count", "Published count does not match this feed");
+          }
+          if (data.hasMore || data.nextCursor) throw new Failure("page", "Incomplete single-page feed");
         }
         exhausted = true;
       }
@@ -395,7 +464,7 @@ module impl {
     const s = store.switches();
     const stuck = store.rows.list().filter(row => !directBoard.test(URL.parse(row.url)?.hostname ?? "") &&
       canFindEmployerForm(machineState(row, s)));
-    const reading = stuck.length ? await readOpenings({ source: input.source, ...(input.board ? { board: input.board } : {}) }, transport, w.now()) : undefined;
+    const reading = stuck.length ? await readOpenings({ source: input.source, ...(input.board ? { board: input.board } : {}) }, transport, w.now(), verify) : undefined;
     const listings = new Map((reading?.postings ?? []).map(p => [canonicalUrl(p.url), p.description]));
     const groups = new Map<string, OpeningRow[]>();
     for (const row of stuck) if (listings.has(row.canonical)) groups.set(employerKey(row.employer), [...groups.get(employerKey(row.employer)) ?? [], row]);
@@ -470,7 +539,7 @@ module impl {
     try {
       if (input.op === "find-form") return await findForms(w, productId, input, transport, verify);
       const reading = await readOpenings({ source: input.source, ...(input.board ? { board: input.board } : {}),
-        ...(input.limit ? { limit: input.limit } : {}), previous: previous ?? baselines.find(key)?.ids ?? [] }, transport, w.now());
+        ...(input.limit ? { limit: input.limit } : {}), previous: previous ?? baselines.find(key)?.ids ?? [] }, transport, w.now(), verify);
       return w.store.transaction(() => {
         verify();
         if (reading.complete) baselines.put(key, { ids: reading.postings.map(p => p.id) }, w.now(), "openings read complete");

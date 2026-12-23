@@ -36,7 +36,10 @@ function entry(service, baseUrlEnv, contract, notes, port) {
   const prior = manifest.entries.find(item => item.service === service);
   if (prior && !managed.has(prior.baseUrlEnv)) throw new Error("Service already registered outside marketing");
   const contractHash = computeContractHash(root, files);
-  if (prior && prior.status !== "unverified" && prior.contractHash === contractHash) return prior;
+  if (prior && prior.status !== "unverified" && prior.contractHash === contractHash && prior.baseUrlEnv === baseUrlEnv &&
+    prior.port === port && prior.kind === "http" && prior.provider === "vibestack-custom" &&
+    prior.startCommand === (port ? "node packages/emulators/service.mjs " + service : undefined) &&
+    prior.healthPath === (port ? "/health" : undefined)) return { ...prior, notes };
   return {
     service, kind: "http", provider: "vibestack-custom", baseUrlEnv, files,
     status: "unverified", contractHash, notes,
@@ -81,7 +84,8 @@ for (const provider of ["greenhouse", "lever", "ashbyhq"]) {
 }
 for (const service of ["openings", "smartrecruiters", "workable", "remoteok", "remotive", "himalayas", "jobicy", "weworkremotely"]) {
   entries.push(entry(service, "OUTREACH_BASE_URL", openings,
-    "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."));
+    service === "openings" ? "Local feed router. See individual job providers for the observed routes." :
+      "One anonymous first-page GET only. See provider-review.json for source, fields and limits. No coverage of applications or further pages."));
 }
 for (const host of ["x", "t", "facebook", "instagram", "google", "youtube", "tiktok", "tiktokapis", "bsky", "mastodon"]) {
   const group = groups.get(host) ?? { channels: [] };
@@ -95,11 +99,12 @@ for (const [service, { channels, api }] of groups) {
   const gmail = service === "google";
   const contract = [...(service === "facebook" ? pageReels : []), ...(member ? professional : []), ...(channels.length ? browser : []), ...(api ? social : []), ...(comments ? community : []), ...(gmail ? mail : [])];
   const surface = channels.length ? "Rehearse " + channels.join(", ") + " via marketing at /action/{channel}/{kind}. " : "";
-  const notes = [surface.trim(), member && "Use professional for a local member-initiated text share.", api && "Use social for API simulations.", comments && "Use community for Instagram and YouTube comments.",
+  const notes = [surface.trim(), ["bsky", "mastodon"].includes(service) &&
+    "Only public profile and post GET structures are covered. No signed-in session, browser interaction, posting or delivery is verified.", member && "Use professional for a local member-initiated text share.", api && "Use social for API simulations.", comments && "Use community for Instagram and YouTube comments.",
     service === "facebook" && "Use page-reels for Page video uploads.",
     service === "t" && "The X emulator attaches a synthetic t.co media link to video post text. No link resolution or redirect is requested.",
     gmail && "Use mail for Gmail draft and thread rehearsal."].filter(Boolean).join(" ");
-  entries.push(entry(service, channels.length ? "MARKETING_BASE_URL" : "SOCIAL_BASE_URL",
+  entries.push(entry(service, channels.length && service !== "bsky" ? "MARKETING_BASE_URL" : "SOCIAL_BASE_URL",
     contract, notes));
 }
 for (const [service, extraFiles, notes] of [

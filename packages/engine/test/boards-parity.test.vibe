@@ -9,7 +9,32 @@ module t {
 
   export function register(__metaUrl: string) {
     const execute = promisify(execFile);
+    const audit = fileURLToPath(new URL("../../emulators/public-reads.mjs", __metaUrl));
     const runner = fileURLToPath(new URL("../../emulators/board-parity.mjs", __metaUrl));
+
+    // spec/engine/index.md, "Story: Rehearse the plan offline"
+    // spec/engine/index.md, "Story: Publish social posts"
+    test("checks each provider against its evidence and never promotes a denial, browser visit or health check", async () => {
+      const root = fileURLToPath(new URL("../../../", __metaUrl));
+      const prior = loadManifest(root, "emulators/manifest.json");
+      const read = (...args: string[]) => execute(process.execPath, ["--import", vibelangRegister, audit, ...args],
+        { env: {}, encoding: "utf8" });
+      const { stdout } = await read();
+      const result: unknown = JSON.parse(stdout);
+      expect(result).toMatchObject({
+        credentialed: false, registryUpdated: false,
+        groups: {
+          "public-read": ["ashbyhq", "bsky", "greenhouse", "himalayas", "jobicy", "lever", "mastodon",
+            "remoteok", "remotive", "smartrecruiters", "weworkremotely", "workable"],
+          "access-refusal": expect.arrayContaining(["mail", "apollo", "instantly", "threads", "x"]),
+          "rate-limit": ["lu"], local: expect.arrayContaining(["marketing", "lab", "engagement"]),
+        },
+        reads: expect.arrayContaining([expect.objectContaining({ service: "mastodon", kind: "profile", match: true })]),
+        evidence: expect.arrayContaining([expect.objectContaining({ service: "apollo", evidence: "health-only" })]),
+      });
+      await expect(read("--observe-public")).rejects.toThrow("Usage:");
+      expect(loadManifest(root, "emulators/manifest.json")).toEqual(prior);
+    }, 60000);
 
     test("replays public job response contracts against a fresh loopback server without refreshing or stamping the registry", async () => {
       const root = fileURLToPath(new URL("../../../", __metaUrl));

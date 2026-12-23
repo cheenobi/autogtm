@@ -188,7 +188,7 @@ module t {
         method:"POST", headers:{ "content-type":"application/json" }, body:JSON.stringify({mode}),
       });
       expect(result.status).toBe(200);
-      await expect(poll()).rejects.toThrow(mode === "throttle" ? /429/u : /coverage incomplete/u);
+      await expect(poll()).rejects.toThrow(mode === "throttle" ? /429.*Retry after 60s/u : /coverage incomplete/u);
       expect(instantlySummary(w,product)).toMatchObject([{
         status:"failed", checkedAt:w.now(), lastReadAt, pending:2, safety:1, messages:2,
       }]);
@@ -316,8 +316,16 @@ module t {
   });
 
   test("rejects wrong account, mode, organization, permissions, non-loopback rehearsal and challenged sender", async () => {
-    const { w, run, poll, advance, control, tables } = await rehearsal();
+    const { w, run, poll, advance, control, tables, server } = await rehearsal();
     advance();
+    const denied = await fetch(server.origin + "/api/v2/emails?mode=emode_all&email_type=received&latest_of_thread=false&preview_only=false&limit=1");
+    expect(denied.status).toBe(401);
+    expect(await denied.json()).toEqual({statusCode:401,error:"Unauthorized",message:"Missing authorization header"});
+    for (const status of [401,403]) {
+      await control.armFault({ path:"/api/v2/emails", status, body:{message:"Private details"} });
+      await expect(poll()).rejects.toThrow(/^Verify Instantly access and emails:read scope$/u);
+      expect(instantlyClear(tables,w.now())).toBe(false);
+    }
     for (const patch of [{permitted:false},{simulated:false},{accountId:"absent"},{limit:101},{op:"send"}]) {
       await expect(poll({...scan,...patch})).rejects.toThrow();
     }

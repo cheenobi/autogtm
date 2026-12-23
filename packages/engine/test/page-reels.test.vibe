@@ -20,6 +20,7 @@ module t {
   import { registerAsset } from "../src/assets.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { draftPageReel } from "../src/page-reel-input.vibe";
+  import { pageReelAccessChallenge } from "../src/page-reel-proof.vibe";
   import { pageReelStorage, requirePageReelReceipt } from "../src/page-reel-store.vibe";
   import { attestPageReel, pageReelEvidence, pageReelPublication, publishPageReel, type PageReelTransport } from "../src/page-reels.vibe";
   import { startPageReelsEmulator, type PageReelsScenario } from "../../emulators/.shared/emulators/gtm/api/page-reels-emulator.vibe";
@@ -672,6 +673,15 @@ module t {
 
     it("rejects corrupt snapshots and repeated or out-of-order writes at the real HTTP boundary",async() => {
       const service = await emulator();
+      const identity = "me?fields=id,category";
+      const missing = await fetch(service.origin + "/v27.0/" + identity, {redirect:"error"});
+      const failure:unknown = await missing.json();
+      expect(missing.status).toBe(400);
+      expect(failure).toMatchObject({error:{code:2500,type:"OAuthException"}});
+      expect(pageReelAccessChallenge(identity,missing.status,[],failure)).toBe(true);
+      expect(pageReelAccessChallenge(identity,400,[],{error:{code:100}})).toBe(false);
+      expect(pageReelAccessChallenge("/health",400,[],failure)).toBe(false);
+      expect(service.requests().starts).toBe(0);
       const path = "/v27.0/me/video_reels";
       const upload = "/video-upload/v27.0/100001";
       const start = "upload_phase=start";

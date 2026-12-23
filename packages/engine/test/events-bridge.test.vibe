@@ -120,6 +120,12 @@ module t {
 
       const detail = { op: "discover", provider: "eventbrite", eventId: "eb-9001" };
       expect(await eventsBridgeCommand(w, "nyc-app", detail, transport)).toMatchObject({ events: eb.events });
+      await expect(eventsBridgeCommand(w, "nyc-app", { ...detail, organizationId: "org-nyc" }, transport))
+        .rejects.toThrow(/either organizationId or eventId/);
+      await expect(eventsBridgeCommand(w, "nyc-app", { op: "discover", provider: "luma", publicCalendar: true }, transport))
+        .rejects.toThrow(/requires a calendarId/);
+      await expect(eventsBridgeCommand(w, "nyc-app", { ...calendar, publicCalendar: false, calendarId: "cal-other" }, transport))
+        .rejects.toThrow(/requested calendar/);
       await expect(eventsBridgeCommand(w, "nyc-app", { ...calendar, calendarId: "cal-limited" }, transport))
         .rejects.toThrow(/rate limit/);
       await expect(eventsBridgeCommand(w, "nyc-app", {
@@ -151,6 +157,16 @@ module t {
         if (found.op !== "discover") throw new Error("Expected discover result");
         return { ...found, slugs: found.events.map(item => item.url.replace("https://lu.ma/", "")) };
       };
+      const limited = await search([
+        entry("hidden", "NYC", { visibility: "private" }), entry("members", "NYC", { visibility: "members-only" }),
+        entry("full", "NYC", { spots_remaining: 0 }), entry("closed", "NYC", { registration_open: false }),
+        entry("virtual", "NYC", { location_type: "zoom" }),
+        entry("public", "NYC", { id: "evt-public", location_type: "offline", visibility: "public", location_visibility: "guests-only",
+          geo_address_json: { city: "NYC", full_address: "Private location", address: "Private location" } }),
+      ]);
+      expect(limited).toMatchObject({ slugs: ["public"], events: [{ externalId: "evt-public", city: "NYC", attendanceMode: "in-person" }] });
+      expect(JSON.stringify(limited)).not.toContain("Private location");
+
       const past = Array.from({ length: 150 }, (_, index) => entry("past-" + index, "New York", { start_at: "2025-01-02T18:00:00Z" }));
       const dated = await search([...past,
         entry("weekly", "New York", { start_at: "2025-10-09T08:53:19Z" }), entry("weekly", "New York", { start_at: "2025-10-16T08:53:19Z" }),
@@ -173,6 +189,12 @@ module t {
         .toMatchObject({ totalMatched: 1, truncated: false });
       expect(await eventsBridgeCommand(w, "nyc-app", { ...paged, snapshot: { events: tickets, pagination: { has_more_items: true } } }))
         .toMatchObject({ totalMatched: 1, truncated: true });
+
+      const restricted = [{ listed: false }, { invite_only: true }, { password: "private" }, { hide_start_date: true },
+        { city: "NYC", online_event: true }, { hide_end_date: true, end_at: "2025-11-01T19:00:00Z" }];
+      expect(await eventsBridgeCommand(w, "nyc-app", {
+        op: "discover", provider: "eventbrite", snapshot: { events: restricted.map((row, i) => ({ ...tickets[i], ...row })) },
+      })).toMatchObject({ events: [{ title: "Founder open-5", endAt: null }] });
 
       const cities = [entry("sunnyvale", "Sunnyvale"), entry("albany", "Albany", { geo_address_json: { city: "Albany", full_address: "1 State St, Albany, New York" } }),
         entry("germany", "Germany"), entry("dallas", "Dallas"), entry("la-jolla", "La Jolla"), entry("sf", "San Francisco"),
@@ -210,7 +232,7 @@ module t {
           : { entries: [row], has_more: page < last, ...(page < last ? { next_cursor: next } : {}) }) };
       };
       for (const [source, address, cursor] of [
-        [{ provider: "luma" }, "https://public-api.luma.com/v1/calendar/list-events", "?pagination_cursor="],
+        [{ provider: "luma" }, "https://public-api.luma.com/v1/calendars/events/list", "?pagination_cursor="],
         [calendar, "https://api.lu.ma/calendar/get-items?calendar_api_id=cal-nyc", "&pagination_cursor="],
         [{ provider: "eventbrite", organizationId: "org-nyc" },
           "https://www.eventbriteapi.com/v3/organizations/org-nyc/events/?expand=venue&status=live", "&continuation="],
@@ -223,6 +245,18 @@ module t {
       reads.length = 0;
       expect(await eventsBridgeCommand(w, "nyc-app", calendar, paging(100))).toMatchObject({ events: [], scanned: 20, truncated: true });
       expect(reads).toHaveLength(20);
+      const repeated: EventsHttpTransport = async req => {
+        reads.push(req.url);
+        return { status: 200, headers: {}, body: JSON.stringify({ entries: [], has_more: true, next_cursor: "loop" }) };
+      };
+      reads.length = 0;
+      expect(await eventsBridgeCommand(w, "nyc-app", calendar, repeated)).toMatchObject({ truncated: true });
+      expect(reads).toHaveLength(2);
+      await expect(eventsBridgeCommand(w, "nyc-app", detail, repeated)).rejects.toThrow(/event identity/);
+      await expect(eventsBridgeCommand(w, "nyc-app", calendar, async () => ({ status: 200, headers: {}, body: '{"error":"no events"}' })))
+        .rejects.toThrow(/events page/);
+      await expect(eventsBridgeCommand(w, "nyc-app", calendar, async () => ({ status: 200, headers: {}, body: '{"entries":[]}' })))
+        .rejects.toThrow(/pagination flag/);
 
       // spec/engine/index.md, "Story: Advance an opportunity"
       const list = { op: "list", city: "NYC" };
@@ -274,6 +308,7 @@ module t {
     const { dir, w } = createWorkspace();
     try {
       expect(() => validateEventUrl("partiful", "https://partiful.com/e/abc12345?guest_list=1")).toThrow();
+      expect(() => buildPartifulHandoff("https://partiful.com/e/abc12345#guest_list")).toThrow();
       const handoff = buildPartifulHandoff("https://partiful.com/e/nycBuilders2026");
       expect(handoff.automatedWriteAllowed).toBe(false);
       expect(handoff.mode).toBe("supervised-handoff");

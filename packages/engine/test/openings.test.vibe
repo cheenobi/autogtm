@@ -35,7 +35,8 @@ module t {
           employment: "full-time", url: "https://jobs.smartrecruiters.com/examplestudio/744000010001", location: "Austin, TX, United States" }],
         ["workable", "exampleworks", 2, { employer: "Example Works", role: "Brand Designer", id: "A1B2C3D4E5", workplace: "remote",
           payText: "Salary: $95,000 - $120,000 per year" }],
-        ["remoteok", undefined, 2, { employer: "Example Labs", role: "UX Designer", payText: "$90,000 - $130,000 a year", workplace: "remote" }],
+        ["remoteok", undefined, 2, { employer: "Example Labs", role: "UX Designer", payText: "$90,000 - $130,000 a year", workplace: "remote",
+          postedAt: "2026-12-15T12:00:00.000Z" }],
         ["remotive", undefined, 2, { employer: "Example Remote", role: "Product Designer", payText: "$110k - $140k", employment: "full-time" }],
         ["himalayas", undefined, 3, { employer: "Example Peaks", role: "Senior Brand Designer", payText: "$100,000 - $130,000 a year",
           location: "United States" }],
@@ -47,6 +48,8 @@ module t {
         expect(reading).toMatchObject({ source, mode: "emulated", complete: true, errors: [], removed: [] });
         expect(reading.postings).toHaveLength(count);
         expect(reading.postings[0]).toMatchObject(first);
+        if (source === "weworkremotely") expect(reading.postings[1].description).toBe("Illustrations at $50/hr.");
+        if (source === "himalayas") expect(reading.postings[2].payText).toBe("$40 - $55 an hour");
         for (const posting of reading.postings) {
           expect(posting.url.startsWith("https://")).toBe(true);
           expect(posting.postedAt === null || !Number.isNaN(Date.parse(posting.postedAt))).toBe(true);
@@ -75,6 +78,73 @@ module t {
         await expect(readOpenings({ source: "remotive" }, { origin: "https://remotive.com" }, at)).rejects.toThrow(/loopback/);
       });
 
+      // spec/engine/index.md, "A board watch compares only complete readings"
+      it("checks the exact expiry on an opening and holds an invalid date for review", async () => {
+        const control = createEmulatorControlClient(service.origin);
+        const path = "/himalayas/jobs/api";
+        const guid = "https://himalayas.app/companies/acme/jobs/designer";
+        const post = (expiryDate: unknown) => control.armFault({ path, status: 200,
+          body: { totalCount: 1, jobs: [{ guid, title: "Designer", companyName: "Acme", expiryDate }] } });
+        const read = () => readOpenings({ source: "himalayas", previous: [guid] }, transport, at);
+        await control.armFault({ path, status: 200, body: { totalCount: 50, jobs: [] } });
+        expect(await read()).toMatchObject({ complete: false, removed: [], errors: [{ field: "page" }] });
+        await post(at / 1000 + 1);
+        expect(await read()).toMatchObject({ complete: true, postings: [{ id: guid }], removed: [] });
+        await post(at / 1000);
+        expect(await read()).toMatchObject({ complete: true, postings: [], removed: [guid] });
+        await post("unknown");
+        expect(await read()).toMatchObject({ complete: false, removed: [], errors: [{ field: "expiryDate" }] });
+      });
+
+      // spec/engine/index.md, "A board watch compares only complete readings"
+      it("follows cursors past an estimated total and holds removals on a loop, a mismatched count or a partial response", async () => {
+        const control = createEmulatorControlClient(service.origin);
+        const previous = ["gone"];
+        const path = "/himalayas/jobs/api";
+        const page = (id: string, nextCursor: string | null) => {
+          const guid = "https://himalayas.app/companies/acme/jobs/" + id;
+          return control.armFault({ path, status: 200, body: { offset: 0, totalCount: 1, nextCursor,
+            jobs: [{ guid, applicationLink: guid + "?utm_source=api", companyName: "Acme", title: id,
+              minSalary: 4000, maxSalary: 5000, salaryPeriod: "monthly", currency: "USD" }] } });
+        };
+        await page("one", "opaque+cursor/=");
+        await page("two", null);
+        const read = await readOpenings({ source: "himalayas", previous }, transport, at);
+        expect(read).toMatchObject({ complete: true, removed: previous, errors: [] });
+        expect(read.postings.map(job => job.role)).toEqual(["one", "two"]);
+        expect(read.postings[0].url).toBe(read.postings[0].id + "?utm_source=api");
+        expect(read.postings[0].payText).toBe("USD 4,000 - 5,000 monthly");
+        expect(parsePay(read.postings[0].payText ?? "")).toBeUndefined();
+        await page("one", "stale");
+        await page("two", "stale");
+        expect(await readOpenings({ source: "himalayas", previous }, transport, at)).toMatchObject({
+          complete: false, removed: [], errors: [{ page: 2, field: "page" }],
+        });
+        await control.armFault({ path: "/jobicy/api/jobs", status: 200, body: { jobs: [], jobCount: 0, nextCursor: null, hasMore: true } });
+        expect(await readOpenings({ source: "jobicy", previous }, transport, at)).toMatchObject({
+          complete: false, removed: [], errors: [{ field: "page" }],
+        });
+        await control.armFault({ path: "/remotive/api/remote-jobs", status: 200, body: { jobs: [], "job-count": 0, "total-job-count": 8 } });
+        expect(await readOpenings({ source: "remotive", previous }, transport, at)).toMatchObject({
+          complete: false, removed: [], errors: [{ field: "count" }],
+        });
+        await control.armFault({ path: "/smartrecruiters/v1/companies/example/postings", status: 200,
+          body: { content: [], offset: 10, totalFound: 10 } });
+        expect(await readOpenings({ source: "smartrecruiters", board: "example", previous }, transport, at)).toMatchObject({
+          complete: false, removed: [], errors: [{ field: "page" }],
+        });
+        await control.armFault({ path: "/workable/api/v1/widget/accounts/example", status: 200, body: { jobs: [], success: false } });
+        expect(await readOpenings({ source: "workable", board: "example", previous }, transport, at)).toMatchObject({
+          complete: false, removed: [], errors: [{ field: "page" }],
+        });
+        await control.armFault({ path: "/remoteok/api", status: 200, body: [
+          { legal: "Fixture terms" }, { id: 1, url: "https://remoteok.com/remote-jobs/1", company: "Acme", position: "Artist", epoch: 1e30 },
+        ] });
+        expect(await readOpenings({ source: "remoteok", previous }, transport, at)).toMatchObject({
+          complete: false, removed: [], errors: [{ field: "postedAt", row: 2 }],
+        });
+      });
+
       // spec/engine/applications.md, "Pay is quoted from the posted range by the owner's strategy and never below the floor"
       // spec/engine/applications.md, "Story: Queue an opening once"
       it("keeps the pay, time and text each posting states, whatever its currency, cents, entities or the computer's time zone", async () => {
@@ -93,13 +163,17 @@ module t {
           { jobDescription: "<p>We&#X2019;re hiring &#8212; &#9999999; now</p>" },
         ].map((row, id) => ({ id, url: "https://jobicy.com/jobs/" + id, jobTitle: "Designer", companyName: "Acme",
           pubDate: "2026-12-09 10:00:00", jobDescription: "<p>Design work.</p>", ...row }));
-        await control.armFault({ path: "/jobicy/api/v2/remote-jobs", status: 200, body: { jobCount: jobs.length, jobs } });
+        await control.armFault({ path: "/jobicy/api/jobs", status: 200, body: { jobCount: jobs.length, hasMore: true, nextCursor: "next", jobs } });
+        await control.armFault({ path: "/jobicy/api/jobs", status: 200, body: { jobCount: 1, hasMore: false, nextCursor: null,
+          jobs: [{ id: 7, url: "https://jobicy.com/jobs/7", jobTitle: "Artist", companyName: "Acme",
+            salaryCurrency: "USD", salaryPeriod: "hourly", salaryMin: 35, salaryMax: 55 }] } });
         const read = await readOpenings({ source: "jobicy" }, transport, at);
         expect(read).toMatchObject({ complete: true, errors: [] });
         expect(read.postings.map(posting => posting.payText)).toEqual(["GBP 55,000 - 65,000 a year", "$55,000 - $65,000 a year", "$55,000 - $65,000 a year",
-          "Pay range is $18.50 - $22.75 per hour", "Salary $30,000.00 - $40,000.00 per year", null]);
+          "Pay range is $18.50 - $22.75 per hour", "Salary $30,000.00 - $40,000.00 per year", null, "$35 - $55 an hour"]);
         expect(read.postings.map(posting => parsePay(posting.payText ?? ""))).toEqual([undefined, { low: 55000, high: 65000, unit: "year" },
-          { low: 55000, high: 65000, unit: "year" }, { low: 19, high: 23, unit: "hour" }, { low: 30000, high: 40000, unit: "year" }, undefined]);
+          { low: 55000, high: 65000, unit: "year" }, { low: 19, high: 23, unit: "hour" }, { low: 30000, high: 40000, unit: "year" }, undefined,
+          { low: 35, high: 55, unit: "hour" }]);
         expect(read.postings[5].description).toBe("We’re hiring — now");
         const guid = "https://himalayas.app/companies/acme/jobs/designer";
         await control.armFault({ path: "/himalayas/jobs/api", status: 200, body: { totalCount: 1, jobs: [{ guid, title: "Designer", companyName: "Acme",
@@ -292,7 +366,7 @@ module t {
           titleBps: 9000, descriptionBps: 8000, resumeBps: 7000 })).toMatchObject({ added: true });
       }
       await apply({ op: "run" });
-      await control.armFault({ path: "/jobicy/api/v2/remote-jobs", status: 200, body: { jobCount: listed.length, jobs: listed } });
+      await control.armFault({ path: "/jobicy/api/jobs", status: 200, body: { jobCount: listed.length, jobs: listed } });
       const board = ["Software Engineer (Backend)", "Software Engineer (Frontend)", "C++ Developer", "Support Engineer"].map((title, index) => ({
         id: index + 1, title, absolute_url: "https://job-boards.greenhouse.io/acme/jobs/" + (index + 1), location: { name: "Remote" },
         updated_at: "2026-12-14T09:00:00Z", content: text }));
