@@ -6,11 +6,12 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium, type Locator, type Page } from "playwright";
 import { expect, it } from "vitest";
 import { defaultEngineMainPath } from "../server/console-bridge.ts";
-import { createHttpConsoleClient } from "../src/console/client.ts";
+import { createApi } from "../src/console/api.ts";
 
 const story = 'spec/engine/index.md, "Story: Run a local prospecting pipeline"';
 const product = "fleet-sales";
@@ -22,7 +23,7 @@ async function bound(locator: Locator, quint = "prospectDecision") {
   return locator;
 }
 
-async function press(page: Page, name: string, quint?: string) {
+async function press(page: Page | Locator, name: string, quint?: string) {
   const button = await bound(page.getByRole("button", { name, exact: true }), quint);
   await button.click();
 }
@@ -78,6 +79,20 @@ it("reviews a segment, holds a company and assigns a next step in the standalone
     await press(page, "Save follow-up");
     expect(await page.getByText("Saved for office · 2027-06-25 · Review notes").isVisible()).toBe(true);
     expect(await inbox.getByText("Scheduled", { exact: true }).isVisible()).toBe(true);
+    const screen = (name: string) => page.getByRole("region", { name, exact: true });
+    expect(await screen("Today").getByText("2 waiting for you").isVisible()).toBe(true);
+    await screen("Messages").getByRole("button", { name: "Edit message" }).click();
+    await screen("Messages").getByLabel("Email text").fill("Hi Noor, could we show you one shift?");
+    await screen("Messages").getByRole("button", { name: "Save as a new draft" }).click();
+    expect(await screen("Messages").getByText("New draft saved. Approve it again.").isVisible()).toBe(true);
+    await screen("Messages").getByRole("button", { name: "Approve message" }).click();
+    expect(await screen("Messages").getByText("Approved with this exact text. Nothing was sent.").isVisible()).toBe(true);
+    await screen("Messages").getByRole("button", { name: "I sent it" }).click();
+    await screen("Messages").getByRole("combobox", { name: "Show" }).selectOption("reply");
+    await screen("Messages").getByRole("button", { name: "Mark answered" }).click();
+    expect(await screen("Today").getByText("Nothing waits for you").count()).toBe(2);
+    await screen("Setup").getByRole("button", { name: "Check domain" }).click();
+    expect(await screen("Setup").getByText("Reserved example name. It is never looked up.").isVisible()).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   } finally {
     await browser.close();
@@ -89,45 +104,43 @@ function seedLedger(path: string, env: NodeJS.ProcessEnv) {
   const script = String.raw`
     const [path, product, base] = process.argv.slice(1);
     const { Workspace } = await import(new URL("engine.vibe", base));
+    const { prospecting } = await import(new URL("prospecting.vibe", base));
     const { reserve } = await import(new URL("dispatch.vibe", base));
     const w = new Workspace(path, true);
     try {
       w.startClock(Date.parse("2026-06-18T13:30:00Z"));
-      const source = "https://pilot.example.com/guide";
-      w.create({ brief: { id: product, name: "Field Notes", url: "https://pilot.example.com/", description: "Local fleet demo.",
+      const source = "https://fieldnotes.example/guide";
+      w.create({ brief: { id: product, name: "Field Notes", url: "https://fieldnotes.example/", description: "Local fleet demo.",
         audience: "Fleet managers", goals: ["Review pilot"], markets: ["New York"], channels: ["email", "x"], evidence: [source] } });
       const tables = w.tables(product);
       const run = (command, input) => w.run(product, command, input);
-      const caps = { dailyCap: 4, warmupDay: 10, risk: 0, linkFree: true, suspended: false };
-      run("account", { ...caps, id: "fleet-mail", channel: "email", sender: "desk@pilot.example.com", postalAddress: "1 Demo Plaza" });
+      const caps = { dailyCap: 9, warmupDay: 20, risk: 0, linkFree: true, suspended: false };
+      run("account", { ...caps, id: "fleet-mail", channel: "email", sender: "desk@fieldnotes.example", postalAddress: "1 Demo Plaza" });
       run("account", { ...caps, id: "fleet-x", channel: "x", sender: "fleetdesk" });
-      const person = { role: "buyer", title: "Operations director", segment: "fleet", timeZone: "UTC", minor: false,
-        banned: false, fit: { audience: true, market: true, stage: true, size: true } };
-      run("contact", { ...person, id: "rowan", name: "Rowan Day", company: "Northfield Transit", basis: "research",
-        profiles: { email: "rowan@northfield.example", x: "rowandemo" }, sources: ["https://northfield.example/team"] });
-      for (const [contactId, name, company, domain] of [["sam", "Sam Reed", "Hill Works", "hill.example"],
-        ["drew", "Drew Lane", "West Bay", "westbay.example"]]) {
-        const email = contactId + "@" + domain;
-        run("contact", { ...person, id: contactId, name, company, basis: "consent", permission: "Requested a checklist",
-          profiles: { email }, sources: ["https://" + domain + "/team"] });
-        const id = "checklist-" + contactId, reviewer = "operator";
-        run("draft", { id, contactId, accountId: "fleet-mail", channel: "email", kind: "message", source, campaign: "pilot",
-          subject: "Your requested checklist", body: name + ", here is your requested inspection checklist.\nField Notes · 1 Demo Plaza\nReply STOP to opt out." });
-        const fingerprint = tables.actions.get(id).fingerprint;
-        run("approve", { id, fingerprint, reviewer });
-        w.store.transaction(() => reserve(tables, product, id, w.now(), fingerprint));
-        if (contactId === "sam") {
-          run("reconcile", { id, reviewer, outcome: "confirmed", evidence: "simulated-receipt" });
-          run("reply", { id: "question", actionId: id, from: email, body: "When can we review?" });
-        }
+      const person = { role: "buyer", title: "Operations director", segment: "fleet", timeZone: "UTC", minor: false, basis: "business",
+        permission: "Reviewed business route", banned: false, fit: { audience: true, market: true, stage: true, size: true } };
+      for (const [id, name, company, domain] of [["rowan", "Rowan Day", "Northfield Transit", "northfield.example"],
+        ["noor", "Noor Ellis", "Lakeside Freight", "lakeside.example"], ["kit", "Kit Marsh", "Quarry Lines", "quarry.example"],
+        ["sam", "Sam Reed", "Hill Works", "hillworks.example"]]) {
+        run("contact", { ...person, id, name, company, profiles: { email: id + "@" + domain }, sources: ["https://" + domain + "/team"] });
       }
+      const id = "checklist-sam", reviewer = "operator";
+      run("draft", { id, contactId: "sam", accountId: "fleet-mail", channel: "email", kind: "message", source, campaign: "fleet",
+        subject: "Your requested checklist", body: "Sam, here is your checklist.\nField Notes · 1 Demo Plaza\nReply STOP to opt out." });
+      const { fingerprint } = tables.actions.get(id);
+      run("approve", { id, fingerprint, reviewer });
+      w.store.transaction(() => reserve(tables, product, id, w.now(), fingerprint));
+      run("reconcile", { id, reviewer, outcome: "confirmed", evidence: "simulated-receipt" });
+      prospecting(w, product, { op: "segment", id: "yards", name: "Rental yards", problem: "Returns are checked twice.", roles: ["Yard manager"],
+        pitch: "Check a return once.", ask: "Could we show you?", evidence: "Two calls", reviewer, revision: prospecting(w, product).revision });
+      run("reply", { id: "question", actionId: id, from: "sam@hillworks.example", body: "When can we review?" });
     } finally { w.close(); }
   `;
   execFileSync(process.execPath, ["--import", register, "--input-type=module", "-e", script, path, product,
     pathToFileURL(defaultEngineMainPath()).href], { env });
 }
 
-async function withConsole(run: (url: string) => Promise<void>) {
+async function withConsole(run: (url: string, path: string) => Promise<void>) {
   const directory = mkdtempSync(join(tmpdir(), "prospecting-ui-"));
   const path = join(directory, "simulation.sqlite");
   const env = { ...process.env, NODE_COMPILE_CACHE: join(directory, "cache") };
@@ -140,7 +153,7 @@ async function withConsole(run: (url: string) => Promise<void>) {
       for await (const line of output) {
         const url = /ready at (http:\/\/127\.0\.0\.1:\d+)\//u.exec(line)?.[1];
         if (url) {
-          await run(url);
+          await run(url, path);
           return;
         }
       }
@@ -158,124 +171,152 @@ async function withConsole(run: (url: string) => Promise<void>) {
   }
 }
 
-async function decide(page: Page, label: string, expected: string) {
-  await press(page, label + " Fleet teams");
-  await page.getByRole("status", { name: "Fleet teams is " + expected }).waitFor();
+const engineStory = story, appStory = (name: string) => `spec/app/index.md, "Story: ${name}"`;
+const inboxStory = appStory("Approve messages and answer replies");
+async function click(page: Page, name: string, binding: string, quint: string, scope: Page | Locator = page) {
+  const button = scope.getByRole("button", { name, exact: true });
+  expect(await button.getAttribute("data-story")).toBe(binding);
+  expect(await button.getAttribute("data-quint")).toBe(quint);
+  await button.click();
+}
+async function said(page: Page, text: string) {
+  await page.getByRole("status").getByText(text, { exact: true }).waitFor();
 }
 
-async function reviewSocial(page: Page) {
-  const quint = "prospectSocialReady";
-  await press(page, "Social");
-  await socialQueue(page);
-  await press(page, "New suggestion", quint);
-  await choose(page, "Contact", "rowan", quint);
-  await choose(page, "Interaction", "comment", quint);
-  await fill(page, { "Campaign ID": "fleet-pilot", "Reason for this interaction": "Public checklist discussion.",
-    "Post URL without tracking parameters": "https://x.com/rowandemo/status/12345",
-    "Observed in the last 24 hours (UTC)": "2026-06-18T13:00",
-    "Suggested comment · up to 280 characters, no links": "Do you check tires before or after the walkaround?" }, quint);
-  await press(page, "Save suggestion", quint);
-  await page.getByText("proposed · held", { exact: true }).waitFor();
-  expect(await page.getByRole("button", { name: "Mark reviewed" }).count()).toBe(0);
-  await press(page, "Edit suggestion", quint);
-  await fill(page, { "Suggested comment · up to 280 characters, no links": "How do you handle a shift change?" }, quint);
-  await press(page, "Save changes", quint);
-  await page.getByText("How do you handle a shift change?", { exact: true }).waitFor();
-  await press(page, "Skip suggestion", quint);
-  await page.getByText("Saved locally as skipped.").waitFor();
+function ledger(path: string) {
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    return db.prepare("SELECT data FROM documents WHERE scope=? AND collection='action'").all(product).map(row => {
+      const { packet, state, reviewedBy } = JSON.parse(String(row.data)) as {
+        packet: { id: string; contactId: string; subject: string; body: string }; state: { phase: string }; reviewedBy?: string;
+      };
+      return { id: packet.id, contactId: packet.contactId, subject: packet.subject, body: packet.body, phase: state.phase, reviewer: reviewedBy };
+    });
+  } finally {
+    db.close();
+  }
 }
 
-async function reviewCompanies(page: Page) {
-  await press(page, "Companies");
-  await press(page, "Add company");
-  await fill(page, { "Company name": "Northfield Transit", Domain: "northfield.example", "Value (0–100)": "90",
-    "Urgency (0–100)": "72", Evidence: "Confirmed project." });
-  await choose(page, "Segment", "fleet");
-  await choose(page, "Company decision", "prospect");
-  await press(page, "Save company");
-  await page.getByText("northfield.example · fleet · prospect").waitFor();
-  await press(page, "Add signal");
-  await choose(page, "Company", "northfield.example");
-  await choose(page, "Signal type", "hiring");
-  await fill(page, { Source: "https://northfield.example/careers", "Observed on": "2026-06-14", Evidence: "Open depot roles." });
-  await press(page, "Save signal");
-  await page.getByText("2026-06-14 · hiring · Current").waitFor();
-  await press(page, "People");
-  await press(page, "Review Rowan Day");
-  await choose(page, "Company", "northfield.example");
-  await choose(page, "Buying role", "buyer");
-  await fill(page, { Evidence: "The team page lists Rowan as operations director." });
-  await press(page, "Save role");
-  await page.getByText("northfield.example · fleet · Score", { exact: false }).waitFor();
-  expect(await page.getByText("buyer · northfield.example · The team page lists Rowan as operations director.").isVisible()).toBe(true);
-  await reviewSocial(page);
-  await press(page, "Companies");
-  await press(page, "Review Northfield Transit");
-  await choose(page, "Company decision", "relationship");
-  await press(page, "Save company");
-  await page.getByText("northfield.example · fleet · relationship").waitFor();
-  expect(await page.getByText("Existing relationship. Check with the account owner.").isVisible()).toBe(true);
+async function reviewAudience(page: Page) {
+  await page.getByRole("link", { name: "Segments", exact: false }).first().click();
+  await click(page, "Add a segment", engineStory, "prospectDecision");
+  await fill(page, { "Short ID": "fleet", Name: "Fleet teams", "Problem they have": "Missing vehicle inspections.", "Buying roles": "Operations director, Fleet manager",
+    Pitch: revisedPitch, Ask: "Could we show you one shift handover?", "Follow-up pitch": "One short note on inspections.", "Follow-up ask": "Worth ten minutes?",
+    Evidence: "Dispatch workshop notes." });
+  await press(page, "Save segment");
+  await said(page, "Segment saved. It waits for approval.");
+  await click(page, "Approve", engineStory, "prospectDecision", page.getByRole("article", { name: "Fleet teams" }));
+  await said(page, "Fleet teams is approved.");
+  await page.getByRole("link", { name: "Companies", exact: true }).click();
+  await press(page, "Add several");
+  await fill(page, { "One company per line": ["Northfield Transit | northfield.example | 90 | 72 | https://northfield.example/careers",
+    "Lakeside Freight | lakeside.example | 70 | 60 | Trade directory", "Quarry Lines | quarry.example | 50 | 40 | Trade directory",
+    "Old Friends | friends.example | 50 | 40 | Existing customer"].join("\n") });
+  await press(page, "Add companies");
+  await said(page, "4 companies added.");
+  const friends = page.getByRole("article", { name: "Old Friends" });
+  await click(page, "Set aside", appStory("Work one project from research to results"), "reviewOpen", friends);
+  await friends.getByText("Set aside from outreach").waitFor();
+  await page.getByRole("link", { name: /^People/u }).click();
+  for (const name of ["Rowan Day", "Noor Ellis", "Kit Marsh"]) {
+    await press(page.getByRole("article", { name }), "Set role");
+    await choose(page, "Role in the decision", "buyer");
+    await fill(page, { Evidence: "The team page lists this role." });
+    await press(page, "Save role");
+    await said(page, name + "'s role is saved.");
+  }
+  await press(page.getByRole("article", { name: "Rowan Day" }), "Opening sentence");
+  await fill(page, { "Opening sentence": "You are hiring two depot leads." });
+  await page.getByRole("combobox", { name: "Public page it comes from" }).fill("https://northfield.example/team");
+  await press(page, "Save sentence");
+  await said(page, "Opening sentence saved.");
 }
 
-it("persists console decisions and refuses an operator who submits a stale revision", async () => {
-  await withConsole(async origin => {
+it("takes a project from a segment to approved, edited and skipped emails, and the ledger agrees after a reload", async () => {
+  await withConsole(async (origin, path) => {
     const browser = await chromium.launch();
-    const page = await browser.newPage();
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     const errors: string[] = [];
     page.on("pageerror", error => { errors.push(error.message); });
     try {
       page.setDefaultTimeout(30_000);
-      await page.goto(origin);
-      const client = createHttpConsoleClient(origin);
-      if (!client.loadProspecting || !client.updateProspecting) throw new Error("Missing prospect bridge");
-      const baseline = await client.loadProduct(product);
-      await press(page, "Prospecting");
-      await press(page, "Add segment");
-      await fill(page, { "Segment ID": "fleet", "Segment name": "Fleet teams", Problem: "Missing vehicle inspections.",
-        Roles: "Operations director, Fleet manager", Pitch: "Shared vehicle inspection log.",
-        Ask: "Show us a shift handover?", Evidence: "Dispatch workshop notes." });
-      await press(page, "Save segment");
-      await decide(page, "Approve", "approved");
-      const snapshot = await client.loadProspecting(product);
-      expect(snapshot.segments).toMatchObject([{ id: "fleet", status: "approved", active: true }]);
-      await client.updateProspecting(product, { op: "decide", revision: snapshot.revision, reviewer: "another-operator", id: "fleet", status: "focused" });
-      await press(page, "Disable Fleet teams");
-      await page.getByRole("region", { name: "Prospecting pipeline" }).getByRole("alert").waitFor();
-      expect((await client.loadProspecting(product)).segments[0].status).toBe("focused");
+      await page.goto(origin + "/#/setup");
+      await page.getByLabel("Short name", { exact: true }).fill("maya");
+      await page.getByRole("button", { name: "Save name", exact: true }).click();
+      await said(page, "Reviewing as maya.");
+      await page.getByRole("navigation", { name: "Projects" }).getByRole("link", { name: /Field Notes/u }).click();
+      await reviewAudience(page);
+      const api = createApi(origin);
+      await page.getByRole("link", { name: /^Segments/u }).click();
+      await page.getByRole("article", { name: "Fleet teams" }).getByText("Approved", { exact: true }).waitFor();
+      const before = await api.view(product);
+      expect(before.wave.filter(row => row.ready).map(row => row.contactId)).toEqual(["rowan", "noor", "kit"]);
+      await api.change(product, before.revision, { op: "decide", id: "yards", status: "disabled" });
+      await click(page, "Focus on this", engineStory, "prospectDecision", page.getByRole("article", { name: "Fleet teams" }));
+      await page.getByRole("alert").waitFor();
+      expect((await api.view(product)).segments.find(row => row.id === "fleet")?.status).toBe("approved");
+
+      await page.getByRole("link", { name: /^Email/u }).click();
       await page.reload();
-      await press(page, "Prospecting");
-      await page.getByRole("status", { name: "Fleet teams is focused" }).waitFor();
-      await decide(page, "Disable", "disabled");
-      await press(page, "Edit Fleet teams");
-      await fill(page, { Pitch: revisedPitch });
-      await press(page, "Save segment");
-      await page.getByRole("status", { name: "Fleet teams is proposed" }).waitFor();
-      expect((await client.loadProspecting(product)).segments[0]).toMatchObject({ active: false, pitch: revisedPitch });
-      await decide(page, "Focus", "focused");
-      await reviewCompanies(page);
-      await press(page, "Follow-ups");
-      const inbox = page.getByRole("region", { name: "Inbox and follow-ups" });
-      await inbox.getByText("1 unanswered · 1 uncertain · 0 for review").waitFor();
-      expect(await inbox.getByText("fleet-mail", { exact: true }).isVisible()).toBe(true);
-      expect(await inbox.getByText("email · checklist-drew · Reserved").isVisible()).toBe(true);
-      expect(await inbox.getByText("email · checklist-sam · 2026-06-18 13:30 UTC").isVisible()).toBe(true);
-      await press(page, "Schedule follow-up for Sam Reed");
-      expect(await page.getByRole("combobox", { name: "Contact" }).inputValue()).toBe("sam");
-      await fill(page, { Owner: "office", "Due date": "2026-06-17", "Next action": "Review notes" });
-      await press(page, "Save follow-up");
-      await page.getByText("Review notes", { exact: true }).waitFor();
-      expect(await inbox.getByText("office · 2026-06-17 · Overdue").isVisible()).toBe(true);
-      await press(page, "Edit follow-up for Sam Reed");
-      await choose(page, "Follow-up status", "done");
-      await press(page, "Save follow-up");
-      await page.getByText("office · 2026-06-17 · done").waitFor();
-      const result = await client.loadProspecting(product);
-      expect(result.companies).toMatchObject([{ status: "relationship", value: 90, urgency: 72 }]);
-      expect(result.signals).toMatchObject([{ kind: "hiring", current: true }]);
-      expect(result.social).toMatchObject({ skipped: 1, recorded: 0 });
-      expect(result.followups).toMatchObject([{ contactId: "sam", owner: "office", status: "done", next: "Review notes" }]);
-      expect(result.wave.some(item => item.ready)).toBe(false);
-      expect((await client.loadProduct(product)).totals.sent).toBe(baseline.totals.sent);
+      await click(page, "Preview 3 emails", inboxStory, "approvalReady");
+      const exact = page.getByRole("article", { name: "Email to Rowan Day" });
+      await exact.getByText("You are hiring two depot leads.").waitFor();
+      expect(await exact.getByText("Reply STOP to opt out.").isVisible()).toBe(true);
+      expect(ledger(path)).toHaveLength(1);
+      await click(page, "Prepare 3 drafts", inboxStory, "approvalReady");
+      await said(page, "Drafts are in the inbox, ready to approve.");
+
+      await page.goto(origin + "/#/inbox/" + product + "/approve");
+      const open = (name: string) => page.getByRole("link", { name: new RegExp("^" + name, "u") }).click();
+      await open("Rowan Day");
+      await page.getByRole("article", { name: "Rowan Day" }).getByText("You are hiring two depot leads.").waitFor();
+      await click(page, "Approve", inboxStory, "approvalReady");
+      await said(page, "Approved.");
+      await open("Kit Marsh");
+      await click(page, "Skip", inboxStory, "approvalReady");
+      await page.getByLabel("Why", { exact: true }).fill("Wrong person");
+      await click(page, "Skip it", inboxStory, "approvalReady");
+      await said(page, "Skipped.");
+      await open("Noor Ellis");
+      await click(page, "Edit", inboxStory, "approvalReady");
+      await page.getByLabel("Subject", { exact: true }).fill("One question for Lakeside");
+      await page.getByLabel("Opening sentence", { exact: true }).fill("Your team runs a night depot.");
+      await page.getByRole("combobox", { name: "Public page it comes from" }).fill("https://lakeside.example/team");
+      await click(page, "Save as a new draft", inboxStory, "approvalReady");
+      await said(page, "A new draft is ready to read.");
+
+      await page.reload();
+      await page.getByRole("article", { name: "Noor Ellis" }).getByText("Your team runs a night depot.").waitFor();
+      const saved = ledger(path);
+      const of = (contactId: string) => saved.filter(row => row.contactId === contactId);
+      expect(of("rowan")).toMatchObject([{ phase: "Approved", reviewer: "maya" }]);
+      expect(of("rowan")[0]?.body).toContain("Hi Rowan,\n\nYou are hiring two depot leads.\n\n" + revisedPitch);
+      expect(of("kit").map(row => row.phase)).toEqual(["Cancelled"]);
+      expect(of("noor").map(row => row.phase).sort()).toEqual(["Cancelled", "Draft"]);
+      expect(of("noor").find(row => row.phase === "Draft")).toMatchObject({ subject: "One question for Lakeside" });
+      await click(page, "Approve", inboxStory, "approvalReady");
+      await said(page, "Approved.");
+
+      await page.goto(origin + "/#/inbox/" + product + "/reply");
+      const reply = page.getByRole("article", { name: "Sam Reed" });
+      await reply.getByText("When can we review?").waitFor();
+      await click(page, "Mark answered", inboxStory, "replyWaits");
+      await fill(page, { "Next step": "Offer two times", Owner: "office", Due: "2026-06-19" });
+      await page.getByRole("form").getByRole("button", { name: "Mark answered" }).click();
+      await said(page, "Marked answered.");
+      await page.getByText("No replies wait").waitFor();
+
+      await page.goto(origin + "/#/inbox/" + product + "/click");
+      await open("Rowan Day");
+      await click(page, "Start sending by hand", 'spec/engine/index.md, "Story: Review an action before release"', "reserve");
+      await click(page, "Say what happened", inboxStory, "clickOutcome");
+      await click(page, "Not sure", inboxStory, "clickOutcome");
+      await page.getByLabel("What you saw", { exact: true }).fill("The page closed");
+      await page.getByRole("form").getByRole("button", { name: "Save", exact: true }).click();
+      await said(page, "Saved.");
+      expect(ledger(path).find(row => row.contactId === "rowan")?.phase).toBe("Uncertain");
+      const today = await api.list();
+      expect(today.projects[0]).toMatchObject({ toReply: 0, toApprove: 0, toClick: 1 });
       expect(errors).toEqual([]);
     } catch (cause) {
       const alerts = await page.getByRole("alert").allTextContents();

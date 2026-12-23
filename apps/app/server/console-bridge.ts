@@ -23,8 +23,6 @@ import {
   type ProviderCheck,
   type ProviderConnection,
   type ProviderSetting,
-  prospectingInput,
-  prospectingView,
   prospectSocialInput,
   prospectSocialItem,
   prospectSocialQueue,
@@ -46,13 +44,8 @@ import {
   str,
   strList,
 } from "./ledger-reader.ts";
-import { handleGojiberryGetRoute, handleGojiberryPostRoute, simulationContext } from "./gojiberry-bridge.ts";
-import { readGojiberrySnapshot } from "./gojiberry-reader.ts";
-import {
-  createDomainAuditor,
-  readSyncedFounderMeetings,
-  type DomainAuditRunner,
-} from "./hq-domains-meetings.ts";
+import { createEngine, EngineFailure } from "./engine-runner.ts";
+import { createPipeline, type PipelineContext } from "./pipeline-bridge.ts";
 import {
   handleMetaGetRoute,
   handleMetaPostRoute,
@@ -80,10 +73,9 @@ export interface ConsoleBridgeOptions {
   mediaDir?: string;
   engineMainPath?: string;
   skillsDir?: string;
-  privateHqDir?: string;
-  localMeetingsDir?: string;
-  domainChecker?: DomainAuditRunner;
-  domainCacheTtlMs?: number;
+  engineTimeoutMs?: number;
+  operator?: string;
+  audit?: PipelineContext["audit"];
 }
 
 export function defaultEngineMainPath(): string {
@@ -755,7 +747,6 @@ function assembleProductDetail(
     suppressions: meta.suppressions,
     channelRules,
     metaCua,
-    ...(meta.mode.simulated ? { gojiberry: readGojiberrySnapshot(dbPath, productId) } : {}),
   };
 }
 
@@ -894,7 +885,7 @@ async function handleCorePostRoute(
 }
 
 // spec/engine/index.md, "Story: Run a local prospecting pipeline"
-const prospectPath = /^\/api\/console\/products\/([^/]+)\/(prospecting|prospect-social)$/u;
+const prospectPath = /^\/api\/console\/products\/([^/]+)\/prospect-social$/u;
 
 async function prospectOperation(
   engineMainPath: string,
@@ -905,19 +896,16 @@ async function prospectOperation(
   const productId = decodeSegment(route[1], "product ID");
   const { productIds, mode } = readWorkspaceMeta(context.dbPath);
   if (!productIds.includes(productId)) throw new ConsoleBridgeError(404, "Unknown product");
-  const social = route[2] === "prospect-social";
-  const command = social ? "prospect-social" : "prospecting";
-  const args = [...context.dbArgs(mode.simulated), command, productId];
-  const schema = social ? prospectSocialInput : prospectingInput;
-  const parsed = body && S.decodeUnknownOption(schema, { onExcessProperty: "error" })(body);
+  const args = [...context.dbArgs(mode.simulated), "prospect-social", productId];
+  const parsed = body && S.decodeUnknownOption(prospectSocialInput, { onExcessProperty: "error" })(body);
   if (parsed?._tag === "None") throw new ConsoleBridgeError(400, "Invalid local review operation");
   const raw = parsed ? await runEngineOneShot(engineMainPath, args, parsed.value) : await context.runEngine(args);
-  if (social && body) {
+  if (body) {
     const item = S.decodeUnknownOption(prospectSocialItem)(raw);
     if (item._tag !== "Some") throw new ConsoleBridgeError(502, "Refresh to check the social decision");
     return { productId, item: item.value };
   }
-  const result = S.decodeUnknownOption(social ? prospectSocialQueue : prospectingView)(raw);
+  const result = S.decodeUnknownOption(prospectSocialQueue)(raw);
   if (result._tag !== "Some" || result.value.productId !== productId || result.value.simulated !== mode.simulated) {
     throw new ConsoleBridgeError(502, "Unexpected prospecting response. Check the selected ledger and refresh.");
   }
@@ -929,14 +917,10 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
   const mediaDir = options.mediaDir ? resolve(options.mediaDir) : null;
   const engineMainPath = options.engineMainPath ? resolve(options.engineMainPath) : defaultEngineMainPath();
   const skillsDir = options.skillsDir ? resolve(options.skillsDir) : undefined;
-  const privateHqDir = options.privateHqDir;
   const engineRunner = createEngineRunner(engineMainPath);
   const runEngine = (args: readonly string[]): Promise<unknown> => engineRunner.run(args);
-  const domainAuditor = createDomainAuditor({
-    runEngine,
-    domainChecker: options.domainChecker,
-    ttlMs: options.domainCacheTtlMs,
-  });
+  const engine = createEngine({ mainPath: engineMainPath, env: engineChildEnv(), timeoutMs: options.engineTimeoutMs ?? 120_000 });
+  const pipelineRoute = createPipeline({ dbPath, engine, operator: options.operator, audit: options.audit });
   let cachedChannelRules: Promise<Record<string, string>> | undefined;
   let mutationChain: Promise<unknown> = Promise.resolve();
 
@@ -1066,20 +1050,6 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
       sendJson(res, 200, await getProductDetail(productId));
       return true;
     }
-    const simulation = simulationContext(metaContext);
-    if (simulation) {
-      const [routePath, query] = pathname.split("?", 2);
-      if (routePath === "/api/console/domains") {
-        const refresh = new URLSearchParams(query).get("refresh");
-        sendJson(res, 200, await domainAuditor.listDomains({ refresh: refresh === "1" || refresh === "true" }));
-        return true;
-      }
-      if (pathname === "/api/console/meetings") {
-        sendJson(res, 200, readSyncedFounderMeetings(privateHqDir, options.localMeetingsDir));
-        return true;
-      }
-      if (await handleGojiberryGetRoute(simulation, pathname, res, req)) return true;
-    }
     sendJson(res, 404, { error: "Unknown console endpoint" });
     return true;
   };
@@ -1089,8 +1059,7 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
     res: ServerResponse,
     pathname: string,
   ): Promise<boolean> => {
-    const maxBytes = pathname === "/api/console/gojiberry/import" ? MAX_IMPORT_BODY_BYTES : MAX_BODY_BYTES;
-    const body = await readJsonBody(req, maxBytes);
+    const body = await readJsonBody(req);
     const route = prospectPath.exec(pathname);
     if (route) {
       sendJson(res, 200, await enqueueMutation(() => prospectOperation(engineMainPath, metaContext, route, body)));
@@ -1110,24 +1079,23 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
     if (await handleMetaPostRoute(metaContext, pathname, body, res)) {
       return true;
     }
-    const simulation = simulationContext(metaContext);
-    if (simulation) {
-      if (pathname === "/api/console/domains/check") {
-        sendJson(res, 200, await domainAuditor.checkDomain(body, simulation.makeError));
-        return true;
-      }
-      if (await handleGojiberryPostRoute(simulation, pathname, body, res)) return true;
-    }
     sendJson(res, 404, { error: "Unknown console mutation endpoint" });
     return true;
   };
 
   const handleRequest = async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
     const rawUrl = req.url ?? "/";
-    if (!rawUrl.startsWith("/api/console/")) return false;
+    const pipelinePath = /^\/api\/pipeline(?=\/|$)(.*)$/u.exec(rawUrl);
+    if (!pipelinePath && !rawUrl.startsWith("/api/console/")) return false;
     const method = (req.method ?? "GET").toUpperCase();
     try {
       checkLoopbackHeaders(req, method === "POST");
+      if (pipelinePath) {
+        if (method !== "GET" && method !== "POST") throw new ConsoleBridgeError(405, "Method not allowed");
+        const { status, body } = await pipelineRoute(method, pipelinePath[1], method === "POST" ? await readJsonBody(req, MAX_IMPORT_BODY_BYTES) : {});
+        sendJson(res, status, body);
+        return true;
+      }
       if (method === "GET" || method === "HEAD") {
         return await handleGet(req, res, rawUrl);
       }
@@ -1137,7 +1105,7 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
       sendJson(res, 405, { error: "Method not allowed" });
       return true;
     } catch (error) {
-      if (error instanceof ConsoleBridgeError || error instanceof InvalidLedgerMode) {
+      if (error instanceof ConsoleBridgeError || error instanceof EngineFailure || error instanceof InvalidLedgerMode) {
         sendJson(res, error instanceof InvalidLedgerMode ? 409 : error.status, { error: error.message });
         return true;
       }
@@ -1158,7 +1126,10 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
       return { connections, suppressions: meta.suppressions };
     },
     handleRequest,
-    close: () => engineRunner.close(),
+    close: () => {
+      engine.close();
+      engineRunner.close();
+    },
   };
 }
 

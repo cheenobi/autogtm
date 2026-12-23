@@ -8,6 +8,10 @@ in the overview.
 `productValues` supplies sample names for model exploration. The app gets its links from the pages
 available in the workspace and remembers the last page. The standalone HTML files use ordinary links.
 
+`pnpm console` opens the operator console over one local ledger, real or simulated. It has four screens: Today,
+Project, Inbox and Setup. It records reviews and holds. It never sends, posts or signs in; a person does the last
+click on every real site.
+
 ## Story: Browse the workspace
 
 > As an operator, I want to open any product's pages from the workspace overview and return to it.
@@ -64,4 +68,130 @@ Check lawOpensTheProductGiven(v of View, product of string) when open(v, product
 
 ```rules
 Check sometimesProductShown(v of View) when v.open is not "".
+```
+
+## Story: See what every project needs today
+
+> As an operator, I want one row for each project with its next step, so that I open the one that needs me first.
+
+### A project asks for a person while anything waits
+
+Each project appears once, in the order the engine ranked them, with its next step, its people by stage and
+three counts: replies to answer, messages to approve and messages ready to click. Names, message text and money
+stay inside the project.
+
+```rules
+Compute waiting(replies of integer, approvals of integer, clicks of integer) returning integer using replies plus approvals plus clicks.
+
+Check needsPerson(replies of integer, approvals of integer, clicks of integer) when waiting(replies, approvals, clicks) is greater than 0.
+
+Check lawOneReplyNeedsAPerson(replies of integer, approvals of integer, clicks of integer) when
+  (replies is greater than 0 and approvals is at least 0 and clicks is at least 0) implies needsPerson(replies, approvals, clicks).
+```
+
+## Story: Work one project from research to results
+
+> As an operator, I want to see one project's segments, companies, people, warm-up, email and results in order,
+> so that I can fix whatever holds it back.
+
+### A hold still lets a person pull back
+
+A paused or locked project refuses new work. Disabling a segment, setting a company aside and recording a next step stay open.
+A shared copy of a project records nothing.
+
+```rules
+Check reviewOpen(observer of boolean, held of boolean, pullsBack of boolean) when not(observer) and (pullsBack or not(held)).
+
+Check lawASharedCopyRecordsNothing(held of boolean, pullsBack of boolean) when not(reviewOpen(true, held, pullsBack)).
+
+Check lawAHoldStopsNewWork(observer of boolean) when not(reviewOpen(observer, true, false)).
+```
+
+### Six steps lead from a segment to a result
+
+The strip reads Segments, Companies, People, Warm up, Email, Results. Warm-up is optional. Every person shows a stage,
+and everyone who cannot be contacted shows the reason and the next possible time when the engine knows it.
+
+```rules
+Check isSection(section of string) when
+  section is "segments" or section is "companies" or section is "people" or section is "warm-up" or section is "email" or section is "results".
+```
+
+## Story: Approve messages and answer replies
+
+> As an operator, I want to read the exact message before I approve it and to answer every reply, so that nobody
+> gets a message I did not see and no reply is forgotten.
+
+### Approval covers the text on the screen
+
+A person gives their name once and every decision carries it. The name is self-declared. Approving needs that name,
+a message that is still waiting, no hold, and the same subject and text that the ledger has now.
+
+```rules
+Check approvalReady(named of boolean, waits of boolean, held of boolean, same of boolean) when named and waits and same and not(held).
+
+Check lawChangedTextIsNeverApproved(named of boolean, waits of boolean, held of boolean) when not(approvalReady(named, waits, held, false)).
+
+Check lawNobodyApprovesUnnamed(waits of boolean, held of boolean, same of boolean) when not(approvalReady(false, waits, held, same)).
+```
+
+### Each message sits in one list
+
+The inbox has four lists: Needs reply, To approve, Ready to click and Sent. A held message stays with the ones to approve
+and shows why it is held.
+
+```rules
+Compute inboxList(draft of string) returning string using
+  if (draft is "ready-to-click") "click"
+  else if (draft is "sent") "sent" else "approve".
+```
+
+### A next step takes a reply off the list
+
+A reply waits until an answer is on record or a person writes down who does what next, and by when. A newer reply
+from the same person waits again.
+
+```rules
+Check replyWaits(answered of boolean, repliedAt of integer, nextStepAt of integer) when not(answered) and nextStepAt is less than repliedAt.
+
+Check lawANewReplyWaitsAgain(repliedAt of integer, nextStepAt of integer) when
+  (repliedAt is greater than nextStepAt) implies replyWaits(false, repliedAt, nextStepAt).
+```
+
+### The next message takes the place of a handled one
+
+```rules
+Compute nextItem(index of integer, remaining of integer) returning integer using
+  if (index is less than remaining) index
+  else if (remaining is greater than 0) remaining minus 1 else 0.
+
+Check lawTheNextMessageExists(index of integer, remaining of integer) when
+  (index is at least 0 and remaining is greater than 0) implies nextItem(index, remaining) is less than remaining.
+```
+
+### A person reports what happened on the site
+
+For a message that is ready to click, the person says that they sent it, that they did not send it, or that they are not
+sure. Not sure keeps the person on hold until a receipt settles it.
+
+```rules
+Compute clickOutcome(answer of string) returning string using
+  if (answer is "sent") "confirmed"
+  else if (answer is "not-sent") "cancelled" else "uncertain".
+```
+
+## Story: Set up projects, accounts and domains
+
+> As an operator, I want to add a project, its accounts and its sending domains in one place, so that every project
+> starts the same way and no password is stored here.
+
+### A domain check covers only the project's own domains
+
+The project's website and the domains of its email accounts are its own. A shared mail host such as a free mailbox provider
+and a reserved example name are never looked up. A check runs only when a person asks for it.
+
+```rules
+Check domainCheckable(own of boolean, sharedHost of boolean, reserved of boolean) when own and not(sharedHost) and not(reserved).
+
+Check lawOnlyOwnDomains(sharedHost of boolean, reserved of boolean) when not(domainCheckable(false, sharedHost, reserved)).
 ```

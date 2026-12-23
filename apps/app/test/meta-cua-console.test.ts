@@ -61,7 +61,7 @@ function seedMetaCuaLedger(dbPath: string, cacheDir: string): void {
         workspace.run(${JSON.stringify(PRODUCT)}, "account", {
           id: "acc-" + channel,
           channel,
-          sender: "ntwrk-" + channel,
+          sender: "commons-" + channel,
           dailyCap: 10,
           warmupDay: 14,
           risk: 0,
@@ -71,23 +71,23 @@ function seedMetaCuaLedger(dbPath: string, cacheDir: string): void {
       }
       for (const id of ["acc-old-x", "acc-x-old"]) {
         workspace.run(${JSON.stringify(PRODUCT)}, "account", {
-          id, channel: "x", sender: "ntwrk-" + id, dailyCap: 10, warmupDay: 14, risk: 0, linkFree: false, suspended: true,
+          id, channel: "x", sender: "commons-" + id, dailyCap: 10, warmupDay: 14, risk: 0, linkFree: false, suspended: true,
         });
       }
       const cua = (input) => cuaRunnerCommand(workspace, ${JSON.stringify(PRODUCT)}, input);
       const reserveCua = (id, channel, target, plan) => {
         const { fingerprint } = workspace.run(${JSON.stringify(PRODUCT)}, "draft", {
           id, accountId: "acc-" + channel, channel, kind: "post", target, body: "Open house note " + id,
-          source: "https://ntwrk.party/join", campaign: "the-network-v1-ntwrk-nyc-sf",
-          review: "Reviewed by Nubs", rights: "Original content",
+          source: "https://commons.example/join", campaign: "commons-v1-ntwrk-nyc-sf",
+          review: "Reviewed by Robin", rights: "Original content",
         });
-        workspace.run(${JSON.stringify(PRODUCT)}, "approve", { id, fingerprint, reviewer: "nubs-operator" });
+        workspace.run(${JSON.stringify(PRODUCT)}, "approve", { id, fingerprint, reviewer: "robin-operator" });
         cua({ op: "plan", actionId: id, fingerprint, dryRun: false, ...plan });
-        return { op: "outcome", actionId: id, fingerprint, reviewer: "nubs-operator", ...plan };
+        return { op: "outcome", actionId: id, fingerprint, reviewer: "robin-operator", ...plan };
       };
-      const web = (channel) => ({ surface: "browser", observedAccounts: ["ntwrk-" + channel] });
+      const web = (channel) => ({ surface: "browser", observedAccounts: ["commons-" + channel] });
       cua({ ...reserveCua("x-post", "x", "public", web("x")), state: "completed",
-        postUrl: "https://x.com/network_new/status/1900000000000000101" });
+        postUrl: "https://x.com/commons_new/status/1900000000000000101" });
       workspace.run(${JSON.stringify(PRODUCT)}, "advance", { milliseconds: 601000 });
       cua({ ...reserveCua("x-native", "x", "public", { surface: "mac-app", nativeApp: "X" }), state: "completed",
         receipt: "x:post:1900000000000000102" });
@@ -184,7 +184,7 @@ function seedMetaCuaLedger(dbPath: string, cacheDir: string): void {
       });
       const posted = workspace.run(${JSON.stringify(PRODUCT)}, "draft", {
         id: "ig-posted", accountId: "acc-instagram", channel: "instagram", kind: "post", target: "public", body: "Open house on Friday.",
-        source: "https://ntwrk.party/join", campaign: "the-network-v1-ntwrk-nyc-sf", review: "Reviewed", rights: "Original",
+        source: "https://commons.example/join", campaign: "commons-v1-ntwrk-nyc-sf", review: "Reviewed", rights: "Original",
       });
       workspace.run(${JSON.stringify(PRODUCT)}, "approve", { id: "ig-posted", fingerprint: posted.fingerprint, reviewer: "Operator" });
       cuaHandoffCommand(workspace, ${JSON.stringify(PRODUCT)}, { id: "ig-posted", fingerprint: posted.fingerprint });
@@ -307,7 +307,7 @@ describe("Meta & CUA operator console server endpoints", () => {
     expect(snapshot.triageItems.find((item) => item.externalId === "x-mention-101")?.threadUrl)
       .toBe("https://x.com/i/web/status/1900000000000000101");
     expect(Object.fromEntries(snapshot.cuaOutcomes.map((run) => [run.actionId, run.evidence]))).toEqual({
-      "x-post": "https://x.com/network_new/status/1900000000000000101",
+      "x-post": "https://x.com/commons_new/status/1900000000000000101",
       "x-native": "x:post:1900000000000000102",
       "rd-held": "paused_dialog: Dialog showed [redacted-phone]",
     });
@@ -344,7 +344,7 @@ describe("Meta & CUA operator console server endpoints", () => {
     expect(xSkill?.browserProfile.source).toBe("engine");
     expect(xSkill?.browserProfile.status).toBe("bound");
     expect(xSkill?.browserProfile.profileId).toMatch(/^cua-/u);
-    expect(xSkill?.browserProfile).toMatchObject({ accountId: "acc-x", expectedHandle: "ntwrk-x" });
+    expect(xSkill?.browserProfile).toMatchObject({ accountId: "acc-x", expectedHandle: "commons-x" });
 
     expect(snapshot.supplyDeficits?.kFloor).toBe(5);
     expect(snapshot.supplyDeficits?.cohorts).toHaveLength(1);

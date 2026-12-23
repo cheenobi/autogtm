@@ -8,8 +8,9 @@ import { consoleEnabled } from "virtual:console-mode";
 import { ready } from "../gen/app.react.ts";
 import { App } from "./App.tsx";
 import { view } from "./browse.vibe";
-import { createHttpConsoleClient } from "./console/client.ts";
-import { ConsoleRoot } from "./console/ConsoleRoot.tsx";
+import { createApi } from "./console/api.ts";
+import { Console } from "./console/Console.tsx";
+import { openStore } from "./console/store.ts";
 import { restore } from "./page.ts";
 import "./main.css";
 
@@ -22,51 +23,14 @@ type Viewer = ReturnType<typeof runtimeOf>;
 let latest = runtimeOf(view);
 let showing: Viewer | undefined;
 
-async function renderConsole(runtime: Viewer) {
-  const client = createHttpConsoleClient();
-  let initialBootstrap = null;
-  let initialProduct = null;
-  let initialPlaybooks = null;
-  let bootError: string | null = null;
-  try {
-    initialBootstrap = await client.loadBootstrap();
-    if (initialBootstrap.defaultProductId) {
-      initialProduct = await client.loadProduct(initialBootstrap.defaultProductId);
-      if (initialBootstrap.mode.simulated && initialProduct.mode.simulated && initialProduct.gojiberry && client.loadPlaybooks) {
-        initialPlaybooks = await client.loadPlaybooks().catch(() => null);
-      }
-    }
-    document.title = initialBootstrap.mode.simulated
-      ? "Operator Console (Simulation) · AutoGTM"
-      : "Operator Console (Live) · AutoGTM";
-  } catch (error) {
-    bootError = error instanceof Error ? error.message : "Failed to connect to local console bridge";
-  }
-  if (runtime !== latest) return runtime.dispose();
-  // eslint-disable-next-line @eslint-react/dom-no-flush-sync -- the previous runtime is disposed only once no mounted component holds it
-  flushSync(() =>
-    root.render(
-      <StrictMode>
-        <ConsoleRoot
-          runtime={runtime}
-          client={client}
-          initialBootstrap={initialBootstrap}
-          initialProduct={initialProduct}
-          initialPlaybooks={initialPlaybooks}
-          bootError={bootError}
-        />
-      </StrictMode>,
-    ),
-  );
-  const previous = showing;
-  showing = runtime;
-  return previous?.dispose();
+function renderConsole() {
+  document.title = "AutoGTM console";
+  root.render(<StrictMode><Console store={openStore(createApi())} /></StrictMode>);
 }
 
 async function show(runtime: Viewer) {
   await restore(runtime);
   await ready(runtime);
-  if (consoleEnabled) return renderConsole(runtime);
   if (runtime !== latest) return runtime.dispose();
   // eslint-disable-next-line @eslint-react/dom-no-flush-sync -- the previous runtime is disposed only once no mounted component holds it
   flushSync(() => root.render(<StrictMode><App runtime={runtime} /></StrictMode>));
@@ -75,10 +39,11 @@ async function show(runtime: Viewer) {
   return previous?.dispose();
 }
 
-void show(latest);
+if (consoleEnabled) renderConsole();
+else void show(latest);
 
 import.meta.hot?.accept("./browse.vibe", (saved) => {
-  if (saved === undefined) return;
+  if (saved === undefined || consoleEnabled) return;
   if (!Layer.isLayer(saved.view)) return import.meta.hot?.invalidate("browse.vibe no longer exports view");
   latest = runtimeOf(saved.view as typeof view);
   void show(latest);
