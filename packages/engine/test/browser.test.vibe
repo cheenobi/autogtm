@@ -258,7 +258,10 @@ module t {
       cpSync(sharedWebsites, install, { recursive: true });
       const installed = check();
       expect(installed.status).toBe(0);
-      expect(installed.stdout).toMatch(/lalalune\/vibestack-emulators · [0-9a-f]{40}/);
+      const pin = S.decodeUnknownSync(S.fromJsonString(S.Struct({
+        repository: S.NonEmptyString, revision: S.String.check(S.isPattern(/^[a-f0-9]{40}$/u)),
+      })))(readFileSync(join(root, "shared.lock.json"), "utf8"));
+      expect(installed.stdout).toBe(pin.repository + " · " + pin.revision + "\n");
       const registry = S.decodeUnknownSync(S.Struct({ entries: S.Array(S.Struct({ service: S.String })) }))(
         JSON.parse(readFileSync(join(install, "emulators/manifest.json"), "utf8")));
       expect(registry.entries.map(row => row.service).sort()).toEqual([
