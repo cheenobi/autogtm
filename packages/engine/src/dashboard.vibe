@@ -2,6 +2,7 @@
 import type { Reach } from "../gen/engine__applications.store.ts";
 import { asOfMark, badge, bar, bind, channelName as networkName, count, counter, dot, duration, escape as escapeHtml, finance, frame, held, hint, icon, jump, label, missing, mode, tip,
   masthead, money, panel as table, percent, pill, plural, prototype, region, ring, spend, split, state, toTop, when, withheld, type Frame, type Icon } from "./html-kit.vibe";
+import { gtm, quoted } from "./project.vibe";
 
 const applicationsFile = "spec/engine/applications.md";
 const gigsFile = "spec/engine/gigs.md";
@@ -26,7 +27,7 @@ export const ownerSteps = {
 export function ownerCommand(step: OwnerStep, id: string, productId: string) {
   const op = ownerSteps[step][2];
   const input = `{"op":"${op}","id":"${id.replace(/[\\"]/gu, "\\$&")}"${op === "settle" ? ',"went":<true or false>' : ""}}`;
-  return `pnpm -s gtm apply ${productId} '${input.replaceAll("'", "'\\''")}'`;
+  return `apply ${productId} ${quoted(input)}`;
 }
 export type OwnerStep = keyof typeof ownerSteps;
 
@@ -46,6 +47,7 @@ export type Dashboard = {
   product: string;
   motion: string;
   simulated: boolean;
+  ledger?: string | null;
   asOf: string;
   totals: Measures & {
     positive: number;
@@ -62,7 +64,7 @@ export type Dashboard = {
   channels: (Measures & {
     channel: string;
     impressions?: number | null;
-    latestVideo?: { observed: number; plays?:number; views: number | null; likes: number | null;
+    latestVideo?: { actionId: string; observed: number; plays?:number; views: number | null; likes: number | null;
       comments: number | null; shares: number | null } | null;
     clicks: number | null;
     likes?: number | null;
@@ -74,7 +76,7 @@ export type Dashboard = {
   pipeline: { company: string; segment: string; stage: string; nextStep: string; score: number }[];
   actions: { id: string; channel: string; campaign: string; kind: string; phase: string;
     execution?: { method: string; proof: string } }[];
-  videos: { label: string; channel: string; views: number; completionBps: number | null; watchSeconds: number | null }[];
+  videos: { actionId: string; label: string; channel: string; views: number; completionBps: number | null; watchSeconds: number | null }[];
   alerts: string[];
   audiences?: {
     audience: string; campaign: string; hypothesis: string; goal: string; successes: number;
@@ -206,9 +208,7 @@ function videoRows(channels: Dashboard["channels"], videos: Dashboard["videos"])
   const unlisted: Highlight[] = [];
   for (const { channel, latestVideo } of channels) {
     if (!latestVideo) continue;
-    const { plays, views } = latestVideo;
-    const index = plays === undefined && views !== null
-      ? videos.findIndex((row, i) => !marked.has(i) && row.channel === channel && row.views === views) : -1;
+    const index = latestVideo.plays === undefined ? videos.findIndex(row => row.actionId === latestVideo.actionId) : -1;
     if (index < 0) unlisted.push({ channel, latestVideo });
     else marked.set(index, { channel, latestVideo });
   }
@@ -312,7 +312,7 @@ function funnel(row: NonNullable<Dashboard["analytics"]>["campaigns"][number]): 
 
 // spec/engine/applications.md, "Story: Submit only when everything allows it"
 // spec/engine/applications.md, "A rehearsal never sends to a real site"
-function applications(data: Dashboard["applications"]): string {
+function applications(data: Dashboard["applications"], prefix: string): string {
   if (!data) return "";
   const total = reaches.reduce((sum, key) => sum + data.reach[key], 0);
   const reach = `<ol class="stages" aria-label="Application reach">${reaches.map(key => `<li><h3>${reachNames[key]}</h3><strong>${count(data.reach[key])}</strong><span title="${
@@ -327,7 +327,7 @@ function applications(data: Dashboard["applications"]): string {
     const [step, story] = ownerSteps[row.step];
     const settle = row.step === "ownerSaysItWentThrough" ? ' title="Put true if the application went out and false if it did not"' : "";
     return [`<b>${escape(row.employer)}</b><span class="quiet">${escape(row.role)}</span>`, pill(row.stage.replace(/(?<=[a-z])(?=[A-Z])/gu, " ").toLowerCase().replace(/^./u, c => c.toUpperCase()), "warn"),
-      `<span class="pill" ${bind(story, row.step, applicationsFile)}>${step}</span>`, `<code${settle}>${escape(ownerCommand(row.step, row.id, data.productId))}</code>`,
+      `<span class="pill" ${bind(story, row.step, applicationsFile)}>${step}</span>`, `<code${settle}>${escapeHtml(prefix)} ${escape(ownerCommand(row.step, row.id, data.productId))}</code>`,
       row.reason ? escape(row.reason) : missing("No reason recorded")];
   });
   return table("applications", "roles", bind("Submit only when everything allows it", "reachOf", applicationsFile), "Applications",
@@ -386,7 +386,7 @@ ${panel("actions", "Actions", ["Action", "Campaign", "Channel", "Phase", "Route 
     actions.map(row => [`<b>${escape(row.id)}</b><span class="quiet">${escape(label(row.kind))}</span>`, escape(row.campaign), channelName(row.channel),
       state(mask(row.phase), "action"), route(row.execution)]),
     { empty: "No campaign actions yet." })}
-${applications(snapshot.applications)}
+${applications(snapshot.applications, gtm(snapshot.simulated, snapshot.ledger))}
 ${gigs(snapshot.gigs)}
 </main>
 ${toTop()}`);

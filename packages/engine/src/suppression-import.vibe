@@ -3,7 +3,7 @@
 module impl {
   import { Schema as S } from "effect";
   import { addPriorStop, priorStopDecision, priorStopsValid } from "../gen/engine.ts";
-  import { day, senderKeys } from "./contacts.vibe";
+  import { day, digestLinkedKeys, senderKeys } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, requireThat, sha256Hex as digest } from "./ledger.vibe";
   import { activeGtmDigestScheme, bridgeChannelFor, bridgeContactDigest, isValidGtmDigestHex, suppressionHmacKeyFromEnv } from "./network-bridge-crypto.vibe";
@@ -111,6 +111,8 @@ module impl {
         }
       }
     }
+    const digests = new Set(routes.filter(row => isHashChannel(row.channel)).map(row => row.target.toLowerCase()));
+    if (digests.size) for (const key of digestLinkedKeys(tables, digest => digests.has(digest), hmacKey)) keys.add(key);
     for (const key of keys) {
       const entry = tables.aliases.find(key);
       if (entry) for (const alias of entry.keys) keys.add(alias);

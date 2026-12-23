@@ -12,10 +12,12 @@ module t {
   import { startInstantlyEmulator } from "../../emulators/.shared/emulators/gtm/api/instantly-emulator.vibe";
   import { isSuppressed } from "../src/contacts.vibe";
   import { draftMail } from "../src/correspondence.vibe";
+  import { deliver } from "../src/delivery.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { fingerprint } from "../src/ledger.vibe";
   import { instantly, instantlySummary } from "../src/instantly.vibe";
   import { instantlyClear } from "../src/instantly-state.vibe";
+  import { metaNetworkCommand } from "../src/meta-network.vibe";
   import { amount, id } from "../src/records.vibe";
 
   const product = "field-notes";
@@ -54,14 +56,14 @@ module t {
     const run = (command:string,input:unknown = {}) => w.run(product,command,input);
     const poll = (input:unknown = scan) => instantly(w,product,input);
     const tables = w.tables(product);
-    async function invitation(contactId:string, company:string, domain:string, suffix:number) {
+    async function invitation(contactId:string, company:string, domain:string, suffix:number, x?:string, subject = "Studio workshop") {
       const email = contactId + "@" + domain;
-      run("contact",{ id:contactId, name:contactId + " Demo", company, segment:"Studios", role:"buyer", profiles:{email},
+      run("contact",{ id:contactId, name:contactId + " Demo", company, segment:"Studios", role:"buyer", profiles:{email,...(x ? {x} : {})},
         sources:["https://" + domain + "/team"], timeZone:"UTC", basis:"consent", scope:{ channel:"email" },
         permission:"Asked for a workshop program", minor:false, banned:false, fit:{audience:true,market:true,stage:true,size:false} });
       const actionId = "invitation-" + contactId;
       run("draft",{ id:actionId, accountId:scope.accountId, channel:"email", campaign:scope.campaignId,
-        kind:"message", contactId, source:"https://field-notes.example/workshop", subject:"Studio workshop",
+        kind:"message", contactId, source:"https://field-notes.example/workshop", subject,
         body:"The workshop guide you requested.\n" + postalAddress + "\nReply STOP to opt out." });
       const chosen = { id:actionId, fingerprint:tables.actions.get(actionId).fingerprint };
       run("approve",{ ...chosen, reviewer });
@@ -132,6 +134,49 @@ module t {
     } finally { peer.close(); }
   });
 
+  test("clears a two-turn thread once each reply is credited to its own delivery and holds it again after a withdrawal", async () => {
+    const { w, run, poll, tables, advance, invitation, control } = await rehearsal();
+    const first = await invitation("avery","Orbit Tools","orbit.example",2);
+    const message = (key:string, day:number, text:string) => ({ id:"30000000-0000-4000-8000-00000000000" + key, thread_id:first.threadId,
+      timestamp_created:"2026-01-0" + day + "T12:00:00.000Z", timestamp_email:"2026-01-0" + day + "T12:00:00.000Z",
+      message_id:"<reply-" + key + "@field-notes.example>", subject:"Re: Studio workshop", from_address_email:"avery@orbit.example",
+      to_address_email_list:sender, organization_id:scope.organizationId, campaign_id:scope.campaignId, lead:"avery@orbit.example",
+      eaccount:sender, body:{ text }, ue_type:2, is_auto_reply:0 });
+    const thread = [message("2",2,"Yes, I am interested. Can we schedule a demo?")];
+    const read = async (input:object) => {
+      await control.armFault({ path:"/api/v2/emails", status:200, body:{ items:[...thread].reverse() } });
+      return poll(input);
+    };
+    const settle = async (input:object) => {
+      run("advance",{ milliseconds:1 });
+      await read({ ...scan, limit:100 });
+      const review = { ...input, observedAt:w.now() };
+      return read({ ...review, ...preview(await read(review)), reviewer });
+    };
+    advance();
+    expect(await settle(first)).toMatchObject({ committed:true });
+    expect(instantlySummary(w,product)).toMatchObject([{ status:"clear", pending:0 }]);
+    run("draft",{ id:"answer", accountId:scope.accountId, channel:"email", campaign:scope.campaignId, kind:"reply", parent:"invitation-avery",
+      contactId:"avery", source:"https://field-notes.example/workshop", subject:"Re: Studio workshop",
+      body:"Would Friday work?\n100 Example Plaza\nReply STOP to opt out." });
+    const { fingerprint:digest } = tables.actions.get("answer");
+    run("approve",{ id:"answer", fingerprint:digest, reviewer });
+    await deliver(w,product,{ id:"answer", fingerprint:digest, intent:"rehearse" });
+    const card = targets(run("inbox-import")).items.find(item => item.selection.actionId === "answer");
+    if (!card) throw new Error("Missing confirmed answer");
+    thread.push(message("3",4,"Friday works. What time?"));
+    advance();
+    const parents = [...first.parents, { id:thread[1].id, inReplyTo:tables.actions.get("answer").receipt ?? "" }];
+    expect(await read({ ...scan, limit:100 })).toMatchObject({ status:"review", pending:1 });
+    expect(await settle({ ...first, parents, selection:card.selection, sentAt:card.reservedAt })).toMatchObject({ committed:true });
+    expect(tables.inboxMessages.list().map(row => row.matched)).toEqual([true,true]);
+    expect(instantlySummary(w,product)).toMatchObject([{ status:"clear", pending:0, messages:2 }]);
+    expect(instantlyClear(tables,w.now())).toBe(true);
+    await settle({ ...first, parents:[{ id:thread[0].id }, parents[1]] });
+    expect(tables.inboxMessages.list().filter(row => row.matched)).toHaveLength(1);
+    expect(instantlySummary(w,product)).toMatchObject([{ status:"review", pending:1 }]);
+  });
+
   test("keeps a failed second page on hold until a complete rescan, without losing earlier unreviewed messages", async () => {
     const { w, poll, advance, tables, server } = await rehearsal();
     advance();
@@ -175,6 +220,41 @@ module t {
     expect(tables.replies.list()).toEqual([]);
   });
 
+  test("reviews a reply after the postal address and an earlier safety reading change, and ignores our own echoed subject", async () => {
+    const { w, run, poll, advance, invitation, tables, server, control } = await rehearsal();
+    const subject = "Cut your unsubscribe rate";
+    const proposal = await invitation("avery","Orbit Tools","orbit.example",2,undefined,subject);
+    advance();
+    const query = new URLSearchParams({ eaccount:sender, mode:"emode_all", email_type:"received", latest_of_thread:"false", limit:"100" });
+    const { items } = S.decodeUnknownSync(S.Struct({ items:S.Array(S.Record(S.String,S.Unknown)) }))(
+      await (await fetch(server.origin + "/api/v2/emails?" + query.toString(),{ headers:{ authorization:"Bearer rehearsal-instantly" } })).json());
+    const echoed = items.map(item => ({ ...item, subject:"Re: " + subject }));
+    const all = { ...scan, limit:100 };
+    const serve = (rows:unknown[]) => control.armFault({ path:"/api/v2/emails", status:200, body:{ items:rows } });
+    await serve(echoed);
+    const scanned = { status:"review", pending:2, safety:1, items:[{ type:"positive" },{ type:"stop" }] };
+    expect(await poll(all)).toMatchObject(scanned);
+    const reading = tables.instantlyInbox.list()[0];
+    const store = (patch:object) => w.store.transaction(() => tables.instantlyInbox.put(reading.scope,{ ...reading,
+      entries:reading.entries.map(entry => entry.safety ? entry : { ...entry, ...patch }) },w.now(),"earlier safety reading"));
+    store({ safety:true, digest:fingerprint("earlier text") });
+    await serve(echoed);
+    await expect(poll(all)).rejects.toThrow("coverage incomplete");
+    store({ safety:true });
+    await serve(echoed);
+    expect(await poll(all)).toMatchObject(scanned);
+    const { productId:_productId, created:_created, takeover:_takeover, ...account } = tables.accounts.get(scope.accountId);
+    run("account",{ ...account, postalAddress:"200 Example Plaza" });
+    const own = [echoed[0]];
+    await expect(poll({ ...proposal, selection:{ ...proposal.selection, accountHash:fingerprint("another account") } })).rejects.toThrow("manual delivery");
+    await serve(own);
+    const approved = { ...proposal, ...preview(await poll(proposal)), reviewer };
+    await serve(own);
+    expect(await poll(approved)).toMatchObject({ committed:true, replay:false });
+    expect(tables.replies.list()).toMatchObject([{ type:"positive", human:true }]);
+    expect(instantlySummary(w,product)).toMatchObject([{ pending:1, safety:1 }]);
+  });
+
   test("honors an unmatched opt-out across linked routes during pause only after exact private review, without credit", async () => {
     const { w, run, tables, advance, poll } = await rehearsal();
     const from = "devin@pine.example";
@@ -206,6 +286,33 @@ module t {
     expect(await poll()).toMatchObject({pending:1,safety:0});
     expect(tables.instantlyInbox.list()[0].entries.some(item => item.suppression?.proof === stop.proof)).toBe(true);
     expect(JSON.stringify(tables.instantlyInbox.list())).not.toContain(from);
+  });
+
+  // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+  test("settles the unreviewed replies of a forgotten person without credit, and keeps a stopped person's reply on hold", async () => {
+    const { w, run, tables, advance, poll, invitation, control } = await rehearsal();
+    const positive = await invitation("avery","Orbit Tools","orbit.example",2);
+    await invitation("devin","Pine Labs","pine.example",1,"@pine_devin");
+    advance();
+    run("forget",{id:"devin"});
+    const later = (author:string, text:string) => metaNetworkCommand(w,product,{ op:"triage-ingest", items:[{ externalId:fingerprint([author,text]),
+      platform:"x", sourceType:"api", eventKind:"dm", authorRef:author, text, city:"nyc", door:"ntwrk", campaignId:"nyc", observedAt:w.now() }] });
+    expect(later("@pine_devin","STOP")).toMatchObject({blockedSuppressed:1});
+    expect(later("@pine_devin","I'm 16")).toMatchObject({blockedMinor:1});
+    expect(tables.suppressed.get(fingerprint("email:devin@pine.example")).reason).toBe("minor");
+    expect(await poll()).toMatchObject({status:"review",messages:2,pending:1,safety:0,
+      items:[{id:positive.parents[0].id,reviewed:false},{type:"stop",reviewed:true}]});
+    run("stop",{contactId:"avery",reason:"Asked by phone"});
+    expect(await poll()).toMatchObject({status:"review",pending:1,safety:0});
+    run("forget",{id:"avery"});
+    expect(instantlySummary(w,product)).toMatchObject([{status:"clear",messages:2,pending:0}]);
+    expect(await poll()).toMatchObject({status:"clear",pending:0});
+    await control.armFault({ path:"/api/v2/emails", status:200, body:{items:[]} });
+    expect(await poll()).toMatchObject({status:"clear",pending:0,items:[]});
+    expect(instantlyClear(tables,w.now())).toBe(true);
+    expect(tables.replies.list()).toEqual([]);
+    expect(isSuppressed(tables,{email:"avery@orbit.example"})).toBe(true);
+    expect(JSON.stringify(tables.instantlyInbox.list())).not.toContain("sender");
   });
 
   test("rejects wrong account, mode, organization, permissions, non-loopback rehearsal and challenged sender", async () => {

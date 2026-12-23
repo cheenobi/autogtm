@@ -202,6 +202,28 @@ module t {
       expect(w.tables(product).actions.list()).toHaveLength(2);
     });
 
+    test("skips a correctly linked refund with its sale outside the cohort and still holds an unresolved refund", () => {
+      const { registered: t, move, release, ingest, report, scope, review } = setup();
+      const start = release("private-start"), other = release("private-elsewhere", "x", "partners");
+      move(t + 9 * day);
+      ingest([event(start, "join", "signup", t, "member"), charge(start, "kept", t + day, 900, "member"),
+        charge(start, "guest", t + day, 500, "guest"), charge(other, "elsewhere", t + day, 700, "member")]);
+      expect(review(scope("billing", "before-refunds")).plan).toMatchObject({ canCommit: true, gaps: 0 });
+      ingest([charge(start, "guest-part", t + 2 * day, 200, "guest", "guest"), charge(start, "guest-rest", t + 3 * day, 300, "guest", "guest"),
+        charge(other, "elsewhere-refund", t + 2 * day, 700, "member", "elsewhere")]);
+      const covered = review(scope("billing", "after-refunds"));
+      expect(covered.plan).toMatchObject({ canCommit: true, gaps: 0 });
+      expect(covered.confirm()).toMatchObject({ replay: false });
+      expect(report()).toMatchObject({ skipped: { noPriorSignup: 3, otherCampaign: 2, unmatchedRefund: 0 },
+        coverage: [{ valid: true }] });
+      review(scope("product", "product-export")).confirm();
+      expect(report({ window: 7 }).cohorts[0].revenue).toMatchObject({ observedGrossCents: 900, observedRefundCents: 0, netCents: 900 });
+      ingest([event(start, "tie", "signup", t, "ambiguous"), event(other, "tie2", "signup", t, "ambiguous"),
+        charge(start, "unclear", t + day, 400, "ambiguous"), charge(start, "unclear-refund", t + 2 * day, 400, "ambiguous", "unclear")]);
+      expect(report().skipped).toMatchObject({ unmatchedRefund: 1 });
+      expect(review(scope("billing", "unresolved-refund")).plan.canCommit).toBe(false);
+    });
+
     test("requires an opted-in measurement binding and honors expiry, revocation, STOP and erasure", () => {
       for (const reason of ["revoke", "stop", "forget", "untracked"]) {
         const { w, run, registered: t, move, release, ingest, report, scope, review } = setup();

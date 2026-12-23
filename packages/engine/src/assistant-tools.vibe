@@ -205,7 +205,7 @@ module impl {
 
     // spec/engine/index.md, "Offline commands open no ledger and grant nothing"
     function assistantProtocol(availableTools: () => unknown[], prepare: (params: unknown) => () => unknown,
-      refused: string, version = (params: unknown) => parse(initialize, params).protocolVersion) {
+      refused: string, version = (params: unknown) => parse(extendedInitialize, params).protocolVersion) {
       let phase: "new" | "starting" | "ready" = "new";
       return (value: unknown) => {
         let rpcId: string | number | null = null;

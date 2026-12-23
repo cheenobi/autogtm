@@ -25,7 +25,10 @@ module impl {
     async function attachment(channel: string, kind: string) {
       const type = mediaType(channel, kind);
       if (!type) return;
-      cache ??= render();
+      cache ??= render().catch((error: unknown) => {
+        cache = undefined;
+        throw error;
+      });
       const asset = (await cache).find(row => row.file.type === type);
       requireThat(asset, "No matching test asset");
       return asset.file;

@@ -1,10 +1,15 @@
-# AutoGTM Master Agent-CUA Skill (`AUTOGTM_AGENT_SKILL`)
+---
+name: cua
+description: Rehearse supervised computer-use handoffs against AutoGTM's local MCP server and simulation ledger, and find the per-platform guide for Gmail, LinkedIn, X, Facebook, Instagram, TikTok, Reddit, Partiful, Telegram, iMessage or video uploads. Use for local rehearsals with synthetic data. For real projects start with the autogtm skill.
+---
 
-Use these tools only for local rehearsals with synthetic data. For real projects, start with the [operator skill](../../.agents/skills/autogtm/SKILL.md) and the [project-bound connection](../../README.md#local-agent-connection). Never enter sample copy, media or recipients into a real service, including a draft composer. A simulation receipt cannot authorize a live action.
+# AutoGTM Master Agent-CUA Skill
+
+Use these tools only for local rehearsals with synthetic data. For real projects, start with the [operator skill](../autogtm/SKILL.md) and the [project-bound connection](../../../README.md#local-agent-connection). Never enter sample copy, media or recipients into a real service, including a draft composer. A simulation receipt cannot authorize a live action.
 
 ## 1. Connect to AutoGTM Local MCP Server
 
-Start the stdio JSON-RPC server with the same private, disposable database selected in the [HQ rehearsal](../../README.md#rehearse-a-multi-project-pipeline-in-hq). Supply the actual absolute path as a client argument. The tools have access to every project on that ledger.
+Start the stdio JSON-RPC server with the same private, disposable database selected in the [HQ rehearsal](../../../README.md#rehearse-a-multi-project-pipeline-in-hq). Supply the actual absolute path as a client argument. The tools have access to every project on that ledger.
 
 ```bash
 pnpm -s gtm --db "$HQ_DB" mcp
@@ -33,7 +38,7 @@ These 12 MCP tools operate on simulation data.
    - `subject`, `exactCopy`, `copySha256`, `mediaPath`
    - `browserProfileId`, `skillPath`, `stopBeforeButton`, `safetyGates`
 2. **Read the Bound Platform Playbook (`skillPath`):**
-   Load `skillPath` (`skills/cua/gmail.md`, `skills/cua/linkedin.md`, `skills/cua/x.md`, `skills/cua/facebook.md`, `skills/cua/instagram.md`, `skills/cua/tiktok.md`, `skills/cua/reddit.md`, `skills/cua/partiful.md`, `skills/cua/video-upload.md`, `skills/cua/telegram.md`, `skills/cua/imessage.md`, or `skills/cua/freefall.md`).
+   Load `skillPath` (`.agents/skills/cua/gmail.md`, `.agents/skills/cua/linkedin.md`, `.agents/skills/cua/x.md`, `.agents/skills/cua/facebook.md`, `.agents/skills/cua/instagram.md`, `.agents/skills/cua/tiktok.md`, `.agents/skills/cua/reddit.md`, `.agents/skills/cua/partiful.md`, `.agents/skills/cua/video-upload.md`, `.agents/skills/cua/telegram.md`, `.agents/skills/cua/imessage.md`, or `.agents/skills/cua/freefall.md`).
 3. **Open Isolated Chrome Profile & Check Safety Gates:**
    Use an isolated local test profile and a loopback emulator. If there is no local twin, stop at packet review.
    If you encounter login/2FA, CAPTCHA/Turnstile, payment/boost prompts, or policy dialogs, **STOP IMMEDIATELY** and call `gtm_record_outcome` with `status: "paused_login" | "paused_captcha" | "paused_dialog" | "paused_payment"`. Never bypass security gates.

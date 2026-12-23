@@ -131,7 +131,7 @@ module impl {
 
   export function uncited(content: string, sources: Source[]) {
     const found = links(content);
-    return found.some(link => !sources.some(source => link === source.url || link.replace(/[),.!?\]]+$/u, "") === source.url));
+    return found.some(link => !sources.some(source => link === source.url || link.replace(/[\p{Pe}\p{Pf},.;:!?*_`]+$/u, "") === source.url));
   }
 
   function unsupportedLinks(report: TaskReport) {

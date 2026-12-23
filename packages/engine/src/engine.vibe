@@ -21,6 +21,11 @@ module impl {
   import { forgetInquiries, inquiryCandidate } from "./inquiries.vibe";
   import { forgetCandidates } from "./candidate-review.vibe";
   import { forgetMeetings } from "./meeting-review.vibe";
+  import { forgetNetworkContact, networkContacts, networkProfiles } from "./brand-acquisition.vibe";
+  import { forgetCuaRecords } from "./cua-runner.vibe";
+  import { forgetEventAttributions } from "./events-bridge.vibe";
+  import { forgetInstantReplies } from "./instantly.vibe";
+  import { forgetMetaTriage } from "./meta-network.vibe";
   import { campaign } from "./campaign.vibe";
   import { chatReview, purgeReviewSelections } from "./chat-review.vibe";
   import { reviewAsset } from "./assets.vibe";
@@ -28,10 +33,10 @@ module impl {
   import { campaignHealth, campaignOutcome, campaignOutcomeClaim, queuePressure } from "./spending.vibe";
   import { active, enroll, releaseAccount, invalidateDevice, lease, operator } from "./authority.vibe";
   import { addContact, block, canonical, isSuppressed, linkedKeys, receive, reviewContact, sameRecipient, sourceUrl, stopContact } from "./contacts.vibe";
-  import { approve, propose, reserved, settle } from "./dispatch.vibe";
+  import { approve, metaReplyRoute, propose, reserved, settle } from "./dispatch.vibe";
   import { enrichment } from "./enrichment.vibe";
   import { fingerprint, Ledger, parse, requireThat } from "./ledger.vibe";
-  import { accountInput, amount, brief, clock, collections, defaults, id, label, limits, researchUrl, target, text, product as productRecord, type Contact, type Tables } from "./records.vibe";
+  import { accountInput, amount, brief, clock, collections, defaults, id, label, limits, researchUrl, target, text, product as productRecord, type Action, type Contact, type Tables } from "./records.vibe";
   import { attribute, measure, observePerformance, snapshot } from "./report.vibe";
   import { researchReview } from "./research-review.vibe";
   import { inspectSources, publicUrl, withResearchBrowser, type InspectedPage, type ResearchBrowser } from "./research.vibe";
@@ -97,6 +102,27 @@ module impl {
     for (const row of dossiers.list()) {
       const person = row.recommendedDecisionMaker;
       if (domains.has(row.domain) || (person && matches(profilesOf(person)))) dossiers.erase(row.domain, at);
+    }
+  }
+
+  // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+  function forgetActions(tables: Tables, productId: string, contactId: string, related: readonly Action[], at: number, employer?: string) {
+    for (const action of related) {
+      const { packet } = action;
+      forgetUnsubscribe(tables, packet, at);
+      if (tables.mail.find(packet.id)) tables.mail.erase(packet.id, at);
+      const erased = "withheld-" + fingerprint(contactId);
+      tables.actions.put(packet.id, { state:action.state, fingerprint:action.fingerprint, created:action.created, erased:true,
+        ...(action.reservedAt ? { reservedAt:action.reservedAt } : {}), ...(action.verifiedAt ? { verifiedAt:action.verifiedAt } : {}),
+        ...(action.receipt ? { receiptHash:fingerprint(action.receipt) } : {}),
+        packet:{ id:packet.id, accountId:packet.accountId, productId, accountHash:packet.accountHash, campaign:packet.campaign,
+          ...(packet.kind === "reply" && packet.parent ? {parent:packet.parent} : {}),
+          ...(packet.contactId ? { ...erasedEmployerHistory(packet, employer), contactId:erased } : {}),
+          channel:packet.channel, kind:packet.kind, sender:"withheld", body:"withheld", source:"withheld", target:"withheld" }
+      }, at, "erased contact copy");
+      for (const outcome of tables.results.list().filter(row => row.actionId === packet.id)) {
+        tables.results.put(outcome.id, { ...outcome, evidence:"withheld" }, at, "erased attribution evidence");
+      }
     }
   }
 
@@ -384,13 +410,32 @@ module impl {
           }
           case "forget": {
             const { id: contactId } = parse(key, value);
-            const contact = tables.contacts.get(contactId);
-            const related = tables.actions.list().filter(row => row.packet.contactId === contactId);
-            const remaining = this.store.collection("workspace", "product", productRecord).list().flatMap(({ brief: { id: other } }) =>
-              sameRecipient(this.tables(other), contact.profiles).filter(row => other !== productId || row.id !== contactId)
-                .map(row => ({ productId: other, contactId: row.id })));
+            const network = tables.contacts.find(contactId) ? undefined : networkProfiles(this, productId, contactId);
+            const profiles = network ?? tables.contacts.get(contactId).profiles;
+            const remaining = this.store.collection("workspace", "product", productRecord).list().flatMap(({ brief: { id: other } }) => [
+              ...sameRecipient(this.tables(other), profiles).filter(row => network || other !== productId || row.id !== contactId)
+                .map(row => ({ productId: other, contactId: row.id })),
+              ...networkContacts(this, other, profiles).filter(row => !network || other !== productId || row.id !== contactId)
+                .map(row => ({ productId: other, contactId: row.id, network: true }))]);
+            const result = { erased: true, ...(remaining.length ? { remaining } : {}) };
+            const keys = linkedKeys(tables, profiles);
+            const related = tables.actions.list().filter(({ erased, packet }) => packet.contactId ? packet.contactId === contactId :
+              !erased && [...linkedKeys(tables, metaReplyRoute(productId, packet.id))].some(route => keys.has(route)));
             requireThat(!related.some(reserved), "Reconcile pending actions before erasing");
-            forgetPipelineContact(this.store, tables, productId, contact, new Set(related.map(row => row.packet.id)), at);
+            const actionIds = new Set(related.map(row => row.packet.id));
+            if (network) {
+              block(tables, network, at, "erased");
+              forgetEventAttributions(this, productId, contactId, actionIds, at);
+              forgetCuaRecords(this, productId, actionIds, at);
+              forgetMetaTriage(this, productId, { id: contactId, profiles: network }, actionIds, at);
+              forgetActions(tables, productId, contactId, related, at);
+              forgetNetworkContact(this, productId, contactId, at);
+              forgetInstantReplies(tables, at);
+              this.purge(at);
+              return result;
+            }
+            const contact = tables.contacts.get(contactId);
+            forgetPipelineContact(this.store, tables, productId, contact, actionIds, at);
             block(tables, contact.profiles, at, "erased");
             forgetCommunity(this,productId,contactId,at);
             forgetSocialTriage(this,productId,contactId,at);
@@ -407,6 +452,9 @@ module impl {
             forgetInquiries(this, productId, contactId, at);
             // spec/engine/index.md, "Distinguish a booking from a completed conversation"
             forgetMeetings(this, productId, contactId, at);
+            forgetEventAttributions(this, productId, contactId, actionIds, at);
+            forgetCuaRecords(this, productId, actionIds, at);
+            forgetMetaTriage(this, productId, contact, actionIds, at);
             // spec/engine/index.md, "Track candidates independently under a watched mandate"
             forgetCandidates(this, productId, contactId, at);
             const targets = new Set(Object.values(contact.profiles).map(v => canonical("email",v)));
@@ -416,28 +464,13 @@ module impl {
               if (allowlist.length !== account.mail.allowlist.length) tables.accounts.put(account.id,
                 { ...account, mail:{...account.mail, allowlist} },at,"forgotten recipient removed");
             }
-            for (const action of related) {
-              const { packet } = action;
-              forgetUnsubscribe(tables, packet, at);
-              if (tables.mail.find(packet.id)) tables.mail.erase(packet.id, at);
-              const erased = "withheld-" + fingerprint(contactId);
-              tables.actions.put(packet.id, { state:action.state, fingerprint:action.fingerprint, created:action.created, erased:true,
-                ...(action.reservedAt ? { reservedAt:action.reservedAt } : {}), ...(action.verifiedAt ? { verifiedAt:action.verifiedAt } : {}),
-                ...(action.receipt ? { receiptHash:fingerprint(action.receipt) } : {}),
-                packet:{ id:packet.id, accountId:packet.accountId, productId, accountHash:packet.accountHash, campaign:packet.campaign,
-                  ...(packet.kind === "reply" && packet.parent ? {parent:packet.parent} : {}),
-                  ...erasedEmployerHistory(packet, employer),
-                  channel:packet.channel, kind:packet.kind, sender:"withheld", body:"withheld", source:"withheld", contactId:erased, target:"withheld" }
-              }, at, "erased contact copy");
-              for (const outcome of tables.results.list().filter(row => row.actionId === packet.id)) {
-                tables.results.put(outcome.id, { ...outcome, evidence:"withheld" }, at, "erased attribution evidence");
-              }
-            }
+            forgetActions(tables, productId, contactId, related, at, employer);
             forgetQualifications(tables, contactId, at);
             if (tables.permissions.find(contactId)) tables.permissions.erase(contactId,at);
             tables.contacts.erase(contactId, at);
+            forgetInstantReplies(tables, at);
             this.purge(at, { productId, segment: contact.segment });
-            return { erased: true, ...(remaining.length ? { remaining } : {}) };
+            return result;
           }
           // spec/engine/index.md, "Story: Advance an opportunity"
           // spec/engine/index.md, "Preview qualification without changing the opportunity"

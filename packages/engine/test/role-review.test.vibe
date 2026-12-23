@@ -253,6 +253,21 @@ module t {
     expect(JSON.stringify(w.store.db.prepare("SELECT data FROM events").all())).not.toContain("Kotlin coroutines");
   }, 60_000);
 
+  // spec/engine/index.md, "A board watch compares only complete readings"
+  it("matches a skill named like a web address and still drops the line of a real one", async () => {
+    const control = createEmulatorControlClient(server.origin);
+    const scans = [["ASP.NET", "Experience with ASP.NET Core and SQL Server", 1], ["Socket.IO", "Experience with Node and Socket.IO.", 1],
+      ["ASP.NET", "Experience with C#/ASP.NET and SQL Server", 1], ["ASP.NET", "Experience with ASP.NET/C# required", 1],
+      ["ASP.NET", "Experience with ASP.NET-based services", 1], ["Socket.IO", "Experience with Node.js/Socket.IO", 1],
+      ["SQL Server", "Experience with SQL Server from asp.net/learn today", 0], ["SQL Server", "Experience with SQL Server, see learn.asp.net/mvc today", 0],
+      ["SQL Server", "Experience with SQL Server from asp.net-tools.com today", 0], ["SQL Server", "Experience with SQL Server and example.dev/socket.io tools", 0],
+      ["SQL Server", "Experience with SQL Server from learn.asp.net today", 0], ["SQL Server", "Experience with SQL Server and example.com tools", 0]] as const;
+    for (const [index, [skill, line, openings]] of scans.entries()) {
+      await control.armFault({ path, status: 200, body: { jobs: [{ ...job, content: "<h3>Requirements</h3><p>" + line + "</p>" }], meta: { total: 1 } } });
+      expect(await jobWatch(w, product, { ...scan, id: "dotted-" + index, skills: [skill] })).toMatchObject({ summary: { current: 1, openings } });
+    }
+  }, 60_000);
+
   it("separates board regions and checks location independently of remote work", async () => {
     await jobWatch(w, product, file("packages/engine/fixtures/motions/watch-eu.json"));
     const result = await roleReview(w, product, several);

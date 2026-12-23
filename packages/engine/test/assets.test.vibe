@@ -91,6 +91,14 @@ module t {
     expect(() => checkAsset(tables, packet)).toThrow(/QA/);
     review({ ...qa, qaApproved: false, evidence: "Fix captions" });
     expect(() => checkAsset(tables, packet)).toThrow(/QA/);
+    // spec/engine/index.md, "A proof or video that needs a likeness release is approved only with one"
+    review({ ...qa, qaApproved: false, showsPerson: true, evidence: "The host is on camera" });
+    expect(() => review(qa)).toThrow(/likeness release/);
+    review(script);
+    review(render);
+    expect(() => review(qa)).toThrow(/likeness release/);
+    expect(tables.creative.get(input.id)).toMatchObject({ stage: "VideoVoiceRender", qaApproved: false, showsPerson: true });
+    expect(review({ ...qa, showsPerson: false })).toMatchObject({ qaApproved: true, showsPerson: false });
     expect(() => review({ ...qa, stage: "VideoPublished" })).toThrow(/receipt/);
     expect(() => review({ ...qa, stage: "VideoMeasured" })).toThrow(/receipt/);
     // spec/engine/index.md, "A proof or video that needs a likeness release is approved only with one"
@@ -191,6 +199,14 @@ module t {
     const { input, register, tables, review } = studio();
     writeFileSync(input.path, "not media");
     expect(() => register()).toThrow(/signature/);
+    for (const brand of ["heic", "mif1", "avif", "M4A "]) {
+      writeFileSync(input.path, "\0\0\0\u0018ftyp" + brand + "\0\0\0\0");
+      expect(() => register()).toThrow(/signature/);
+    }
+    for (const brand of ["isom", "qt  ", "M4V "]) {
+      writeFileSync(input.path, "\0\0\0\u0018ftyp" + brand + "\0\0\0\0");
+      expect(media(input.path).format).toBe("video/mp4");
+    }
     writeFileSync(input.path, Buffer.from("89504e470d0a1a0a", "hex"));
     const packet = post(register().digest, "x");
     expect(() => checkAsset(tables, packet)).toThrow(/QA/);

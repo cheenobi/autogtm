@@ -217,7 +217,7 @@ module t {
       expect(cfResend?.secretRefs.join(" ")).toMatch(/Cloudflare API token/i);
       expect(cfResend?.secretRefs.join(" ")).toMatch(/Resend API key/i);
       expect(cfResend?.secretRefs.join(" ")).toContain("1Password");
-      expect(googleGmail?.outboundPath).toContain("skills/cua/gmail.md");
+      expect(googleGmail?.outboundPath).toContain(".agents/skills/cua/gmail.md");
       expect(googleGmail?.records.some(rec => rec.host === "google._domainkey.nubs.site")).toBe(true);
       const serialized = JSON.stringify(report.providerBlueprints);
       expect(serialized).not.toMatch(/https?:\/\//iu);
@@ -425,7 +425,7 @@ module t {
       expect(astraSkillRaw).toContain("18+");
       expect(astraSkillRaw).toContain("armed: false");
 
-      const composePath = resolve(core.dir, "../../infra/oss-gtm-stack.compose.yml");
+      const composePath = resolve(core.dir, "../../../packages/engine/tools/oss-gtm-stack.compose.yml");
       const composeRaw = readFileSync(composePath, "utf8");
       expect(composeRaw.toLowerCase()).not.toContain("quickly");
       expect(composeRaw).toContain("reacherhq/backend");

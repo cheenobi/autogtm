@@ -17,6 +17,7 @@ module t {
   import { nextActionCommand, recordOutcomeCommand } from "../src/cua-next-action.vibe";
   import { ALL_CUA_PLATFORMS, EXTENDED_CUA_PLATFORMS, loadAllExtendedCuaSkills, loadCuaSkill } from "../src/cua-runner.vibe";
   import { Workspace } from "../src/engine.vibe";
+  import { eventsBridgeCommand } from "../src/events-bridge.vibe";
   import { GOJIBERRY_MCP_TOOLS, serveGojiberryMcp } from "../src/gojiberry-mcp.vibe";
   import { signalsCommand } from "../src/gojiberry-signals.vibe";
   import { fingerprint } from "../src/ledger.vibe";
@@ -96,6 +97,17 @@ module t {
       if (luma.op === "scan-luma") {
         expect(luma.scanned).toBeGreaterThanOrEqual(2);
         expect(luma.items.every(item => item.kind === "luma_event")).toBe(true);
+      }
+      const events = [["bay", "San Francisco"], ["angels", "Los Angeles"], ["texas", "Dallas"], ["cove", "La Jolla"], ["york", "New York"],
+        ["buffalo", "Buffalo, New York"], ["astoria", "Astoria", "25-19 24th Ave, Astoria, NY 11102"]].map(([slug, city, address]) => ({
+        provider: "luma", title: "Founder " + slug, url: "https://lu.ma/" + slug, startAt: "2027-05-01T18:00:00Z", city,
+        ...(address ? { address } : {}), organizer: "Host " + slug, attendanceMode: "in-person",
+      }));
+      await eventsBridgeCommand(w, "alpha-phone", { op: "import", events });
+      for (const [city, hosts] of [["SF", ["Host bay"]], ["LA", ["Host angels"]], ["NYC", ["Host astoria", "Host york"]], ["Berlin", []]] as const) {
+        const scan = signalsCommand(w, "alpha-phone", { op: "scan-luma", city });
+        if (scan.op !== "scan-luma") throw new Error("Expected scanned Luma events");
+        expect(scan.items.map(item => item.company).sort(), city).toEqual(hosts);
       }
     });
 
@@ -463,7 +475,7 @@ module t {
         expect(nextData.available).toBe(true);
         expect(nextData.packet.platform).toBe("gmail");
         expect(nextData.packet.actionType).toBe("cold_email_draft");
-        expect(nextData.packet.skillPath).toBe("skills/cua/gmail.md");
+        expect(nextData.packet.skillPath).toBe(".agents/skills/cua/gmail.md");
         expect(nextData.packet.stopBeforeButton).toBe("Send");
         expect(nextData.packet.copySha256).toMatch(/^[a-f0-9]{64}$/u);
 
@@ -561,7 +573,7 @@ module t {
         expect(skill.safetyGates.neverBypassSecurity).toBe(true);
         expect(skill.aiDisclosureRequired).toBe(true);
       }
-      expect(existsSync(join(extended.dir, "AUTOGTM_AGENT_SKILL.md"))).toBe(true);
+      expect(existsSync(join(extended.dir, "SKILL.md"))).toBe(true);
 
       const { w } = makeWorkspace();
       await projectsCommand(w, { op: "seed-v2" });

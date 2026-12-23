@@ -126,7 +126,7 @@ module impl {
 
   // spec/engine/index.md, "Paid intake pauses under queue pressure"
   export function queuePressure(tables: Tables, product: Action[], at: number): boolean {
-    const backlog = product.filter(item => item.state.phase === "Draft");
+    const backlog = product.filter(item => !item.erased && item.state.phase === "Draft");
     return queuePressurePaused(restrictedLine(tables), backlog.filter(item => item.created < at - day).length,
       backlog.length, 100, product.filter(reserved).length, 20);
   }

@@ -3,7 +3,7 @@
 module impl {
   import { Schema as S } from "effect";
   import { eventDisposition, eventPrice, eventWindow } from "../gen/engine.ts";
-  import { direct, directoryData, inspectDirectory, precise, safeText, suppressed, terms, words } from "./company-scout.vibe";
+  import { direct, directoryData, excludedBy, inspectDirectory, precise, safeText, suppressed, terms, words } from "./company-scout.vibe";
   import { day, excluded } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
@@ -32,6 +32,8 @@ module impl {
   const eventTypes = new Set(["Event", "BusinessEvent", "EducationEvent", "ExhibitionEvent", "Festival", "Hackathon",
     "MusicEvent", "PublicationEvent", "SaleEvent", "SocialEvent", "SportsEvent", "TheaterEvent", "VisualArtsEvent"]);
   const restricted = /\b(?:invite only|invitation only|by invitation|private event|members only|sold out|cancelled|canceled|postponed|registration (?:is )?closed|no longer available|attendee list|guest list)\b/u;
+  const guarded = /(?:^|[_-])(?:private|members?|attendees?|invite|profiles?|payment|checkout|directory-of-people|staff|staffers?|employees?|person|personal|individuals?|users?|bios?|resumes?|cv|contact|dms?|redir|redirects?|redirector|clicks?|tracking|utm|pixel|ref|referral|affiliates?)(?:$|[._-])/iu;
+  const roomLink = /^(?=(?:.*[_-])?(?:join|chat|booking)(?:$|[._-]))(?:.*[_-])?(?:meetings?|rooms?|calls?)(?:$|[._-])/iu;
 
   function calendarLink(raw: unknown, source?: URL) {
     if (typeof raw !== "string" || raw.length > 320 || /[?#\\@%]|\.\.|^\/\//u.test(raw)) return;
@@ -48,7 +50,11 @@ module impl {
     const path = url.pathname.replace(/\b\d{4}-\d\d-\d\d\b/gu, "date")
       .replace(/(?:^|\/)\d{4}\/\d\d\/\d\d\b/gu, "/date");
     const checked = tickets || meetup ? path.replace(/\d{7,20}\/?$/u, "id") : path;
-    return direct(url.origin + checked, false) ? url : undefined;
+    const parts = checked.split("/");
+    const at = meetup ? 1 : parts.findLastIndex(part => !/^(?:date|\d*)$/u.test(part));
+    const slug = parts[at] ?? "";
+    if (/^(?=.*[_-])[\w-]+(?:\.html?)?$/u.test(slug) && !guarded.test(slug) && !roomLink.test(slug) && safeText(slug.replace(/\.html?$/u, ""))) parts[at] = "event";
+    return direct(url.origin + parts.join("/"), false) ? url : undefined;
   }
 
   function date(value: unknown) {
@@ -185,7 +191,7 @@ module impl {
   function report(tables: Tables, productId: string, input: Input, source: URL, scripts: string[], seen: number) {
     const { days = 90, markets = [], ceiling, limit = 20 } = input;
     const { brief } = tables.products.get(productId);
-    const exclusions = [...(brief.exclusions ?? []), ...(input.exclusions ?? [])].map(words).filter(term => term.length > 2);
+    const exclusions = [...(brief.exclusions ?? []), ...(input.exclusions ?? [])].filter(term => words(term).length > 2);
     const rows = entries(scripts);
     const held = new Set<string>(), invalid = new Set<string>();
     const { root, connect } = occurrences();
@@ -235,7 +241,7 @@ module impl {
         list(item["@type"]).some(type => schema(type) === "Organization") ? [item.name] : []).sort();
       const evidence = [name, description, ...location.areas, ...organizations, url.hostname].map(words);
       const blocked = suppressed(tables, url) || excluded(tables, productId, { name, company: organizations[0] ?? "", domain: url.hostname, profiles: {} })
-        || exclusions.some(term => evidence.some(text => text.includes(term))) || evidence.some(text => restricted.test(text));
+        || exclusions.some(term => [name, description].some(text => excludedBy(text, term)) || evidence.slice(2).some(text => text.includes(words(term)))) || evidence.some(text => restricted.test(text));
       if (blocked || unavailable || locations.length > 8 || meeting || privateDetails(row, name, location.areas, url, source)) {
         held.add(key);
         return;

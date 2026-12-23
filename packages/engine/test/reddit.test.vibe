@@ -251,6 +251,8 @@ module t {
     expect(visited).toHaveLength(2);
     expect(result.signals.map(s => s.fullname)).toEqual(["t3_post1", "t3_post3"]);
     expect(result.signals[0].matchedTerms).toEqual(["founder", "meetup"]);
+    const tagged = await scanSubredditSignals({ subreddit: "nyc", limit: 10, maxPages: 4, terms: ["founder_meetup", "founder_lunch"] }, transport);
+    expect(tagged.signals).toMatchObject([{ fullname: "t3_post1", matchedTerms: ["founder_meetup"] }]);
   });
 
   // spec/engine/index.md, "Story: Publish social posts"
@@ -305,6 +307,53 @@ module t {
       if (submitted.op !== "submit") throw new Error("Expected submit result");
       expect(submitted.action.state.phase).toBe("Confirmed");
       expect(submitted.outcome.receipt).toMatch(/^t3_/u);
+
+      // spec/engine/index.md, "A post publishes only when approved, authorized, healthy, due and unpaused"
+      setEnv("AUTOGTM_SOCIAL_REDDIT_TOKEN", "reddit-oauth-token-example-12345");
+      setEnv("AUTOGTM_SOCIAL_REDDIT_USER_AGENT", undefined);
+      const sent: Record<string, string>[] = [];
+      const transport: RedditHttpTransport = async request => {
+        sent.push(Object.fromEntries(new URLSearchParams(request.body)));
+        const postId = "abc" + String(1000 + sent.length);
+        return { status: 200, headers: {}, body: JSON.stringify({ json: { errors: [], data: {
+          name: "t3_" + postId, id: postId, url: "https://www.reddit.com/r/SideProject/comments/" + postId + "/",
+        } } }) };
+      };
+      const actions = w.tables("prod-r").actions;
+      const post = (id: string, copy: Record<string, string>) => {
+        w.run("prod-r", "draft", { id, accountId: "red-1", channel: "reddit", kind: "post", target: "r/SideProject",
+          source: "operator-brief", campaign: "reddit-launch", review: "Approved by Nubs", rights: "Original writeup", ...copy });
+        const input = { id, fingerprint: actions.get(id).fingerprint };
+        w.run("prod-r", "approve", { ...input, reviewer: "nubs" });
+        return (extra: object = {}) => redditCommand(w, "prod-r",
+          { op: "submit", ...input, approvedSubreddits: ["SideProject"], ...extra }, transport);
+      };
+      const untouched = (id: string) => {
+        expect(actions.get(id).state).toEqual({ phase: "Approved", attempts: 0 });
+        expect(sent).toEqual([]);
+      };
+      const spaced = post("red-spaced", { body: "We built a thing. \nHere is more." });
+      await expect(spaced({ url: "https://rival.example.org/never-reviewed" })).rejects.toThrow();
+      await expect(spaced({ kind: "link" })).rejects.toThrow();
+      setEnv("AUTOGTM_SOCIAL_REDDIT_USER_AGENT", "a".repeat(161));
+      await expect(spaced()).rejects.toThrow("AUTOGTM_SOCIAL_REDDIT_USER_AGENT");
+      setEnv("AUTOGTM_SOCIAL_REDDIT_USER_AGENT", undefined);
+      untouched("red-spaced");
+      await expect(post("red-image", { subject: "Show", body: "Look", imageUrl: "https://example.com/shot.png" })()).rejects.toThrow("only the approved title");
+      untouched("red-image");
+      await expect(post("red-long", { subject: "s".repeat(301), body: "Look" })()).rejects.toThrow("300 characters");
+      untouched("red-long");
+      for (const [id, copy] of [["red-key", { body: "Try sk-learn-contrib today" }], ["red-bidi", { subject: "Show \u202eus", body: "Look" }]] as const) {
+        await expect(post(id, copy)()).rejects.toThrow("secrets or bidi");
+        untouched(id);
+      }
+      expect(await spaced()).toMatchObject({ outcome: { state: "confirmed" }, action: { state: { phase: "Confirmed" } } });
+      expect(await post("red-cut", { body: "x".repeat(299) + " more words here" })()).toMatchObject({ action: { state: { phase: "Confirmed" } } });
+      expect(sent).toMatchObject([
+        { kind: "self", title: "We built a thing.", text: "We built a thing. \nHere is more." },
+        { kind: "self", title: "x".repeat(299) },
+      ]);
+      expect(sent[0]).not.toHaveProperty("url");
 
       const metrics = await redditCommand(w, "prod-r", { op: "metrics", id: "red-post-1" });
       if (metrics.op !== "metrics") throw new Error("Expected metrics result");

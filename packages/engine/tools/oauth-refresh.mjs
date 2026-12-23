@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-/**
- * Local OAuth / ATProto session status & token-refresh helper for AutoGTM.
- *
- * Security invariants:
- * - Reads credentials ONLY from process.env; NEVER writes tokens to git, disk, or SQLite.
- * - Prints refreshed tokens ONLY to stdout (for `eval "$(node scripts/oauth-refresh.mjs refresh ... --format shell)"`).
- * - Supports `--dry-run` (0 network calls, redacted request plan) and `status` (0 network calls).
- */
-
 import { Buffer } from "node:buffer";
 import process from "node:process";
 import { URL, URLSearchParams, pathToFileURL } from "node:url";
@@ -114,7 +105,7 @@ export function inspectToken(token, nowMs = Date.now()) {
         }
       }
     } catch {
-      // Fall through to opaque token.
+      return { state: "opaque", format: "opaque", issuedAt: null, expiresAt: null, remainingSeconds: null };
     }
   }
   return { state: "opaque", format: "opaque", issuedAt: null, expiresAt: null, remainingSeconds: null };
@@ -426,8 +417,12 @@ async function main(argv) {
         "AutoGTM Local OAuth / Session Helper (zero disk/SQLite secret persistence)",
         "",
         "Usage:",
-        "  node scripts/oauth-refresh.mjs status [provider]",
-        "  node scripts/oauth-refresh.mjs refresh <provider> [--format shell|json] [--dry-run]",
+        "  node packages/engine/tools/oauth-refresh.mjs status [provider]",
+        "  node packages/engine/tools/oauth-refresh.mjs refresh <provider> [--format shell|json] [--dry-run]",
+        "",
+        "Credentials come only from the environment. Refreshed tokens go only to stdout.",
+        "status and --dry-run make no network calls.",
+        'Load a token with eval "$(node packages/engine/tools/oauth-refresh.mjs refresh <provider> --format shell)"',
         "",
         "Providers: gmail, youtube, x, bluesky, instagram, facebook, threads, linkedin, tiktok, pinterest",
       ].join("\n") + "\n",

@@ -12,19 +12,23 @@ module impl {
   import { Schema as S } from "effect";
   import { checkAsset, media as inspectMedia } from "./assets.vibe";
   import { active, invalidateDevice } from "./authority.vibe";
-  import { checkPermission, isSuppressed } from "./contacts.vibe";
   import {
+    checkCommentTarget,
+    checkRelease,
     cuaHandoffCommand,
+    directKind,
+    existingItemKind,
+    platformUrl,
     type CuaHandoffPacket,
     type CuaMediaAttachment,
     type CuaSafetyGates,
     type CuaSurface,
   } from "./cua-handoff.vibe";
-  import { metaReplyRoute, reserve, settle } from "./dispatch.vibe";
+  import { reserve, settle } from "./dispatch.vibe";
   import type { Workspace } from "./engine.vibe";
   import { decode, fingerprint, parse, requireThat, sha256Hex } from "./ledger.vibe";
+  import { gtmCommand } from "./project.vibe";
   import { amount, id, label, text, type Action, type Tables } from "./records.vibe";
-  import { publicUrl } from "./research.vibe";
   import { MAX_VIDEO_BYTES } from "./video-generate.vibe";
 
   export const CUA_PLATFORMS = ["x", "instagram", "tiktok", "linkedin", "partiful", "reddit"] as const;
@@ -500,7 +504,7 @@ module impl {
   }
 
   function validateHttpsHost(rawUrl: string, allowedHosts: readonly string[], context: string): string {
-    const parsed = publicUrl(rawUrl.trim());
+    const parsed = platformUrl(rawUrl);
     requireThat(parsed && parsed.protocol === "https:", context + " must be a clean public HTTPS URL");
     requireThat(hostMatches(parsed.hostname, allowedHosts), context + " host " + parsed.hostname + " is not allowed by CUA skill");
     return parsed.href;
@@ -591,7 +595,7 @@ module impl {
   function loadAllFromDir(defaultDir: string, options?: CuaRunnerOptions) {
     const dir = resolveSkillsDir(defaultDir, options);
     const readmePath = join(dir, "README.md");
-    requireThat(existsSync(readmePath), "Missing skills/cua/README.md");
+    requireThat(existsSync(readmePath), "Missing .agents/skills/cua/README.md");
     const readmeRaw = verifyRegularSkillFile(readmePath);
     const readmeSha256 = createHash("sha256").update(readmeRaw, "utf8").digest("hex");
     const skills = CUA_PLATFORMS.map(platform => loadSkillFromDir(defaultDir, platform, options));
@@ -601,7 +605,7 @@ module impl {
   function loadAllExtendedFromDir(defaultDir: string, options?: CuaRunnerOptions) {
     const dir = resolveSkillsDir(defaultDir, options);
     const readmePath = join(dir, "README.md");
-    requireThat(existsSync(readmePath), "Missing skills/cua/README.md");
+    requireThat(existsSync(readmePath), "Missing .agents/skills/cua/README.md");
     const readmeRaw = verifyRegularSkillFile(readmePath);
     const readmeSha256 = createHash("sha256").update(readmeRaw, "utf8").digest("hex");
     const skills = ALL_CUA_PLATFORMS.map(platform => loadSkillFromDir(defaultDir, platform, options));
@@ -1051,23 +1055,8 @@ module impl {
   }
 
   function checkSafetyFences(tables: Tables, productId: string, row: Action, at: number) {
+    checkRelease(tables, productId, row, at);
     const { packet } = row;
-    requireThat(active(tables, productId), "Global STOP, lockdown or product pause blocks CUA runner");
-    requireThat(!tables.suppressed.find(fingerprint("global:stop")), "Global STOP marker blocks CUA runner");
-    const account = tables.accounts.get(packet.accountId);
-    requireThat(!account.takeover && !account.suspended,
-      "Account is held in takeover or suspended; resolve challenge before CUA execution");
-    requireThat(
-      !isSuppressed(tables, { [packet.channel]: packet.target, ...metaReplyRoute(productId, packet.id) }) &&
-        !isSuppressed(tables, { [packet.channel]: "*" }),
-      "Channel or target is suppressed; CUA runner blocked",
-    );
-    if (packet.contactId) {
-      const contact = tables.contacts.get(packet.contactId);
-      requireThat(!contact.minor && !contact.banned && !isSuppressed(tables, contact.profiles),
-        "Recipient contact is minor, banned or suppressed; CUA runner blocked");
-      checkPermission(tables, productId, contact, packet.channel, packet.campaign, at, packet);
-    }
     requireThat(!unsafeCopy.test(packet.body) && (!packet.subject || !unsafeCopy.test(packet.subject)),
       "Unsafe secret or bidi control characters detected in copy");
   }
@@ -1082,13 +1071,14 @@ module impl {
     requireThat(packet.actionId === row.packet.id && packet.sender === row.packet.sender &&
       packet.channel === row.packet.channel && packet.kind === row.packet.kind && packet.target === row.packet.target,
     "CUA sender, channel, kind or target differs from the approved action");
-    const destination = publicUrl(row.packet.target);
-    if (destination && (packet.surface === "browser" || packet.targetUrl)) {
+    const destination = platformUrl(row.packet.target);
+    const toPerson = directKind(packet.kind) || (packet.kind === "comment" && !!row.packet.contactId);
+    if (destination && !toPerson && (packet.surface === "browser" || packet.targetUrl)) {
       requireThat(packet.targetUrl === destination.href, "CUA destination differs from the approved target");
     }
     if (packet.channel === "reddit" && packet.kind === "post" && !destination) {
       const subreddit = packet.target.replace(/^\/?r\//iu, "").toLowerCase();
-      const path = packet.targetUrl && publicUrl(packet.targetUrl)?.pathname.toLowerCase().replace(/\/$/u, "");
+      const path = packet.targetUrl && platformUrl(packet.targetUrl)?.pathname.toLowerCase().replace(/\/$/u, "");
       requireThat(path === "/r/" + subreddit + "/submit", "Reddit destination must match the approved subreddit target");
     }
     const expectedSubject = row.packet.subject ?? null;
@@ -1108,6 +1098,18 @@ module impl {
     return workspace.store.collection(productId, "cua-run", cuaRunSchema);
   }
 
+  // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+  export function forgetCuaRecords(workspace: Workspace, productId: string, actionIds: ReadonlySet<string>, at: number) {
+    const receipts = workspace.store.collection(productId, "cua-receipt", cuaReceiptSchema);
+    for (const actionId of actionIds) if (receipts.find(actionId)) receipts.erase(actionId, at);
+    const runs = runCollection(workspace, productId);
+    for (const run of runs.list()) {
+      if (!actionIds.has(run.actionId)) continue;
+      const { postUrl: _postUrl, receipt: _receipt, reason: _reason, notes: _notes, ...kept } = run;
+      runs.put(run.id, { ...kept, evidence: "withheld" }, at, "erased contact evidence");
+    }
+  }
+
   function evaluatePacing(
     workspace: Workspace,
     tables: Tables,
@@ -1118,24 +1120,30 @@ module impl {
   ): CuaPacingSnapshot {
     const runs = runCollection(workspace, productId).list()
       .filter(item => item.platform === skill.platform && item.state === "completed");
-    const otherReserved = tables.actions.list().filter(item => {
-      if (item.packet.id === currentActionId || item.state.phase !== "Reserved" || item.erased) return false;
+    const onPlatform = tables.actions.list().filter(item => {
       try {
         return resolveCuaPlatform(item.packet.channel, item.packet.link ?? null, item.packet.target) === skill.platform;
       } catch {
         return false;
       }
     });
-    const hourlyRuns = runs.filter(item => at - item.recordedAt < HOUR_MS);
-    const dailyRuns = runs.filter(item => at - item.recordedAt < DAY_MS);
+    const otherReserved = onPlatform.filter(item =>
+      item.packet.id !== currentActionId && item.state.phase === "Reserved" && !item.erased);
+    const recorded = new Set(runs.map(item => item.actionId));
+    const completed = [...runs.map(item => item.recordedAt), ...onPlatform
+      .filter(item => item.state.phase === "Confirmed" && !recorded.has(item.packet.id) && !item.packet.provider &&
+        !item.packet.community && item.packet.kind !== "research" && item.packet.kind !== "record")
+      .map(item => item.verifiedAt ?? item.reservedAt ?? item.created)];
+    const hourlyRuns = completed.filter(time => at - time < HOUR_MS);
+    const dailyRuns = completed.filter(time => at - time < DAY_MS);
     const hourlyUsed = hourlyRuns.length + otherReserved.length;
     const dailyUsed = dailyRuns.length + otherReserved.length;
-    const lastCompletedAt = runs.length > 0 ? Math.max(...runs.map(item => item.recordedAt)) : null;
+    const lastCompletedAt = completed.length > 0 ? Math.max(...completed) : null;
     const spacingReadyAt = lastCompletedAt === null ? at : lastCompletedAt + skill.minIntervalSeconds * 1000;
     const hourlyReadyAt = hourlyUsed >= skill.hourlyLimit && hourlyRuns.length > 0
-      ? Math.min(...hourlyRuns.map(item => item.recordedAt)) + HOUR_MS : at;
+      ? Math.min(...hourlyRuns) + HOUR_MS : at;
     const dailyReadyAt = dailyUsed >= skill.dailyLimit && dailyRuns.length > 0
-      ? Math.min(...dailyRuns.map(item => item.recordedAt)) + DAY_MS : at;
+      ? Math.min(...dailyRuns) + DAY_MS : at;
     const nextAllowedAt = Math.max(at, spacingReadyAt, hourlyReadyAt, dailyReadyAt);
     const allowed = hourlyUsed < skill.hourlyLimit && dailyUsed < skill.dailyLimit && at >= spacingReadyAt;
     return {
@@ -1307,16 +1315,21 @@ module impl {
     const platform = expectedPlatform;
     const skill = loadSkillFromDir(defaultDir, platform, options);
     requireThat(skill.surfaces.includes(packet.surface),
-      "Surface " + packet.surface + " is not permitted by skills/cua/" + platform + ".md");
+      "Surface " + packet.surface + " is not permitted by .agents/skills/cua/" + platform + ".md");
     const driver = skill.driverBySurface[packet.surface] ?? parseDriverForSurface(packet.surface);
     let targetUrl = packet.targetUrl;
     if (targetUrl) validateHttpsHost(targetUrl, skill.allowedHosts, "CUA targetUrl");
-    if (packet.surface === "browser" && packet.kind === "message") {
+    if (directKind(packet.kind) && (packet.surface === "browser" || targetUrl)) {
       const inbox = skill.targetUrls.inbox;
-      requireThat(inbox && (targetUrl === inbox || targetUrl === skill.targetUrls.post),
+      requireThat(inbox && (targetUrl === inbox || targetUrl === skill.targetUrls.post || targetUrl === platformUrl(packet.target)?.href),
         "CUA message destination must be the platform inbox");
       targetUrl = inbox;
-    } else if (packet.kind === "post" && packet.channel !== "reddit" && !publicUrl(packet.target) &&
+    } else if (existingItemKind(packet.kind) && (packet.surface === "browser" || targetUrl)) {
+      checkCommentTarget(row.packet, targetUrl);
+      requireThat(targetUrl, "Provide the targetUrl of the item for this " + packet.kind);
+      requireThat(targetUrl !== skill.targetUrls.post && !new URL(targetUrl).pathname.replace(/\/$/u, "").endsWith("/submit"),
+        "Provide the targetUrl of the item for this " + packet.kind + ", not the public composer");
+    } else if (packet.kind === "post" && packet.channel !== "reddit" && !platformUrl(packet.target) &&
       (packet.surface === "browser" || targetUrl)) {
       requireThat(targetUrl === skill.targetUrls.post, "CUA destination must be the platform composer");
     }
@@ -1362,7 +1375,7 @@ module impl {
       driver,
       ...(browserProfile ? { profileId: browserProfile.profileId, observedAccounts: ["<SIGNED_IN_HANDLE>"] } : {}),
       state: "completed",
-      ...(packet.surface === "browser" ? { postUrl: "<LIVE_POST_URL>" } : { receipt: "<NATIVE_RECEIPT>" }),
+      ...(packet.surface === "browser" && !directKind(packet.kind) ? { postUrl: "<LIVE_POST_URL>" } : { receipt: "<NATIVE_RECEIPT>" }),
       reviewer: "<OPERATOR_NAME>",
     };
     const base = {
@@ -1408,7 +1421,7 @@ module impl {
         unexpectedDialog: "paused_dialog" as const,
       },
       steps,
-      settleCommandHint: "pnpm gtm cua-runner " + productId + " " + JSON.stringify(settleHintPayload),
+      settleCommandHint: gtmCommand(workspace, "cua-runner", productId, settleHintPayload),
     };
     const planDigest = fingerprint(base);
     if (!dryRun) {
@@ -1441,18 +1454,17 @@ module impl {
     requireThat(row.state.phase === "Reserved" || row.state.phase === "Uncertain",
       "Completed CUA receipt requires a Reserved or Uncertain action");
     requireThat(input.postUrl || input.receipt, "Completed CUA outcome requires postUrl or native receipt");
-    const tiktokVideo = skill.platform === "tiktok" && input.postUrl &&
-      /^https:\/\/(?:www\.)?tiktok\.com\/@[A-Za-z0-9._]{2,24}\/video\/\d+$/u.test(input.postUrl);
-    const postUrl = input.postUrl && !tiktokVideo
-      ? validateHttpsHost(input.postUrl, skill.allowedHosts, "CUA postUrl") : input.postUrl;
+    const receiptFormat = new RegExp(skill.receiptPattern, "u");
+    const live = input.postUrl && validateHttpsHost(input.postUrl, skill.allowedHosts, "CUA postUrl");
+    const postUrl = live && !receiptFormat.test(live) ? live.replace(/\/$/u, "") : live;
     const nativeReceipt = input.receipt?.trim();
     if (nativeReceipt !== undefined) {
       requireThat(nativeReceipt.length >= 4 && !unsafeCopy.test(nativeReceipt),
         "Provide a clean native receipt without secrets or control characters");
     }
     const evidence = postUrl ?? nativeReceipt ?? "";
-    requireThat(new RegExp(skill.receiptPattern, "u").test(evidence),
-      "CUA receipt evidence does not match required format in skills/cua/" + skill.platform + ".md");
+    requireThat(receiptFormat.test(evidence),
+      "CUA receipt evidence does not match required format in .agents/skills/cua/" + skill.platform + ".md");
     const settled = settle(tables, { id: input.actionId, outcome: "confirmed", evidence, reviewer: input.reviewer }, at);
     const receiptCol = workspace.store.collection(productId, "cua-receipt", cuaReceiptSchema);
     const receipt = receiptCol.put(input.actionId, {
@@ -1535,7 +1547,7 @@ module impl {
       const platform = expectedPlatform;
       const skill = loadSkillFromDir(defaultDir, platform, options);
       requireThat(skill.surfaces.includes(input.surface),
-        "Outcome surface " + input.surface + " is not permitted by skills/cua/" + platform + ".md");
+        "Outcome surface " + input.surface + " is not permitted by .agents/skills/cua/" + platform + ".md");
       const driver = input.driver ?? skill.driverBySurface[input.surface] ?? parseDriverForSurface(input.surface);
       requireThat(driver === parseDriverForSurface(input.surface), "Driver " + driver + " does not match surface " + input.surface);
 
@@ -1660,7 +1672,7 @@ module impl {
   }
 
   export function init(baseUrl: string) {
-    const defaultDir = fileURLToPath(new URL("../../../skills/cua", baseUrl));
+    const defaultDir = fileURLToPath(new URL("../../../.agents/skills/cua", baseUrl));
     const loadCuaSkill = <P extends AnyCuaPlatform>(platform: P, options?: CuaRunnerOptions) => loadSkillFromDir(defaultDir, platform, options);
     const loadAllCuaSkills = (options?: CuaRunnerOptions) => loadAllFromDir(defaultDir, options);
     const loadAllExtendedCuaSkills = (options?: CuaRunnerOptions) => loadAllExtendedFromDir(defaultDir, options);
@@ -1704,6 +1716,7 @@ export {
   ALL_CUA_PLATFORMS,
   CUA_PLATFORMS,
   EXTENDED_CUA_PLATFORMS,
+  forgetCuaRecords,
   normalizeBrowserHandle,
   resolveCuaPlatform,
   resolveProductBrowserProfile,

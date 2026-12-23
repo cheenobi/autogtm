@@ -1,4 +1,4 @@
-import "./shared.mjs";
+import { copyRegistry } from "./shared.mjs";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { computeContractHash, loadManifest, saveManifest } from "vibestack/emulate";
@@ -7,7 +7,7 @@ import "vibelang/register";
 const { surfaces } = await import("../engine/src/browser-surfaces.vibe");
 
 const root = resolve(import.meta.dirname, "../..");
-const registry = "emulators/manifest.json";
+const registry = "packages/emulators/manifest.json";
 const manifest = loadManifest(root, registry);
 const upstream = loadManifest(root, "packages/emulators/.shared/emulators/manifest.json");
 const providers = upstream.entries.filter(entry => entry.kind === "http" && entry.service !== "thenetwork");
@@ -115,3 +115,4 @@ for (const [service, extraFiles, notes] of [
 }
 const others = manifest.entries.filter(item => !managed.has(item.baseUrlEnv) || (item.status !== "unverified" && !entries.some(entry => entry.service === item.service)));
 saveManifest(root, { ...manifest, entries: [...others, ...entries] }, registry);
+copyRegistry();

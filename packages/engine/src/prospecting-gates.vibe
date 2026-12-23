@@ -73,7 +73,7 @@ export function contactCompany(tables: Tables, contact: Contact) {
   const employer = contact.apolloOrigin?.employerDomain ?? contact.csvOrigin?.employerDomain;
   const names = tables.prospectCompanies.list().filter(row => firmName(row.name) === firmName(contact.company));
   const email = contact.profiles.email?.split("@").at(1);
-  const domain = employer ?? (email && !shared.test(email.toLowerCase()) ? email : undefined);
+  const domain = employer ?? (email && !shared.test(email.toLowerCase()) && !personalMail.test(email) ? email : undefined);
   const matches = domain ? names.filter(row => excludesEmployer(domain, row.domain)) : names;
   return matches.length === 1 ? matches[0].domain : domain && normalize(domain);
 }

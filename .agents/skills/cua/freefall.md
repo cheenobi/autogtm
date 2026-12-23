@@ -28,7 +28,7 @@ For a packet from `gtm_next_action`, use only an isolated local simulator. Stop 
 
 Check the installed version of [Freefall](https://github.com/walidboulanouar/freefall) and its documentation. Verify preview mode, field masking and the emergency stop on a disposable screen. Treat `SecureFieldMask` and `Esc×2` as unverified until tested on this installation. If any control is unavailable, keep the rehearsal text-only. Keep credentials, personal sessions and real customer information off the screen.
 
-Connect a trusted local client to [the rehearsal server](AUTOGTM_AGENT_SKILL.md) using the selected simulation ledger. Use a fresh browser profile for each project. Keep model processing and example data local.
+Connect a trusted local client to [the rehearsal server](SKILL.md) using the selected simulation ledger. Use a fresh browser profile for each project. Keep model processing and example data local.
 
 ## Supervised 5-Step Freefall x AutoGTM Runbook (STOP BEFORE SUBMIT)
 
@@ -37,7 +37,7 @@ Connect a trusted local client to [the rehearsal server](AUTOGTM_AGENT_SKILL.md)
    - For 1-pass account enrichment sweeps: call `gtm_research_account` and inspect `dossier.cuaResearchChecklist[]` items with `status: "missing"` and `suggestedDriver: "freefall"`.
 2. **Verify preflight safety & deliverability first:**
    - Use `gtm_verify_email` with `checkMx: false` for offline syntax checks. DNS queries require separate network access. Neither check establishes consent or inbox placement.
-   - Read the bound channel playbook (`skillPath`, e.g. `skills/cua/gmail.md`, `skills/cua/linkedin.md`, `skills/cua/x.md`, `skills/cua/telegram.md`, `skills/cua/imessage.md`).
+   - Read the bound channel playbook (`skillPath`, e.g. `.agents/skills/cua/gmail.md`, `.agents/skills/cua/linkedin.md`, `.agents/skills/cua/x.md`, `.agents/skills/cua/telegram.md`, `.agents/skills/cua/imessage.md`).
 3. **Execute inside isolated profile with `SecureFieldMask` ON:**
    - Launch ONLY `browserProfileId` (or dedicated native macOS app for `mac-app` / `iphone-mirroring` surfaces).
    - Fill `target`, `subject`, and `exactCopy` verbatim matching `copySha256`.

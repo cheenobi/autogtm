@@ -27,23 +27,12 @@ export function ConsoleRoot({
   initialPlaybooks,
   bootError,
 }: ConsoleRootProps) {
-  const [showDemo, setShowDemo] = useState(initialBootstrap === null);
+  const [consoleTitle, setConsoleTitle] = useState<string | null>(null);
 
-  if (showDemo || !initialBootstrap) {
+  if (!initialBootstrap) {
     return (
       <div>
-        {initialBootstrap ? (
-          <div className="flex items-center justify-between border-b border-border bg-card px-4 py-2 text-xs">
-            <span className="font-medium text-muted-foreground">Static demo showcase active (built-in fixture figures only — not your SQLite ledger)</span>
-            <button
-              type="button"
-              onClick={() => setShowDemo(false)}
-              className="rounded-md bg-primary px-3 py-1 font-semibold text-primary-foreground"
-            >
-              Return to Operator Console
-            </button>
-          </div>
-        ) : bootError ? (
+        {bootError ? (
           <div role="alert" className="border-b border-destructive bg-destructive-wash px-4 py-2 text-xs text-destructive">
             Local SQLite console unavailable ({bootError}). Falling back to built-in static demo fixtures (0 live sends).
           </div>
@@ -54,12 +43,34 @@ export function ConsoleRoot({
   }
 
   return (
-    <OperatorConsole
-      initialBootstrap={initialBootstrap}
-      initialProduct={initialProduct}
-      initialPlaybooks={initialPlaybooks}
-      client={client}
-      onShowDemo={() => setShowDemo(true)}
-    />
+    <>
+      <div hidden={consoleTitle !== null}>
+        <OperatorConsole
+          initialBootstrap={initialBootstrap}
+          initialProduct={initialProduct}
+          initialPlaybooks={initialPlaybooks}
+          client={client}
+          onShowDemo={() => setConsoleTitle(document.title)}
+        />
+      </div>
+      {consoleTitle !== null ? (
+        <div>
+          <div className="flex items-center justify-between border-b border-border bg-card px-4 py-2 text-xs">
+            <span className="font-medium text-muted-foreground">Static demo showcase active (built-in fixture figures only — not your SQLite ledger)</span>
+            <button
+              type="button"
+              onClick={() => {
+                document.title = consoleTitle;
+                setConsoleTitle(null);
+              }}
+              className="rounded-md bg-primary px-3 py-1 font-semibold text-primary-foreground"
+            >
+              Return to Operator Console
+            </button>
+          </div>
+          <App runtime={runtime} />
+        </div>
+      ) : null}
+    </>
   );
 }

@@ -396,7 +396,7 @@ function makeCleanHqFixtures() {
         copySha256: "b".repeat(64),
         mediaPath: null,
         browserProfileId: "cua-alpha-phone-gmail",
-        skillPath: "skills/cua/gmail.md",
+        skillPath: ".agents/skills/cua/gmail.md",
         stopBeforeButton: "Send",
         status: "staged_ready_for_click",
         screenshotPath: "/tmp/staged.png",
@@ -653,7 +653,7 @@ function makeCleanHqFixtures() {
         name: "Google Workspace / Personal Gmail",
         summary: "Direct Workspace DNS or Cloudflare forwarding into Personal Gmail CUA profile.",
         inboundPath: "Google Workspace MX (smtp.google.com) or Cloudflare Email Routing -> Personal Gmail",
-        outboundPath: "Personal Gmail isolated Chrome profile via skills/cua/gmail.md (STOP before Send)",
+        outboundPath: "Personal Gmail isolated Chrome profile via .agents/skills/cua/gmail.md (STOP before Send)",
         secretRefs: ["1Password · GTM Vault"],
         notes: ["Supervised staging only."],
         records: [

@@ -52,6 +52,21 @@ module t {
         { text: "https://ntwrk.party", feature: { $type: "app.bsky.richtext.facet#link", uri: "https://ntwrk.party" } },
       ]);
 
+      const read = (copy: string) => blueskyFacets(copy).map(({ index, features: [feature] }) => [
+        Buffer.from(copy, "utf8").subarray(index.byteStart, index.byteEnd).toString("utf8"), "tag" in feature ? feature.tag : feature.uri,
+      ]);
+      for (const tag of ["हिन्दी", "กรุงเทพ", "cafe\u0301", "مُحَمَّد", "a".repeat(64), "का".repeat(40)]) {
+        expect(read("New #" + tag + " today")).toEqual([["#" + tag, tag]]);
+      }
+      expect(read("Not #" + "a".repeat(65) + " or #\ufe0f\u20e3 or #1\ufe0f\u20e3")).toEqual([]);
+      for (const [copy, link] of [
+        ["https://en.wikipedia.org/wiki/Moore's_law holds", "https://en.wikipedia.org/wiki/Moore's_law"],
+        ["See “https://example.com/a” now", "https://example.com/a"],
+        ["See ‘https://example.com/a’, now", "https://example.com/a"],
+        ["See 'https://example.com/a' now", "https://example.com/a"],
+        ["https://example.com's pricing", "https://example.com"],
+      ]) expect(read(copy)).toEqual([[link, link]]);
+
       const didWeb = readPublish({ channel: "bluesky", accountId: "did:web:ntwrk.party", text: "Hello https://ntwrk.party #nyc" });
       expect(didWeb.accountId).toBe("did:web:ntwrk.party");
 

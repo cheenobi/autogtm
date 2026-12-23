@@ -6,6 +6,7 @@ module impl {
   import { isAbsolute, join, resolve } from "node:path";
   import { fileURLToPath } from "node:url";
   import { ledgerOpens } from "../gen/engine.ts";
+  import type { Workspace } from "./engine.vibe";
   import { launchKit } from "./launch-kit.vibe";
   import { requireThat } from "./ledger.vibe";
   import { defaults } from "./records.vibe";
@@ -17,7 +18,15 @@ module impl {
     return resolve(home);
   }
 
-  const quoted = (path: string) => "'" + path.replaceAll("'", "'\\''") + "'";
+  export const quoted = (path: string) => "'" + path.replaceAll("'", "'\\''") + "'";
+
+  // spec/engine/index.md, "The queue shows every application, gig and brand item waiting on the owner"
+  export const gtm = (simulated: boolean, ledger?: string | null) =>
+    "pnpm -s gtm" + (simulated ? "" : " --live") + (ledger ? " --db " + quoted(ledger) : "");
+
+  export const gtmCommand = ({ simulated, store }: Workspace, command: string, productId: string, input: unknown) =>
+    [gtm(simulated, store.db.location()), command, productId, quoted(JSON.stringify(input))].join(" ");
+
   const sameFile = (one: string, other: string) => existsSync(other) && realpathSync(one) === realpathSync(other);
 
   export function ledgerIn(checkout: URL) {
@@ -52,6 +61,6 @@ module impl {
     };
   }
 }
-import { dataHome, ledgerIn, projectInput } from impl;
-export { dataHome, ledgerIn, projectInput };
+import { dataHome, gtm, gtmCommand, ledgerIn, projectInput, quoted } from impl;
+export { dataHome, gtm, gtmCommand, ledgerIn, projectInput, quoted };
 export const ledgerFile = ledgerIn(new URL("../../../", import.meta.url));

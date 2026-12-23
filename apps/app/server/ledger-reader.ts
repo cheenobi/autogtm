@@ -477,13 +477,18 @@ export function readRegisteredMediaAsset(
   }
 }
 
-export function readActionFingerprint(dbPath: string, productId: string, actionId: string): string | null {
+export function readActionReview(
+  dbPath: string,
+  productId: string,
+  actionId: string,
+): { fingerprint: string; phase: DraftAction["phase"] } | null {
   if (!ID_PATTERN.test(productId) || !ID_PATTERN.test(actionId)) return null;
   const db = new DatabaseSync(dbPath, { readOnly: true, timeout: 5000 });
   try {
     const row = db.prepare("SELECT data FROM documents WHERE scope=? AND collection='action' AND key=?").get(productId, actionId);
     const doc = parseDocData(isRecord(row) ? row.data : undefined);
-    return doc ? optStr(doc.fingerprint) : null;
+    const fingerprint = optStr(doc?.fingerprint);
+    return fingerprint && isRecord(doc?.state) ? { fingerprint, phase: parsePhase(doc.state.phase) } : null;
   } finally {
     db.close();
   }

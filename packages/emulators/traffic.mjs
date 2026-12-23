@@ -254,7 +254,7 @@ try {
     probes, records: records.slice(baseline),
   };
   if (process.argv[2] === "--write") {
-    const output = join(import.meta.dirname, "..", ".cache", "gtm");
+    const output = join(import.meta.dirname, "../..", ".cache", "gtm");
     saveJsonAtomic(join(output, "traffic.json"), document);
     saveJsonAtomic(join(output, "app-traffic.json"), endpoints);
     saveJsonAtomic(join(output, "traffic-failures.json"), additional);

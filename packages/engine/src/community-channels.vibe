@@ -158,6 +158,13 @@ module impl {
     return undefined;
   }
 
+  function checkTarget(channel: CommunityChannel, mode: CommunityMode, target: string): string | undefined {
+    if (mode === "webhook") return undefined;
+    if (channel === "discord") return snowflakePattern.test(target) ? undefined : "Discord bot broadcasts require a numeric snowflake channelId.";
+    if (channel === "telegram") return telegramChatPattern.test(target) ? undefined : "Telegram broadcasts require a numeric chatId or @channel handle.";
+    return slackChannelPattern.test(target) ? undefined : "Slack bot broadcasts require a Slack channelId (e.g. C01234567).";
+  }
+
   async function defaultTransport(request: CommunityHttpRequest): Promise<CommunityHttpResponse> {
     const response = await fetch(request.url, {
       method: request.method,
@@ -265,21 +272,24 @@ module impl {
       if (decoded.value.content !== undefined && decoded.value.content !== body) {
         return { state: "uncertain", channel: "discord", mode, text: "Discord webhook readback content differed from approved copy. Reconcile before retrying." };
       }
-      const receipt = "discord:webhook:" + decoded.value.channel_id + ":" + decoded.value.id;
+      const { channel_id: channelId, id: messageId } = decoded.value;
+      if (snowflakePattern.test(target) && channelId !== target) {
+        return { state: "uncertain", channel: "discord", mode, messageId,
+          text: "Discord webhook posted message " + messageId + " in channel " + channelId +
+            " instead of the approved channel. Check the webhook and reconcile before any further action." };
+      }
+      const receipt = "discord:webhook:" + channelId + ":" + messageId;
       return {
         state: "confirmed",
         channel: "discord",
         mode,
         receipt,
-        messageId: decoded.value.id,
+        messageId,
         readbackVerified: true,
         text: "Discord webhook broadcast confirmed with message receipt.",
       };
     }
 
-    if (!snowflakePattern.test(target)) {
-      return { state: "rejected", channel: "discord", mode, text: "Discord bot broadcasts require a numeric snowflake channelId." };
-    }
     const token = readToken(settings, "AUTOGTM_SOCIAL_DISCORD_BOT_TOKEN", /^[!-~]{20,256}$/u);
     if (!token) {
       return { state: "takeover", channel: "discord", mode, text: "Configure AUTOGTM_SOCIAL_DISCORD_BOT_TOKEN." };
@@ -336,9 +346,6 @@ module impl {
     transport: CommunityHttpTransport,
     settings: Settings,
   ): Promise<CommunityBroadcastOutcome> {
-    if (!telegramChatPattern.test(target)) {
-      return { state: "rejected", channel: "telegram", mode: "bot", text: "Telegram broadcasts require a numeric chatId or @channel handle." };
-    }
     const token = readToken(settings, "AUTOGTM_SOCIAL_TELEGRAM_BOT_TOKEN", telegramTokenPattern);
     if (!token) {
       return { state: "takeover", channel: "telegram", mode: "bot", text: "Configure AUTOGTM_SOCIAL_TELEGRAM_BOT_TOKEN." };
@@ -420,6 +427,7 @@ module impl {
     body: string,
     transport: CommunityHttpTransport,
     settings: Settings,
+    actionId?: string,
   ): Promise<CommunityBroadcastOutcome> {
     if (mode === "webhook") {
       const webhook = readToken(settings, "AUTOGTM_SOCIAL_SLACK_WEBHOOK", slackWebhookPattern);
@@ -441,7 +449,7 @@ module impl {
       const digest = communityContentHash({ channel: "slack", target, body }).slice(0, 24);
       const receipt = reqId && /^[A-Za-z0-9_-]{4,64}$/u.test(reqId)
         ? "slack:webhook:" + reqId + ":" + digest
-        : "slack:webhook:" + digest;
+        : "slack:webhook:" + (actionId ? fingerprint([actionId, digest]).slice(0, 24) : digest);
       return {
         state: "confirmed",
         channel: "slack",
@@ -452,9 +460,6 @@ module impl {
       };
     }
 
-    if (!slackChannelPattern.test(target)) {
-      return { state: "rejected", channel: "slack", mode, text: "Slack bot broadcasts require a Slack channelId (e.g. C01234567)." };
-    }
     const token = readToken(settings, "AUTOGTM_SOCIAL_SLACK_TOKEN", slackTokenPattern);
     if (!token) {
       return { state: "takeover", channel: "slack", mode, text: "Configure AUTOGTM_SOCIAL_SLACK_TOKEN." };
@@ -518,7 +523,7 @@ module impl {
     return publish(rawInput, transport, process.env);
   }
 
-  async function publish(rawInput: unknown, transport: CommunityHttpTransport, settings: Settings): Promise<CommunityBroadcastOutcome> {
+  async function publish(rawInput: unknown, transport: CommunityHttpTransport, settings: Settings, actionId?: string): Promise<CommunityBroadcastOutcome> {
     const parsed = S.decodeUnknownOption(directInputSchema, { onExcessProperty: "error" })(rawInput);
     if (parsed._tag === "None") {
       return {
@@ -565,9 +570,9 @@ module impl {
         text: "Owner approval fingerprint does not match the exact content SHA-256.",
       };
     }
-    const copyIssue = cleanBody(input.channel, input.body);
-    if (copyIssue) {
-      return { state: "rejected", channel: input.channel, mode, text: copyIssue };
+    const issue = cleanBody(input.channel, input.body) ?? checkTarget(input.channel, mode, input.target);
+    if (issue) {
+      return { state: "rejected", channel: input.channel, mode, text: issue };
     }
     try {
       if (input.channel === "discord") {
@@ -576,7 +581,7 @@ module impl {
       if (input.channel === "telegram") {
         return await sendTelegram(input.target, input.body, transport, settings);
       }
-      return await sendSlack(mode, input.target, input.body, transport, settings);
+      return await sendSlack(mode, input.target, input.body, transport, settings, actionId);
     } catch {
       return {
         state: "uncertain",
@@ -613,8 +618,13 @@ module impl {
     requireThat(S.is(channelSchema)(packet.channel) && packet.kind === "post",
       "Community broadcast supports approved discord, telegram or slack post actions");
     const channel = packet.channel;
+    // spec/engine/index.md, "A post publishes only when approved, authorized, healthy, due and unpaused"
+    requireThat(!packet.subject && !packet.asset && !packet.imageUrl && !packet.videoUrl,
+      "Community broadcast sends only the approved message text. Post an approved title or media through a supervised handoff.");
     const settings = workspace.simulated ? simulatedSettings : process.env;
     const mode = resolveMode(channel, input.mode, settings);
+    const issue = cleanBody(channel, packet.body) ?? checkTarget(channel, mode, packet.target);
+    requireThat(!issue, issue ?? "Invalid message.");
     requireThat(!isGloballyStoppedOrSuppressed(tables, channel, packet.target),
       "Global STOP or channel suppression blocks this community broadcast");
     const expectedContentHash = communityContentHash({ channel, target: packet.target, body: packet.body });
@@ -644,7 +654,7 @@ module impl {
         stopped: false,
         suppressed: false,
         verifyReadback: input.verifyReadback ?? (channel === "discord" && mode === "bot"),
-      }, http, settings);
+      }, http, settings, input.id);
     } finally { await service?.close(); }
     if (workspace.simulated && outcome.receipt) {
       const suffix = fingerprint([input.id, expectedContentHash, outcome.receipt]).slice(0, 12);

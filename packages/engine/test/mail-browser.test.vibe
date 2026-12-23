@@ -46,8 +46,8 @@ module t {
         const { preview } = S.decodeUnknownSync(S.Struct({ preview: S.String }))(run("contact-review", consent));
         run("contact-review", { ...consent, preview, reviewer });
         run("draft", { id: "pilot", accountId: "studio", channel: "email", kind: "message", contactId: "lead", campaign: "walks",
-          subject: "Your requested " + p.name + " pilot",
-          body: `Your requested pilot is available.\n\n${p.name}\n100 Example Plaza\nReply STOP to opt out.`, source: consent.source });
+          subject: "Your requested  " + p.name + " pilot",
+          body: `Your requested pilot is available.  Bring a friend.\tWalk at noon.\n\n${p.name}\n100 Example Plaza\nReply STOP to opt out.`, source: consent.source });
         fingerprints[p.id] = w.tables(p.id).actions.get("pilot").fingerprint;
         run("approve", { id: "pilot", fingerprint: fingerprints[p.id], reviewer });
       }
@@ -92,7 +92,7 @@ module t {
       await Promise.all([draft(a.origin, "approach-a"), draft(b.origin, "approach-b")]);
       for (const [service, p] of [[a, products[0]], [b, products[1]]] as const) {
         const { drafts, sent } = await service.state();
-        expect(drafts).toMatchObject([{ account: p.sender, to: [p.target], subject: "Your requested " + p.name + " pilot" }]);
+        expect(drafts).toMatchObject([{ account: p.sender, to: [p.target], subject: "Your requested  " + p.name + " pilot" }]);
         expect(sent).toEqual([]);
       }
       expect(readdirSync(join(root, "ledger.sqlite.profiles"))).toHaveLength(2);
@@ -111,7 +111,7 @@ module t {
       const [sent] = after.sent;
       expect(JSON.parse(stdout)).toMatchObject({ id: "pilot", state: "Confirmed", sent: true, receipt: "gmail-web:" + sent.threadId });
       expect(after.drafts).toEqual([]);
-      expect(sent).toMatchObject({ account: products[0].sender, to: [products[0].target], subject: "Your requested Approach A pilot" });
+      expect(sent).toMatchObject({ account: products[0].sender, to: [products[0].target], subject: "Your requested  Approach A pilot" });
       await expect(confirm(a.origin, "approach-a")).rejects.toThrow("saved, unsent browser draft");
       expect((await a.state()).sent).toHaveLength(1);
       expect(read(w => [w.tables("approach-a").actions.get("pilot").state.phase, w.tables("approach-b").actions.get("pilot").state.phase,
@@ -220,10 +220,13 @@ module t {
         expect(tables.replies.list()).toHaveLength(2);
         expect(view.run(product,"contacts")).toMatchObject([{suppressed:true}]);
         expect(JSON.stringify([coverage(),tables.gmailReads.list()])).not.toContain(threadId);
+        view.run(product, "account", { ...account, postalAddress: "200 Example Plaza" });
         view.run(product,"advance",{milliseconds:86400000});
         expect(coverage()).toMatchObject({clear:false,gmail:[{status:"stale"}]});
         expect(() => intake(full)).toThrow("current UTC");
         const current = {...full,observedAt:view.now(),proof:evidence("repeat read next day")};
+        expect(intake()).toMatchObject({total:1,items:[{selection:card.selection}]});
+        expect(() => intake({...current,selection:{...card.selection,accountHash:evidence("wrong")}})).toThrow("confirmed browser Gmail thread");
         expect(intake(approve(current))).toMatchObject({committed:true});
         expect(inboxClear(tables,view.now())).toBe(true);
       } finally { view.close(); }

@@ -7,7 +7,7 @@ module t {
   import { fileURLToPath, pathToFileURL } from "node:url";
   import { chromium, type Browser, type Locator, type Page } from "playwright";
   import { createEmulatorControlClient } from "vibestack/emulate";
-  import { afterAll, beforeAll, expect, test } from "vitest";
+  import { afterAll, beforeAll, expect, test, vi } from "vitest";
   import { labShows } from "../gen/engine.ts";
   import { publicElements } from "../src/lab-catalog.vibe";
   import { labPrototype, startLab } from "../src/lab.vibe";
@@ -594,9 +594,16 @@ module t {
       await visit(async page => {
         await enter(page, "crm");
         await follow(page, "Save record");
+        await page.locator("textarea").fill("Pilot plan\nCall on Monday");
         await press(page, "Review fixture");
         await press(page, "Save record");
         const activity = page.url();
+        await follow(page, "Edit item");
+        expect(await page.getByLabel("Replacement").inputValue()).toBe("Pilot plan\nCall on Monday");
+        const unchanged = page.waitForResponse(response => response.request().method() === "POST");
+        await press(page, "Review fixture");
+        expect((await unchanged).status()).toBe(400);
+        await page.goto(activity);
         await follow(page, "Edit item");
         await page.getByLabel("Replacement").fill("Outdated plan");
         await press(page, "Review fixture");
@@ -926,6 +933,27 @@ module t {
         expect(denied.headers()["content-type"]).toContain("text/html");
         expect(await denied.text()).toContain("Sign in to the lab");
       });
+    });
+
+    test("renders the media again after a failed attempt without restarting the lab", { timeout: 90000 }, async () => {
+      const shared = lab;
+      lab = await startLab();
+      try {
+        await visit(async page => {
+          await enter(page, "instagram");
+          const compose = lab.origin + "/instagram/compose/reel";
+          vi.stubEnv("PATH", "/nonexistent");
+          try {
+            expect((await page.request.get(compose)).status()).toBe(400);
+          } finally {
+            vi.unstubAllEnvs();
+          }
+          expect((await page.request.get(compose)).status()).toBe(200);
+        });
+      } finally {
+        await lab.close();
+        lab = shared;
+      }
     });
 
     test("verifies a local Gmail Sent thread and enforces STOP across drafts and browser messages", { timeout: 60000 }, async () => {

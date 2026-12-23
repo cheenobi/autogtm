@@ -46,8 +46,10 @@ module impl {
   function address(value: string) {
     if (!value) return;
     if (mailbox(value)) return value;
-    const match = /^(?:"[^"<>@]*"|[^"@<>,:;()]*) *<([^<>]+)>$/u.exec(value);
-    return match && mailbox(match[1]) ? match[1] : undefined;
+    const match = /^(?:"((?:[^"\\]|\\.)*)"|([^"<>,:;()]*)) *<([^<>]+)>$/u.exec(value);
+    if (!match || !mailbox(match[3])) return;
+    const name = (match[1] ?? match[2]).replaceAll(/\\(.)/gu, "$1").trim().replace(/^'(.*)'$/u, "$1");
+    return !/[@<>]/u.test(name) || name.toLowerCase() === match[3].toLowerCase() ? match[3] : undefined;
   }
 
   function pair(data: Headers, from: string, to: string) {
@@ -61,6 +63,10 @@ module impl {
     const result: string[] = [];
     let quoted = false, start = 0;
     for (let i = 0; i <= value.length; i++) {
+      if (quoted && value[i] === "\\" && i + 1 < value.length) {
+        i++;
+        continue;
+      }
       if (value[i] === '"') quoted = !quoted;
       if (i < value.length && (quoted || value[i] !== ",")) continue;
       const recipient = address(value.slice(start, i).trim());
@@ -271,9 +277,8 @@ module impl {
       ...(subject ? { subject } : {}),
     });
     if (decoded._tag !== "Some") return;
-    if (!nestedList(message.payload)) return decoded.value;
-    if (actual.daemon) return;
-    const kind = classifyReply({ ...decoded.value, channel: "email", text: decoded.value.body });
+    if (actual.daemon || !nestedList(message.payload)) return decoded.value;
+    const kind = classifyReply({ ...decoded.value, channel: "email", text: decoded.value.body, sentSubject: thread.subject });
     const hold: MailReview["reason"] = kind === "stop" || kind === "report" || kind === "minor" ? kind : "unreadable";
     return { hold };
   }
@@ -322,7 +327,7 @@ module impl {
           skip(item, reply?.hold ?? "unreadable");
           continue;
         }
-        const kind = classifyReply({ ...reply, channel: "email", text: reply.body });
+        const kind = classifyReply({ ...reply, channel: "email", text: reply.body, sentSubject: thread.subject });
         const invalid = !ids || !S.is(messageId)(id) || ambiguous.has(id) || ambiguous.has(thread.messageId);
         if (item.reviewOnly) skip(item, kind === "stop" || kind === "report" || kind === "minor" ? kind : "ambiguous-envelope");
         else if (S.is(signal)(kind) && (kind !== "bounce" || item.daemon)) skip(item, kind);

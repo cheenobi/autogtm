@@ -88,7 +88,7 @@ module impl {
       if (!delivery.ready) safetyOnly = true;
       if (parent.receipt) receipts.add(parent.receipt);
       const prior = parent.packet;
-      if (prior.contactId !== packet.contactId || prior.accountId !== packet.accountId || prior.accountHash !== packet.accountHash ||
+      if (prior.contactId !== packet.contactId || prior.accountId !== packet.accountId ||
         prior.campaign !== packet.campaign || prior.channel !== packet.channel || prior.sender !== packet.sender ||
         prior.target !== packet.target || prior.opportunityId !== packet.opportunityId) return;
       current = parent;
@@ -102,11 +102,11 @@ module impl {
     const { contactId, channel, campaign, accountHash } = packet;
     const delivery = manualDelivery(tables,productId,row,simulated);
     if (!delivery || !contactId) return;
-    const { reservedAt, ready } = delivery;
+    const { reservedAt, ready, confirmed } = delivery;
     const account = tables.accounts.find(packet.accountId);
     const contact = tables.contacts.find(contactId);
     if (!contact || !account || account.productId !== productId || account.channel !== channel || account.sender !== packet.sender ||
-      accountHash !== identity(account) || !ownsSender(tables,account) || targetFor(contact,channel) !== packet.target) return;
+      (!confirmed && accountHash !== identity(account)) || !ownsSender(tables,account) || targetFor(contact,channel) !== packet.target) return;
     const selection = { productId, actionId:packet.id, channel, campaign, accountHash, fingerprint:row.fingerprint,
       receiptHash:receipt ? fingerprint(receipt) : null };
     const path = originalMessage(tables,row,simulated);
@@ -190,8 +190,8 @@ module impl {
       const digest = fingerprint([binding,item]);
       const message = { id, actionId:root.packet.id, from, body, ...(subject ? {subject} : {}) };
       const incoming = automatic ? { ...message, headers:{ "Auto-Submitted":"auto-replied" } } : message;
-      const natural = inboundDisposition(channel,message);
-      const { type, stopped } = automatic && !natural.stopped ? inboundDisposition(channel,incoming) : natural;
+      const natural = inboundDisposition(channel,message,root.packet.subject);
+      const { type, stopped } = automatic && !natural.stopped ? inboundDisposition(channel,incoming,root.packet.subject) : natural;
       const direct = !!inReplyTo && inReplyTo === row.receipt;
       const parent = !direct && inReplyTo ? known.get(key(inReplyTo)) : undefined;
       const linked = direct || !!(parent?.matched && !held.has(parent.id) && parent.binding === binding &&

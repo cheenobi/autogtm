@@ -146,7 +146,9 @@ module impl {
         requireThat(row.packet.channel === "youtube" && row.pendingReceipt === "upload:"+confirmed,
           "Provider publication differs from the checkpoint");
       }
-      const receipt = result.receipt ?? row.pendingReceipt;
+      // spec/engine/index.md, "X refuses a duplicate post without challenging the account"
+      const refused = "refused" in result && result.refused;
+      const receipt = result.receipt ?? (refused ? undefined : row.pendingReceipt);
       const pending = !!receipt && !confirmed;
       const outcome = confirmed ? "confirmed" : pending ? "uncertain" : result.state === "takeover" ? "takeover" :
         result.state === "rejected" ? "cancelled" : "uncertain";

@@ -53,7 +53,7 @@ function changes(url: string, history: Capture[]) {
     const facts = [...new Set([...before, ...after])];
     const change = (kind: string) => facts.filter(fact =>
       researchClaimChange(before.includes(fact), after.includes(fact), available, redirected) === kind).map(claim);
-    preceding.set(row.origin, after);
+    if (available || redirected) preceding.set(row.origin, after);
     return {
       ...capture(row), redirected, available,
       addedClaims: change("added"), removedClaims: change("removed"), unverifiedClaims: change("unverified"),

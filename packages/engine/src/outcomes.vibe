@@ -10,7 +10,7 @@ module impl {
   import { fingerprint, parse, requireThat, sha256Hex as hash } from "./ledger.vibe";
   import { amount, id, personAlias, resultInput, type Action, type Tables } from "./records.vibe";
   import { reportingMetrics } from "./measurements.vibe";
-  import { attribute, audience, replyIndex, responseThreads, type ResponseThread } from "./report.vibe";
+  import { attribute, audience, heldMail, replyIndex, responseThreads, type ResponseThread } from "./report.vibe";
 
   const opt = S.optionalKey;
   const period = S.Literals(["week", "month"]);
@@ -103,7 +103,7 @@ module impl {
     return values;
   }
 
-  function summarize(observation: ReturnType<typeof reportingMetrics>, actions: Map<string, Action>, replies: Reply[], results: Result[], reviewed: Set<string>, interval: Period) {
+  function summarize(observation: ReturnType<typeof reportingMetrics>, actions: Map<string, Action>, replies: Reply[], mail: Map<string, number>, results: Result[], reviewed: Set<string>, interval: Period) {
     const total = bucket(true);
     const groups = new Map<string, { startsOn: string; channel: string; sums: ReturnType<typeof bucket> }>();
     function group(startsOn: string, channel: string) {
@@ -123,7 +123,7 @@ module impl {
       }
     }
     // spec/engine/index.md, "Count each reached recipient once"
-    for (const thread of responseThreads(actions.values(), threads)) {
+    for (const thread of responseThreads(actions.values(), threads, mail)) {
       total.conversation(thread);
       group(start(thread.verifiedAt, interval), thread.channel).conversation(thread);
     }
@@ -182,10 +182,11 @@ module impl {
       const reviewed = new Set(reviews.list().flatMap(row => row.refs));
       const existing = tables.results.list();
       const replies = tables.deliveryHistory().filter(row => row.at <= at && actions.has(row.actionId));
+      const mail = heldMail(tables);
       const included = existing.filter(row => actions.has(row.actionId));
       if (!("events" in input)) {
         const period = input.period ?? "week";
-        return { op: "report" as const, ...scope, period, asOf: at, ...summarize(observation, actions, replies, included, reviewed, period),
+        return { op: "report" as const, ...scope, period, asOf: at, ...summarize(observation, actions, replies, mail, included, reviewed, period),
           note: "UTC weeks start Monday. Imports use event time, manual entries use recording time and replies follow the original delivery cohort. Ambiguous threads or no recipients leave the rate unknown. Spend and costs use lifetime measurements only. Anonymous publications count once, never as identified customers. Attribution is descriptive." };
       }
       const { events, reviewer, preview: expected } = input;
@@ -236,7 +237,7 @@ module impl {
       const previous = expected ? reviews.find(expected) : undefined;
       const preview = fingerprint({ batch, product, baseline: existing, actions: [...actions.values()], replies });
       const planned = pending.map(item => item.row);
-      const projected = summarize(observation, actions, replies, [...included, ...planned], accepted, "week").totals;
+      const projected = summarize(observation, actions, replies, mail, [...included, ...planned], accepted, "week").totals;
       const selected = new Map<string, { source: string; channel: string; event: string; count: number; valueCents: number }>();
       for (const { event } of pending) {
         const channel = actions.get(event.actionId)?.packet.channel;
@@ -247,7 +248,7 @@ module impl {
         row.valueCents = add(row.valueCents, event.valueCents ?? 0);
         selected.set(key, row);
       }
-      const request = { ...scope, previous: summarize(observation, actions, replies, included, reviewed, "week").totals, projected,
+      const request = { ...scope, previous: summarize(observation, actions, replies, mail, included, reviewed, "week").totals, projected,
         incoming: events.length, newEvents: planned.length, duplicates: events.length - planned.length, selected: [...selected.values()] };
       if (!reviewer) return { op: "preview" as const, ...request, preview, committed: false, added: 0, canCommit: active(tables, productId) };
       const reviewerHash = fingerprint(reviewer);

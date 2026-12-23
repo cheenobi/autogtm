@@ -3,6 +3,7 @@ module impl {
   import { Schema as S } from "effect";
   import { day, employerDomain, employerSiteStopped, excluded, excludesEmployer, isSuppressed } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
+  import { cityMatches } from "./events-bridge.vibe";
   import { decode, fingerprint, parse, requireThat } from "./ledger.vibe";
   import { amount, id, label, text, type Tables } from "./records.vibe";
 
@@ -114,6 +115,7 @@ module impl {
     startAt: S.String,
     city: S.String,
     venue: S.String,
+    address: S.String,
     organizer: S.String,
     attendanceMode: S.String,
     importedAt: amount,
@@ -423,10 +425,9 @@ module impl {
   export function scanLumaSignals(workspace: Workspace, productId: string, city?: string) {
     workspace.tables(productId);
     const rawEvents = workspace.store.collection(productId, "irl-event", S.Unknown).list();
-    const cityNeedle = city?.trim().toLowerCase();
     const lumaEvents = rawEvents
       .map(row => decode(storedIrlEventReadSchema, row))
-      .filter(evt => evt.provider === "luma" && (!cityNeedle || evt.city.toLowerCase().includes(cityNeedle)));
+      .filter(evt => evt.provider === "luma" && (!city || cityMatches(evt, city)));
     if (lumaEvents.length === 0) {
       return { op: "scan-luma" as const, productId, scanned: 0, ingested: 0, items: [] as SignalRecord[] };
     }

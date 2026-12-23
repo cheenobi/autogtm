@@ -173,7 +173,7 @@ const work = S.Struct({
   status: S.Literals(["leased", "ready", "blocked"]), report: opt(S.Json),
 });
 // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
-const block = struct({ at: amount, reason: label, personalOnly: opt(S.Literal(true)) });
+const block = struct({ at: amount, reason: label, personalOnly: opt(S.Literal(true)), erased: opt(S.Literal(true)) });
 const suppressionBridge = struct({
   digest,
   digestScheme: S.Literals(["sha256", "hmac-sha256"]),
@@ -375,6 +375,8 @@ export function collections(store: Ledger, scope: string) {
     publishers: () => store.collection("workspace", "product", product).list().flatMap(({ brief }) =>
       store.collection(brief.id, "account", account).list()),
     contacts: professionalContacts(store, scope),
+    everyContact: () => store.collection("workspace", "product", product).list().flatMap(({ brief }) =>
+      professionalContacts(store, brief.id).list()),
     actions: placementActions(store, scope),
     actionHistory: (key: string) => decode(actionHistorySchema, store.db.prepare(
       "SELECT at,reason,hash FROM events WHERE scope=? AND collection='action' AND key=? ORDER BY seq"
@@ -483,7 +485,7 @@ export function collections(store: Ledger, scope: string) {
     // spec/engine/index.md, "Story: Run a local prospecting pipeline"
     instantlyInbox: store.collection(scope, "instantly-scan", S.Struct({
       accountId:id, scope:digest, binding:digest, failed:flag, reading:opt(digest), checkedAt:amount, lastReadAt:S.NullOr(amount),
-      entries:S.Array(S.Struct({ key:digest, thread:digest, digest, safety:flag, reviewed:flag,
+      entries:S.Array(S.Struct({ key:digest, thread:digest, digest, sender:opt(digest), safety:flag, reviewed:flag,
         suppression:opt(S.Struct({ commitment:digest, reviewerHash:digest, proof:digest })) })),
     })),
   };

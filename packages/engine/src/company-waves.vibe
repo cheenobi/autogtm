@@ -567,7 +567,7 @@ module impl {
       const touchKind: WarmTouchKind = input.touchKind ?? "follow";
       const warmId = slot.warmTouchId ?? (`warm-${fingerprint([productId, domain, slot.id, platform]).slice(0, 14)}`);
       const existing = warmsCol.find(warmId);
-      const skillPath = `skills/cua/${platform}.md`;
+      const skillPath = `.agents/skills/cua/${platform}.md`;
       const browserProfileId = existing?.browserProfileId ?? warmProfileId(workspace, productId, platform);
       const contentFingerprint = warmFingerprint({
         productId,

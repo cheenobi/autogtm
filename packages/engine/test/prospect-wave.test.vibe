@@ -232,6 +232,120 @@ module t {
     expect(() => run("draft",{ ...direct,id:"again" })).toThrow("active segment");
   });
 
+  const guest = (id:string, profiles:Record<string,string>, channel:string) => ({ id,name:"Guide " + id,company:company.name,
+    segment:segment.id,role:"buyer",title:"Director",profiles,sources:["https://west.example/team"],timeZone:"UTC",basis:"consent",
+    permission:"Invited to discuss a workshop",scope:{ channel,campaign:campaign.id },minor:false,banned:false,
+    fit:{ audience:true,market:true,stage:true,size:true } });
+
+  // spec/engine/index.md, "Rank each company once and preserve the first pass"
+  test("a confirmed direct message on X is the first contact for the person and starts the employer wait", () => {
+    const { w, run, review, approve, claim, reconcile, ready } = setup(["email","x"]);
+    run("account",{ ...account,id:"social",channel:"x",sender:"@field" });
+    for (const id of ["guest","peer"]) {
+      run("contact",guest(id,{ x:"@" + id,email:id + "@west.example" },"x"));
+      review({ op:"buyer",contactId:id,domain:company.domain,authority:id === "guest" ? "buyer" : "champion",evidence:"Hosting the workshop" });
+    }
+    const direct = (contactId:string,id:string) => ({ id,accountId:"social",channel:"x",contactId,source:"https://x.com/guest/status/4",
+      campaign:campaign.id,kind:"message",body:"Can you confirm the date?" });
+    expect(() => run("draft",direct("peer","early"))).toThrow("higher-ranked");
+    run("draft",direct("guest","note"));
+    expect(ready()).toEqual([]);
+    expect(() => run("draft",mail("bea"))).toThrow("outstanding");
+    approve("note");
+    claim("note");
+    reconcile("note","confirmed");
+    expect(() => run("draft",mail("bea"))).toThrow("48 hours");
+    run("advance",{ milliseconds:interval / 2 });
+    expect(() => run("draft",direct("guest","repeat"))).toThrow("existing conversation");
+    expect(() => run("draft",direct("peer","soon"))).toThrow("48 hours");
+    expect(ready()).toEqual([]);
+    const email = { id:"guest",source:"https://west.example/team",basis:"consent",adultConfirmed:true,
+      permission:"Asked for email",scope:{ channel:"email",campaign:campaign.id } };
+    run("contact-review",{ ...email,...S.decodeUnknownSync(S.Struct({ preview:S.String }))(run("contact-review",email)),reviewer });
+    run("advance",{ milliseconds:interval / 2 });
+    expect(prospecting(w,product).wave.find(row => row.contactId === "guest")).toMatchObject({ ready:false,
+      reason:"Already contacted in this project" });
+    expect(ready()).toEqual(["bea"]);
+    run("draft",direct("peer","later"));
+  });
+
+  // spec/engine/index.md, "Rank each company once and preserve the first pass"
+  // spec/engine/index.md, "Story: Prepare campaign drafts"
+  test("an SMS campaign texts only the highest ranked buyer of a company and paces the colleague", () => {
+    const { w, run, review, approve, claim, reconcile, tables } = setup(["sms","email"]);
+    run("account",{ ...account,id:"phone",channel:"sms",sender:"+12025550101" });
+    for (const [id,number,authority] of [["ann","+12025550102","champion"],["cal","+12025550103","buyer"]]) {
+      run("contact",guest(id,{ sms:number },"sms"));
+      review({ op:"buyer",contactId:id,domain:company.domain,authority,evidence:"Asked for a text" });
+    }
+    const source = { url:"record:trial", observedOn:"2026-02-05", claim:"Plan a visit with a guide." };
+    run("attest",{ ...source, reviewer, note:"Read the trial record." });
+    for (const task of planLaunch(tables.products.get(product).brief)) {
+      const { token, taskId } = w.claim(product,{ agent:"analyst", taskId:task.id });
+      run("report",{ taskId, token, report:{ status:"ready", gaps:[], nextStep:"Review the text.", sources:[{ ...source,id:"trial" }],
+        deliverables:task.deliverables.map(name => ({ name, content:copy, sourceIds:["trial"] })) } });
+      if (task.id === "prepare-sms") break;
+    }
+    const { subject:_subject, ...rest } = campaign;
+    const texts = { ...rest, accountId:"phone", taskId:"prepare-sms", deliverable:"segment-preview" };
+    const batch = run("campaign-preview",texts);
+    expect(batch).toMatchObject({ eligible:[{ contactId:"cal" }] });
+    expect(batch).toHaveProperty("held",expect.arrayContaining([{ contactId:"ann",reason:"A higher-ranked buyer is first" }]));
+    run("campaign-draft",{ ...texts,preview:proposal(batch).preview });
+    const [{ packet:{ id } }] = tables.actions.list();
+    expect(tables.actions.list()).toHaveLength(1);
+    approve(id);
+    claim(id);
+    reconcile(id,"confirmed");
+    const text = { id:"text",accountId:"phone",channel:"sms",contactId:"ann",source:brief.url,campaign:campaign.id,kind:"message",
+      body:copy + "\nReply STOP to opt out." };
+    run("advance",{ milliseconds:interval - 1 });
+    expect(() => run("draft",text)).toThrow("48 hours");
+    run("advance",{ milliseconds:1 });
+    expect(() => run("draft",{ ...text,contactId:"cal" })).toThrow("existing conversation");
+    run("draft",text);
+    expect(tables.actions.get("text").state.phase).toBe("Draft");
+  });
+
+  // spec/engine/index.md, "Rank each company once and preserve the first pass"
+  test("a reserved draft discarded with verified non-delivery leaves the buyer and employer open for a corrected draft", () => {
+    const { run, approve, claim, reconcile, ready, tables } = setup();
+    run("draft",mail("bea"));
+    approve("invite");
+    claim("invite");
+    expect(ready()).toEqual([]);
+    reconcile("invite","cancelled");
+    expect(tables.actions.get("invite").state).toEqual({ phase:"Cancelled", attempts:1 });
+    expect(ready()).toEqual(["bea"]);
+    run("draft",mail("bea","corrected"));
+    approve("corrected");
+    claim("corrected");
+    reconcile("corrected","confirmed");
+    expect(() => run("draft",mail("bea","again"))).toThrow("Already contacted");
+  });
+
+  // spec/engine/index.md, "Rank each company once and preserve the first pass"
+  test.each(["gmail.com","aol.com","me.com","protonmail.com","yahoo.co.uk","msn.com","hotmail.co.uk","live.co.uk","outlook.de",
+    "ymail.com","mac.com","pm.me","hey.com","qq.com","web.de","yandex.ru","comcast.net"])(
+    "mail before enrollment to a colleague's %s address holds the employer and leaves other firms ready", host => {
+      const { run, review, enable, add, approve, claim, reconcile, ready } = setup(brief.channels,false);
+      run("contact",{ ...guest("prior",{ email:"prior@" + host },"email"),scope:{ channel:"email" } });
+      run("draft",{ ...mail("prior"),campaign:"before",body:"Earlier offer.\n\n1 Studio Lane\nReply STOP to opt out." });
+      approve("invite");
+      claim("invite");
+      reconcile("invite","confirmed");
+      enable();
+      add("alex","buyer");
+      const east = { ...company,domain:"east.example",name:"East Hall" };
+      review({ op:"company",...east });
+      add("dee","buyer",east,"dee@" + host);
+      expect(ready()).toEqual(["dee"]);
+      run("reply",{ id:"question",actionId:"invite",from:"prior@" + host,body:"Yes, when can we meet?" });
+      run("advance",{ milliseconds:interval });
+      expect(ready()).toEqual(["dee"]);
+      expect(() => run("draft",mail("alex","next"))).toThrow("existing conversation");
+    });
+
   // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
   test("a late reply stops a colleague's pending message but allows review of a real reply in the first thread", () => {
     const { run, approve, claim, reconcile, tables } = setup();
@@ -244,8 +358,25 @@ module t {
     approve("next");
     run("reply",{ id:"question",actionId:"invite",from:"bea@west.example",body:"Yes, when can we meet?" });
     expect(() => claim("next")).toThrow("conversation");
-    run("draft",{ ...mail("bea","answer"), kind:"reply", parent:"invite", body:"Would Friday work?" });
+    const answer = (id:string, body = "Would Friday work?", parent = "invite") => run("draft",{ ...mail("bea",id), kind:"reply", parent,
+      body:body + "\n\n" + account.postalAddress + "\nReply STOP to opt out." });
+    // spec/engine/index.md, "Dispatch only within the product and contact limits"
+    answer("linked","See https://field.example/times");
+    approve("linked");
+    expect(() => claim("linked")).toThrow("Contact safety");
+    reconcile("linked","cancelled");
+    answer("answer");
     expect(tables.actions.get("answer").state.phase).toBe("Draft");
+    run("advance",{ milliseconds:7 * 60 * 60 * 1000 });
+    approve("answer");
+    expect(claim("answer").state.phase).toBe("Reserved");
+    reconcile("answer","confirmed");
+    run("reply",{ id:"agreed",actionId:"answer",from:"bea@west.example",body:"Yes, Friday works for me." });
+    answer("late","Friday it is.","answer");
+    approve("late");
+    run("reply",{ id:"stop",actionId:"answer",from:"bea@west.example",body:"STOP" });
+    expect(() => claim("late")).toThrow();
+    expect(tables.actions.get("late").state.attempts).toBe(0);
   });
 
   test("forgetting a contacted person erases their buyer row without reopening the employer cooldown", () => {

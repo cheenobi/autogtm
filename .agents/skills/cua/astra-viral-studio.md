@@ -60,7 +60,7 @@ Prepare two distinct copy blocks for the HQ Console **Post Desk (Viral Cuts)** v
 
 - **Rehearsal.** Use `gtm_next_action` and `gtm_record_outcome` only in a simulation ledger. Check the exact project, content and channel in a local fixture. Stop before `Post`, `Reply` or `Publish`. A staged outcome records only a simulation.
 - **Optional Postiz.** The `social` Compose profile requires a URL-safe database password and a separate JWT secret. It places Postiz and its dependencies on a dedicated internal network. Keep this sandbox disconnected from provider accounts. The draft flags express intent, and AutoGTM has no Postiz API integration.
-- **Separately authorized staging.** Follow `skills/cua/video-upload.md` only for an approved action. Use the project’s registered isolated profile, approved channel and exact sender. Check the preview against the approved copy and media digest. Stop before any final submission and keep evidence private.
+- **Separately authorized staging.** Follow `.agents/skills/cua/video-upload.md` only for an approved action. Use the project’s registered isolated profile, approved channel and exact sender. Check the preview against the approved copy and media digest. Stop before any final submission and keep evidence private.
 
 ### Hard CuaSafetyGates
 - `pauseOnLogin: true` — Pause (`paused_login`) on any sign-in or 2FA prompt.

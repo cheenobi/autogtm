@@ -640,7 +640,7 @@ describe("Gojiberry v2 operator console bridge", () => {
       copySha256: "f".repeat(64),
       mediaPath: "media/lv-alpha-cut-2.mp4",
       browserProfileId: "alpha",
-      skillPath: "skills/cua/video-upload.md",
+      skillPath: ".agents/skills/cua/video-upload.md",
       stopBeforeButton: "Publish",
       status: "replied",
       screenshotPath: null,

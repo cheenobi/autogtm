@@ -122,6 +122,13 @@ module t {
       } finally { rmSync(directory, { recursive: true, force: true }); }
     }, 90_000);
 
+    it("records dated articles whose headline slugs hold everyday words", async () => {
+      const slugs = ["arts/where-to-go-for-walks", "2026/sold-out-weekend", "2026/audio-walks-to-check-out", "tech/life-after-the-password", "go-karts"];
+      const feeds = [issue(slugs.map(slug => item("Mira Vale", "Audio walks downtown", publisherUrl + slug)).join(""))];
+      expect(await pressWatch(w, productId, { ...sample, feeds })).toMatchObject({ feeds: [{ seen: 5, matched: 5 }] });
+      expect((await report()).rows.map(row => row.canonicalUrl).sort()).toEqual(slugs.map(slug => publisherUrl + slug).sort());
+    }, 90_000);
+
     it("attributes only entry names, matches whole headline phrases and keeps inert description text out of the report", async () => {
       const xml = '<a:feed xmlns:a="http://www.w3.org/2005/Atom"><a:title>City Weekly</a:title>' +
         '<a:link rel="self" href="' + publisherUrl + 'atom"/><a:link href="' + publisherUrl + '"/>' +
@@ -181,6 +188,7 @@ module t {
         "https://printer.local/", "https://site.internal/", "https://localhost/", "https://desk.lan/",
         "https://127.0.0.1.nip.io/", "https://user@city-weekly.example/", "https://city-weekly.example:8443/",
         publisherUrl + "?redirect=elsewhere", publisherUrl + "?access_token=private", publisherUrl + "redirect/7",
+        publisherUrl + "go/x", publisherUrl + "news/out", publisherUrl + "login.php", publisherUrl + "news/unsubscribe/7",
       ]) {
         const xml = issue(item()).xml.replaceAll(publisherUrl, source);
         await expect(pressWatch(w, productId, { ...sample, feeds: [{ publisherUrl: source, xml }] }))

@@ -84,7 +84,8 @@ module impl {
     };
   }
 
-  const lines = (text: string) => text.replaceAll("\r\n", "\n").split("\n").map(line => line.trim()).filter(Boolean).join("\n");
+  const plain = (text: string) => text.replaceAll(/\s+/gu, " ").trim();
+  const lines = (text: string) => text.split("\n").map(plain).filter(Boolean).join("\n");
 
   async function openDraft(page: Page, base: string, draftId: string, sender: string, draft: BrowserDraft) {
     await page.goto(`${base}/mail/u/0/#drafts?compose=${draftId}`, wait);
@@ -152,7 +153,7 @@ module impl {
         await page.waitForFunction(() => /^#(?:sent|inbox|all)\/[\w-]+$/u.test(location.hash), undefined, wait);
         const threadId = /\/([\w-]+)$/u.exec(new URL(page.url()).hash)?.[1];
         const subject = await page.locator("h2.hP").first().innerText(wait);
-        requireThat(threadId && subject.trim() === draft.subject, "Sent copy differs");
+        requireThat(threadId && plain(subject) === plain(draft.subject), "Sent copy differs");
         return { threadId };
       } catch {
         throw new MailError("uncertain", "Do not resend. Run mail-confirm again with intent recover to look for the Sent copy.");
@@ -176,7 +177,7 @@ module impl {
         const emails = (selector: string) => page.locator(selector).evaluateAll(nodes => nodes.map(node => node.getAttribute("email") ?? ""));
         const matches = browserSentCounts((await emails(".gD[email]")).some(value => sameMailbox(value, sender)),
           (await emails(".g2[email]")).some(value => value.toLowerCase() === draft.target.toLowerCase()),
-          (await page.locator("h2.hP").first().innerText(wait)).trim() === draft.subject &&
+          plain(await page.locator("h2.hP").first().innerText(wait)) === plain(draft.subject) &&
             (await page.locator(".a3s").allInnerTexts()).some(text => lines(text) === lines(draft.body)));
         const threadId = /\/([\w-]+)$/u.exec(new URL(page.url()).hash)?.[1];
         if (matches && threadId) return { threadId };

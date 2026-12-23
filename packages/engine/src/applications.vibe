@@ -20,7 +20,7 @@ module impl {
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import {
     boardScoped, boardSlug, canonicalUrl, employerKey, machineState, opening, openingSource, openingStore, OpeningRefusal, ownerDay, ownState,
-    roleKey, step, type OpeningRow, type Schedule, type Switches,
+    roleBase, roleDetail, roleKey, sameLink, sameRole, step, titleWords, type OpeningRow, type Schedule, type Switches,
   } from "./opening-store.vibe";
   import { parseOp } from "./op-input.vibe";
   import { openingsCommand, type Posting } from "./openings.vibe";
@@ -70,7 +70,7 @@ module impl {
   export type Deps = { site?: FormSite; planner?: Planner };
 
   const dayMs = 86400000;
-  const brief = (why: string) => why.replace(/\p{Cc}+/gu, " ").replace(/\s+/gu, " ").trim().slice(0, 300) || "No reason given";
+  const brief = (why: string) => why.replace(/\p{Cc}+/gu, " ").replace(/\s+/gu, " ").trim().slice(0, 300).trimEnd() || "No reason given";
   const siteOf = (url: string) => URL.parse(url)?.hostname.toLowerCase().replace(/^www\./u, "") ?? "";
   const waiting: readonly Stage[] = ["ForOwner", "NeedsAnswers", "Uncertain", "Blocked"];
   const leaseMs = runLeaseMinutes * 60000;
@@ -109,7 +109,8 @@ module impl {
     const { reason, ...rest } = change;
     const { reason: old, ...kept } = row;
     const note = reason === null ? undefined : reason === undefined ? old : brief(reason);
-    return store.rows.put(key, { ...kept, ...rest, ...(note ? { reason: note } : {}), state: ownState(next, clickDay), updated: at }, at, event.type);
+    const recorded = next.sent > before.sent ? { recordedAt: at } : {};
+    return store.rows.put(key, { ...kept, ...rest, ...recorded, ...(note ? { reason: note } : {}), state: ownState(next, clickDay), updated: at }, at, event.type);
   }
 
   // spec/engine/applications.md, "The switches are the owner's"
@@ -155,11 +156,10 @@ module impl {
     if (existing) return { duplicateOf: existing.id };
     const canonical = canonicalUrl(input.url);
     const employer = employerKey(input.employer);
-    const role = roleKey(input.role);
     const twin = store.rows.list().find(row => {
-      const sameRole = employerKey(row.employer) === employer && roleKey(row.role) === role;
-      return sameOpening(row.canonical === canonical, sameRole && !!input.requisition && row.requisition === input.requisition,
-        sameRole, Math.max(0, Math.floor((at - row.created) / dayMs)), mayHaveGoneOut(machineState(row, store.switches())));
+      const matches = employerKey(row.employer) === employer && sameRole(row.role, input.role);
+      return sameOpening(sameLink(row, canonical), matches && !!input.requisition && row.requisition === input.requisition,
+        matches, Math.max(0, Math.floor((at - row.created) / dayMs)), mayHaveGoneOut(machineState(row, store.switches())));
     });
     if (twin) return { duplicateOf: twin.id };
     const relevance = relevanceBps(input.titleBps, input.descriptionBps, input.resumeBps, input.excluded ?? false);
@@ -177,12 +177,12 @@ module impl {
     const when = (row: OpeningRow) => row.sentAt ?? row.updated;
     const prior = rows.filter(row => mayHaveGoneOut(machineState(row, s)));
     const recent = prior.filter(row => at - when(row) <= 30 * dayMs);
-    const sameRole = prior.filter(row => roleKey(row.role) === role);
+    const repeated = prior.filter(row => sameRole(row.role, role));
     const withoutRole = recent.filter(row => roleKey(row.role) === "");
-    const holding = [...sameRole, ...withoutRole, ...(recent.length >= s.employerLimit ? recent : [])];
+    const holding = [...repeated, ...withoutRole, ...(recent.length >= s.employerLimit ? recent : [])];
     const clearedAt = s.cleared[employer];
-    return priorHold(sameRole.length > 0, sameRole.length > 0, withoutRole.length > 0, recent.length, s.employerLimit,
-      holding.some(row => when(row) > (clearedAt ?? 0)), clearedAt !== undefined);
+    return priorHold(repeated.length > 0, repeated.length > 0, withoutRole.length > 0, recent.length, s.employerLimit,
+      holding.some(row => (row.recordedAt ?? when(row)) > (clearedAt ?? 0)), clearedAt !== undefined);
   }
 
   // spec/engine/applications.md, "Only an application form is filled and clicked"
@@ -236,7 +236,7 @@ module impl {
       const handedOver = !!agency && (s.agencies ?? []).some(name => employerKey(name) === employerKey(agency));
       const onlyOwner = onlyOwnerAtDiscovery(other !== undefined, !!agency, handedOver);
       const why = other ?? (onlyOwner ? "the staffing agency " + agency + " applies through the owner until the owner hands it to the agents" : undefined);
-      const maybe = mayDuplicate(store, s, employerKey(input.employer), roleKey(input.role), at);
+      const maybe = mayDuplicate(store, s, employerKey(input.employer), input.role, at);
       const noForm = heldOnlyForWantOfAForm(reading?.noForm ?? false, input.ownerOnly !== undefined || (!!agency && !handedOver));
       const next = step(machineState(undefined, s, store.operational()),
         { type: "discover", onlyOwner, maybeDuplicate: maybe, known: reading?.known ?? false, noForm });
@@ -259,8 +259,7 @@ module impl {
     return w.store.transaction(() => {
       const row = store.rows.find(key);
       if (!row || !canFindEmployerForm(machineState(row, store.switches()))) return { moved: false };
-      const links = [canonicalUrl(posting.url), canonicalUrl(posting.applyUrl)];
-      const twin = store.rows.list().find(other => other.id !== key && links.includes(other.canonical));
+      const twin = store.rows.list().find(other => other.id !== key && [posting.url, posting.applyUrl].some(link => sameLink(other, link)));
       if (twin) return { moved: false, twin: twin.id };
       move(store, key, { type: "findEmployerForm" }, w.now(), { url: posting.applyUrl, reason });
       return { moved: true };
@@ -272,12 +271,12 @@ module impl {
     const rows = store.rows.list();
     const canonical = entry.url ? canonicalUrl(entry.url) : undefined;
     const employer = entry.employer ? employerKey(entry.employer) : "";
-    const role = entry.role ? roleKey(entry.role) : "";
+    const role = entry.role ?? "";
     let row = entry.id ? store.rows.find(entry.id) : undefined;
     if (entry.id && !row) throw new OpeningRefusal("Unknown opening " + entry.id);
-    row ??= canonical ? rows.find(item => item.canonical === canonical) : undefined;
+    row ??= canonical ? rows.find(item => sameLink(item, canonical)) : undefined;
     row ??= entry.employer && entry.role ? rows
-      .filter(item => employerKey(item.employer) === employer && roleKey(item.role) === role)
+      .filter(item => employerKey(item.employer) === employer && sameRole(item.role, role))
       .sort((a, b) => Number(a.state.sent > 0) - Number(b.state.sent > 0) || b.created - a.created).at(0) : undefined;
     const sentAt = Math.min(entry.appliedAt ?? at, at);
     const reason = "Applied elsewhere (" + how + ")";
@@ -291,14 +290,14 @@ module impl {
       return { id: row.id, recorded: true, created: false, stage: moved.state.stage };
     }
     requireThat(entry.employer && entry.role, "Name the employer and the role of an application made elsewhere");
-    const link = canonical ?? "elsewhere:" + employer + "/" + role;
-    const key = "elsewhere-" + fingerprint([link, employer, role]).slice(0, 16);
+    const link = canonical ?? "elsewhere:" + employer + "/" + roleKey(role);
+    const key = "elsewhere-" + fingerprint([link, employer, roleKey(role)]).slice(0, 16);
     const s = store.switches();
     const found = step(machineState(undefined, s, store.operational()), { type: "discover", onlyOwner: false, maybeDuplicate: false, known: false, noForm: false });
     const next = step(found, { type: "reportExternal" });
     store.rows.put(key, parse(opening, {
       id: key, kind: entry.kind ?? "job", url: entry.url ?? link, canonical: link, employer: entry.employer, role: entry.role,
-      source: how, relevance: 0, state: ownState(next), reason, sentAt, sentBy: "owner", created: at, updated: at,
+      source: how, relevance: 0, state: ownState(next), reason, sentAt, recordedAt: at, sentBy: "owner", created: at, updated: at,
     }), at, "reportExternal");
     return { id: key, recorded: true, created: true, stage: next.stage };
   }
@@ -333,21 +332,25 @@ module impl {
     return rows;
   }
 
+  const dateHeaders = [/\b(?:appl|sent\b|submi).*date|date.*\b(?:appl|sent\b|submi)/u, /^sent at$|\bapplied(?: on| at)?(?:\W*$| \()/u, /date/u];
+  const otherDates = /\b(?:follow|interview|repl|respon|start|post|publish|deadline|due|clos|expir|next|offer|reject|decision|updat|candidate|since)/u;
+
   // spec/engine/applications.md, "Earlier applications reach the ledger from any reading of them, and a ledger without them holds sends"
   function history(store: Store, at: number, csv: string) {
     const rows = csvRows(csv);
     const head = (rows[0] ?? []).map(cell => cell.toLowerCase());
     const named = head.some(cell => /employer|company/u.test(cell));
     const column = (pattern: RegExp, fallback: number) => named ? head.findIndex(cell => pattern.test(cell)) : fallback;
-    const cols = {
-      employer: column(/employer|company/u, 0), role: column(/role|title|position/u, 1), url: column(/url|link/u, 2),
-      date: column(/date|applied|^sent at$/u, 3), reach: column(/^reach$/u, -1),
-    };
+    const facts = { employer: column(/employer|company/u, 0), role: column(/role|title|position/u, 1), url: column(/url|link/u, 2) };
+    const dated = named ? dateHeaders.flatMap(pattern => head.flatMap((cell, index) =>
+      !Object.values(facts).includes(index) && !otherDates.test(cell) && pattern.test(cell) ? [index] : []))
+      .find(index => rows.slice(1).some(cells => Number.isFinite(Date.parse(cells[index] ?? "")))) ?? -1 : 3;
+    const cols = { ...facts, date: dated, reach: column(/^reach$/u, -1) };
     const results = [];
     let rejected = 0;
     let notSent = 0;
     for (const cells of named ? rows.slice(1) : rows) {
-      const cell = (index: number) => index >= 0 ? cells[index]?.replace(/^'(?=[=+\-@\t\r])/u, "").replace(/\p{Cc}+/gu, " ").trim().slice(0, 300) || undefined : undefined;
+      const cell = (index: number) => index >= 0 ? cells[index]?.replace(/^'(?=[=+\-@\t\r])/u, "").replace(/\p{Cc}+/gu, " ").trim().slice(0, 300).trimEnd() || undefined : undefined;
       const employer = cell(cols.employer), role = cell(cols.role), url = cell(cols.url), date = cell(cols.date);
       const when = date ? Date.parse(date) : Number.NaN;
       // spec/engine/applications.md, "The exported tracker lists every opening and imports back as exactly the applications on record"
@@ -480,9 +483,15 @@ module impl {
     const within = <T>(change: (at: number) => T) => w.store.transaction(() => {
       const at = w.now();
       keepRun(store, token, at);
+      rollDay(store, at);
       return change(at);
     });
-    const act = (event: Event, change: Change = {}) => within(at => move(store, claimed.id, event, at, change));
+    // spec/engine/applications.md, "Reporting an application puts it on record and ends an agent's work on it"
+    const preparing = (change: (at: number, row: OpeningRow) => OpeningRow) => within(at => {
+      const row = store.rows.get(claimed.id);
+      return row.state.stage === "Preparing" ? change(at, row) : row;
+    });
+    const act = (event: Event, change: Change = {}) => preparing(at => move(store, claimed.id, event, at, change));
     const done = (row: OpeningRow, rehearsal?: boolean): Worked =>
       ({ id: row.id, stage: row.state.stage, ...(row.reason ? { reason: row.reason } : {}), ...(rehearsal === undefined ? {} : { rehearsal }) });
     // spec/engine/applications.md, "What only the owner can send is reserved for the owner and never clicked"
@@ -493,14 +502,14 @@ module impl {
     }
     let page: FormPage;
     try { page = await site.read(claimed.url); }
-    catch (error) { return done(within(at => failed(store, store.rows.get(claimed.id), at, "Could not read the form: " + errorText(error)))); }
+    catch (error) { return done(preparing((at, row) => failed(store, row, at, "Could not read the form: " + errorText(error)))); }
     const plan = planner(page, details(claimed));
     const owner = ownerReason(claimed.url, page, plan);
     if (owner.why) return done(act({ type: "reserveForOwner", needsOwnerNow: true, noForm: owner.noForm }, { failures: 0, reason: "The form now needs the owner: " + owner.why }));
     // spec/engine/applications.md, "A fact found nowhere in the owner's records is listed and never guessed"
     if (plan.missing.length) {
-      return done(within(at => {
-        if (store.rows.get(claimed.id).state.backed) move(store, claimed.id, { type: "formAsksMore" }, at, { reason: "The form now asks: " + plan.missing.join("; ") });
+      return done(preparing((at, row) => {
+        if (row.state.backed) move(store, claimed.id, { type: "formAsksMore" }, at, { reason: "The form now asks: " + plan.missing.join("; ") });
         return move(store, claimed.id, { type: "listMissingFact" }, at, { failures: 0, reason: "Missing: " + plan.missing.join("; ") });
       }));
     }
@@ -510,8 +519,7 @@ module impl {
       const state = machineState(row, store.switches(), store.operational());
       return mayBeSentNow(state) ? undefined : move(store, row.id, { type: "rest" }, at, { ...pay, failures: 0, reason: whyResting(state, w.simulated) });
     };
-    const backed = within(at => {
-      const row = store.rows.get(claimed.id);
+    const backed = preparing((at, row) => {
       const now = row.state.backed ? row : move(store, row.id, { type: "recordsCoverTheForm" }, at, { reason: "Every answer comes from the owner's records" });
       return resting(now, at) ?? now;
     });
@@ -519,18 +527,18 @@ module impl {
     // spec/engine/applications.md, "The click is made only on a prepared application that may be sent now, and nothing else is asked"
     let prepared: Prepared;
     try { prepared = await site.fill(claimed.url, plan.values); }
-    catch (error) { return done(within(at => failed(store, store.rows.get(claimed.id), at, "Nothing was sent: could not fill the form: " + errorText(error)))); }
+    catch (error) { return done(preparing((at, row) => failed(store, row, at, "Nothing was sent: could not fill the form: " + errorText(error)))); }
     try {
       if (prepared.ownerOnly) {
         return done(act({ type: "reserveForOwner", needsOwnerNow: true, noForm: prepared.ownerOnly === noApplicationForm },
           { failures: 0, reason: "The form now needs the owner: " + prepared.ownerOnly }));
       }
       const problem = prepared.problem;
-      if (problem) return done(within(at => failed(store, store.rows.get(claimed.id), at, "Nothing was sent: " + problem)));
+      if (problem) return done(preparing((at, row) => failed(store, row, at, "Nothing was sent: " + problem)));
       const answers = answersOf(page, prepared.shown);
       const ready = within(at => {
         const row = store.rows.get(claimed.id);
-        const rested = resting(row, at);
+        const rested = row.state.stage === "Preparing" ? resting(row, at) : row;
         if (rested) return { row: rested, clicked: false as const };
         const state = machineState(row, store.switches(), store.operational());
         return { row: move(store, row.id, { type: "clickSubmit" }, at, { ...pay, failures: 0, evidence: { answers }, reason: null }),
@@ -589,6 +597,7 @@ module impl {
         const claimed = w.store.transaction(() => {
           const at = w.now();
           keepRun(store, token, at);
+          rollDay(store, at);
           return pick(store, at, tried, skipped);
         });
         if (claimed === "paused" || claimed === "halted") { stopped = claimed; break; }
@@ -621,21 +630,54 @@ module impl {
     } finally { await prepared.close(); }
   }
 
+  const receipt = /thank(s| you) for (applying|your application|your interest)|application (received|submitted|confirmation)|we('ve| have) received your application|received your application/iu;
+  const declined = new RegExp("(?:" + [
+    /(?:mov|proceed|go|continu)(?:e|ing)? (?:forward |ahead |on )?with (?:other|another|(?:a )?different|(?:a )?more [\w-]+|(?:a )?(?:better|stronger))(?: [\w-]+){0,2} (?:candidate|applicant)/,
+    /(?:decided|chosen|chose|elected|opted) to (?:(?:move forward|proceed) with|pursue) (?:other|another|a different|candidates)/,
+    /(?:(?<!\bdo |\bdoes )\bnot|\bcannot|\bunable|\b(?:won|can|aren)'t)(?: be able| able| going)?(?: to)?(?: be)? (?:mov(?:e|ing) (?:you |your \w+ )?forward|(?:proceed|progress)(?:ing)?(?: with)?(?: you\b| your (?:application|candidacy)| any further| further| at this|$))/,
+    /no longer (?:being |under )?consider(?:ed|ation)/,
+    /(?:position|role|job|vacancy) has (?:now |already |since )?been filled/,
+    /\b(?:you|application|candidacy) (?:was|were|are|is|has|have)(?: not|n't)(?: been)? selected/,
+  ].map(({ source }) => source).join("|") + ")(?!(?:(?![,;]| and | but ).)*(?:,? (?:until|unless)| (?:without|before|if|yet))\\b)", "iu");
+  const supposed = new RegExp([
+    /\b(?:if|in case|unless|until|should (?:you|we|your|the))\b/,
+    /\b(?:when|once|as soon as)\b[^,;:]*$/,
+    /\b(?:whether(?: or not)?|(?:candidates|applicants|applications|those|anyone)(?: who| whose| that)?)(?: (?:we|you|your|the|team|are|is|were|was|have|has|been|will|be))* $/,
+  ].map(({ source }) => source).join("|"), "iu");
   const mailClasses = [
-    ["confirmation", /thank(s| you) for (applying|your application|your interest)|application (received|submitted|confirmation)|we('ve| have) received your application|received your application/iu],
     ["rejection", /(not|won't) (be )?(moving|move) forward|decided to (move forward|pursue) (with )?other|unfortunately|no longer (being )?considered|position has been filled|not selected/iu],
     ["interview", /(schedule|set up|book) (a|an|some)? ?(time|call|chat|interview)|interview|next steps?|availability|phone screen|meet with/iu],
     ["assessment", /assessment|take.home|exercise|portfolio review|design challenge|test task/iu],
   ] as const;
 
   function classify(subject: string, body: string) {
-    const text = subject + "\n" + body.slice(0, 4000);
-    const confirmation = mailClasses[0][1].test(text);
-    return mailClasses.find(([name, pattern]) => !(name === "interview" && confirmation) && pattern.test(text))?.[0] ?? "other";
+    const text = subject + "\n\n" + body.slice(0, 4000);
+    // spec/engine/applications.md, "Only the site's confirmation makes it submitted, and the other side's word is a further step"
+    const turnedDown = text.replaceAll("\u2019", "'").split(/[.!?]|\n\s*\n/u).map(sentence => sentence.replace(/\s+/gu, " ")).some(sentence => {
+      const at = sentence.search(declined);
+      return at >= 0 && !supposed.test(sentence.slice(0, at));
+    });
+    if (turnedDown) return "rejection";
+    return receipt.test(text) ? "confirmation" : mailClasses.find(([, pattern]) => pattern.test(text))?.[0] ?? "other";
   }
 
   const fold = (value: string) => " " + value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
   const senderAddress = (from: string) => /<([^<>]+)>\s*$/u.exec(from)?.[1] ?? from;
+  // spec/engine/applications.md, "A reply in the inbox moves only the application it names"
+  function namesEmployer(employer: string, from: string, raw: string, folded: string): "named" | "unsure" | undefined {
+    const key = employerKey(employer);
+    if (key.length >= 3) return folded.includes(" " + key + " ") ? "named" : undefined;
+    const written = employer.normalize("NFKC").match(/[\p{L}\p{N}]+/gu)?.find(word => word.toLowerCase() === key);
+    if (!written) return undefined;
+    const name = written === key ? key.toUpperCase() : written;
+    const word = "(?<![\\p{L}\\p{N}])" + name + "(?![\\p{L}\\p{N}])";
+    if (!new RegExp(word, "u").test(raw)) return undefined;
+    if (!/\p{Ll}/u.test(name)) return "named";
+    const introduced = new RegExp("\\b(?:to|at|from|with|by|join|joining|interest\\s+in)\\s" + word, "u");
+    const sender = new RegExp("^\\W*(?:The )?" + word + "(?:\\W*(?:<|$)|\\W+(?:Recruit|Career|Talent|Hiring|Team|People|Jobs)\\w*)", "u");
+    return introduced.test(raw) || sender.test(from) ? "named" : "unsure";
+  }
+
   const applicationSystem = /greenhouse|lever\.co|ashbyhq|workday|myworkday|icims|smartrecruiters|workable|jobvite|bamboohr|breezy|taleo|rippling|gem\.com|talent|recruit|careers|jobs|hiring|noreply|no-reply/iu;
   const aboutAnApplication = /application|applying|interview|role|position|opportunit/iu;
 
@@ -653,15 +695,25 @@ module impl {
       const counts = mailCounts(applicationSystem.test(senderAddress(item.from)), aboutAnApplication.test(item.subject));
       const kind = counts ? classify(item.subject, item.body) : "other";
       if (kind === "other") return { kind, matched: null };
-      const text = fold(item.from + " " + item.subject + " " + item.body.slice(0, 3000));
-      const scored = store.rows.list().map(row => {
-        const employer = employerKey(row.employer);
-        const role = roleKey(row.role);
-        const flags = [employer.length >= 3 && text.includes(" " + employer + " "), !!role && text.includes(" " + role + " "),
+      const raw = item.from + " " + item.subject + " " + item.body.slice(0, 3000);
+      const text = fold(raw);
+      const said = raw.normalize("NFKC");
+      const titles = " " + roleKey(said) + " ";
+      const names = (role: string) => !!role && titles.includes(" " + role + " ");
+      const rows = store.rows.list().map(row => ({ row, employer: employerKey(row.employer), role: roleKey(row.role), base: roleBase(row.role) }));
+      const bracketed = [...said.matchAll(/(?:(?:\([^)]*\)|\[[^\]]*\])\s*)+/gu)].filter(hit => !/\d{3}/u.test(hit[0]))
+        .map(hit => ({ before: " " + roleKey(said.slice(Math.max(0, hit.index - 400), hit.index)), detail: roleDetail(hit[0]) }));
+      const scored = rows.map(({ row, employer, role, base }) => {
+        const own = roleDetail(row.role);
+        const namesAnother = !!own && bracketed.some(({ before, detail }) => !!detail && detail !== own && before.endsWith(" " + base));
+        const roleNamed = names(role) || (names(base) && !namesAnother &&
+          !rows.some(other => other.employer === employer && other.base === base && names(other.role)));
+        const naming = namesEmployer(row.employer, item.from, raw, text);
+        const flags = [naming === "named", roleNamed,
           !!address && item.to?.toLowerCase() === address.toLowerCase(), row.state.sent > 0 || row.state.stage === "Uncertain"] as const;
-        return { row, flags, score: mailScore(...flags) };
+        return { row, naming, flags, score: mailScore(...flags) };
       }).sort((a, b) => b.score - a.score || b.row.updated - a.row.updated);
-      const someEmployerNamed = scored.some(candidate => candidate.flags[0]);
+      const someEmployerNamed = scored.some(candidate => candidate.naming !== undefined);
       const best = scored.find(candidate => mailMatchesAmong(...candidate.flags, someEmployerNamed));
       if (!best) return { kind, matched: null, score: scored.at(0)?.score ?? 0 };
       return { kind, matched: best.row.id, score: best.score, stage: reply(store, best.row, kind, at, "arrived by mail").state.stage };
@@ -727,14 +779,15 @@ module impl {
     return undefined;
   }
 
-  const plain = (value: string) => value.replace(/\p{Cc}+/gu, " ").replace(/\s+/gu, " ").trim().slice(0, 320);
+  const plain = (value: string) => value.replace(/\p{Cc}+/gu, " ").replace(/\s+/gu, " ").trim().slice(0, 320).trimEnd();
 
   const listingId = (source: string, board: string | undefined, posting: string) => "board-" + fingerprint([source, board ?? "", posting]).slice(0, 16);
 
   // spec/engine/applications.md, "A scheduled run queues each new posting like any other opening and then works the queue once"
   function scheduledListing(plan: Schedule, source: string, board: string | undefined, posting: Posting) {
     const wanted = plan.titles.length > 0;
-    const names = (text: string) => plan.titles.some(title => fold(text).includes(fold(title)));
+    const words = (text: string) => " " + titleWords(text) + " ";
+    const names = (text: string) => plan.titles.some(title => words(text).includes(words(title)));
     const postedAt = posting.postedAt ? Date.parse(posting.postedAt) : Number.NaN;
     return parse(addInput, {
       op: "add", id: listingId(source, board, posting.id), kind: "job", url: posting.url,
@@ -764,20 +817,24 @@ module impl {
     let known = 0, skipped = 0;
     for (const { source, board } of due.plan.sources) {
       const where = { source, ...(board ? { board } : {}) };
+      const list = fingerprint([source, board ?? "", w.simulated]);
       let reading: Awaited<ReturnType<typeof openingsCommand>>;
-      try { reading = await openingsCommand(w, productId, { op: "read", ...where, intent: "public-read" }); }
+      try { reading = await openingsCommand(w, productId, { op: "read", ...where, intent: "public-read" }, store.listed(list)); }
       catch (error) { read.push({ ...where, error: brief(error instanceof Error ? error.message : String(error)) }); continue; }
       if (reading.op !== "read") continue;
       read.push({ ...where, postings: reading.postings.length, complete: reading.complete, errors: reading.errors.length });
       // spec/engine/applications.md, "A posting taken off its board, or whose form cannot be read three runs in a row, is closed"
       w.store.transaction(() => {
+        const held: string[] = [];
         for (const gone of reading.removed) {
           const key = listingId(source, board, gone);
           const row = store.rows.find(key);
-          if (!row || !canClosePosting(machineState(row, store.switches(), store.operational())) || row.state.claimed) continue;
+          if (row?.state.claimed) { held.push(gone); continue; }
+          if (!row || !canClosePosting(machineState(row, store.switches(), store.operational()))) continue;
           move(store, key, { type: "closePosting" }, w.now(), { reason: "The board no longer lists this posting" });
           closed.push(key);
         }
+        if (reading.complete) store.setListed(list, [...reading.postings.map(posting => posting.id), ...held], w.now());
       });
       for (const posting of reading.postings) {
         let listing: AddInput;
@@ -833,6 +890,10 @@ module impl {
       const before = store.switches();
       store.setSwitches({ ...before, agencies: [...new Set(input.agencies)] }, at, "agencies");
     }
+    return switchesNow(w, store);
+  }
+
+  function switchesNow(w: Workspace, store: Store) {
     const s = store.switches();
     // spec/engine/applications.md, "A rehearsal never sends to a real site"
     const realSites = realSiteClickAllowed(w.simulated, s.live);
@@ -846,7 +907,7 @@ module impl {
     const set = () => {
       const when = at ?? w.now();
       rollDay(store, when);
-      return switches(w, store, input, when);
+      return store.switches().dailyLimit === limit ? switchesNow(w, store) : switches(w, store, input, when);
     };
     return w.store.db.isTransaction ? set() : w.store.transaction(set);
   }

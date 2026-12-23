@@ -13,6 +13,7 @@ module t {
   import { fingerprint } from "../src/ledger.vibe";
   import { submission } from "../src/mail-mime.vibe";
   import { inboxClear, nativeMailStatus } from "../src/native-mail-status.vibe";
+  import { outcomes } from "../src/outcomes.vibe";
   import { prospectSync } from "../src/prospect-sync.vibe";
   import {
     createGmailDraft, readGmailReplies, saveMailDraft, startMailEmulator, verifyGmailSender, type MailThread,
@@ -341,6 +342,27 @@ module t {
     service.messages.push(incoming(thread,"missing","Can we talk?"));
     await poll();
     expect(status()).toMatchObject({clear:true,gmail:[{status:"clear",pending:0}]});
+    const html = incoming(thread,"html","<p>Yes</p>");
+    html.payload.mimeType = "text/html";
+    service.messages.push(html);
+    expect(await poll()).toMatchObject({review:["html"]});
+    expect(await poll()).toMatchObject({review:["html"]});
+    expect(status()).toMatchObject({clear:false,gmail:[{status:"review",pending:1}]});
+    const [held] = mailReviews(workspace,product);
+    run("reply",{id:held.id,actionId:proposal.id,from:target,body:"Yes, let's talk."});
+    expect(await poll()).toMatchObject({review:[]});
+    expect(mailReviews(workspace,product)).toEqual([]);
+    expect(status()).toMatchObject({clear:true,gmail:[{status:"clear",pending:0,lastReadAt:workspace.now()}]});
+    const credited = tables.replies.list();
+    service.messages.push(incoming(thread,"copied","STOP",{Cc:"team@venue.example"}));
+    expect(await poll()).toMatchObject({review:["copied"]});
+    expect(run("contacts",{})).toMatchObject([{suppressed:true}]);
+    expect(tables.replies.list()).toEqual(credited);
+    expect(mailReviews(workspace,product)).toMatchObject([{reason:"stop"}]);
+    expect(status()).toMatchObject({clear:true,gmail:[{status:"clear",pending:0}]});
+    service.messages.push(incoming(thread,"question","Can we talk?",{Cc:"team@venue.example"}));
+    await poll();
+    expect(status()).toMatchObject({clear:false,gmail:[{status:"review",pending:1}]});
     run("forget",{id:proposal.contactId});
     expect(status().gmail).toEqual([]);
   });
@@ -508,7 +530,8 @@ module t {
     const entries = [{ id: fingerprint([sender, orphan.id]), actionDigest: thread.fingerprint, reason: "unresolved-parent" }];
     expect(mailReviews(workspace, product)).toEqual(entries);
     expect(tables.replies.list()).toEqual([]);
-    expect(run("status", {})).toMatchObject({ totals: { replies: 0, positive: 0, stopped: 0 } });
+    expect(run("status", {})).toMatchObject({ totals: { replies: 0, positive: 0, stopped: 0, ambiguousReplies: 1, measuredResponseBps: null } });
+    expect(outcomes(workspace, product)).toMatchObject({ totals: { ambiguousReplies: 1, responseBps: null }, periods: [{ ambiguousReplies: 1 }] });
     run("advance",{milliseconds:7*day});
     const audit = workspace.store.verify();
     expect(replyWindow(file,true,product).total).toMatchObject({ambiguousReplies:1,
@@ -523,6 +546,8 @@ module t {
     expect(mailReviews(workspace, product)).toEqual([]);
     expect(tables.replies.list()).toHaveLength(2);
     expect(replyWindow(file,true,product).total).toMatchObject({ambiguousReplies:0,recent:{delivered:1,replies:1,responseBps:10000}});
+    expect(run("status", {})).toMatchObject({ totals: { ambiguousReplies: 0, measuredResponseBps: 10000 } });
+    expect(outcomes(workspace, product)).toMatchObject({ totals: { ambiguousReplies: 0, responseBps: 10000 } });
   });
 
   // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
@@ -640,6 +665,36 @@ module t {
     expect(workspace.store.verify()).toEqual(before);
     run("forget", { id: proposal.contactId });
     expect(mailReviews(workspace, product)).toEqual([]);
+  });
+
+  // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+  test.each<Record<string, string>>([
+    { To: '"' + sender + '" <' + sender + ">" }, { From: '"' + target + '" <' + target + ">" },
+    { From: target.toUpperCase() + " <" + target + ">" },
+    { From: "\"'" + target + "'\" <" + target + ">" }, { From: '"Mira \\"Jules\\" West" <' + target + ">" },
+    { Cc: '"Venue \\"Desk\\", team" <team@venue.example>' },
+  ])("honors a STOP whose display name repeats its own address or escapes a quote in %j", async headers => {
+    const { service, thread, tables, poll } = await inbox();
+    const other = "other@market.example";
+    service.messages.push(incoming(thread, "mismatch", "STOP", { From: '"' + other + '" <' + target + ">" }));
+    expect(await poll()).toEqual({ replies: [], review: [] });
+    expect(tables.suppressed.list()).toEqual([]);
+    service.messages.push(incoming(thread, "refusal", "STOP", headers));
+    expect(await poll()).toMatchObject("Cc" in headers ? { replies: [], review: ["refusal"] } : { replies: [{ type: "stop" }], review: [] });
+    expect(tables.suppressed.list()).toMatchObject([{ reason: "stop" }, { reason: "stop" }]);
+  });
+
+  // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+  test("reads an echoed subject as the sender's own words and still honors a refusal the recipient adds", async () => {
+    const { workspace, tables, run, claim } = setup("Cut your unsubscribe rate");
+    claim();
+    run("reconcile", { id: proposal.id, outcome: "confirmed", evidence: "Checked in Sent", reviewer: "Operator" });
+    const reply = { actionId: proposal.id, from: target, subject: "Re: Cut your unsubscribe rate" };
+    expect(run("reply", { ...reply, id: "echo", body: "Sounds great, send me the link!" })).toMatchObject({ type: "positive", human: true });
+    expect(tables.suppressed.list()).toEqual([]);
+    expect(run("reply", { ...reply, id: "refusal", body: "Take me off your list." })).toMatchObject({ type: "stop" });
+    expect(tables.suppressed.list()).toHaveLength(2);
+    workspace.store.verify();
   });
 
   // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
@@ -824,6 +879,7 @@ module t {
   // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
   test("only a matched permanent failure suppresses, with the delivery service retained in reply metadata", async () => {
     const { service, thread, record, tables } = await inbox();
+    const list = fields({ "List-Unsubscribe": "<https://studio.example/leave>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
     function report(id: string, targetAddress: string, status: string, action: string) {
       const failure = incoming(thread, id, "", {
         From: "Mail Delivery Subsystem <mailer-daemon@studio.example>", "Auto-Submitted": "auto-generated",
@@ -833,7 +889,7 @@ module t {
         { mimeType: "text/plain", body: data("Message not delivered to " + target + ".") },
         { mimeType: "message/delivery-status", body: data("Reporting-MTA: dns; mx.studio.example\r\n\r\nFinal-Recipient: rfc822; " +
           targetAddress + "\r\nAction: " + action + "\r\nStatus: " + status + "\r\n") },
-        { mimeType: "message/rfc822", body: data("STOP") },
+        { mimeType: "message/rfc822", headers: list, body: data("STOP"), parts: [{ mimeType: "text/plain", headers: list, body: data("STOP") }] },
       ] };
       return failure;
     }

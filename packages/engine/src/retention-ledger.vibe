@@ -108,7 +108,7 @@ export function retentionLedger(w: Workspace, productId: string, now: number) {
   }
 
   const members = new Map<string, Member>();
-  const purchases = new Map<string, { order: Sale; actionId: string; refunded: number }>();
+  const purchases = new Map<string, { order: Sale; actionId: string; refunded: number; reason?: "otherCampaign" | "noPriorSignup" }>();
   for (const event of events) {
     const { row, owner, action } = event;
     if (row.event === "refund") {
@@ -120,7 +120,7 @@ export function retentionLedger(w: Workspace, productId: string, now: number) {
       }
       sale.order.credits.push({ at: row.at, valueCents: row.valueCents ?? 0 });
       sale.refunded += row.valueCents ?? 0;
-      mark(row);
+      mark(row, sale.reason);
       continue;
     }
     if (ambiguous.has(owner)) {
@@ -136,14 +136,16 @@ export function retentionLedger(w: Workspace, productId: string, now: number) {
       }
       continue;
     }
+    const order: Sale = { row: { at: row.at, valueCents: row.valueCents ?? 0 }, credits: [] };
     const member = members.get(owner);
     const same = member?.first.campaign === action.packet.campaign;
     if (!member || !retentionSignal(same, member.first.at, row.at)) {
-      mark(row, member && !same ? "otherCampaign" : "noPriorSignup");
+      const reason = member && !same ? "otherCampaign" : "noPriorSignup";
+      if (row.event === "sale") purchases.set(row.id, { order, actionId: row.actionId, refunded: 0, reason });
+      mark(row, reason);
       continue;
     }
     if (row.event === "sale") {
-      const order: Sale = { row: { at: row.at, valueCents: row.valueCents ?? 0 }, credits: [] };
       purchases.set(row.id, { order, actionId: row.actionId, refunded: 0 });
       member.sales.push(order);
     } else member.activity.push({ at: row.at, event: row.event });

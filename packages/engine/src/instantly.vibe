@@ -7,15 +7,14 @@ module impl {
   import { request as https } from "node:https";
   import { Schema as S } from "effect";
   import { instantReplyScoped } from "../gen/engine.ts";
-  import { identity } from "./authority.vibe";
-  import { block, canonical, inboundDisposition, isSuppressed, ownsSender } from "./contacts.vibe";
+  import { block, canonical, inboundDisposition, isSuppressed, ownsSender, personErased } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { instantCoverage, type InstantScan } from "./instantly-state.vibe";
   import { inboxImport } from "./inbox-import.vibe";
   import { fingerprint, requireThat, sha256Hex as hash } from "./ledger.vibe";
   import { mailbox } from "./mail-mime.vibe";
   import { rateLimitMessage } from "./rate-limit.vibe";
-  import { amount, id, label, personAlias } from "./records.vibe";
+  import { amount, id, label, personAlias, type Tables } from "./records.vibe";
 
   const uuid = S.String.check(S.isGUID());
   const token = label.check(S.isPattern(/^[^\s\p{Cs}]+$/u));
@@ -90,7 +89,14 @@ module impl {
     } finally { result.destroy(); }
   }
 
-  function message(item:typeof email.Type, input:Input, sender:string) {
+  function disposition(tables:Tables, input:Input, message:Parameters<typeof inboundDisposition>[1]) {
+    const verdicts = tables.actions.list().filter(({packet}) => packet.accountId === input.accountId && packet.channel === "email" &&
+      packet.campaign === input.campaignId && canonical("email",packet.target) === canonical("email",message.from))
+      .map(({packet}) => inboundDisposition("email",message,packet.subject));
+    return verdicts.find(verdict => !verdict.stopped) ?? verdicts[0] ?? inboundDisposition("email",message);
+  }
+
+  function message(tables:Tables, item:typeof email.Type, input:Input, sender:string) {
     const receivedAt = Date.parse(item.timestamp_email);
     const body = item.body.text.trim(), subject = item.subject.trim(), from = item.from_address_email;
     requireThat(instantReplyScoped(item.organization_id === input.organizationId,
@@ -102,14 +108,14 @@ module impl {
       !!body && body.length <= 5000 && (!subject || S.is(label)(subject))),invalid);
     const event = { messageId:item.message_id, receivedAt, body, ...(subject ? { subject } : {}), automatic:item.is_auto_reply === 1 };
     const natural = { id:item.id, actionId:item.id, from, body, ...(subject ? { subject } : {}) };
-    const verdict = inboundDisposition("email",natural);
+    const verdict = disposition(tables,input,natural);
     const { type, stopped } = event.automatic && !verdict.stopped
-      ? inboundDisposition("email",{ ...natural, headers:{ "Auto-Submitted":"auto-replied" } }) : verdict;
+      ? disposition(tables,input,{ ...natural, headers:{ "Auto-Submitted":"auto-replied" } }) : verdict;
     return { id:item.id, threadId:item.thread_id, key:fingerprint(item.id), digest:fingerprint(item), type, safety:stopped, from, event };
   }
   type Message = ReturnType<typeof message>;
 
-  async function read(input:Input, sender:string) {
+  async function read(tables:Tables, input:Input, sender:string) {
     const { simulated, campaignId, organizationId } = input;
     const key = simulated ? synthetic : process.env.INSTANTLY_API_KEY;
     requireThat(key && (simulated || (key !== synthetic && process.env.INSTANTLY_ORGANIZATION_ID === organizationId)) &&
@@ -134,7 +140,7 @@ module impl {
           requireThat(!ids.has(item.id) && !messages.has(item.message_id),invalid);
           ids.add(item.id);
           messages.add(item.message_id);
-          rows.push(message(item,input,sender));
+          rows.push(message(tables,item,input,sender));
         }
         if (!next) return rows;
         cursors.add(next);
@@ -154,12 +160,31 @@ module impl {
     if (input.op === "review") {
       const { selection } = input;
       const action = tables.actions.get(selection.actionId);
-      requireThat(selection.productId === productId && selection.accountHash === identity(account) &&
+      requireThat(selection.productId === productId && selection.accountHash === action.packet.accountHash &&
         selection.campaign === input.campaignId && action.packet.campaign === input.campaignId && !action.erased &&
         action.packet.accountId === account.id && action.fingerprint === selection.fingerprint,
         "Use the exact campaign and manual delivery selection from inbox-import");
     }
     return account;
+  }
+
+  // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+  function forgottenSender(tables:Tables, sender:string) {
+    return personErased(tables.suppressed.find(sender)) && !tables.actions.list().some(row => !row.erased &&
+      row.packet.channel === "email" && fingerprint(canonical("email",row.packet.target)) === sender);
+  }
+
+  // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+  export function forgetInstantReplies(tables:Tables, at:number) {
+    for (const row of tables.instantlyInbox.list()) {
+      const entries = row.entries.map(entry => {
+        const { sender, ...kept } = entry;
+        return sender && forgottenSender(tables,sender) ? { ...kept, reviewed:true } : entry;
+      });
+      if (entries.some((entry,index) => entry !== row.entries[index])) {
+        tables.instantlyInbox.put(row.scope,{ ...row, entries },at,"erased Instantly sender");
+      }
+    }
   }
 
   function suppressUnmatched(w:Workspace, productId:string, input:typeof suppress.Type, prior:InstantScan, rows:Message[]) {
@@ -217,7 +242,7 @@ module impl {
         const { row, decision } = match;
         const key = "owner-" + fingerprint([canonical("email",sender),row.event.messageId]);
         const saved = tables.inboxMessages.find(key);
-        const reviewed = !!((decision === "match" || decision === "duplicate") && saved?.matched && saved.scope === selection.fingerprint) ||
+        const reviewed = !!((entry.reviewed && saved?.matched) || (decision === "match" || decision === "duplicate") && saved?.matched && saved.scope === selection.fingerprint) ||
           (row.safety && isSuppressed(tables,{email:target}));
         return { ...entry, reviewed };
       });
@@ -249,12 +274,12 @@ module impl {
     const stamps = new Set(prior?.entries.filter(row => row.thread === thread).map(row => row.digest));
     if (input.op !== "scan") requireThat(prior && !prior.failed && !prior.reading && prior.lastReadAt === input.observedAt && stamps.size,
       "Scan this mailbox and campaign again before reviewing the thread");
-    const rows = await read(input,account.sender).then(messages => {
+    const rows = await read(w.tables(productId),input,account.sender).then(messages => {
       if (input.op !== "scan") requireThat(messages.length === stamps.size && messages.every(row => stamps.has(row.digest)),
         "Instantly thread changed. Refresh the mailbox scan and review every message");
       else {
-        const stops = new Set(prior?.entries.filter(row => row.safety && !row.reviewed).map(row => row.key));
-        requireThat(messages.every(row => row.safety || !stops.has(row.key)),invalid);
+        const stops = new Map(prior?.entries.filter(row => row.safety && !row.reviewed).map(row => [row.key,row.digest]));
+        requireThat(messages.every(row => row.safety || (stops.get(row.key) ?? row.digest) === row.digest),invalid);
       }
       return messages;
     }).catch(error => {
@@ -278,10 +303,13 @@ module impl {
           reconcile(w,productId,input,prior,rows,account.sender);
       }
       const pending = new Map(prior?.entries.map(entry => [entry.key,entry]));
-      const items = rows.map(({ id, threadId, type, event, safety, digest, key }) => {
+      const tables = w.tables(productId);
+      const items = rows.map(({ id, threadId, type, event, safety, digest, key, from }) => {
         const existing = pending.get(key);
-        const reviewed = existing?.digest === digest && existing.reviewed;
-        if (!reviewed) pending.set(key,{key,thread:fingerprint(threadId),digest,safety,reviewed});
+        const settled = existing?.digest === digest && existing.reviewed;
+        const sender = fingerprint(canonical("email",from));
+        const reviewed = settled || forgottenSender(tables,sender);
+        if (!settled) pending.set(key,{key,thread:fingerprint(threadId),digest,safety,reviewed,...(reviewed ? {} : {sender})});
         return { id, threadId, type, receivedAt:event.receivedAt, reviewed };
       });
       const entries = [...pending.values()];
@@ -291,4 +319,4 @@ module impl {
     });
   }
 }
-export { instantly, instantlySummary } from impl;
+export { forgetInstantReplies, instantly, instantlySummary } from impl;

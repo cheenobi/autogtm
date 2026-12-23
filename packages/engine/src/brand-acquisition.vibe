@@ -6,11 +6,11 @@ import {
   inviteOutcomeAllowed, inviteOutcomeRecordable,
   postStep, resourceApprovable, stageAfterEdit, tagAllowed, xDraftOk,
 } from "../gen/engine__acquisition.ts";
-import { block, canonical, day, employerDomain, excluded, isSuppressed, personalMail, privateEmployerHost, senderKeys } from "./contacts.vibe";
+import { block, canonical, day, employerDomain, excluded, isSuppressed, linkAliases, linkedKeys, personalMail, privateEmployerHost, senderKeys } from "./contacts.vibe";
 import type { Workspace } from "./engine.vibe";
 import { fingerprint, parse, requireThat } from "./ledger.vibe";
 import { parseOp } from "./op-input.vibe";
-import { looksPrivate, privacyNotice } from "./privacy.vibe";
+import { looksPrivate, plainEmail, privacyNotice } from "./privacy.vibe";
 import { boundedCsv } from "./prospect-csv.vibe";
 import { amount, id, label, text } from "./records.vibe";
 import { setupAnswer } from "./setup.vibe";
@@ -61,9 +61,9 @@ type Contact = typeof contactRecord.Type;
 type Post = typeof postRecord.Type;
 type Settings = typeof settingsRecord.Type;
 const row = S.Struct({
-  sourceId: S.optionalKey(short), firstName: S.optionalKey(short), lastName: S.optionalKey(short), title: S.optionalKey(short),
-  company: S.optionalKey(short), city: S.optionalKey(short), state: S.optionalKey(short), country: S.optionalKey(short),
-  linkedinUrl: S.optionalKey(short), email: S.optionalKey(short),
+  sourceId: S.optionalKey(S.String), firstName: S.optionalKey(S.String), lastName: S.optionalKey(S.String), title: S.optionalKey(S.String),
+  company: S.optionalKey(S.String), city: S.optionalKey(S.String), state: S.optionalKey(S.String), country: S.optionalKey(S.String),
+  linkedinUrl: S.optionalKey(S.String), email: S.optionalKey(S.String),
 });
 type Row = typeof row.Type;
 
@@ -108,7 +108,9 @@ const emailKey = (email: string) => {
   const key = email ? canonical("email", email) : "";
   return key.startsWith("email:") ? key : "";
 };
-const plain = (value: string) => value.replace(/\W+/gu, " ").trim().toLowerCase();
+const plain = (value: string) => value.normalize("NFKC").replace(/[\p{Variation_Selector}\p{Me}]/gu, "")
+  .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim().toLowerCase();
+const sameDraft = (a: string, b: string) => a.trim() === b.trim() || (plain(a) !== "" && plain(a) === plain(b));
 const webPage = (value: string) => {
   const page = URL.parse(value);
   return !!page && /^https?:$/u.test(page.protocol) && !page.username && !page.password;
@@ -173,6 +175,40 @@ function records(w: Workspace, productId: string, terminal: boolean) {
 }
 type Records = ReturnType<typeof records>;
 
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+export function networkContacts(w: Workspace, productId: string, profiles: Record<string, string>) {
+  const r = records(w, productId, false);
+  const keys = linkedKeys(r.tables, profiles);
+  return r.contacts.list().filter(c => [...linkedKeys(r.tables, r.profiles(c))].some(key => keys.has(key)));
+}
+
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+const sourceRoute = (productId: string, sourceId: string): Record<string, string> =>
+  sourceId ? { "$network": fingerprint([productId, sourceId]) } : {};
+
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+export function networkProfiles(w: Workspace, productId: string, contactId: string): Record<string, string> | undefined {
+  const r = records(w, productId, false);
+  const c = r.contacts.find(contactId);
+  return c && { ...r.profiles(c), ...sourceRoute(productId, c.sourceId) };
+}
+
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+export function forgetNetworkContact(w: Workspace, productId: string, contactId: string, at: number) {
+  const r = records(w, productId, false);
+  const c = r.contacts.get(contactId);
+  const history = c.history.filter(e => e.kind === "invite:sent").map(({ detail: _detail, ...sent }) => sent);
+  for (const p of r.posts.list()) {
+    const tags = p.tags.filter(item => item.contactId !== contactId);
+    if (tags.length !== p.tags.length) r.posts.put(p.id, { ...p, tags }, at, "forgotten person untagged");
+  }
+  if (!history.length) return r.contacts.erase(contactId, at);
+  r.contacts.put(contactId, {
+    id: contactId, sourceId: "", firstName: "", lastName: "", title: "", company: "", city: "", state: "", country: "", linkedinUrl: "",
+    linkedinKey: "", email: "", segment: "other", status: "do_not_contact", source: "withheld", importedAt: c.importedAt, history,
+  }, at, "erased network contact");
+}
+
 function defaultNote(w: Workspace, productId: string, saved: Settings) {
   if (saved.note) return saved.note;
   const named = [setupAnswer(w, productId, "preferred_first"), setupAnswer(w, productId, "legal_first")].find(value => typeof value === "string");
@@ -181,7 +217,12 @@ function defaultNote(w: Workspace, productId: string, saved: Settings) {
   return full.length <= 180 && !pitch.test(full) ? full : "Hi {first}, I'm " + named + ". Glad to connect.";
 }
 
-const noteFor = (note: string, c: Contact) => c.inviteNote ?? note.replaceAll("{first}", c.firstName.split(/\s+/u)[0] || "there");
+// spec/engine/acquisition.md, "A connection note introduces the owner in at most 200 characters with no pitch"
+function noteFor(note: string, c: Contact) {
+  if (c.inviteNote) return c.inviteNote;
+  const named = note.replaceAll("{first}", c.firstName.split(/\s+/u)[0] || "there");
+  return inviteNoteOk(named.length, pitch.test(named)) ? named : note.replaceAll("{first}", "there");
+}
 
 function csvRows(path: string): Row[] {
   const { head, data } = boundedCsv(path, 1000);
@@ -190,6 +231,11 @@ function csvRows(path: string): Row[] {
     "Use an export with Person Linkedin Url, Email or Apollo Contact Id");
   return data.map(cells => Object.fromEntries(keys.flatMap((key, i) => key && cells[i] ? [[key, cells[i]]] : [])));
 }
+
+const fits = S.is(short);
+const columnName = (field: keyof Row) => Object.keys(columns).find(name => columns[name] === field) ?? field;
+const recordId = (field: keyof Row, value: string) =>
+  field === "email" ? plainEmail.test(value) : field === "sourceId" && /^[0-9a-f]{24}$/iu.test(value);
 
 // spec/engine/acquisition.md, "A second import keeps every status, note and history"
 // spec/engine/acquisition.md, "An import keeps out people the brief excludes and the owner's own accounts"
@@ -209,7 +255,13 @@ function importRows(w: Workspace, productId: string, r: Records, input: Extract<
       const mail = emailKey(next.email);
       if (!key) next.linkedinUrl = "";
       if (!mail) next.email = "";
-      const secret = looksPrivate(Object.values(next));
+      const unfit = fields.find(field => !fits(next[field]));
+      if (unfit) {
+        refusedRows.push({ row: index + 1, reason: "The " + columnName(unfit) + " in this row has a line break or more than 320 characters. " +
+          "Shorten it to one line and import the row again" });
+        continue;
+      }
+      const secret = looksPrivate(fields.filter(field => !recordId(field, next[field])).map(field => next[field]));
       const route = !!(key || mail || next.sourceId);
       const barred = !secret && r.excludedByBrief(next);
       const own = !secret && r.ownAccount(next);
@@ -222,9 +274,18 @@ function importRows(w: Workspace, productId: string, r: Records, input: Extract<
       }
       const prior = known.find(c => !!key && c.linkedinKey === key) ?? known.find(c => !!mail && emailKey(c.email) === mail) ??
         known.find(c => !!next.sourceId && c.sourceId === next.sourceId);
-      if (prior) {
-        const filled = { ...prior, linkedinKey: importedField(prior.linkedinKey, key),
-          ...Object.fromEntries(fields.map(field => [field, importedField(prior[field], next[field])])) };
+      const filled = prior && { ...prior, linkedinKey: importedField(prior.linkedinKey, key),
+        ...Object.fromEntries(fields.map(field => [field, importedField(prior[field], next[field])])) };
+      // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+      const apollo = sourceRoute(productId, next.sourceId);
+      const forgotten = isSuppressed(r.tables, apollo) ? apollo : {};
+      const routes = [next, ...(filled ? [filled] : [])].map(item => ({ ...r.profiles(item), ...forgotten }));
+      for (const profiles of routes) linkAliases(r.tables, profiles, at);
+      if (routes.some(profiles => isSuppressed(r.tables, profiles))) {
+        refusedRows.push({ row: index + 1, reason: "This person is on the suppression list. Leave them out" });
+        continue;
+      }
+      if (prior && filled) {
         const merged = { ...filled, segment: prior.title ? prior.segment : segmentOf(filled.title) };
         matched++;
         if (fingerprint(merged) === fingerprint(prior)) continue;
@@ -367,7 +428,7 @@ function savePost(w: Workspace, r: Records, input: Extract<Input, { op: "post" }
     requireThat(idea, "A post starts with an idea: one line on what it says and for whom");
     const linkedinDraft = input.linkedinDraft ?? prior?.linkedinDraft;
     const xDraft = input.xDraft ?? prior?.xDraft;
-    if (xDraft) requireThat(xDraftOk(xDraft.length, !!linkedinDraft && plain(linkedinDraft) === plain(xDraft)),
+    if (xDraft) requireThat(xDraftOk(xDraft.length, !!linkedinDraft && sameDraft(linkedinDraft, xDraft)),
       xDraft.length > 280 ? "The X draft has " + xDraft.length + " characters; a post on X holds 280" : "Write the X draft apart from the LinkedIn draft");
     const resourceId = input.resourceId ?? prior?.resourceId;
     if (resourceId) r.resources.get(resourceId);

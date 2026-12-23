@@ -120,7 +120,16 @@ export function replyIndex(replies: Iterable<Reply>) {
 }
 
 // spec/engine/index.md, "Count each reached recipient once"
-export function responseThreads(cohort: Iterable<Action>, replies: Map<string, Reply[]>) {
+export function heldMail(tables: Tables) {
+  const held = new Map<string, number>();
+  for (const row of tables.mailReviews.list()) {
+    if (!tables.replies.find(row.id)) held.set(row.actionDigest, (held.get(row.actionDigest) ?? 0) + 1);
+  }
+  return held;
+}
+
+// spec/engine/index.md, "Count each reached recipient once"
+export function responseThreads(cohort: Iterable<Action>, replies: Map<string, Reply[]>, mail?: Map<string, number>) {
   const conversations: ResponseThread[] = [];
   const repliesTo = new Map<string, Action[]>();
   const roots: Action[] = [];
@@ -134,16 +143,16 @@ export function responseThreads(cohort: Iterable<Action>, replies: Map<string, R
       repliesTo.set(parent,children);
     }
   }
-  function messages(id: string) {
+  function messages(id: string, digest: string) {
     const all = replies.get(id) ?? [];
     const matched = all.filter(reply => !reply.review && reply.matched !== false);
-    return { held:all.length - matched.length, human:matched.filter(row => row.human),
+    return { held:all.length - matched.length + (mail?.get(digest) ?? 0), human:matched.filter(row => row.human),
       bounced:matched.some(row => row.type === "bounce") };
   }
-  for (const { packet, verifiedAt } of roots) {
+  for (const { packet, verifiedAt, fingerprint:digest } of roots) {
     const { id, accountId, contactId, productId, channel, campaign } = packet;
     if (!verifiedAt || !contactId) continue;
-    const first = messages(id);
+    const first = messages(id, digest);
     const reached = responseBase(true,true,first.bounced,false);
     const group: ResponseThread = { verifiedAt, channel, recipient:contactId, bounced:!reached, held:first.held,
       first:first.human, subsequent:[] };
@@ -151,10 +160,10 @@ export function responseThreads(cohort: Iterable<Action>, replies: Map<string, R
     if (!reached) continue;
     const queue = [id];
     for (const parent of queue) {
-      for (const { packet:answer } of repliesTo.get(parent) ?? []) {
+      for (const { packet:answer, fingerprint:answerDigest } of repliesTo.get(parent) ?? []) {
         if (answer.contactId !== contactId || answer.accountId !== accountId || answer.channel !== channel ||
           answer.productId !== productId || answer.campaign !== campaign) continue;
-        const next = messages(answer.id);
+        const next = messages(answer.id, answerDigest);
         group.held += next.held;
         if (!followUpResponse(reached,next.bounced)) continue;
         for (const human of next.human) group.subsequent.push(human);
@@ -234,16 +243,16 @@ function latestVideo(tables: Tables, rows: Action[], samples: (typeof videoMetri
     if (videoHighlight(action.state.phase === "Confirmed", isVideo(tables, action.packet), measured,
       action.verifiedAt ?? 0, sample.observed, at, latest?.observed ?? 0)) latest = sample;
   }
-  let reel: {observed:number; plays:number} | undefined;
+  let reel: {actionId:string; observed:number; plays:number} | undefined;
   for (const action of rows) {
     if (action.erased || action.packet.channel !== "facebook" || !action.packet.assetHash) continue;
     const sample = tables.pageReels.latest.find(action.packet.id);
     if (sample && sample.receipt === action.receipt && sample.fingerprint === action.fingerprint &&
       videoHighlight(action.state.phase === "Confirmed",isVideo(tables,action.packet),true,
-        action.verifiedAt ?? 0,sample.observed,at,reel?.observed ?? latest?.observed ?? 0)) reel = sample;
+        action.verifiedAt ?? 0,sample.observed,at,reel?.observed ?? latest?.observed ?? 0)) reel = {actionId:action.packet.id,observed:sample.observed,plays:sample.plays};
   }
-  if (reel) return {observed:reel.observed,plays:reel.plays,views:null,likes:null,comments:null,shares:null};
-  return latest ? { observed: latest.observed, views: latest.views, likes: latest.likes ?? null,
+  if (reel) return {...reel,views:null,likes:null,comments:null,shares:null};
+  return latest ? { actionId: latest.actionId, observed: latest.observed, views: latest.views, likes: latest.likes ?? null,
     comments: latest.comments ?? null, shares: latest.shares ?? null } : null;
 }
 
@@ -272,9 +281,10 @@ export function snapshot(tables: Tables, productId: string, at: number, simulate
   const opportunities = listOpportunities(tables,productId,at);
   const outgoing = confirmed.filter(row => row.packet.contactId);
   const threads = replyIndex(tables.deliveryHistory().filter(reply => reply.at <= at && eligible.has(reply.actionId)));
+  const mail = heldMail(tables);
   function measures(rows: Action[]) {
     const cohort = rows.filter(row => row.packet.productId === productId && row.verifiedAt && eligible.has(row.packet.id));
-    return { ...audience(responseThreads(cohort, threads)), ...spending(rows, cohort, at, observed) };
+    return { ...audience(responseThreads(cohort, threads, mail)), ...spending(rows, cohort, at, observed) };
   }
   const stopped = contacts.filter(row => isSuppressed(tables, row.profiles)).length;
   const value = (name: string) => results.filter(row => row.event === name).reduce((total, row) => total + (row.valueCents ?? 0), 0);
@@ -342,7 +352,7 @@ export function snapshot(tables: Tables, productId: string, at: number, simulate
     videos: metrics.flatMap(row => {
       const { packet } = tables.actions.get(row.actionId);
       if (row.views === null || !isVideo(tables, packet)) return [];
-      return [{ label: packet.asset ?? packet.id, channel: packet.channel, views: row.views, watchSeconds: row.watchSeconds ?? null,
+      return [{ actionId: packet.id, label: packet.asset ?? packet.id, channel: packet.channel, views: row.views, watchSeconds: row.watchSeconds ?? null,
         completionBps: row.completions === undefined || !row.views ? null : responseBps(row.completions, row.views) }];
     }),
     alerts: [...(paused ? ["Emergency pause active"] : []), ...alertRows,

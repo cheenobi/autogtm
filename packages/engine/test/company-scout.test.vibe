@@ -714,6 +714,21 @@ module t {
     expect(network.lookup).not.toHaveBeenCalled();
   }, 90_000);
 
+  it("matches the US market and a US exclusion by country and never by the pronoun", async () => {
+    const national = "national";
+    w.create({ brief: { ...launch.brief, id: national, markets: ["US"] } });
+    const html = card("pronoun.example", "One Gallery", "Guided walks made by us.") +
+      card("country.example", "Two Gallery", "Guided walks in the US.");
+    const { leads } = await companyScout(w, national, { ...sample, markets: ["US"], html });
+    expect(leads.map(item => [item.domain, item.matchedMarkets])).toEqual([["country.example", ["US"]]]);
+    const local = card("pronoun.example", "One Gallery", "Guided walks in Queens made by us.") +
+      card("country.example", "Two Gallery", "Guided walks in Queens and the US.") +
+      card("capitals.example", "Three Gallery", "GUIDED WALKS IN QUEENS US AND CANADA") +
+      card("acme.us", "Four Gallery", "Guided walks in Queens.") + card("acme-us.example", "Five Gallery", "Guided walks in Queens.");
+    const kept = await companyScout(w, id, { ...sample, exclusions: ["US"], html: local });
+    expect(kept.leads.map(item => item.domain)).toEqual(["pronoun.example"]);
+  }, 90_000);
+
   it("isolates static company content and withholds routes, login paths, ads, scripts and ambiguous listings", async () => {
     const urls = ["https://field-notes.example/", "https://sub.field-notes.example/", "https://directory.example/",
       "https://www.directory.example/", "https://sub.closed.example/", "https://linkedin.com/company/demo",
@@ -935,6 +950,14 @@ module t {
     isAccessibleForFree: true, ...changes,
   });
 
+  it("withholds an event for a US exclusion by country and never by the pronoun", async () => {
+    const html = schedule([session("pronoun", { description: "Join us for a venue tour. CONTACT US" }),
+      session("country", { description: "A venue tour for teams in the US." }), session("capitals", { description: "VENUES IN US AND CANADA" }),
+      session("area", { location: { "@type": "Place", name: "Hall", address: { "@type": "PostalAddress", addressLocality: "Queens", addressCountry: "US" } } })]);
+    const result = await eventWatch(w, id, { ...calendar, html, exclusions: ["US"] });
+    expect(result.events.map(item => item.url)).toEqual(["https://calendar.example/events/pronoun"]);
+  }, 90_000);
+
   it("reviews a dated public event calendar and cites the link, locality and price without registering or storing anyone", async () => {
     const audit = w.store.verify();
     const sample = await eventWatch(w, id, calendar);
@@ -946,6 +969,18 @@ module t {
         matchedTerms: ["venue", "guided walks"], citation: { source: calendar.url, kind: "json-ld", descriptionMatches: ["venue", "guided walks"] } },
       { url: "https://calendar.example/events/open-house", allDay: true, startDate: "2025-05-23", cost: { currency: null, low: "0", high: "0" } },
     ]);
+    const titled = ["/events/women-in-tech", "/events/venue-speakers-night/", "/events/go-live-venue-day.html", "/events/women-in-tech/2025-05-02",
+      "https://www.eventbrite.com/e/venue-operators-in-berlin-tickets-123456789", "https://lu.ma/join-the-venue",
+      "https://www.meetup.com/women-in-venues/events/123456789"];
+    const hidden = ["/events/private-dinner", "/events/venue-members-night", "/events/attendees-list", "https://lu.ma/invite-venue", "https://lu.ma/join",
+      "/events/speakers", "/go/venue-day", "/events/secret-token", "https://www.meetup.com/private-venues/events/123456789",
+      "/events/join-meeting", "/join-room-42", "/events/founders-call-join", "/events/staff-only", "/events/employees-only", "/person-jane-doe",
+      "/user-jane-doe", "/bio-jane-doe", "/redirect-to-partner", "/click-tracking", "https://lu.ma/join-zoom-meeting"];
+    const slugs = await eventWatch(w, id, { ...calendar, html: schedule([...titled, ...hidden].map(url => session("titled", { url }))) });
+    expect(slugs.events.map(row => row.url).sort()).toEqual(titled.map(url => new URL(url, "https://calendar.example").href).sort());
+    for (const path of ["click-tracking", "staff-only"]) {
+      await expect(eventWatch(w, id, { ...calendar, url: "https://calendar.example/" + path }), path).rejects.toThrow(/tracking or private/u);
+    }
     expect(sample.changes).toMatchObject([{ status: "EventRescheduled", location: { mode: "online" },
       previousStartDates: ["2025-05-20T18:00:00Z"], cost: { currency: "USD", high: "15" } }]);
     expect(JSON.stringify(sample)).not.toContain("venue-day");

@@ -4,38 +4,35 @@ module impl {
     acceptanceCovers, contractAllowed, gigOverlap, gigStage, packageChoice, packageFits, proposalAfterLoss, proposalHonest, proposalSendable,
     spendAllowed, spendFits,
   } from "../gen/engine__gigs.ts";
-  import { claimContext, claimPhrase, linkish, unsupported } from "./claims.vibe";
-  import { gigProfit, scoreGig, words } from "./gig-score.vibe";
+  import { claimContext, claimPhrase, email, linkish, phone, stripContact, unsupported } from "./claims.vibe";
+  import { gigProfit, isSameGig, scoreGig, titleKey, words } from "./gig-score.vibe";
   import {
     acquisitionKinds, monthOf, serial, tiers, type Actor, type Gig, type GigStore, type Platform, type Proposal, type Service,
   } from "./gig-store.vibe";
   import { requireThat } from "./ledger.vibe";
-  import { canonicalUrl, employerKey } from "./opening-store.vibe";
+  import { employerKey, sameLink } from "./opening-store.vibe";
 
   const money = (cents: number) => "$" + String(Math.floor(cents / 100)) + (cents % 100 ? "." + String(cents % 100).padStart(2, "0") : "");
   const contactAllowed: Readonly<Record<Platform, boolean>> = { fiverr: false, upwork: true, contra: true, direct: true };
-  const email = /[\w.+-]+@[\w-]+\.[\w.-]+/gu;
-  const reviewedWords = /\b(?:I|we)\s+(?:have\s+)?(?:reviewed|looked (?:at|through)|went through|audited|studied)\s+(?:your|the client's)\s+(?:site|website|product|app|store|page)/iu;
+  const reviewedWords = new RegExp("\\b(?:I|we)(?:['’]ve|\\s+have)?\\s+(?:(?!(?:not|never|will|would)\\b)\\p{L}+\\s+){0,2}" +
+    "(?:reviewed|looked\\s+(?:\\p{L}+\\s+)?(?:at|through|over)|(?:went|gone)\\s+(?:\\p{L}+\\s+)?through|audited|studied)\\s+(?:your|the client['’]s)\\s+" +
+    "(?:(?!(?:about|for|on|to|of|in|with|from|regarding)\\b)[\\p{L}\\p{N}][\\p{L}\\p{N}'’-]*\\s+){0,2}(?:site|website|product|app|store|page)s?(?!\\p{L})", "iu");
 
   // spec/engine/gigs.md, "A gig is the same gig by link, fingerprint, or title and client"
   export function overlap(st: GigStore, canonical: string | undefined, client: string | undefined) {
     const rows = st.applications();
-    const sameLink = canonical ? rows.find(row => row.canonical === canonical || canonicalUrl(row.url) === canonical) : undefined;
+    const listed = canonical ? rows.find(row => sameLink(row, canonical)) : undefined;
     const key = client ? employerKey(client) : "";
     const sameEmployer = rows.filter(row => !!key && employerKey(row.employer) === key);
-    const result = gigOverlap(!!sameLink, sameEmployer.length > 0);
-    const reasons = sameLink ? [`This link is already in the job search (${sameLink.state.stage}).`] : sameEmployer.length
+    const result = gigOverlap(!!listed, sameEmployer.length > 0);
+    const reasons = listed ? [`This link is already in the job search (${listed.state.stage}).`] : sameEmployer.length
       ? [`The job search already has ${sameEmployer.length} application(s) at this employer: look before contacting them.`] : [];
     return { result, reasons };
   }
 
-  export function stripContact(text: string) {
-    return text.replace(linkish, "").replace(email, "").replace(/\s*\(\s*\)/gu, "").replace(/[ \t]+([.,;])/gu, "$1")
-      .replace(/[ \t]{2,}/gu, " ").split("\n").map(line => line.trimEnd()).join("\n");
-  }
-
   function hasContact(text: string) {
-    return new RegExp(linkish.source, "iu").test(text) || new RegExp(email.source, "u").test(text);
+    return new RegExp(linkish.source, "iu").test(text) || new RegExp(email.source, "u").test(text) ||
+      new RegExp(phone.source, "iu").test(text);
   }
 
   // spec/engine/gigs.md, "A proposal says it reviewed the client's site only when someone did, and holds contact details only where allowed"
@@ -172,14 +169,14 @@ module impl {
     const g = st.gigs.get(p.gig);
     const claims = unsupported(p.body, claimContext(st), "body");
     const gigs = new Map(st.gigs.list().map(row => [row.id, row]));
+    const key = titleKey(g.title, g.client);
     const otherOpen = st.proposals.list().some(other => {
       const og = gigs.get(other.gig);
-      return other.id !== p.id && open.has(other.status) &&
-        (other.gig === g.id || (!!og && ((!!g.canonical && og.canonical === g.canonical) || og.fingerprint === g.fingerprint)));
+      return other.id !== p.id && open.has(other.status) && (other.gig === g.id || (!!og && isSameGig(og, g.canonical, g.fingerprint, key)));
     });
     const { result } = overlap(st, g.canonical, g.client);
     const cost = (input.connects ?? 0) * st.settings().connectCents;
-    const spend = spendCheck(st, g.platform, cost);
+    const spend = cost > 0 ? spendCheck(st, g.platform, cost) : { fits: true, why: "" };
     const confirmation = !!input.confirmation?.trim();
     // spec/engine/gigs.md, "Only the owner approves, confirms, accepts, sets limits or adds a claim"
     const owner = st.owner(input.by);
@@ -228,9 +225,13 @@ module impl {
     const scored = p.service ? st.services.find(p.service) : undefined;
     const fresh = scored ? undefined : scoreGig(st, g).service;
     const service = scored ?? (fresh ? st.services.find(fresh) : undefined);
-    const profit = gigProfit({ ...g, budgetCents: cents, budgetType: "fixed" }, st.settings(), service);
-    requireThat(contractAllowed(true, profit.low, acceptanceCovers(g.lowProfitAccepted, g.lowProfitAcceptedCents ?? -1, cents)),
-      `At ${money(cents)} this gig is under the minimum rate: the owner must accept the low profit at this amount first`);
+    const catalogPackage = !!p.tier && scored?.packages[p.tier]?.priceCents === cents;
+    const agreed = gigProfit({ ...g, budgetCents: cents, budgetType: "fixed" }, st.settings(), service, catalogPackage);
+    const posted = g.budgetType === "hourly" && !g.hours && gigProfit(g, st.settings(), service, catalogPackage).low;
+    const profit = { ...agreed, low: agreed.low || posted };
+    requireThat(contractAllowed(true, profit.low, acceptanceCovers(g.lowProfitAccepted, g.lowProfitAcceptedCents ?? -1, cents)), posted
+      ? `The posted rate of ${money(g.budgetCents ?? 0)} an hour is under the minimum: the owner must accept the low profit at ${money(cents)} first`
+      : `At ${money(cents)} this gig is under the minimum rate: the owner must accept the low profit at this amount first`);
     const project = st.projects.put("project-" + id, { id: "project-" + id, gig: g.id, proposal: id, amountCents: cents, hours: 0, profit, at: st.at },
       st.at, "contract");
     st.gigs.put(g.id, { ...g, status: "won", stage: "hired", updated: st.at }, st.at, "gig hired");
@@ -254,4 +255,4 @@ module impl {
   }
 }
 
-export { addExpense, budgetOf, choosePackage, closeOnLoss, overlap, propose, respond, revise, send, spendCheck, stripContact, withdraw } from impl;
+export { addExpense, budgetOf, choosePackage, closeOnLoss, overlap, propose, respond, revise, send, spendCheck, withdraw } from impl;
