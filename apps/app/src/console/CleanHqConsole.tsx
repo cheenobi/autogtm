@@ -81,7 +81,9 @@ function emptyGojiberrySnapshot(productId: string): GojiberrySnapshot {
 
 function HqSidebar({
   projectIds,
-  projectId,
+  selectedProjectId,
+  isArmed,
+  liveSends,
   renderedTheme,
   busyKey,
   onSelectProduct,
@@ -89,7 +91,9 @@ function HqSidebar({
   onOpenClassic,
 }: {
   projectIds: readonly string[];
-  projectId: string;
+  selectedProjectId: string;
+  isArmed: boolean;
+  liveSends: number;
   renderedTheme: "light" | "dark";
   busyKey: string | null;
   onSelectProduct: (productId: string) => void;
@@ -117,7 +121,7 @@ function HqSidebar({
             Projects
           </div>
           {projectIds.map((pid) => {
-            const active = pid === projectId;
+            const active = pid === selectedProjectId;
             return (
               <button
                 key={pid}
@@ -146,8 +150,13 @@ function HqSidebar({
 
       <div className="space-y-2 border-t border-border p-4">
         <div className="flex items-center gap-2 rounded-md border border-border bg-card px-2.5 py-2 text-xs font-medium text-foreground">
-          <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-ok" />
-          <span className="truncate font-mono text-xs">DISARMED · 0 LIVE SENDS</span>
+          <span
+            aria-hidden="true"
+            className={isArmed ? "size-2 shrink-0 rounded-full bg-warn" : "size-2 shrink-0 rounded-full bg-ok"}
+          />
+          <span className="truncate font-mono text-xs tabular-nums">
+            {isArmed ? "ARMED" : "DISARMED"} · {liveSends} LIVE SENDS
+          </span>
         </div>
 
         <div className="space-y-1.5">
@@ -195,8 +204,11 @@ export function CleanHqConsole({
   const [accountsByProject, setAccountsByProject] = useState<Record<string, AccountRosterEntry[]>>({});
 
   const resolvedPlaybooks = playbooks ?? DEFAULT_HQ_PLAYBOOKS;
-  const projectId = detail?.productId ?? activeProductId ?? bootstrap.defaultProductId ?? "alpha-phone";
+  const selectedProjectId = activeProductId ?? detail?.productId ?? bootstrap.defaultProductId ?? "alpha-phone";
+  const projectId = detail?.productId ?? selectedProjectId;
   const snapshot = detail?.gojiberry ?? emptyGojiberrySnapshot(projectId);
+  const isArmed = Boolean(detail?.armed || snapshot.armed);
+  const liveSends = snapshot.sends;
   const projectIds = sortProductIds(bootstrap.portfolio.rows.map((row) => row.product));
   const accounts = accountsByProject[projectId] ?? snapshot.accountRoster ?? [];
   const pendingCount = snapshot.approvalQueue.filter((item) => item.status === "pending").length;
@@ -303,7 +315,9 @@ export function CleanHqConsole({
     >
       <HqSidebar
         projectIds={projectIds}
-        projectId={projectId}
+        selectedProjectId={selectedProjectId}
+        isArmed={isArmed}
+        liveSends={liveSends}
         renderedTheme={renderedTheme}
         busyKey={busyKey}
         onSelectProduct={onSelectProduct}

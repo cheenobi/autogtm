@@ -346,6 +346,15 @@ function buildVariantMetrics(
     });
 }
 
+function trimPreview(raw: string, maxChars = 360): string {
+  const compact = raw.replace(/\s+/gu, " ").trim();
+  if (compact.length <= maxChars) return compact;
+  const sliced = compact.slice(0, maxChars);
+  const lastSpace = sliced.lastIndexOf(" ");
+  const boundary = lastSpace > Math.floor(maxChars * 0.6) ? sliced.slice(0, lastSpace) : sliced;
+  return `${boundary.replace(/[,:;.\-\s]+$/u, "")}…`;
+}
+
 function buildApprovalQueue(
   actionDocs: readonly Record<string, unknown>[],
   warmTouches: readonly GojiberryWarmTouch[],
@@ -364,7 +373,7 @@ function buildApprovalQueue(
       title: optStr(packet.subject) ?? `${str(packet.channel)} ${str(packet.kind)}`,
       channel: str(packet.channel),
       target: str(packet.target),
-      preview: str(packet.body).slice(0, 180),
+      preview: trimPreview(str(packet.body)),
       status: phase === "Draft" ? "pending" : phase === "Approved" ? "approved" : "skipped",
       rawStatus: phase,
       fingerprint: str(doc.fingerprint),
@@ -394,7 +403,7 @@ function buildApprovalQueue(
       title: content.title,
       channel: content.channel,
       target: content.persona,
-      preview: content.body.slice(0, 180),
+      preview: trimPreview(content.body),
       status: content.status === "pending_approval" ? "pending" : content.status === "approved" ? "approved" : "skipped",
       rawStatus: content.status,
       fingerprint: content.contentFingerprint,
