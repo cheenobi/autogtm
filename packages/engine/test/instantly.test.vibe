@@ -16,6 +16,7 @@ module t {
   import { fingerprint } from "../src/ledger.vibe";
   import { instantly, instantlySummary } from "../src/instantly.vibe";
   import { instantlyClear } from "../src/instantly-state.vibe";
+  import { metaNetworkCommand } from "../src/meta-network.vibe";
   import { amount, id } from "../src/records.vibe";
 
   const product = "field-notes";
@@ -54,9 +55,9 @@ module t {
     const run = (command:string,input:unknown = {}) => w.run(product,command,input);
     const poll = (input:unknown = scan) => instantly(w,product,input);
     const tables = w.tables(product);
-    async function invitation(contactId:string, company:string, domain:string, suffix:number) {
+    async function invitation(contactId:string, company:string, domain:string, suffix:number, x?:string) {
       const email = contactId + "@" + domain;
-      run("contact",{ id:contactId, name:contactId + " Demo", company, segment:"Studios", role:"buyer", profiles:{email},
+      run("contact",{ id:contactId, name:contactId + " Demo", company, segment:"Studios", role:"buyer", profiles:{email,...(x ? {x} : {})},
         sources:["https://" + domain + "/team"], timeZone:"UTC", basis:"consent", scope:{ channel:"email" },
         permission:"Asked for a workshop program", minor:false, banned:false, fit:{audience:true,market:true,stage:true,size:false} });
       const actionId = "invitation-" + contactId;
@@ -212,9 +213,14 @@ module t {
   test("settles the unreviewed replies of a forgotten person without credit, and keeps a stopped person's reply on hold", async () => {
     const { w, run, tables, advance, poll, invitation, control } = await rehearsal();
     const positive = await invitation("avery","Orbit Tools","orbit.example",2);
-    await invitation("devin","Pine Labs","pine.example",1);
+    await invitation("devin","Pine Labs","pine.example",1,"@pine_devin");
     advance();
     run("forget",{id:"devin"});
+    const later = (author:string, text:string) => metaNetworkCommand(w,product,{ op:"triage-ingest", items:[{ externalId:fingerprint([author,text]),
+      platform:"x", sourceType:"api", eventKind:"dm", authorRef:author, text, city:"nyc", door:"ntwrk", campaignId:"nyc", observedAt:w.now() }] });
+    expect(later("@pine_devin","STOP")).toMatchObject({blockedSuppressed:1});
+    expect(later("@pine_devin","I'm 16")).toMatchObject({blockedMinor:1});
+    expect(tables.suppressed.get(fingerprint("email:devin@pine.example")).reason).toBe("minor");
     expect(await poll()).toMatchObject({status:"review",messages:2,pending:1,safety:0,
       items:[{id:positive.parents[0].id,reviewed:false},{type:"stop",reviewed:true}]});
     run("stop",{contactId:"avery",reason:"Asked by phone"});

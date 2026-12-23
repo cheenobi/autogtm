@@ -9,9 +9,11 @@ module t {
   import { join } from "node:path";
   import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
+  import { Schema as S } from "effect";
   import { chromium } from "playwright";
   import { afterEach, describe, expect, it } from "vitest";
   import { vibelangRegister } from "./cli-paths.vibe";
+  import { acquisitionCommand } from "../src/brand-acquisition.vibe";
   import { isSuppressed } from "../src/contacts.vibe";
   import { cuaHandoffCommand } from "../src/cua-handoff.vibe";
   import { cuaRunnerCommand } from "../src/cua-runner.vibe";
@@ -620,6 +622,19 @@ module t {
           const [first] = goneItems;
           metaNetworkCommand(w, PRODUCT, { op: "triage-approve", triageId: first.id, draftFingerprint: first.draftFingerprint!,
             reviewer: REVIEWER, createAction: true, accountId: "acc-x" });
+          const mention = metaNetworkCommand(w, PRODUCT, { op: "triage-approve", triageId: goneItems[2].id,
+            draftFingerprint: goneItems[2].draftFingerprint!, reviewer: REVIEWER, createAction: true, accountId: "acc-x" });
+          if (mention.op !== "triage-approve") throw new Error("Expected triage-approve");
+          const reply = { id: mention.actionId!, fingerprint: mention.actionFingerprint! };
+          cuaHandoffCommand(w, PRODUCT, reply);
+          expect(() => w.run(PRODUCT, "forget", { id: "c-dm-gone" })).toThrow(/Reconcile pending actions/u);
+          const outcome = { op: "outcome", actionId: reply.id, fingerprint: reply.fingerprint, surface: "browser", reviewer: REVIEWER,
+            observedAccounts: ["ntwrk-x"], notes: "Robin Vale replied, call +1 415 555 0100" };
+          cuaRunnerCommand(w, PRODUCT, { ...outcome, state: "paused_dialog", reason: "Dialog names Robin Vale" });
+          cuaHandoffCommand(w, PRODUCT, { op: "record", ...reply, postUrl: "https://x.com/ntwrk_x/status/1900000000000000888",
+            reviewer: REVIEWER, notes: outcome.notes });
+          const cua = () => JSON.stringify(["cua-receipt", "cua-run"].map(name => w.store.collection(PRODUCT, name, S.Json).list()));
+          expect(cua()).toMatch(/Robin Vale replied.*Robin Vale replied/u);
           const triage = () => {
             const result = metaNetworkCommand(w, PRODUCT, { op: "triage-queue" });
             if (result.op !== "triage-queue") throw new Error("Expected triage-queue");
@@ -630,11 +645,40 @@ module t {
           expect(w.run(PRODUCT, "forget", { id: "c-dm-gone" })).toEqual({ erased: true });
           const kept = triage().filter(item => gone.has(item.id));
           expect(new Map(kept.map(item => [item.id, item.status]))).toEqual(new Map(goneItems.map((item, index) =>
-            [item.id, index ? "blocked_suppressed" : "approved"])));
+            [item.id, index === 1 ? "blocked_suppressed" : "approved"])));
+          expect(cua()).not.toMatch(/robin|555 0100/iu);
+          const { packet, ...posted } = w.tables(PRODUCT).actions.get(reply.id);
+          expect(posted).toMatchObject({ erased: true, state: { phase: "Confirmed" } });
+          expect(packet).toMatchObject({ kind: "post", target: "withheld", source: "withheld", body: "withheld" });
+          expect(packet).not.toHaveProperty("contactId");
+          expect(w.tables(PRODUCT).actions.get(approved.actionId!)).not.toHaveProperty("erased");
           expect(JSON.stringify(kept)).not.toMatch(/gone|1900000000000000777|contactId|draftReply/u);
           expect(triage().filter(item => !gone.has(item.id))).toEqual(others);
           expect(ingest()).toMatchObject({ pendingApproval: 0, blockedSuppressed: 3 });
           expect(JSON.stringify(triage())).not.toContain("c-dm-gone");
+
+          acquisitionCommand(w, PRODUCT, { op: "import", by: "owner", rows: [{ firstName: "Kim", linkedinUrl: "https://www.linkedin.com/in/kim-wu" }] }, "terminal");
+          const kim = S.decodeUnknownSync(S.Struct({ items: S.Array(S.Struct({ id: S.String })) }))(
+            acquisitionCommand(w, PRODUCT, { op: "queue" })).items[0].id;
+          const comment = (slug: string, key: string) => ({ ...inbound, platform: "linkedin", eventKind: "comment", door: "career",
+            campaignId: "the-network-v1-career-nyc-sf", externalId: "li-" + key,
+            authorRef: "https://www.linkedin.com/in/" + slug, threadUrl: "https://www.linkedin.com/feed/update/" + key });
+          const comments = metaNetworkCommand(w, PRODUCT, { op: "triage-ingest",
+            items: [comment("kim-wu", "kim-1"), comment("kim-wu", "kim-2"), comment("kay-orr", "kay-1")] });
+          if (comments.op !== "triage-ingest") throw new Error("Expected triage-ingest");
+          const answered = metaNetworkCommand(w, PRODUCT, { op: "triage-approve", triageId: comments.items[0].id,
+            draftFingerprint: comments.items[0].draftFingerprint!, reviewer: REVIEWER, createAction: true, accountId: "acc-linkedin" });
+          if (answered.op !== "triage-approve") throw new Error("Expected triage-approve");
+          cuaRunnerCommand(w, PRODUCT, { ...outcome, actionId: answered.actionId!, fingerprint: answered.actionFingerprint!,
+            observedAccounts: ["ntwrk-linkedin"], state: "paused_dialog", reason: "Dialog names Kim Wu", notes: "Kim Wu asked twice" });
+          expect(cua()).toContain("Kim Wu asked twice");
+          expect(w.run(PRODUCT, "forget", { id: kim })).toEqual({ erased: true });
+          expect(cua()).not.toMatch(/kim/iu);
+          expect(JSON.stringify(triage())).not.toContain("kim-");
+          expect(comments.items.map(({ id }) => triage().find(item => item.id === id))).toMatchObject([
+            { status: "approved", externalId: "withheld" }, { status: "blocked_suppressed", externalId: "withheld" },
+            { status: "pending_approval", externalId: "li-kay-1", draftReply: comments.items[2].draftReply }]);
+          expect(w.tables(PRODUCT).actions.get(answered.actionId!)).toMatchObject({ erased: true, packet: { target: "withheld" } });
         } finally {
           w.close();
         }

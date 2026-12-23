@@ -181,10 +181,14 @@ export function networkContacts(w: Workspace, productId: string, profiles: Recor
 }
 
 // spec/engine/index.md, "Suppression follows the recipient across products and channels"
-export function networkProfiles(w: Workspace, productId: string, contactId: string) {
+const sourceRoute = (productId: string, sourceId: string): Record<string, string> =>
+  sourceId ? { "$network": fingerprint([productId, sourceId]) } : {};
+
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+export function networkProfiles(w: Workspace, productId: string, contactId: string): Record<string, string> | undefined {
   const r = records(w, productId, false);
   const c = r.contacts.find(contactId);
-  return c && r.profiles(c);
+  return c && { ...r.profiles(c), ...sourceRoute(productId, c.sourceId) };
 }
 
 // spec/engine/index.md, "Suppression follows the recipient across products and channels"
@@ -255,7 +259,9 @@ function importRows(w: Workspace, productId: string, r: Records, input: Extract<
       const filled = prior && { ...prior, linkedinKey: importedField(prior.linkedinKey, key),
         ...Object.fromEntries(fields.map(field => [field, importedField(prior[field], next[field])])) };
       // spec/engine/index.md, "Suppression follows the recipient across products and channels"
-      const routes = [r.profiles(next), ...(filled ? [r.profiles(filled)] : [])];
+      const apollo = sourceRoute(productId, next.sourceId);
+      const forgotten = isSuppressed(r.tables, apollo) ? apollo : {};
+      const routes = [next, ...(filled ? [filled] : [])].map(item => ({ ...r.profiles(item), ...forgotten }));
       for (const profiles of routes) linkAliases(r.tables, profiles, at);
       if (routes.some(profiles => isSuppressed(r.tables, profiles))) {
         refusedRows.push({ row: index + 1, reason: "This person is on the suppression list. Leave them out" });

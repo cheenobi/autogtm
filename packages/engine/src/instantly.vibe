@@ -8,7 +8,7 @@ module impl {
   import { Schema as S } from "effect";
   import { instantReplyScoped } from "../gen/engine.ts";
   import { identity } from "./authority.vibe";
-  import { block, canonical, inboundDisposition, isSuppressed, ownsSender } from "./contacts.vibe";
+  import { block, canonical, inboundDisposition, isSuppressed, ownsSender, personErased } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { instantCoverage, type InstantScan } from "./instantly-state.vibe";
   import { inboxImport } from "./inbox-import.vibe";
@@ -164,7 +164,7 @@ module impl {
 
   // spec/engine/index.md, "Suppression follows the recipient across products and channels"
   function forgottenSender(tables:Tables, sender:string) {
-    return tables.suppressed.find(sender)?.reason === "erased" && !tables.actions.list().some(row => !row.erased &&
+    return personErased(tables.suppressed.find(sender)) && !tables.actions.list().some(row => !row.erased &&
       row.packet.channel === "email" && fingerprint(canonical("email",row.packet.target)) === sender);
   }
 

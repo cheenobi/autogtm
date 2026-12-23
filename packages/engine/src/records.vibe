@@ -173,7 +173,7 @@ const work = S.Struct({
   status: S.Literals(["leased", "ready", "blocked"]), report: opt(S.Json),
 });
 // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
-const block = struct({ at: amount, reason: label, personalOnly: opt(S.Literal(true)) });
+const block = struct({ at: amount, reason: label, personalOnly: opt(S.Literal(true)), erased: opt(S.Literal(true)) });
 const suppressionBridge = struct({
   digest,
   digestScheme: S.Literals(["sha256", "hmac-sha256"]),
