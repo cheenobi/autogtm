@@ -55,6 +55,19 @@ module impl {
   export const linkish = new RegExp("(?:https?:\\/\\/|www\\.)\\S+|\\b(?!(?:" + technology + ")(?![\\w/-]|\\.\\w))[\\w-]+(?:\\.[\\w-]+)*\\." +
     "(?:com|net|org|io|co|so|app|dev|ai|me|us|uk|design|studio|xyz|site|page|link|agency)\\b(?:\\/\\S*)?", "giu");
   export const email = /[\w.+-]+@[\w-]+\.[\w.-]+/gu;
+  const gap = "[ \\u00a0().\\u2010-\\u2014-]{0,3}";
+  const apps = "whats\\s?app|telegram|signal|skype|viber|wechat";
+  const date = "(?:(?:19|20)\\d{2}([-./ ])\\d{1,2}\\1\\d{1,2}(?!\\d)|\\d{1,2}([-./ ])\\d{1,2}\\2(?:(?:19|20)\\d{2}(?!\\d)|\\d{2}(?!\\d|\\2\\d))|" +
+    "\\d{1,2}(?:[./]\\d{1,2})?\\.?\\s*[-–]\\s*\\d{1,2}[./]\\d{1,2}(?!\\d))";
+  const filler = "(?:\\s+(?:me|us|my|at|on|is|id|handle|username|number|no\\.?))*[\\s:–-]*";
+  const phoneWord = "(?:call|(?:tele)?phone|tel|ring|sms|mobile|cell(?:phone)?|contact|(?:text|reach)\\s+(?:me|us)|(?:my|our)\\s+number|" + apps + ")";
+  export const phone = new RegExp("(?<![\\p{L}\\p{N}$#]|\\d[-–./,:])(?!" + date + ")(?:" +
+    "\\+(?!\\d{1,3}(?:[ \\u00a0.]\\d{3})*[ \\u00a0.]000(?!\\d))\\s?\\(?\\d(?:" + gap + "\\d){7,14}|" +
+    "(?:1[ .–-])?(?:\\(\\d{3}\\)[ .–-]{0,2}\\d{3}[ .–-]?\\d{4}|\\d{3}[.–-]\\d{3}[.–-]\\d{4}|\\d{3} \\d{3}[.–-](?!\\d\\d00)\\d{4}|\\d{10})|" +
+    "\\(?0{1,2}[1-9](?:" + gap + "\\d){7,13}|" +
+    "(?:" + apps + ")" + filler + "(?:\\(\\s*@[a-z_][\\w.]{2,}\\s*\\)?|@[a-z_][\\w.]{2,})|" +
+    "@[a-z_][\\w.]{2,}(?:\\s+(?:on|in|via)\\s+(?:my\\s+)?(?:" + apps + ")(?!\\p{L})|\\s*\\((?:" + apps + ")\\))|" +
+    "(?<=(?<!\\p{L})" + phoneWord + filler + "\\(?)\\d(?:" + gap + "\\d){8,14})(?!\\d)", "giu");
   const bullet = /^[-•*]\s+/u;
   const quoted = /["“][^"”]*["”]/gu;
 
@@ -67,7 +80,7 @@ module impl {
   }
 
   export function stripContact(text: string) {
-    return text.replace(linkish, "").replace(email, "").replace(/\s*\(\s*\)/gu, "").replace(/[ \t]+([.,;])/gu, "$1")
+    return text.replace(linkish, "").replace(email, "").replace(phone, "").replace(/\s*\(\s*\)/gu, "").replace(/[ \t]+([.,;])/gu, "$1")
       .replace(/[ \t]{2,}/gu, " ").split("\n").map(line => line.trimEnd()).join("\n");
   }
 
@@ -138,4 +151,4 @@ module impl {
   }
 }
 
-export { addClaim, claimContext, claimPhrase, email, engagementLabels, linkish, needsClaim, stripContact, technology, units, unsupported, type ClaimContext } from impl;
+export { addClaim, claimContext, claimPhrase, email, engagementLabels, linkish, needsClaim, phone, stripContact, technology, units, unsupported, type ClaimContext } from impl;

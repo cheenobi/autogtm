@@ -756,6 +756,44 @@ module t {
     expect(JSON.stringify(next({ limit: 100 }))).not.toMatch(/https:|Initech|Hooli|crypto|venue walk/iu);
   });
 
+  // spec/engine/index.md, "The queue shows every application, gig and brand item waiting on the owner"
+  // spec/engine/setup.md, "A freelancer's marketplace profiles, rates and limits feed the gigs settings"
+  // spec/engine/gigs.md, "A score adds weighted criteria, counts the unknown as neutral and keeps red flags apart"
+  test("lists a low-profit gig whether the lowest rate or the catalog comes first, and drops it when the rate is cleared", () => {
+    const { w } = setup();
+    const service = { id: "audio-walk", category: "audio", name: "Audio walk", description: "A recorded walk.", tags: ["audio", "walk"], faqs: [], packages: {} };
+    const start = (id: string) => {
+      w.create({ brief: { ...brief, id, motion: "product" } });
+      setupCommand(w, id, { op: "answer", id: "channels", value: ["Upwork"] });
+      const rate = (value: string) => setupCommand(w, id, { op: "answer", id: "rate_floor", value });
+      const add = () => gigs(w, id, { op: "add", url: "https://contra.com/x/1", text: "Record a three-minute audio walk with field sound.", budget: 100, estHours: 10 });
+      const waits = () => agenda(w, id, { limit: 100 }).items.some(item => item.reason === "gig-low-profit");
+      return { rate, add, waits, catalog: () => gigs(w, id, { op: "catalog", services: [service] }) };
+    };
+    const rateLast = start("rate-last");
+    rateLast.catalog();
+    rateLast.add();
+    expect(rateLast.waits()).toBe(false);
+    rateLast.rate("50");
+    expect(rateLast.waits()).toBe(true);
+    rateLast.rate("5");
+    expect(rateLast.waits()).toBe(false);
+    rateLast.rate("50");
+    rateLast.rate("");
+    expect(rateLast.waits()).toBe(false);
+    const rateFirst = start("rate-first");
+    rateFirst.rate("50");
+    rateFirst.add();
+    expect(rateFirst.waits()).toBe(false);
+    rateFirst.catalog();
+    expect(rateFirst.waits()).toBe(true);
+    const named = start("named");
+    named.rate("50");
+    named.add();
+    setupCommand(w, "named", { op: "answer", id: "services", value: ["Audio walk"] });
+    expect(named.waits()).toBe(true);
+  });
+
   export const __loaded = true;
 }
 
