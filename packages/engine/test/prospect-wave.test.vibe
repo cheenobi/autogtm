@@ -325,7 +325,8 @@ module t {
   });
 
   // spec/engine/index.md, "Rank each company once and preserve the first pass"
-  test.each(["gmail.com","aol.com","me.com","protonmail.com","yahoo.co.uk"])(
+  test.each(["gmail.com","aol.com","me.com","protonmail.com","yahoo.co.uk","msn.com","hotmail.co.uk","live.co.uk","outlook.de",
+    "ymail.com","mac.com","pm.me","hey.com","qq.com","web.de","yandex.ru","comcast.net"])(
     "mail before enrollment to a colleague's %s address holds the employer and leaves other firms ready", host => {
       const { run, review, enable, add, approve, claim, reconcile, ready } = setup(brief.channels,false);
       run("contact",{ ...guest("prior",{ email:"prior@" + host },"email"),scope:{ channel:"email" } });

@@ -182,11 +182,12 @@ module impl {
     const domain = row.organization?.primary_domain?.toLowerCase() ?? "";
     // spec/engine/index.md, "Suppression follows the recipient across products and channels"
     const link = URL.parse(row.linkedin_url ?? "");
-    const slug = link && /^https?:$/.test(link.protocol) && !link.port && !link.search && !link.hash ? linkedinSlug(link.href) : undefined;
+    const slug = link && /^https?:$/.test(link.protocol) && !link.port && !link.search && !link.hash && linkedinSlug(link.href)
+      ? link.pathname.split("/")[2] : undefined;
     return {
       id: row.id, name: label(name), company: label(row.organization?.name), title: label(row.title),
       domain: S.is(domainSchema)(domain) ? domain : "", verified: false,
-      ...(slug ? { linkedin: "https://www.linkedin.com/in/" + encodeURIComponent(slug) } : {}),
+      ...(slug ? { linkedin: "https://www.linkedin.com/in/" + slug } : {}),
     };
   }
 

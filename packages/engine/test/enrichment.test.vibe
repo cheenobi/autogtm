@@ -385,6 +385,11 @@ module t {
       expect(await find("https://uk.linkedin.com/in/jos%C3%A9-l%C3%B3pez")).toMatchObject([
         { row: { id: subject, linkedin: "https://www.linkedin.com/in/jos%C3%A9-l%C3%B3pez" } }]);
       expect(isSuppressed(w.tables(product), { linkedin: "https://www.linkedin.com/in/jos%C3%A9-l%C3%B3pez" })).toBe(false);
+      const member = "https://www.linkedin.com/in/ACwAAAxYzQ1B-2_k";
+      expect(await find(member + "/")).toMatchObject([{ row: { id: subject, linkedin: member } }]);
+      run("contact", { ...lead, id: "member", profiles: { linkedin: member } });
+      run("stop", { contactId: "member", reason: "Stop requested" });
+      expect(await find(member)).toEqual([]);
       expect(api.usage()).toEqual([]);
     });
 
