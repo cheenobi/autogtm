@@ -32,6 +32,7 @@ module impl {
   const eventTypes = new Set(["Event", "BusinessEvent", "EducationEvent", "ExhibitionEvent", "Festival", "Hackathon",
     "MusicEvent", "PublicationEvent", "SaleEvent", "SocialEvent", "SportsEvent", "TheaterEvent", "VisualArtsEvent"]);
   const restricted = /\b(?:invite only|invitation only|by invitation|private event|members only|sold out|cancelled|canceled|postponed|registration (?:is )?closed|no longer available|attendee list|guest list)\b/u;
+  const guarded = /(?:^|[_-])(?:private|members?|attendees?|invite|profiles?|payment|checkout|directory-of-people)(?:$|[._-])/iu;
 
   function calendarLink(raw: unknown, source?: URL) {
     if (typeof raw !== "string" || raw.length > 320 || /[?#\\@%]|\.\.|^\/\//u.test(raw)) return;
@@ -48,7 +49,11 @@ module impl {
     const path = url.pathname.replace(/\b\d{4}-\d\d-\d\d\b/gu, "date")
       .replace(/(?:^|\/)\d{4}\/\d\d\/\d\d\b/gu, "/date");
     const checked = tickets || meetup ? path.replace(/\d{7,20}\/?$/u, "id") : path;
-    return direct(url.origin + checked, false) ? url : undefined;
+    const parts = checked.split("/");
+    const at = meetup ? 1 : parts.findLastIndex(part => !/^(?:date|\d*)$/u.test(part));
+    const slug = parts[at] ?? "";
+    if (/^(?=.*[_-])[\w-]+(?:\.html?)?$/u.test(slug) && !guarded.test(slug) && safeText(slug.replace(/\.html?$/u, ""))) parts[at] = "event";
+    return direct(url.origin + parts.join("/"), false) ? url : undefined;
   }
 
   function date(value: unknown) {

@@ -464,8 +464,8 @@ module impl {
         const post = child.data;
         if (seenPosts.has(post.name) || signals.length >= 100) continue;
         seenPosts.add(post.name);
-        const haystack = (post.title + " " + (post.url ?? "")).toLowerCase();
-        const matchedTerms = terms.filter(term => haystack.includes(term));
+        const haystack = (post.title + " " + (post.url ?? "")).toLowerCase().replaceAll("_", " ");
+        const matchedTerms = terms.filter(term => haystack.includes(term.replaceAll("_", " ")));
         if (terms.length > 0 && matchedTerms.length === 0) continue;
         signals.push({
           fullname: post.name,

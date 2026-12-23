@@ -946,6 +946,13 @@ module t {
         matchedTerms: ["venue", "guided walks"], citation: { source: calendar.url, kind: "json-ld", descriptionMatches: ["venue", "guided walks"] } },
       { url: "https://calendar.example/events/open-house", allDay: true, startDate: "2025-05-23", cost: { currency: null, low: "0", high: "0" } },
     ]);
+    const titled = ["/events/women-in-tech", "/events/venue-speakers-night/", "/events/go-live-venue-day.html", "/events/women-in-tech/2025-05-02",
+      "https://www.eventbrite.com/e/venue-operators-in-berlin-tickets-123456789", "https://lu.ma/join-the-venue",
+      "https://www.meetup.com/women-in-venues/events/123456789"];
+    const hidden = ["/events/private-dinner", "/events/venue-members-night", "/events/attendees-list", "https://lu.ma/invite-venue", "https://lu.ma/join",
+      "/events/speakers", "/go/venue-day", "/events/secret-token", "https://www.meetup.com/private-venues/events/123456789"];
+    const slugs = await eventWatch(w, id, { ...calendar, html: schedule([...titled, ...hidden].map(url => session("titled", { url }))) });
+    expect(slugs.events.map(row => row.url).sort()).toEqual(titled.map(url => new URL(url, "https://calendar.example").href).sort());
     expect(sample.changes).toMatchObject([{ status: "EventRescheduled", location: { mode: "online" },
       previousStartDates: ["2025-05-20T18:00:00Z"], cost: { currency: "USD", high: "15" } }]);
     expect(JSON.stringify(sample)).not.toContain("venue-day");
