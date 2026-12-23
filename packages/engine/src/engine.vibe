@@ -145,14 +145,15 @@ module impl {
       requireThat(new Set(info.channels).size === info.channels.length, "Duplicate channel");
       const tasks = planLaunch(info);
       const version = fingerprint(tasks);
-      return this.store.transaction(() => {
+      const run = () => {
         requireThat(!tables.products.find(info.id), "Product already exists: " + info.id + ". Give this one a different id");
         const created = this.now();
         verifyReferences(info,created);
         const product = tables.products.put(info.id, { brief: info, limits: input.limits ?? defaults, paused: false, created, version }, created, "planned");
         const account = input.account && enroll(tables, info.id, input.account, created);
         return { product, tasks: tasks.length, ...(account ? { account } : {}) };
-      });
+      };
+      return this.store.db.isTransaction ? run() : this.store.transaction(run);
     }
 
     tables(productId: string) {
