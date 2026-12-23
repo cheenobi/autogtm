@@ -97,7 +97,7 @@ Run `pnpm -s gtm connections` in the environment where you will run AutoGTM. To 
 Start with Node 26, pnpm 10.24, Chromium and FFmpeg with ffprobe, libx264, drawtext and a TrueType font. On a fresh checkout run the following from the repository root.
 
 ```sh
-pnpm install --frozen-lockfile
+pnpm install --frozen-lockfile --strict-peer-dependencies
 pnpm exec vibestack doctor --install
 pnpm gen
 mkdir -p -m 700 .autogtm
@@ -110,7 +110,7 @@ Use `pnpm -s gtm --help` for commands. Most commands accept inline JSON, `@file.
 
 ### Rehearse in shared websites
 
-Run `pnpm install --frozen-lockfile` once, then `pnpm qa:twins` to start the pinned [Vibestack Emulators](https://github.com/lalalune/vibestack-emulators) catalogue at `http://127.0.0.1:4319`. In another terminal on the same machine or box, run
+Run `pnpm install --frozen-lockfile --strict-peer-dependencies` once, then `pnpm qa:twins` to start the pinned [Vibestack Emulators](https://github.com/SlopDotCash/vibestack-emulators) catalogue at `http://127.0.0.1:4319`. In another terminal on the same machine or box, run
 
 ```sh
 pnpm -s qa:handoff
@@ -1591,7 +1591,7 @@ The [offline lab](prototype/lab.html) runs a disposable campaign with synthetic 
 
 ### Install the shared simulations
 
-[Vibestack Emulators](https://github.com/lalalune/vibestack-emulators) owns the website servers, layouts, assets, provider implementations, synthetic responses and worker doubles. AutoGTM supplies campaign policies, brand assets, client calls, test drivers and evidence. The [shared lock](packages/emulators/shared.lock.json) fixes a single Git revision and two SHA-256 digests. On first install `pnpm install --frozen-lockfile` fetches the public source, verifies the download, generates the site models and checks the installed tree under ignored `packages/emulators/.shared/`. The installer uses the upstream [GTM kit](https://github.com/lalalune/vibestack-emulators/blob/main/qa/gtm-kit.json) and registry to extract only the website service, ten GTM services and their supporting files from the archive. The same installation generates AutoGTM’s campaign models so `pnpm qa:plan` works on a fresh checkout. Keep that directory available on the test machine for offline use. A new machine needs network access during setup.
+[Vibestack Emulators](https://github.com/SlopDotCash/vibestack-emulators) owns the website servers, layouts, assets, provider implementations, synthetic responses and worker doubles. AutoGTM supplies campaign policies, brand assets, client calls, test drivers and evidence. The [shared lock](packages/emulators/shared.lock.json) fixes a single Git revision and two SHA-256 digests. On first install `pnpm install --frozen-lockfile --strict-peer-dependencies` fetches the public source, verifies the download, generates the site models and checks the installed tree under ignored `packages/emulators/.shared/`. The installer uses the upstream [GTM kit](https://github.com/SlopDotCash/vibestack-emulators/blob/main/qa/gtm-kit.json) and registry to extract only the website service, ten GTM services and their supporting files from the archive. The same installation generates AutoGTM’s campaign models so `pnpm qa:plan` works on a fresh checkout. Keep that directory available on the test machine for offline use. A new machine needs network access during setup.
 
 ```sh
 pnpm qa:sync --check
@@ -1600,11 +1600,13 @@ pnpm qa:full
 
 `pnpm qa:sync --check` verifies the installed source offline. Missing or changed files stop the rehearsal. The [registry](emulators/manifest.json) sits at the fixed path Vibestack reads when it fingerprints QA runs. Use `pnpm cli emulate` for registry operations. Run `pnpm qa:sync` during setup to restore the pinned files. The same installation drives the [interactive handoff](#rehearse-in-shared-websites) and `pnpm qa:sites`. The full suite searches all 17 sites in Chromium and checks that Craigslist writes fail even through the API. Each run uses a fresh home.
 
-The [provider HTTP probes](https://github.com/lalalune/vibestack-emulators/blob/main/emulators/gtm/fixtures/provider-http.vibe) serve the shared provider responses. They cover malformed Apollo replies, uncertain publication, comment pagination, video upload redirects, Threads errors and job feeds. A gateway in front of the shared board service can also interrupt a paginated scan. AutoGTM tests drive the real clients and check requests, receipts, refusals and persisted state. Vibestack owns the provider responses, probes, traffic recorder, mailbox fixtures and service lifecycle. AutoGTM keeps client expectations, its lab pages, campaign scenarios and the X text retention policy. The lab calls the shared startGtmSuite function with that policy and closes all ten services on shutdown.
+The [provider HTTP probes](https://github.com/SlopDotCash/vibestack-emulators/blob/main/emulators/gtm/fixtures/provider-http.vibe) serve the shared provider responses. They cover malformed Apollo replies, uncertain publication, comment pagination, video upload redirects, Threads errors and job feeds. A gateway in front of the shared board service can also interrupt a paginated scan. AutoGTM tests drive the real clients and check requests, receipts, refusals and persisted state. Vibestack owns the provider responses, probes, traffic recorder, mailbox fixtures and service lifecycle. AutoGTM keeps client expectations, its lab pages, campaign scenarios and the X text retention policy. The lab calls the shared startGtmSuite function with that policy and closes all ten services on shutdown.
 
 The provider probes replay the saved Bluesky and Mastodon counters and invalid responses. AutoGTM checks the result, request order and number of attempts for each case.
 
 CI checks each listener call in the engine and rehearsal tools against the reviewed calls for analytics, the assistant, the browser and dashboard tests, and the local contract and traffic probes. The campaign lab and provider fixtures use the shared listeners.
+
+A VibeStack upgrade can change the generated test helper in the shared tree. Rebuild the same reviewed revision with the new compiler in an isolated checkout. Compare it with the previous tree and verify that the revision, archive digest and provider sources are unchanged before accepting a new tree digest. Confirm a clean install can reproduce it.
 
 Make changes to website behavior in the shared repository. Run `pnpm manifest`, `pnpm gtm:test` and `pnpm check --frozen` there. After reviewing and publishing the shared commit, update AutoGTM from its repository root with `REVIEWED_COMMIT` set to its full 40-character ID. The standalone [browser archive](prototype/pages.html) contains two inert responses captured from the shared server by `pnpm prototypes`. Tests compare the sign-in and feed HTML and both digests with a fresh browser journey. Review the new lock, previews and contract changes together. The board check uses the saved public response shapes.
 
@@ -1674,15 +1676,15 @@ Event pages use `https://schema.org` as the JSON-LD vocabulary for local event d
 
 The launch page data in `packages/engine/data/lab/launch-pages.json` records provenance and source hashes where available. The observed [Alpha homepage](https://alphaphone.dev/) led with Enterprise Edition and exposed an open source route and a project inquiry. The trial signup in the lab is a proposed test path. Count a first build and a booked meeting only with separate evidence. The Network page uses a sanitized local prerender with assistant and SMS links redirected to the lab. Invitation tests require fictional adult eligibility in NYC and current permission, then walk through requested, invited and confirmed. Field Notes is fictional.
 
-The inventory in `packages/emulators/.shared/emulators/gtm/web/public-elements.json` selects evidence from [Vibestack Emulators](https://github.com/lalalune/vibestack-emulators) at the [installed revision](packages/emulators/shared.lock.json). The shared emulators are under their [license](https://github.com/lalalune/vibestack-emulators/blob/70c664e6ab141c0ecc6993874d3c5e82044dfd87/LICENSE). The browser tests check selected search or navigation elements for Google, YouTube, Craigslist, LinkedIn and TikTok. The references for Gmail, Instagram, Facebook and X contribute no selectors. The inventory contains no authenticated page data. A few matching elements do not establish layout or flow parity.
+The inventory in `packages/emulators/.shared/emulators/gtm/web/public-elements.json` selects evidence from [Vibestack Emulators](https://github.com/SlopDotCash/vibestack-emulators) at the [installed revision](packages/emulators/shared.lock.json). The shared emulators are under their [license](https://github.com/SlopDotCash/vibestack-emulators/blob/70c664e6ab141c0ecc6993874d3c5e82044dfd87/LICENSE). The browser tests check selected search or navigation elements for Google, YouTube, Craigslist, LinkedIn and TikTok. The references for Gmail, Instagram, Facebook and X contribute no selectors. The inventory contains no authenticated page data. A few matching elements do not establish layout or flow parity.
 
 The file `packages/emulators/.shared/emulators/gtm/web/social-feeds.json` holds the fictional feeds for Instagram, Facebook and YouTube.
 
 From a signed-in Instagram, Facebook or YouTube workspace choose **Open Grace layout** to use the 32 views in `packages/emulators/.shared/emulators/gtm/web/social-views.json`. They are pre-rendered from the pinned mock feeds, profiles, post pages, search drawer, category lists and watch pages, and keep the fixture markup, CSS and local SVGs. Search, links, comments, saves and reactions use local routes, with a separate review before writes. Each watch page offers **Open local video** for playback of the rendered campaign MP4 under the original still. The lab adds a navigation bar and responsive styles, removes scripts and disables unsupported controls. The archive counts tags before and after those changes. These are Grace fixtures, with no claim of matching current vendor pages.
 
-The mail and event markup also adapts fictional Gmail and event fixtures from The Network at `6ebc064c7baeeb648bf6e16cba290ab13761fc37` under the emulators’ [license](https://github.com/lalalune/vibestack-emulators/blob/70c664e6ab141c0ecc6993874d3c5e82044dfd87/LICENSE). No external checkout, saved login, private inbox, third-party script or live browser session is required at runtime. Browser routes and controls are local adaptations. Exact provider DOM, layout, mobile variants, current authenticated behavior and future changes remain unverified.
+The mail and event markup also adapts fictional Gmail and event fixtures from The Network at `6ebc064c7baeeb648bf6e16cba290ab13761fc37` under the emulators’ [license](https://github.com/SlopDotCash/vibestack-emulators/blob/70c664e6ab141c0ecc6993874d3c5e82044dfd87/LICENSE). No external checkout, saved login, private inbox, third-party script or live browser session is required at runtime. Browser routes and controls are local adaptations. Exact provider DOM, layout, mobile variants, current authenticated behavior and future changes remain unverified.
 
-After local sign-in use **Open professional network** on LinkedIn, **Open X search**, **Open repository discussions** on GitHub or **Open build room** on Discord. The [conversation fixtures](https://github.com/lalalune/vibestack-emulators/blob/70c664e6ab141c0ecc6993874d3c5e82044dfd87/emulators/gtm/web/lab-conversations.vibe) add community searches, profile and inbox pages. LinkedIn and X adapt public-facing field shapes from The Network’s fictional professional fixtures under the same MIT notice. The other views are original. Only Maya has requested a direct response. A post, comment or message opens the existing review screen and must be confirmed separately. Verify the result after a reload. An opt-out closes the composer even if a second browser holds an older page.
+After local sign-in use **Open professional network** on LinkedIn, **Open X search**, **Open repository discussions** on GitHub or **Open build room** on Discord. The [conversation fixtures](https://github.com/SlopDotCash/vibestack-emulators/blob/70c664e6ab141c0ecc6993874d3c5e82044dfd87/emulators/gtm/web/lab-conversations.vibe) add community searches, profile and inbox pages. LinkedIn and X adapt public-facing field shapes from The Network’s fictional professional fixtures under the same MIT notice. The other views are original. Only Maya has requested a direct response. A post, comment or message opens the existing review screen and must be confirmed separately. Verify the result after a reload. An opt-out closes the composer even if a second browser holds an older page.
 
 The 251 HTTP exchanges include 206 client calls to nine provider fixture groups, 12 direct fixture probes and 33 calls to the application itself. [Additional failure cases](packages/emulators/.shared/emulators/gtm/fixtures/traffic-failures.json) cover 19 transactions and 68 exchanges, including role and ownership mismatches, rate limits, an unavailable read after an accepted write, pending or expired media, and failed upload steps. A transaction outcome applies to the entire operation. For example, a successful creation and a failed read can leave a receipt uncertain. Check the original receipt before any new attempt. The assistant cases exercise discovery, authorization, research, feedback, duplicate submissions and a closed session against a real local MCP endpoint using a throwaway key. The analytics cases check opt-in, withdrawal, repeat views, CTA clicks, conversion signals, a GIF response and a redirect that the client never follows. An open before delivery and a hit after an opt-out cannot add to reported opens.
 
@@ -1728,7 +1730,7 @@ supplied observations and cannot attest the physical identity of a device.
 | page-reels | PAGE_REELS_BASE_URL | 47843 |
 | lab | LAB_BASE_URL | 47850 |
 
-Run `node packages/emulators/contract-check.mjs` to exercise the [shared contracts](https://github.com/lalalune/vibestack-emulators/blob/main/qa/gtm-kit.json) and [local lab and client checks](packages/emulators/contracts.json) against isolated instances. Each process binds its own loopback port and reports it to the checker. A managed service keeps synthetic state in memory until stopped. The CLI can create disposable services for single calls. Local journeys prove behavior against these contracts. They cannot establish live API parity, actual inbox placement, ranking, auction results or customer demand. See the [emulator review](packages/emulators/research.json).
+Run `node packages/emulators/contract-check.mjs` to exercise the [shared contracts](https://github.com/SlopDotCash/vibestack-emulators/blob/main/qa/gtm-kit.json) and [local lab and client checks](packages/emulators/contracts.json) against isolated instances. Each process binds its own loopback port and reports it to the checker. A managed service keeps synthetic state in memory until stopped. The CLI can create disposable services for single calls. Local journeys prove behavior against these contracts. They cannot establish live API parity, actual inbox placement, ranking, auction results or customer demand. See the [emulator review](packages/emulators/research.json).
 
 Run `pnpm qa:social` to check both public samples with outbound networking blocked. Each script replays a small projection through the production metric decoder and exercises the local publishing emulator. Leave the `--public` option off in CI. Neither projection contains post text, account tokens or a list of people.
 
@@ -1775,20 +1777,35 @@ Prioritize the problem that is constraining growth. The first review includes 12
 - Use [Google's AI search guidance](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide) to assess useful, accessible original pages. Track citations by engine, date, query and cited URL. A crawlability check cannot predict inclusion in a generated answer.
 - [Mailpit](https://mailpit.axllent.org/docs/integration/) can exercise SMTP delivery and failures. It cannot verify signed-in Gmail web review. [Google Ads test accounts](https://developers.google.com/google-ads/api/docs/best-practices/test-accounts) are useful for campaign setup but cannot establish actual auction outcomes. Measure those separately from emulator fixtures.
 
-## Vibestack development
+## VibeStack development
 
-Use Node 26+ and pnpm 10.24.0. The doctor command checks for Dafny 4.11, Quint's evaluator and Chromium and installs any missing tools.
+Use Node 26 and pnpm 10.24.0. All five workspaces that run the CLI use [VibeStack 0.7.1](https://github.com/SlopDotCash/vibestack/releases/tag/v0.7.1). The root also pins Studio to that release. The doctor command checks for Dafny 4.11, the Quint evaluator and Chromium and installs missing tools.
 
 ```sh
-pnpm install --frozen-lockfile
+pnpm install --frozen-lockfile --strict-peer-dependencies
 pnpm exec vibestack doctor --install
 pnpm check --frozen
 pnpm dev
 ```
 
-The [CI workflow](.github/workflows/check.yml) runs `pnpm check --frozen` on pushes and pull requests. After a spec change, run `pnpm check` and commit the resulting `spec/lock.json` with your changes.
+Start at [spec/index.md](spec/index.md). The app and engine write their models in checked English. VibeStack compiles the `rules` blocks into Quint for simulation, proofs and code generation. The 0.7.1 conversion preserves the existing definitions, review records and executable code. Keep the [Vite patch](patches/vibelang-vite@0.0.16.patch) with the workspace lockfile so the compiler can read the entire input on large builds.
 
-`pnpm dev` serves Vibestack Studio on http://localhost:4321 and the app on http://localhost:5173 (or the next free ports), and opens Studio in the browser. Studio is where you read and edit the stories, rules and state machines in `spec/`; `pnpm check` verifies the spec, code and tests, and records or asks for your sign-off.
+The [0.7.1 QA patch](patches/vibestack@0.7.1.patch) applies [VibeStack #502](https://github.com/SlopDotCash/vibestack/pull/502) to the pinned CLI. It runs every test when a story citation appears above a VibeLang module and invalidates results from the old selector. When upgrading to a release containing that fix, remove this patch and its entries in `pnpm-workspace.yaml` and `vibestack.json`, then regenerate the lockfile and run all journeys.
+
+The 0.7.1 CLI writes Vite 8.3.5 into the catalog on upgrade. The [workspace overrides](pnpm-workspace.yaml) resolve Vite and its peers to [8.3.8](https://github.com/advisories/GHSA-p4f5-76q4-ffq7), Quint’s tar to 8.1.12 and ts-morph’s minimatch to 11.0.22. Keep these overrides until the next compatible release resolves patched versions on its own. Verify with `pnpm exec vite --version`, `pnpm audit` and a strict frozen install.
+
+A cold engine run can take longer than the default five minutes per test process. The following commands use two Vitest workers and allow 30 minutes per process on a busy machine.
+
+```sh
+export VITEST_MAX_WORKERS=2 VIBESTACK_QA_TIMEOUT_MS=1800000
+pnpm exec vibestack qa run --changed
+pnpm check
+pnpm lint
+```
+
+Inspect `pnpm exec vibestack qa trace --json` for missing links or stale results. The [CI workflow](.github/workflows/check.yml) checks frozen reviews and requires a passing automated journey for every story. Commit the review lock only when the checker records a reviewed change.
+
+`pnpm dev` serves VibeStack Studio on http://localhost:4321 and the app on http://localhost:5173 (or the next free ports), and opens Studio in the browser. Use Studio to read and edit the stories, rules and state machines in `spec/`.
 
 ## Workspace commands
 
@@ -1807,15 +1824,15 @@ The [CI workflow](.github/workflows/check.yml) runs `pnpm check --frozen` on pus
 | `pnpm accept` | With `"signOff": true` in `vibestack.json`, records reviewed rules in `spec/lock.json`; otherwise `pnpm check` records them |
 | `pnpm new <name>` | Scaffolds a new spec area |
 | `pnpm quick` | Fast local check: typecheck, unit tests, and lint |
-| `pnpm verify` | Full build, typecheck, tests, browser tests, `check`, and lint |
-| `pnpm exec vibestack upgrade` | Upgrades Vibestack and refreshes managed agent skills |
+| `pnpm verify` | Builds the workspace, checks types, runs the tests including browser and offline workerd checks, then verifies the spec and lint |
+| `pnpm exec vibestack upgrade --dry-run` | Previews updates to the CLI, Studio and managed files. Follow the [release preflight](https://github.com/SlopDotCash/vibestack/releases/tag/v0.7.1) before upgrading |
 | `pnpm exec vibestack doctor` | Checks Node, pnpm, Dafny, Quint, Chromium, and skill links; `--install` installs what is missing |
 
 ## Layout
 
 | Path | Role |
 | --- | --- |
-| `spec/` | Stories, rules, and Quint models (`spec/index.md` is the entry point) |
+| `spec/` | Stories and checked English rules compiled to Quint (`spec/index.md` is the entry point) |
 | `alchemy.run.ts` | Alchemy v2 Cloudflare deployment stack and post-deploy verification |
 | `apps/app/` | React + VibeLang workspace browser wired to `spec/app/` |
 | `apps/cli/` | Project CLI (`pnpm cli <command>`) for verification, inspection, and operational subcommands |

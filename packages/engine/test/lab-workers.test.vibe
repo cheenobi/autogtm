@@ -18,7 +18,7 @@ module t {
     const execute = promisify(execFile);
     const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
     const source = S.Struct({
-      version: S.Literal(3), repository: S.Literal("lalalune/vibestack-emulators"),
+      version: S.Literal(3), repository: S.Literal("SlopDotCash/vibestack-emulators"),
       revision: S.String.check(S.isPattern(/^[a-f0-9]{40}$/u)), sha256: hash, treeSha256: hash,
     });
     const shared = S.decodeUnknownSync(S.fromJsonString(source))(

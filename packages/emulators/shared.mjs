@@ -4,7 +4,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const repo = "lalalune/vibestack-emulators";
+const repo = "SlopDotCash/vibestack-emulators";
 const lockfile = join(import.meta.dirname, "shared.lock.json");
 export const checkout = join(import.meta.dirname, ".shared");
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");

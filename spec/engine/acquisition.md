@@ -15,11 +15,11 @@ with its time and who did it. Acquisition has its own pause, separate from the j
 Contacts are matched within one product by LinkedIn address, then email, then source id; a match fills
 only empty fields.
 
-```quint
-pure def importedField(existing: str, incoming: str): str = if (existing == "") incoming else existing
+```rules
+Compute importedField(existing of string, incoming of string) returning string using if (existing is "") incoming else existing.
 
-pure def lawAnImportNeverOverwrites(existing: str, incoming: str): bool =
-  existing != "" implies importedField(existing, incoming) == existing
+Check lawAnImportNeverOverwrites(existing of string, incoming of string) when
+  existing is not "" implies importedField(existing, incoming) is existing.
 ```
 
 ### An invite is recorded only within the product's own gates
@@ -35,61 +35,61 @@ unavailable) may follow any status except do-not-contact and the stages past acc
 inbound lead, discovery, a proposal or won), so no outcome demotes a won contact, lifts a do-not-contact
 mark or opens a closed contact to another invite.
 
-```quint
-pure def inviteClosed(status: str): bool =
+```rules
+Check inviteClosed(status of string) when
   Set("already_connected", "parked", "do_not_contact", "invite_sent", "accepted", "engaged", "inbound_lead",
-      "discovery", "proposal", "won").contains(status)
+      "discovery", "proposal", "won").contains(status).
 
-pure def inviteRecordable(running: bool, blocked: bool, sentToday: int, limit: int, hasLinkedin: bool,
-                          setAside: bool, byOwner: bool, agentsMayRecord: bool): bool =
-  running and not(blocked) and (limit == 0 or sentToday < limit) and hasLinkedin and not(setAside)
-  and (byOwner or agentsMayRecord)
+Check inviteRecordable(running of boolean, blocked of boolean, sentToday of integer, limit of integer, hasLinkedin of boolean,
+                          setAside of boolean, byOwner of boolean, agentsMayRecord of boolean) when
+  running and not(blocked) and (limit is 0 or sentToday is less than limit) and hasLinkedin and not(setAside)
+  and (byOwner or agentsMayRecord).
 
-pure def lawNoInvitePastTheDailyLimit(running: bool, blocked: bool, sentToday: int, limit: int, hasLinkedin: bool,
-                                      setAside: bool, byOwner: bool, agentsMayRecord: bool): bool =
-  (limit > 0 and sentToday >= limit)
-    implies not(inviteRecordable(running, blocked, sentToday, limit, hasLinkedin, setAside, byOwner, agentsMayRecord))
+Check lawNoInvitePastTheDailyLimit(running of boolean, blocked of boolean, sentToday of integer, limit of integer, hasLinkedin of boolean,
+                                      setAside of boolean, byOwner of boolean, agentsMayRecord of boolean) when
+  (limit is greater than 0 and sentToday is at least limit)
+    implies not(inviteRecordable(running, blocked, sentToday, limit, hasLinkedin, setAside, byOwner, agentsMayRecord)).
 
-pure def lawNoInviteFromAnAgentTheOwnerDidNotAllow(running: bool, blocked: bool, sentToday: int, limit: int,
-                                                   hasLinkedin: bool, setAside: bool): bool =
-  not(inviteRecordable(running, blocked, sentToday, limit, hasLinkedin, setAside, false, false))
+Check lawNoInviteFromAnAgentTheOwnerDidNotAllow(running of boolean, blocked of boolean, sentToday of integer, limit of integer,
+                                                   hasLinkedin of boolean, setAside of boolean) when
+  not(inviteRecordable(running, blocked, sentToday, limit, hasLinkedin, setAside, false, false)).
 
-pure def lawNoSecondInviteForAWonContact(running: bool, blocked: bool, sentToday: int, limit: int, hasLinkedin: bool,
-                                         byOwner: bool, agentsMayRecord: bool): bool =
+Check lawNoSecondInviteForAWonContact(running of boolean, blocked of boolean, sentToday of integer, limit of integer, hasLinkedin of boolean,
+                                         byOwner of boolean, agentsMayRecord of boolean) when
   not(inviteRecordable(running, blocked, sentToday, limit, hasLinkedin, inviteClosed("won"), byOwner, agentsMayRecord))
-    and not(inviteRecordable(running, blocked, sentToday, limit, hasLinkedin, inviteClosed("accepted"), byOwner, agentsMayRecord))
+    and not(inviteRecordable(running, blocked, sentToday, limit, hasLinkedin, inviteClosed("accepted"), byOwner, agentsMayRecord)).
 
-pure def inviteExternal(act: str): bool = Set("queued", "sent").contains(act)
+Check inviteExternal(act of string) when Set("queued", "sent").contains(act).
 
-pure def pastAccepted(status: str): bool =
-  Set("do_not_contact", "engaged", "inbound_lead", "discovery", "proposal", "won").contains(status)
+Check pastAccepted(status of string) when
+  Set("do_not_contact", "engaged", "inbound_lead", "discovery", "proposal", "won").contains(status).
 
-pure def inviteOutcomeAllowed(status: str, act: str): bool =
-  if (inviteExternal(act) or act == "profile_checked") not(inviteClosed(status)) else not(pastAccepted(status))
+Check inviteOutcomeAllowed(status of string, act of string) when
+  if (inviteExternal(act) or act is "profile_checked") not(inviteClosed(status)) else not(pastAccepted(status)).
 
-pure def inviteOutcomeRecordable(running: bool, blocked: bool, sentToday: int, limit: int, hasLinkedin: bool,
-                                 status: str, act: str, excludedByBrief: bool, byOwner: bool,
-                                 agentsMayRecord: bool): bool =
+Check inviteOutcomeRecordable(running of boolean, blocked of boolean, sentToday of integer, limit of integer, hasLinkedin of boolean,
+                                 status of string, act of string, excludedByBrief of boolean, byOwner of boolean,
+                                 agentsMayRecord of boolean) when
   inviteOutcomeAllowed(status, act) and (byOwner or agentsMayRecord)
   and (not(inviteExternal(act))
        or inviteRecordable(running, blocked, sentToday, limit, hasLinkedin, inviteClosed(status) or excludedByBrief,
-                           byOwner, agentsMayRecord))
+                           byOwner, agentsMayRecord)).
 
-pure def lawNoOutcomeReopensAWonContact(running: bool, blocked: bool, sentToday: int, limit: int, hasLinkedin: bool,
-                                        act: str, excludedByBrief: bool, byOwner: bool,
-                                        agentsMayRecord: bool): bool =
+Check lawNoOutcomeReopensAWonContact(running of boolean, blocked of boolean, sentToday of integer, limit of integer, hasLinkedin of boolean,
+                                        act of string, excludedByBrief of boolean, byOwner of boolean,
+                                        agentsMayRecord of boolean) when
   not(inviteOutcomeRecordable(running, blocked, sentToday, limit, hasLinkedin, "won", act, excludedByBrief,
                               byOwner, agentsMayRecord))
     and not(inviteOutcomeRecordable(running, blocked, sentToday, limit, hasLinkedin, "do_not_contact", act,
-                                    excludedByBrief, byOwner, agentsMayRecord))
+                                    excludedByBrief, byOwner, agentsMayRecord)).
 
-pure def lawNoInviteForAPersonTheBriefExcludes(running: bool, blocked: bool, sentToday: int, limit: int,
-                                               hasLinkedin: bool, status: str, byOwner: bool,
-                                               agentsMayRecord: bool): bool =
+Check lawNoInviteForAPersonTheBriefExcludes(running of boolean, blocked of boolean, sentToday of integer, limit of integer,
+                                               hasLinkedin of boolean, status of string, byOwner of boolean,
+                                               agentsMayRecord of boolean) when
   not(inviteOutcomeRecordable(running, blocked, sentToday, limit, hasLinkedin, status, "sent", true, byOwner,
                               agentsMayRecord))
     and not(inviteOutcomeRecordable(running, blocked, sentToday, limit, hasLinkedin, status, "queued", true, byOwner,
-                                    agentsMayRecord))
+                                    agentsMayRecord)).
 ```
 
 ### Only the workspace operator at a terminal acts as the owner
@@ -98,12 +98,12 @@ A request counts as the owner's only when it names the owner, comes from the wor
 and arrives at an interactive terminal. The same words from an agent's channel count as the agent's, and
 the history records the agent.
 
-```quint
-pure def actorIsOwner(claimsOwner: bool, workspaceOperator: bool, terminal: bool): bool =
-  claimsOwner and workspaceOperator and terminal
+```rules
+Check actorIsOwner(claimsOwner of boolean, workspaceOperator of boolean, terminal of boolean) when
+  claimsOwner and workspaceOperator and terminal.
 
-pure def lawNoOwnerFromAnAgentsChannel(claimsOwner: bool, workspaceOperator: bool): bool =
-  not(actorIsOwner(claimsOwner, workspaceOperator, false))
+Check lawNoOwnerFromAnAgentsChannel(claimsOwner of boolean, workspaceOperator of boolean) when
+  not(actorIsOwner(claimsOwner, workspaceOperator, false)).
 ```
 
 ### An import keeps out people the brief excludes and the owner's own accounts
@@ -115,12 +115,12 @@ often has none. A row whose LinkedIn address or email is
 one of the workspace's own sender accounts is refused too. Every refused row is reported with its
 position and what to fix. Exclusions added later keep an imported person out of the queue.
 
-```quint
-pure def importAdmitted(looksPrivate: bool, hasRoute: bool, excludedByBrief: bool, ownAccount: bool): bool =
-  not(looksPrivate) and hasRoute and not(excludedByBrief) and not(ownAccount)
+```rules
+Check importAdmitted(looksPrivate of boolean, hasRoute of boolean, excludedByBrief of boolean, ownAccount of boolean) when
+  not(looksPrivate) and hasRoute and not(excludedByBrief) and not(ownAccount).
 
-pure def lawAnExcludedPersonIsNeverImported(looksPrivate: bool, hasRoute: bool, ownAccount: bool): bool =
-  not(importAdmitted(looksPrivate, hasRoute, true, ownAccount))
+Check lawAnExcludedPersonIsNeverImported(looksPrivate of boolean, hasRoute of boolean, ownAccount of boolean) when
+  not(importAdmitted(looksPrivate, hasRoute, true, ownAccount)).
 ```
 
 ### A connection note introduces the owner in at most 200 characters with no pitch
@@ -128,10 +128,10 @@ pure def lawAnExcludedPersonIsNeverImported(looksPrivate: bool, hasRoute: bool, 
 No price, offer, audit, call request or claim about the person's work. A refusal names the word to take
 out and the note's length.
 
-```quint
-pure def inviteNoteOk(chars: int, pitch: bool): bool = chars > 0 and chars <= 200 and not(pitch)
+```rules
+Check inviteNoteOk(chars of integer, pitch of boolean) when chars is greater than 0 and chars is at most 200 and not(pitch).
 
-pure def lawAPitchIsNeverANote(chars: int): bool = not(inviteNoteOk(chars, true))
+Check lawAPitchIsNeverANote(chars of integer) when not(inviteNoteOk(chars, true)).
 ```
 
 ## Story: Plan content for a brand
@@ -144,22 +144,22 @@ pure def lawAPitchIsNeverANote(chars: int): bool = not(inviteNoteOk(chars, true)
 A post can be parked from any stage before publication and reopened as a draft; a published post stays
 published.
 
-```quint
-pure def postStep(stage: str, act: str, byOwner: bool, resourceApproved: bool): str =
-  if (act == "park" and stage != "published") "parked"
-  else if (act == "reopen" and stage == "parked") "drafted"
-  else if (act == "submit" and stage == "drafted") "in_review"
-  else if (act == "approve" and stage == "in_review" and byOwner and resourceApproved) "approved"
-  else if (act == "schedule" and stage == "approved" and resourceApproved) "scheduled"
-  else if (act == "unschedule" and stage == "scheduled") "approved"
-  else if (act == "publish" and (stage == "approved" or stage == "scheduled") and resourceApproved) "published"
-  else stage
+```rules
+Compute postStep(stage of string, act of string, byOwner of boolean, resourceApproved of boolean) returning string using
+  if (act is "park" and stage is not "published") "parked"
+  else if (act is "reopen" and stage is "parked") "drafted"
+  else if (act is "submit" and stage is "drafted") "in_review"
+  else if (act is "approve" and stage is "in_review" and byOwner and resourceApproved) "approved"
+  else if (act is "schedule" and stage is "approved" and resourceApproved) "scheduled"
+  else if (act is "unschedule" and stage is "scheduled") "approved"
+  else if (act is "publish" and (stage is "approved" or stage is "scheduled") and resourceApproved) "published"
+  else stage.
 
-pure def lawOnlyTheOwnerApproves(stage: str, resourceApproved: bool): bool =
-  postStep(stage, "approve", false, resourceApproved) != "approved" or stage == "approved"
+Check lawOnlyTheOwnerApproves(stage of string, resourceApproved of boolean) when
+  postStep(stage, "approve", false, resourceApproved) is not "approved" or stage is "approved".
 
-pure def lawAPublishedPostStaysPublished(act: str, byOwner: bool, resourceApproved: bool): bool =
-  postStep("published", act, byOwner, resourceApproved) == "published"
+Check lawAPublishedPostStaysPublished(act of string, byOwner of boolean, resourceApproved of boolean) when
+  postStep("published", act, byOwner, resourceApproved) is "published".
 ```
 
 ### An edit after approval sends the post back to review
@@ -168,19 +168,19 @@ The LinkedIn and X drafts are written apart: the X draft is at most 280 characte
 LinkedIn draft. The drafts of a published post are what went out, so they are not rewritten; a new
 version is a new post.
 
-```quint
-pure def stageAfterEdit(stage: str): str =
-  if (stage == "approved" or stage == "scheduled") "in_review" else if (stage == "idea") "drafted" else stage
+```rules
+Compute stageAfterEdit(stage of string) returning string using
+  if (stage is "approved" or stage is "scheduled") "in_review" else if (stage is "idea") "drafted" else stage.
 
-pure def draftEditable(stage: str, touched: bool): bool = not(stage == "published" and touched)
+Check draftEditable(stage of string, touched of boolean) when not(stage is "published" and touched).
 
-pure def lawAPublishedDraftIsNeverRewritten(stage: str): bool =
-  stage == "published" implies not(draftEditable(stage, true))
+Check lawAPublishedDraftIsNeverRewritten(stage of string) when
+  stage is "published" implies not(draftEditable(stage, true)).
 
-pure def xDraftOk(chars: int, sameAsLinkedin: bool): bool = chars <= 280 and not(sameAsLinkedin)
+Check xDraftOk(chars of integer, sameAsLinkedin of boolean) when chars is at most 280 and not(sameAsLinkedin).
 
-pure def lawAnEditedApprovalIsReviewedAgain(stage: str): bool =
-  (stage == "approved" or stage == "scheduled") implies stageAfterEdit(stage) == "in_review"
+Check lawAnEditedApprovalIsReviewedAgain(stage of string) when
+  (stage is "approved" or stage is "scheduled") implies stageAfterEdit(stage) is "in_review".
 ```
 
 ### A person is tagged only by the owner, with a reason, at most three per post
@@ -188,33 +188,33 @@ pure def lawAnEditedApprovalIsReviewedAgain(stage: str): bool =
 Suggestions are connected people at companies linked to the post and in its audience; nobody marked
 do-not-contact is tagged.
 
-```quint
-pure def tagAllowed(byOwner: bool, hasReason: bool, tagged: int, doNotContact: bool): bool =
-  byOwner and hasReason and tagged < 3 and not(doNotContact)
+```rules
+Check tagAllowed(byOwner of boolean, hasReason of boolean, tagged of integer, doNotContact of boolean) when
+  byOwner and hasReason and tagged is less than 3 and not(doNotContact).
 
-pure def lawNoFourthTag(byOwner: bool, hasReason: bool, doNotContact: bool): bool = not(tagAllowed(byOwner, hasReason, 3, doNotContact))
+Check lawNoFourthTag(byOwner of boolean, hasReason of boolean, doNotContact of boolean) when not(tagAllowed(byOwner, hasReason, 3, doNotContact)).
 ```
 
 ### A free resource is approved only with its audience, scope and time required, and a change needs approval again
 
-```quint
-pure def resourceApprovable(byOwner: bool, audience: bool, scope: bool, timeRequired: bool): bool =
-  byOwner and audience and scope and timeRequired
+```rules
+Check resourceApprovable(byOwner of boolean, audience of boolean, scope of boolean, timeRequired of boolean) when
+  byOwner and audience and scope and timeRequired.
 
-pure def lawAResourceWithoutScopeWaits(byOwner: bool, audience: bool, timeRequired: bool): bool =
-  not(resourceApprovable(byOwner, audience, false, timeRequired))
+Check lawAResourceWithoutScopeWaits(byOwner of boolean, audience of boolean, timeRequired of boolean) when
+  not(resourceApprovable(byOwner, audience, false, timeRequired)).
 ```
 
 ### A paused acquisition records drafts and notes but no invite, schedule or publication
 
 Acquisition is paused while its own pause, the product's pause or a workspace lockdown is on.
 
-```quint
-pure def acquisitionPaused(own: bool, product: bool, lockdown: bool): bool = own or product or lockdown
+```rules
+Check acquisitionPaused(own of boolean, product of boolean, lockdown of boolean) when own or product or lockdown.
 
-pure def acquisitionWrite(paused: bool, external: bool): bool = not(paused and external)
+Check acquisitionWrite(paused of boolean, external of boolean) when not(paused and external).
 
-pure def lawALockdownStopsInvites(own: bool, product: bool): bool =
+Check lawALockdownStopsInvites(own of boolean, product of boolean) when
   not(acquisitionWrite(acquisitionPaused(own, product, true), true))
-    and not(acquisitionWrite(acquisitionPaused(own, true, false), true))
+    and not(acquisitionWrite(acquisitionPaused(own, true, false), true)).
 ```
