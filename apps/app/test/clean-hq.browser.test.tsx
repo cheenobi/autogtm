@@ -987,7 +987,10 @@ it("renders 3-column Clean HQ across channels, messaging, People, Accounts, and 
   await expect.element(page.getByRole("heading", { name: "Synced Founder Calls" })).toBeVisible();
   await expect.element(page.getByText(/fr0sted — PMF, SF Guerrilla Stunts/u)).toBeVisible();
   await expect.element(page.getByText(/Gojiberry -> Instantly/u)).toBeVisible();
+  await page.getByRole("button", { name: "Copy", exact: true }).first().click();
+  expect(clipboard.mock.lastCall?.[0]).toBe(`pnpm -s gtm --db '${state.bootstrap.dbPath}' mcp`);
   await page.getByRole("button", { name: "Copy for Agent" }).first().click();
+  expect(clipboard.mock.lastCall?.[0]).toBe(state.meetings[0]?.copyPrompt);
   await expect.element(page.getByRole("button", { name: "Copied" }).first()).toBeVisible();
   await expect.element(page.getByText("Skydive", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Export JSON for Shaw" }).click();

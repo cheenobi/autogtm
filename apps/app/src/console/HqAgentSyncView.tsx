@@ -204,7 +204,6 @@ export function HqAgentSyncView({
               </button>
               {exportedText ? (
                 <CopyLinkButton
-                  key={exportedText}
                   value={exportedText}
                   label="Copy JSON"
                   className="rounded-md border border-border bg-card px-3 py-1.5 text-xs text-foreground hover:bg-secondary"

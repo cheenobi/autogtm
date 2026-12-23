@@ -3,26 +3,26 @@
     {
       "id": "skydive",
       "client": "Skydive",
-      "command": "pnpm gtm mcp",
-      "prompt": "Connect to AutoGTM via `gtm mcp`, call `gtm_next_action` for {{project}}, stage the exact copy in the assigned Chrome profile, STOP right before Send/Post, capture a screenshot, and log `staged_ready_for_click` via `gtm_record_outcome`. Zero autonomous sends."
+      "command": "pnpm -s gtm --db PATH mcp",
+      "prompt": "Inspect the {{project}} simulation ledger with gtm_next_action. Use only a simulated browser profile on a local service twin with fictional data. Stop before Send or Post. Record a staged outcome only if observed. No real sign-ins, provider calls or sends."
     },
     {
       "id": "codex",
       "client": "Codex",
-      "command": "pnpm gtm mcp",
-      "prompt": "Use the `autogtm` MCP server (`gtm_accounts`, `gtm_signals`, `gtm_next_action`, `gtm_record_outcome`) for {{project}}. Pull the next ready non-fenced action, verify profile isolation, stage draft only (never click Send), and report back."
+      "command": "pnpm -s gtm --db PATH mcp",
+      "prompt": "Use gtm_accounts and gtm_signals for {{project}} in the simulation ledger. Check profile isolation before staging any fictional draft in a simulated profile on a local service twin. No real sign-ins, provider calls or sends."
     },
     {
       "id": "antigravity",
       "client": "Antigravity",
-      "command": "pnpm gtm mcp",
-      "prompt": "Run supervised GTM loop on {{project}} via `gtm mcp`: inspect `gtm_accounts` for Ready Chrome profiles, call `gtm_next_action`, follow `skillPath`, stop before Send, save screenshot, and call `gtm_record_outcome`."
+      "command": "pnpm -s gtm --db PATH mcp",
+      "prompt": "Review the next {{project}} action in the simulation ledger. Run it only on a local service twin in a simulated profile with fictional data. Record the observed outcome with gtm_record_outcome. No real sign-ins, provider calls or sends."
     },
     {
       "id": "claude",
       "client": "Claude",
-      "command": "pnpm gtm mcp",
-      "prompt": "Attach to `gtm mcp`. Review pending items in `gtm_approval_queue` for {{project}}, surface hot non-fenced leads from `gtm_signals`, and prep one Chrome draft via `gtm_next_action` without sending."
+      "command": "pnpm -s gtm --db PATH mcp",
+      "prompt": "Review pending items in gtm_approval_queue for {{project}} in the simulation ledger. Inspect eligible fictional leads with gtm_signals. Draft only in a simulated profile on a local service twin. No real sign-ins, provider calls or sends."
     }
   ],
   "networkGuerrilla": {
