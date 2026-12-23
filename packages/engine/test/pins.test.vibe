@@ -36,7 +36,7 @@ module t {
       const file = join(folder, "studio.png");
       const run = (command:string, value:unknown) => workspace.run(product, command, value);
       workspace.create({ brief:{id:product, name:"Field Notes", description:"Audio walks", audience:"Venues", url:link,
-        markets:["Queens"], goals:["Pilot"], channels:[channel]} });
+        markets:["Queens"], goals:["Pilot"], channels:[channel], isolatedBrands:["dating.example"]} });
       run("account", {id:"studio", channel, sender:"field_notes_rehearsal", providerId:accountId, risk:0,
         dailyCap:3, warmupDay:2, suspended:false, linkFree:false});
       const bytes = Buffer.from(pinsExample.imageBase64, "base64");
@@ -47,6 +47,11 @@ module t {
         source:link, campaign:"pilot", subject:title, body:text, altText, link, review:"Checked accessibility", rights:"Studio original"};
       for (const patch of [{original:false}, {target:"public"}, {altText:""}, {link:"https://elsewhere.example/"}]) {
         expect(() => run("draft", {...post, ...patch})).toThrow();
+      }
+      // spec/engine/index.md, "Isolated brands never share a campaign"
+      for (const patch of [{body:"Join dating.example"}, {altText:"Join dating.example today"}, {imageUrl:"https://dating.example/a.png"},
+        {videoUrl:"https://media.dating.example/a.mp4"}]) {
+        expect(() => run("draft", {...post, ...patch})).toThrow("Isolated brands never share a campaign");
       }
       run("draft", post);
       const tables = workspace.tables(product);

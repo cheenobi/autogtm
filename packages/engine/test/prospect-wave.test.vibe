@@ -244,8 +244,25 @@ module t {
     approve("next");
     run("reply",{ id:"question",actionId:"invite",from:"bea@west.example",body:"Yes, when can we meet?" });
     expect(() => claim("next")).toThrow("conversation");
-    run("draft",{ ...mail("bea","answer"), kind:"reply", parent:"invite", body:"Would Friday work?" });
+    const answer = (id:string, body = "Would Friday work?", parent = "invite") => run("draft",{ ...mail("bea",id), kind:"reply", parent,
+      body:body + "\n\n" + account.postalAddress + "\nReply STOP to opt out." });
+    // spec/engine/index.md, "Dispatch only within the product and contact limits"
+    answer("linked","See https://field.example/times");
+    approve("linked");
+    expect(() => claim("linked")).toThrow("Contact safety");
+    reconcile("linked","cancelled");
+    answer("answer");
     expect(tables.actions.get("answer").state.phase).toBe("Draft");
+    run("advance",{ milliseconds:7 * 60 * 60 * 1000 });
+    approve("answer");
+    expect(claim("answer").state.phase).toBe("Reserved");
+    reconcile("answer","confirmed");
+    run("reply",{ id:"agreed",actionId:"answer",from:"bea@west.example",body:"Yes, Friday works for me." });
+    answer("late","Friday it is.","answer");
+    approve("late");
+    run("reply",{ id:"stop",actionId:"answer",from:"bea@west.example",body:"STOP" });
+    expect(() => claim("late")).toThrow();
+    expect(tables.actions.get("late").state.attempts).toBe(0);
   });
 
   test("forgetting a contacted person erases their buyer row without reopening the employer cooldown", () => {

@@ -4,7 +4,7 @@ module impl {
     acceptanceCovers, contractAllowed, gigOverlap, gigStage, packageChoice, packageFits, proposalAfterLoss, proposalHonest, proposalSendable,
     spendAllowed, spendFits,
   } from "../gen/engine__gigs.ts";
-  import { claimContext, claimPhrase, linkish, unsupported } from "./claims.vibe";
+  import { claimContext, claimPhrase, email, linkish, stripContact, unsupported } from "./claims.vibe";
   import { gigProfit, scoreGig, words } from "./gig-score.vibe";
   import {
     acquisitionKinds, monthOf, serial, tiers, type Actor, type Gig, type GigStore, type Platform, type Proposal, type Service,
@@ -14,7 +14,6 @@ module impl {
 
   const money = (cents: number) => "$" + String(Math.floor(cents / 100)) + (cents % 100 ? "." + String(cents % 100).padStart(2, "0") : "");
   const contactAllowed: Readonly<Record<Platform, boolean>> = { fiverr: false, upwork: true, contra: true, direct: true };
-  const email = /[\w.+-]+@[\w-]+\.[\w.-]+/gu;
   const reviewedWords = /\b(?:I|we)\s+(?:have\s+)?(?:reviewed|looked (?:at|through)|went through|audited|studied)\s+(?:your|the client's)\s+(?:site|website|product|app|store|page)/iu;
 
   // spec/engine/gigs.md, "A gig is the same gig by link, fingerprint, or title and client"
@@ -27,11 +26,6 @@ module impl {
     const reasons = sameLink ? [`This link is already in the job search (${sameLink.state.stage}).`] : sameEmployer.length
       ? [`The job search already has ${sameEmployer.length} application(s) at this employer: look before contacting them.`] : [];
     return { result, reasons };
-  }
-
-  export function stripContact(text: string) {
-    return text.replace(linkish, "").replace(email, "").replace(/\s*\(\s*\)/gu, "").replace(/[ \t]+([.,;])/gu, "$1")
-      .replace(/[ \t]{2,}/gu, " ").split("\n").map(line => line.trimEnd()).join("\n");
   }
 
   function hasContact(text: string) {
@@ -254,4 +248,4 @@ module impl {
   }
 }
 
-export { addExpense, budgetOf, choosePackage, closeOnLoss, overlap, propose, respond, revise, send, spendCheck, stripContact, withdraw } from impl;
+export { addExpense, budgetOf, choosePackage, closeOnLoss, overlap, propose, respond, revise, send, spendCheck, withdraw } from impl;

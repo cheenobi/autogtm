@@ -117,15 +117,16 @@ module impl {
   }
 
   export function brandOf(value: string): string {
-    const raw = /^[a-z][a-z0-9+.-]*:\/\//iu.test(value) ? value : "https://" + value;
-    return (URL.canParse(raw) ? new URL(raw).hostname : value).toLowerCase().replace(/^www\./u, "");
+    const raw = (/^[a-z][a-z0-9+.-]*:\/\//iu.test(value) ? value : "https://" + value).replace(/[\p{Pe}\p{Pf}—–,;*`|]\S*$/u, "");
+    return (URL.canParse(raw) ? new URL(raw).hostname : value).toLowerCase().replace(/^www\./u, "").replace(/[^\p{L}\p{N}]+$/u, "");
   }
 
   // spec/engine/index.md, "Isolated brands never share a campaign"
   export function brandRefusal(own: string, targets: readonly string[], isolatedFrom: readonly string[]): string | undefined {
     const source = brandOf(own);
     const isolated = isolatedFrom.map(other => ({ first: source, second: brandOf(other) }));
-    const crossed = targets.map(brandOf).find(target => !brandsCompatibleForCampaign(source, target, isolated));
+    const brands = [...new Set([source, ...isolated.map(pair => pair.second)])].filter(Boolean).sort((a, b) => b.length - a.length);
+    const crossed = targets.map(brandOf).map(target => brands.find(brand => ("." + target).endsWith("." + brand)) ?? target).find(target => !brandsCompatibleForCampaign(source, target, isolated));
     return crossed && "Isolated brands never share a campaign: " + source + " and " + crossed;
   }
 
@@ -542,7 +543,7 @@ module impl {
         safetyLintPass: true, qaApproved: true, showsPerson: true, hasRelease: true,
       }, p => ({
         ...brandChecks(p),
-        "A video that shows a person needs a signed likeness release": likenessReleaseOk(p.showsPerson, p.hasRelease),
+        "A video that shows a person needs a signed likeness release": likenessReleaseOk(p.showsPerson && p.toStage === "VideoPublished", p.hasRelease),
         "Video stage transition, safety lint or QA failed": videoStageTransitionAllowed(
           p.fromStage, p.toStage, p.safetyLintPass, p.qaApproved,
         ),

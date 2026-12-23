@@ -12,18 +12,23 @@ module impl {
   };
 
   const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  const verbs = ["achieved", "advised", "analysed", "analyzed", "animated", "architected", "audited", "authored", "automated", "boosted",
-    "branded", "brought", "built", "coached", "coded", "collaborated", "completed", "composed", "conducted", "consulted", "contributed",
-    "crafted", "created", "curated", "delivered", "deployed", "designed", "developed", "did", "directed", "done", "doubled", "drove",
-    "earned", "edited", "engineered", "established", "executed", "filmed", "finished", "founded", "gained", "gave", "generated", "got",
-    "graduated", "grew", "handled", "helped", "hired", "hosted", "illustrated", "implemented", "improved", "increased", "integrated",
-    "interned", "interviewed", "invented", "joined", "landed", "launched", "learned", "learnt", "led", "made", "maintained", "managed", "marketed", "mastered",
-    "mentored", "migrated", "moderated", "modernized", "optimised", "optimized", "organised", "organized", "oversaw", "owned", "painted",
-    "partnered", "photographed", "pioneered", "presented", "produced", "programmed", "promoted", "prototyped", "published", "raised",
-    "ran", "rebranded", "rebuilt", "recorded", "redesigned", "reduced", "refactored", "relaunched", "researched", "revamped", "saved",
-    "scaled", "secured", "served", "shipped", "sketched", "sold", "spearheaded", "spent", "spoke", "started", "streamlined", "studied",
-    "supported", "surveyed", "taught", "tested", "took", "trained", "transcribed", "transformed", "translated", "tripled", "turned",
-    "used", "won", "worked", "wrote", "written"];
+  const verbs = ["achieved", "administered", "advised", "analysed", "analyzed", "animated", "architected", "assembled", "audited", "authored",
+    "automated", "boosted", "branded", "brought", "built", "coached", "coded", "collaborated", "completed", "composed", "conducted", "configured",
+    "consulted", "contributed", "coordinated", "crafted", "created", "curated", "customised", "customized", "debugged", "delivered", "deployed",
+    "designed", "developed", "did", "directed", "done", "doubled", "drafted", "(?<!hand[-\\s])drawn", "drew", "drove", "earned", "edited",
+    "engineered", "established", "executed", "filmed", "finished",
+    "(?<!\\b(?:price|pricing|rate|fee|cost|quote|scope|budget)s?\\s(?:is|are|stays?)\\s)fixed(?![\\s-]+(?:price|pricing|rate|fee|cost|quote|scope|budget|bid))",
+    "founded", "gained", "gave", "generated", "got", "graduated", "grew", "handled", "helped", "hired", "hosted", "illustrated", "implemented",
+    "improved", "increased", "installed", "integrated", "interned", "interviewed", "invented", "joined", "landed", "launched", "learned", "learnt",
+    "led", "made", "maintained", "managed", "marketed", "mastered", "mentored", "migrated", "modeled", "modelled", "moderated", "modernized",
+    "negotiated", "optimised", "optimized", "organised", "organized", "oversaw", "owned", "painted", "partnered", "photographed", "pioneered",
+    "presented", "printed", "produced", "programmed", "promoted", "prototyped", "published", "raised", "ran", "rebranded", "rebuilt", "recorded",
+    "redesigned", "redrawn", "redrew", "reduced", "refactored", "relaunched", "released", "renovated", "repaired", "researched", "resolved",
+    "restored", "revamped", "reviewed(?!\\s+(?:your|the client['’]s)\\s+(?:site|website|product|app|store|page))", "rewritten", "rewrote", "saved",
+    "scaled", "secured", "served", "shipped", "(?:(?<=\\b(?:i|we|team|studio|have|has|had|['’]ve)\\s)shot|shot(?=\\s+(?:the|an?|over|more|\\d)))",
+    "sketched", "sold", "solved", "spearheaded", "spent", "spoke", "started", "streamlined", "studied", "supervised", "supported", "surveyed",
+    "taught", "tested", "took", "trained", "transcribed", "transformed", "translated", "tripled", "turned", "tutored", "upgraded", "used", "won",
+    "worked", "wrote", "written"];
   const past = new RegExp("(?<![\\p{L}\\p{N}])(?:" + verbs.join("|") + ")(?![\\p{L}\\p{N}])", "giu");
   const counted = /^(?:\s+\p{L}+\s+of)?\s+\d/u;
   const giving = "get|receive|send|book|tell|share|choose|pick|order|message|contact|expect|start|hire|request|schedule|confirm|produce|deliver|" +
@@ -43,7 +48,10 @@ module impl {
     "(?:" + giving + "|let['’]s|let me)\\b)", "iu");
   const labels = Object.values(engagementLabels).map(escape).join("|");
   const labelTail = new RegExp("\\s*\\((?:" + labels + ")\\)\\.?$", "iu");
-  export const linkish = /(?:https?:\/\/|www\.)\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|co|so|app|dev|ai|me|us|uk|design|studio|xyz|site|page|link|agency)\b(?:\/\S*)?/giu;
+  export const technology = "(?:asp|vb|ado|ml)\\.net|(?:socket|draw)\\.io";
+  export const linkish = new RegExp("(?:https?:\\/\\/|www\\.)\\S+|\\b(?!(?:" + technology + ")(?![\\w/-]|\\.\\w))[\\w-]+(?:\\.[\\w-]+)*\\." +
+    "(?:com|net|org|io|co|so|app|dev|ai|me|us|uk|design|studio|xyz|site|page|link|agency)\\b(?:\\/\\S*)?", "giu");
+  export const email = /[\w.+-]+@[\w-]+\.[\w.-]+/gu;
   const bullet = /^[-•*]\s+/u;
   const quoted = /["“][^"”]*["”]/gu;
 
@@ -52,7 +60,12 @@ module impl {
   }
 
   function squash(s: string) {
-    return normalize(s).toLowerCase().replace(linkish, " ").replace(/[^a-z0-9]+/gu, " ").trim();
+    return normalize(s).normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
+  }
+
+  export function stripContact(text: string) {
+    return text.replace(linkish, "").replace(email, "").replace(/\s*\(\s*\)/gu, "").replace(/[ \t]+([.,;])/gu, "$1")
+      .replace(/[ \t]{2,}/gu, " ").split("\n").map(line => line.trimEnd()).join("\n");
   }
 
   export function units(text: string): string[] {
@@ -68,7 +81,7 @@ module impl {
     const catalog = includes.length ? new RegExp("(?<=[:,(]\\s*)(?:" + includes.map(escape).join("|") + ")(?=\\s*(?:[,)]|$))", "gu") : undefined;
     const titles = st.evidence.list().map(row => row.title).filter(title => title.toLowerCase() !== product.toLowerCase());
     const names = titles.length ? new RegExp("(?<![\\p{L}\\p{N}])(?:" + titles.map(escape).join("|") + ")(?![\\p{L}\\p{N}])", "iu") : undefined;
-    const library = st.claims.list().map(row => squash(row.text));
+    const library = st.claims.list().flatMap(row => [squash(row.text), squash(stripContact(row.text))]);
     const ownPast = new RegExp(past.source, "iu").test(product);
     return { own, ownPast, catalog, names, library };
   }
@@ -91,7 +104,7 @@ module impl {
 
   function held(unit: string, ctx: ClaimContext) {
     const t = squash(unit.replace(bullet, "").replace(labelTail, ""));
-    return t.length > 0 && ctx.library.some(k => k.includes(t));
+    return t.length > 0 && ctx.library.some(k => (" " + k + " ").includes(" " + t + " "));
   }
 
   export function unsupported(text: string, ctx: ClaimContext, field: string) {
@@ -122,4 +135,4 @@ module impl {
   }
 }
 
-export { addClaim, claimContext, claimPhrase, engagementLabels, linkish, needsClaim, units, unsupported, type ClaimContext } from impl;
+export { addClaim, claimContext, claimPhrase, email, engagementLabels, linkish, needsClaim, stripContact, technology, units, unsupported, type ClaimContext } from impl;
