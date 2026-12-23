@@ -802,11 +802,12 @@ export function OperatorConsole({
   ).length;
 
   const selectProduct = async (productId: string) => {
+    const previousProductId = activeProductId;
+    setActiveProductId(productId);
     setBusyKey(`product:${productId}`);
     setNotice(null);
     try {
       const nextDetail = await client.loadProduct(productId);
-      setActiveProductId(productId);
       setDetail(nextDetail);
       setSelectedDraftId(nextDetail.drafts[0]?.id ?? null);
       setHighlightedAssetId(null);
@@ -817,6 +818,7 @@ export function OperatorConsole({
         setActiveTab("overview");
       }
     } catch (error) {
+      setActiveProductId(previousProductId);
       setNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to load product" });
     } finally {
       setBusyKey(null);

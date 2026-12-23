@@ -177,7 +177,8 @@ function formatSlotStatus(status: string, waveStatus: string): { label: string; 
 
 export function buildPipelineRows(snapshot: GojiberrySnapshot): PipelineLeadRow[] {
   const rows: PipelineLeadRow[] = [];
-  const seenKeys = new Set<string>();
+  const waveSlotKeys = new Set<string>();
+  const seenSignalKeys = new Set<string>();
   const signalByDomain = new Map<string, GojiberrySnapshot["signals"][number]>();
   for (const sig of snapshot.signals) {
     if (sig.companyDomain && !signalByDomain.has(sig.companyDomain.toLowerCase())) {
@@ -192,8 +193,8 @@ export function buildPipelineRows(snapshot: GojiberrySnapshot): PipelineLeadRow[
       ? extractIrStatus(matchedSignal.summary, matchedSignal.vertical, matchedSignal.keywords)
       : null;
     for (const slot of wave.slots) {
-      const dedupeKey = `${domainKey}::${slot.name.toLowerCase()}`;
-      seenKeys.add(dedupeKey);
+      waveSlotKeys.add(`${domainKey}::${slot.name.toLowerCase()}`);
+      waveSlotKeys.add(`${wave.companyName.toLowerCase()}::${slot.name.toLowerCase()}`);
       const st = formatSlotStatus(slot.status, wave.status);
       const isFenced =
         wave.status === "fenced_stopped" ||
@@ -224,10 +225,15 @@ export function buildPipelineRows(snapshot: GojiberrySnapshot): PipelineLeadRow[
 
   for (const sig of snapshot.signals) {
     const domainKey = (sig.companyDomain ?? sig.company).toLowerCase();
+    const companyKey = sig.company.toLowerCase();
     const person = sig.personName ?? sig.personTitle ?? "Team lead";
-    const dedupeKey = `${domainKey}::${person.toLowerCase()}`;
-    if (seenKeys.has(dedupeKey)) continue;
-    seenKeys.add(dedupeKey);
+    const personKey = person.toLowerCase();
+    if (waveSlotKeys.has(`${domainKey}::${personKey}`) || waveSlotKeys.has(`${companyKey}::${personKey}`)) {
+      continue;
+    }
+    const signalDedupeKey = `${domainKey}::${companyKey}::${personKey}`;
+    if (seenSignalKeys.has(signalDedupeKey)) continue;
+    seenSignalKeys.add(signalDedupeKey);
     const irStatus = extractIrStatus(sig.summary, sig.vertical, sig.keywords);
     const waveMatch = /\[W(\d)-/u.exec(sig.summary);
     const waveLabel = waveMatch ? `Wave ${waveMatch[1]}` : "Wave 1";
@@ -251,10 +257,10 @@ export function buildPipelineRows(snapshot: GojiberrySnapshot): PipelineLeadRow[
             : "neutral";
     rows.push({
       id: `sig-${sig.id}`,
-      company: sig.company,
+      company: cleanDisplayText(sig.company),
       companyDomain: sig.companyDomain,
-      person,
-      title: sig.personTitle && sig.personTitle !== person ? sig.personTitle : null,
+      person: cleanDisplayText(person),
+      title: sig.personTitle && sig.personTitle !== person ? cleanDisplayText(sig.personTitle) : null,
       wave: waveLabel,
       channel: inferChannelFromSignal(sig.kind, sig.email, sig.linkedin, sig.xHandle),
       copyVariant: "—",
