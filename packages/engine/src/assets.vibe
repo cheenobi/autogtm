@@ -33,7 +33,9 @@ module impl {
   export function media(path: string) {
     const bytes = readMedia(path);
     const digest = createHash("sha256").update(bytes).digest("hex");
-    const format = bytes.toString("latin1", 4, 8) === "ftyp" ? "video/mp4" :
+    const container = bytes.toString("latin1", 4, 8) === "ftyp";
+    const still = container && /^(?:hei[cxms]|hev[cxms]|mif1|msf1|avi[fs]|M4[ABP] )$/u.test(bytes.toString("latin1", 8, 12));
+    const format = container ? still ? undefined : "video/mp4" :
       bytes.toString("hex", 0, 8) === "89504e470d0a1a0a" ? "image/png" :
       bytes.toString("hex", 0, 3) === "ffd8ff" ? "image/jpeg" :
       bytes.toString("hex", 0, 4) === "1a45dfa3" ? "video/webm" : undefined;
@@ -46,7 +48,6 @@ module impl {
     const { digest, format } = media(path);
     const tables = workspace.tables(productId);
     return workspace.store.transaction(() => {
-      verify?.(digest);
       const prior = tables.media.find(key);
       requireThat(!tables.creative.find(key) && (!prior || (prior.digest === digest && prior.format === format &&
         prior.description === description)), "Use a new ID for each creative revision");
@@ -58,6 +59,7 @@ module impl {
           row.digest === digest && (brief.id !== productId || row.id !== key));
         requireThat(!duplicate, "Media already registered in this workspace");
       }
+      verify?.(digest);
       const created = workspace.now();
       tables.assetOwners.put(digest, { productId, assetId: key }, created, "creative source claimed");
       tables.creative.put(key, { id: key, productId, digest, stage: format.startsWith("video/") ? "VideoTrend" : "VideoQa",
@@ -79,7 +81,8 @@ module impl {
     const { id: key, stage, evidence, safetyLintPass, qaApproved, showsPerson, release } = parse(review, input);
     const { row, video } = owned(tables, key);
     requireThat(row.stage !== "VideoKilled", "Killed creative is terminal");
-    const next = { ...row, stage, evidence, updated: at };
+    const next = { ...row, stage, evidence, updated: at,
+      ...(showsPerson !== undefined ? { showsPerson } : {}), ...(release !== undefined ? { release } : {}) };
     const { qaApprovedAt: _cleared, ...revoked } = next;
     if (stage === row.stage && (safetyLintPass === false || qaApproved === false)) {
       return tables.creative.put(key, { ...revoked, qaApproved: false,
@@ -98,17 +101,17 @@ module impl {
       const passed = video ? row.safetyLintPass && safetyLintPass !== false : safetyLintPass ?? row.safetyLintPass;
       requireThat(!qaApproved || passed, "QA approval requires passing safety lint");
       // spec/engine/index.md, "A proof or video that needs a likeness release is approved only with one"
-      requireThat(!qaApproved || likenessReleaseOk(showsPerson === true, release !== undefined),
+      requireThat(!qaApproved || likenessReleaseOk(next.showsPerson === true, next.release !== undefined),
         "A video that shows a person needs a signed likeness release");
       return tables.creative.put(key, { ...next, safetyLintPass: passed, qaApproved: qaApproved === true,
         ...(video && qaApproved ? { qaApprovedAt: at } : {}),
-        ...(showsPerson !== undefined ? { showsPerson } : {}),
-        ...(release !== undefined ? { release } : {}),
         ...((!video && safetyLintPass !== undefined) || safetyLintPass === false ? { lintEvidence: evidence } : {}),
         ...(qaApproved !== undefined ? { qaEvidence: evidence } : {}) }, at, "creative QA reviewed");
     }
     requireThat(!qaApproved && (stage === "VideoVoiceRender" || !safetyLintPass), "Review lint and QA at the required stages");
     return tables.creative.put(key, { id: key, productId: row.productId, digest: row.digest, stage, evidence, updated: at,
+      ...(next.showsPerson !== undefined ? { showsPerson: next.showsPerson } : {}),
+      ...(next.release !== undefined ? { release: next.release } : {}),
       safetyLintPass: stage === "VideoVoiceRender", qaApproved: false,
       ...(stage === "VideoVoiceRender" ? { lintEvidence: evidence } : {}) }, at, stage);
   }

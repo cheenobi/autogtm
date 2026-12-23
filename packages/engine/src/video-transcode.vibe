@@ -2,7 +2,7 @@
 module impl {
   import { execFile } from "node:child_process";
   import { createHash } from "node:crypto";
-  import { constants, createReadStream, existsSync, lstatSync, mkdirSync, realpathSync, renameSync, rmSync, statSync } from "node:fs";
+  import { constants, createReadStream, existsSync, linkSync, lstatSync, mkdirSync, realpathSync, rmSync, statSync } from "node:fs";
   import { mkdtemp, open } from "node:fs/promises";
   import { basename, dirname, isAbsolute, join, resolve } from "node:path";
   import { promisify } from "node:util";
@@ -132,10 +132,7 @@ module impl {
       "Output directory must be a non-symlink directory");
     const realParent = realpathSync(parent);
     const target = join(realParent, basename(resolved));
-    if (existsSync(target)) {
-      const targetStat = lstatSync(target);
-      requireThat(!targetStat.isSymbolicLink() && targetStat.isFile(), "Output path must not be a symlink or directory");
-    }
+    requireThat(!lstatSync(target, { throwIfNoEntry: false }), "Output already exists");
     return target;
   }
 
@@ -175,9 +172,10 @@ module impl {
         Math.min(6000, Math.floor((totalBudgetBps * 0.88 - audioKbps * 1000) / 1000)),
       );
 
-      const scaleFilter = fit === "cover"
+      const displayed = "scale=trunc(iw*sar/2)*2:ih:flags=lanczos,setsar=1,";
+      const scaleFilter = displayed + (fit === "cover"
         ? `scale=${width}:${height}:force_original_aspect_ratio=increase:flags=lanczos,crop=${width}:${height},fps=${fps},setsar=1`
-        : `scale=${width}:${height}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,fps=${fps},setsar=1`;
+        : `scale=${width}:${height}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,fps=${fps},setsar=1`);
 
       const tempOut = join(workDir, "transcoded.mp4");
       let videoKbps = initialVideoKbps;
@@ -203,6 +201,7 @@ module impl {
           "-maxrate", `${Math.max(videoKbps, Math.round(videoKbps * 1.15))}k`,
           "-bufsize", `${Math.max(videoKbps * 2, 1000)}k`,
           ...(keepAudio ? ["-c:a", "aac", "-b:a", `${audioKbps}k`, "-ar", "48000", "-ac", "2"] : []),
+          "-map_metadata", "-1", "-map_metadata:s", "-1", "-map_chapters", "-1",
           "-movflags", "+faststart",
           tempOut,
         ];
@@ -217,7 +216,12 @@ module impl {
 
       const outProbe = await probeMedia(tools.ffprobe, tempOut, workDir);
       const digest = await sha256File(tempOut);
-      renameSync(tempOut, destination);
+      try {
+        linkSync(tempOut, destination);
+      } catch (error) {
+        if (error instanceof Error && "code" in error && error.code === "EEXIST") throw new Error("Output already exists", { cause: error });
+        throw error;
+      }
 
       return {
         path: destination,
