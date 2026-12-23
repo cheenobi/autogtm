@@ -484,28 +484,6 @@ export interface MetaHandoffLinkResponse {
   link: MetaHandoffLinkPreview;
 }
 
-export interface ApproveMetaTriageInput {
-  draftFingerprint: string;
-  reviewer: string;
-  createAction?: boolean;
-  accountId?: string;
-}
-
-export interface DismissMetaTriageInput {
-  draftFingerprint: string;
-  reviewer: string;
-  reason?: string;
-  suppressAuthor?: boolean;
-}
-
-export interface GenerateMetaHandoffInput {
-  door: MetaDoor;
-  city: MetaCity;
-  platform: string;
-  campaignId?: string;
-  contextHint?: string;
-}
-
 // spec/engine/index.md, "Story: Run a local prospecting pipeline"
 const projection = { productId: S.String, simulated: S.Boolean };
 const socialKey = { key: S.String, digest: S.String };
@@ -530,5 +508,4 @@ export const prospectSocialInput = S.Union([
 ]);
 
 export type ProspectSocialItem = typeof prospectSocialItem.Type;
-export type ProspectSocialQueue = typeof prospectSocialQueue.Type;
 export type ProspectSocialInput = typeof prospectSocialInput.Type;
