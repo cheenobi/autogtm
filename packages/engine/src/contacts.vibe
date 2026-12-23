@@ -184,7 +184,9 @@ export function employerSiteStopped(tables: Tables, url: string) {
 export function linkAliases(tables: Tables, profiles: Record<string, string>, at: number, reason?: string) {
   const keys = [...linkedKeys(tables, profiles)].sort();
   const sites = new Set(reason && Object.keys(profiles).every(channel => siteChannels.includes(channel)) ? routes(profiles) : []);
-  const history = keys.map(key => tables.suppressed.find(key));
+  const hmacKey = suppressionHmacKeyFromEnv();
+  const digests = personalRoutes(profiles).flatMap(([channel, value]) => bridgeCandidateDigests(channel, value, hmacKey));
+  const history = [...keys, ...digests].map(key => tables.suppressed.find(key));
   const prior = history.find(item => item?.reason === "minor") ?? history.find(Boolean);
   const retained = prior?.reason === "minor" && reason !== "erased" ? "minor" : reason ?? prior?.reason ?? "restricted";
   for (const key of keys) {
@@ -197,7 +199,6 @@ export function linkAliases(tables: Tables, profiles: Record<string, string>, at
     }
   }
   if (reason || prior) {
-    const hmacKey = suppressionHmacKeyFromEnv();
     for (const [channel, value] of personalRoutes(profiles)) {
       const bridgeChannel = bridgeChannelFor(channel);
       if (!bridgeChannel) continue;
@@ -735,11 +736,16 @@ export function measurementRecipient(tables: Tables, productId: string, contactI
   return fingerprint([contactId, targetFor(contact, "email"), contact.permission, contact.scope]);
 }
 
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+export function pulledStopsReadable(tables: Tables) {
+  return keyedStopsReadable(tables.suppressionBridges.list().some(row => row.digestScheme === "hmac-sha256" &&
+    (row.source !== "autogtm" || tables.suppressed.find(row.digest)?.reason === "network-stop")), !!suppressionHmacKeyFromEnv());
+}
+
 export function checkRecipient(tables: Tables, action: Action, at: number, used: number, cap: number, simulated = false) {
   const { packet } = action;
   if (!packet.contactId) return;
-  requireThat(keyedStopsReadable(tables.suppressionBridges.list().some(row => row.source !== "autogtm" && row.digestScheme === "hmac-sha256"),
-    !!suppressionHmacKeyFromEnv()), "This ledger holds opt-outs from The Network. Set AUTOGTM_SUPPRESSION_HMAC_KEY so they can be checked");
+  requireThat(pulledStopsReadable(tables), "This ledger holds opt-outs from The Network. Set AUTOGTM_SUPPRESSION_HMAC_KEY so they can be checked");
   const contact = tables.contacts.get(packet.contactId);
   const account = tables.accounts.get(packet.accountId);
   const product = tables.products.get(packet.productId);

@@ -1,7 +1,7 @@
 // spec/engine/setup.md, "No secret is ever asked or kept"
 const url = /(?:\bhttps?:\/\/|\bwww\.|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\/)\S*/giu;
 const urlSecret = /^[a-z][a-z0-9+.-]*:\/\/[^/\s@]+:[^/\s@]+@|[?&#;](?:access_?token|id_?token|api_?key|apikey|key|token|secret|password|passwd|pwd|pass|sig|signature|auth|code|otp)=[^&#\s]+/iu;
-const isoDate = /\b\d{4}-\d{2}(?:-\d{2})?\b/gu;
+export const isoDate = /(?<!\d)\d{4}-\d{2}(?:-\d{2})?(?!\d)/gu;
 const yearRange = /\b(?:19|20)\d{2}\s*[-–—]\s*(?:(?:19|20)\d{2}|\d{2})\b/gu;
 const strong = /\b(?:ssn|cvv|cvc|dob|date of birth|routing number|home address|street address)\b/iu;
 const weak = "password|passwd|pwd|pw|passcode|passphrase|pin|otp|code|verification code|security code|one[- ]time code|passport|" +
