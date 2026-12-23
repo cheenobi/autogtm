@@ -21,6 +21,8 @@ receiptPattern: ^(?:https://(?:www\.)?facebook\.com/(?:[A-Za-z0-9._-]+/posts/[A-
 
 # CUA Skill: Facebook & Messenger (`facebook.com`)
 
+For a packet from `gtm_next_action`, use only an isolated local simulator. Stop at packet review if no twin exists. Never paste rehearsal data into a real site, app or account. For separate authorized work follow the [project and approval checks](README.md#check-the-project-before-acting).
+
 ## Target Surfaces & URLs
 
 - **Primary (`browser` via `chrome-devtools`):**
@@ -67,4 +69,4 @@ receiptPattern: ^(?:https://(?:www\.)?facebook\.com/(?:[A-Za-z0-9._-]+/posts/[A-
 
 - **Staged before Send/Post:** `facebook:staged:<actionId>` accompanied by `screenshotPath`.
 - **Human-confirmed Post/Reply:** Canonical `https://www.facebook.com/.../posts/<id>` URL or `facebook:message:<thread_id>:<msg_id>`.
-- Record atomically via `gtm_record_outcome` (MCP) or `pnpm -s gtm record-outcome`.
+- Record the simulated outcome with `gtm_record_outcome` on the selected rehearsal ledger. Never use it for a live receipt.

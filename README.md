@@ -61,6 +61,24 @@ For a trusted local MCP client, start `pnpm -s gtm --db "$DB" prospecting-tools 
 
 For private command inputs append `-` for stdin or supply an owner-only `@file`. Do not paste a contact list, email body, session token or credentials into command arguments. Keep a separate browser profile for each project and account. Browser sign-in and any challenges belong to the operator. Never share the profile directory or expose a remote debugging port to collaborators.
 
+### Rehearse a multi-project pipeline in HQ
+
+Use a separate, empty simulation ledger for the five example projects. The example names, audiences, contact details, accounts and claims are test inputs. Keep them away from real profiles, inboxes and outreach. From the checkout, run the following commands.
+
+```sh
+umask 077
+HQ_DB="$(mktemp -d)/hq.sqlite"
+pnpm -s gtm --db "$HQ_DB" projects '{"op":"seed-v2"}'
+pnpm -s gtm --db "$HQ_DB" waves alpha-phone '{"op":"status"}'
+pnpm console --db "$HQ_DB"
+```
+
+In HQ, inspect a company, its signals and the approval queue. Campaigns includes Post Desk for reviewing generated cuts. Use the classic view for Prospecting and the existing workspace controls. To run the full mail, wave, tracking and STOP scenario instead of seeding the examples, use `pnpm -s gtm --db "$(mktemp -d)/practice.sqlite" simulate-e2e` on another fresh ledger.
+
+The [rehearsal guide](skills/cua/AUTOGTM_AGENT_SKILL.md) covers the 12 tools exposed by `pnpm -s gtm --db "$HQ_DB" mcp`. This session can read and modify multiple simulated projects. The CLI and MCP server reject live ledgers for these commands. A rehearsal outcome gives no permission to use a real account. Domain checks can make public DNS queries. Use `checkMx: false` for offline email syntax checks and leave domain audits off when offline.
+
+HQ exports can contain simulated contacts, drafts, and account references. Keep them private. Import into a fresh simulation for review. For collaboration on actual projects use [prospect-sync](#share-progress-through-a-private-project-repository) and the project-scoped agent connection above.
+
 ### Skills for each decision
 
 The [stage catalog](.agents/skills/autogtm/assets/pipeline.json) contains the instructions, expected handoff and restart procedure. Read one stage with `node "$SKILL" show research`. To install all stages in an existing private local skills directory, use `node "$SKILL" install "$HOME/.claude/skills"`. Append a single stage name to install only that stage. Existing folders are protected. Installation is optional and does not change application permissions.

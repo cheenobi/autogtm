@@ -1,15 +1,15 @@
 # CUA Skill: Astra Viral Video Studio (`weights.sol` Zero-SaaS Loop)
 
-Frontier-model-first creative production and supervised staging playbook modeled on the `weights.sol` breakout loop (110.8k views on X + 20.5k on First Reply at $0 cloud video rent).
+Plan a local video and rehearse its main post and first reply. Use fictional inputs in the HQ simulation. Treat examples, historical results and draft copy as unverified until checked against the current product manifest, brief and approved evidence.
 
-**Invariants:** `armed: false` · `autoSend: false` · `liveSends: 0` · Every upload/reply stops strictly BEFORE `Post` / `Reply` / `Publish` for a human click.
+**Invariants:** `armed: false` · `autoSend: false` · `liveSends: 0` · The HQ and MCP rehearsal ends before any provider upload, post or reply. Never use simulation outputs in a signed-in account. Live staging requires separate authorization and the approved project workflow.
 
 ---
 
 ## 1. Live Cultural Trigger First (0–72h Window)
 
-- Pull active triggers from `gtm_signals` (including loopback `changedetection` diffs on `127.0.0.1:5000` and `searxng` JSON search on `127.0.0.1:8888`) plus high-engagement X/Reddit/HN pain threads (`>100k` views within the last 72 hours).
-- **No aimless volume:** Cap output at **2–3 news-pegged or product-milestone cuts per week**. Standalone non-news-pegged spots suffer steep view decay.
+- Review recent signals in the project. With permission to make public reads, check stories on X, Reddit or HN and review separate local tools such as changedetection and SearXNG. These tools can contact the internet and do not automatically feed `gtm_signals`. Record the source and observation date.
+- As an experiment, test **2–3 news or product milestone cuts per week** and compare against the previous period.
 - Tie every cut to one concrete conversion wedge (signed APK download, Luma RSVP / 1-tap iMessage, live repo pool, or verified checkout) — never vanity views.
 
 ---
@@ -29,12 +29,12 @@ Never rely on paid cloud video generators or stock-footage slop (`MoneyPrinterTu
 | Format | Local Studio | Aspect Ratios | Key Flags & Rules |
 | :--- | :--- | :--- | :--- |
 | Retro-broadcast / comedic / 3D viral ad | **HyperFrames** (`studio: "hyperframes"`) | `9:16`, `16:9`, `4:3` | `HYPERFRAMES_NO_TELEMETRY=1`, HTML/CSS/GSAP + Three.js props, `lint` -> `check --strict` -> `render` |
-| Clean SaaS / devtool UI walkthrough | **Launch Videos Remotion** (`studio: "launch-videos"`) | `16:9`, `9:16`, `4:3` | `REMOTION_DISABLE_TELEMETRY=1`, Playwright DPR=2 real app capture; free for `<=3` total headcount (incl. contractors), swap to MIT `midrender/revideo` or paid Creator seats at `4+` |
+| Clean SaaS / devtool UI walkthrough | **Launch Videos Remotion** (`studio: "launch-videos"`) | `16:9`, `9:16`, `4:3` | `REMOTION_DISABLE_TELEMETRY=1`, Playwright DPR=2 real app capture. Verify that the project has the rights and license to render. |
 
 ### Local Assets, Voice & Captions
-- **Visual minting:** Use built-in `imageGeneration` with a **4:3 `2x2` analog contact-sheet prompt** (4 style-locked frames per call) + Three.js props + Playwright DPR=2 UI capture.
-- **Local TTS & SFX:** `Qwen3-TTS` (`VoiceDesign` / MLX), `Kokoro` (`kokoro-onnx`), or `Pocket TTS` (5s local clone) mastered via `ffmpeg` (`48kHz` stereo AAC, `-16` to `-14 LUFS`, `yuv420p`, `30fps`, `<= 15.5 MiB` / `16252928` bytes).
-- **Sound-off captions & bundle:** Generate word-level `.srt` via local `whisper.cpp` / `faster-whisper`, burn a `soundOffCaptionedPath` variant, export a crisp `posterPath` PNG, and register everything atomically via `video-generate` (`studio`, `aspect`, `firstReplyText`, `soundOffCaptionedPath`, `srtPath`, `posterPath`).
+- **Visual minting:** If permitted, use a local image tool with a **4:3 `2x2` analog contact-sheet prompt** (4 style-locked frames per call) + Three.js props + Playwright DPR=2 UI capture.
+- **Local TTS & SFX:** `Qwen3-TTS` (`VoiceDesign` / MLX), `Kokoro` (`kokoro-onnx`), or `Pocket TTS` (use only authorized voices) mastered via `ffmpeg` (`48kHz` stereo AAC, `-16` to `-14 LUFS`, `yuv420p`, `30fps`, `<= 15.5 MiB` / `16252928` bytes).
+- **Sound-off captions & bundle:** Generate word-level `.srt` via local `whisper.cpp` / `faster-whisper`, burn a `soundOffCaptionedPath` variant, export a crisp `posterPath` PNG, and supply the files to `video-generate` (`studio`, `aspect`, `firstReplyText`, `soundOffCaptionedPath`, `srtPath`, `posterPath`). The receipt registers the main MP4 and records companion paths. Keep those files in private storage. Independently verify the files and rights before use. The muted Post Desk preview shows a post excerpt and filenames. It does not play the captioned variant or load subtitle tracks.
 
 ---
 
@@ -52,18 +52,15 @@ Before registering or handing a cut to the HQ Post Desk:
 Prepare two distinct copy blocks for the HQ Console **Post Desk (Viral Cuts)** view:
 
 - **Main Post:** 3–5 ultra-short deadpan lowercase lines, zero emojis, zero hashtags, self-deprecating kicker, bare domain (or linkless for algorithmic feed reach).
-- **First Reply:** Technical proof receipt, GitHub/APK/Luma/UTM link, honest known-limitations note (e.g. issue link), staged immediately after the human posts the main video.
+- **First Reply:** Technical proof receipt, GitHub/APK/Luma/UTM link, honest known-limitations note (e.g. issue link), reviewed separately from the main post. Never repurpose an incoming message as an outbound reply.
 
 ---
 
 ## 6. Loopback CUA Staging (HARD STOP BEFORE `Post` / `Reply`)
 
-Attach strictly to the product's isolated Chrome profile (`~/.autogtm/profiles/<project>`, single signed-in brand account):
-
-- **Browser channels (`x.com`, `tiktok.com`, `instagram.com`, `studio.youtube.com`, `reddit.com`):** Prefer **`vercel-labs/agent-browser`** (compact accessibility `@ref` snapshots over loopback CDP `127.0.0.1:9231-9235`) or **`chrome-devtools-mcp`**. Follow `skills/cua/video-upload.md` for two-step X Main Post + First Reply staging and Reddit raw-proof staging.
-- **Native macOS / OS file pickers / iMessage / Telegram:** Use **`walidboulanouar/freefall`** (`freefall mcp` / `--dry-run`, `Esc×2` hard kill).
-- **Optional Postiz (`--profile social`, `127.0.0.1:5050`):** Strictly draft-only (`POSTIZ_MODE=draft_only`, `AUTO_SEND=false`). Every API/MCP call MUST set `"type": "draft"` — never `"now"` or `"schedule"`.
-- **Hard Stop:** Capture a full-window screenshot showing uploaded preview + exact SHA-256 copy + unclicked `Post` / `Reply` / `Publish` button, then log `staged_ready_for_click` via `gtm_record_outcome`.
+- **Rehearsal.** Use `gtm_next_action` and `gtm_record_outcome` only in a simulation ledger. Check the exact project, content and channel in a local fixture. Stop before `Post`, `Reply` or `Publish`. A staged outcome records only a simulation.
+- **Optional Postiz.** The `social` Compose profile requires a URL-safe database password and a separate JWT secret. It places Postiz and its dependencies on a dedicated internal network. Keep this sandbox disconnected from provider accounts. The draft flags express intent, and AutoGTM has no Postiz API integration.
+- **Separately authorized staging.** Follow `skills/cua/video-upload.md` only for an approved action. Use the project’s registered isolated profile, approved channel and exact sender. Check the preview against the approved copy and media digest. Stop before any final submission and keep evidence private.
 
 ### Hard CuaSafetyGates
 - `pauseOnLogin: true` — Pause (`paused_login`) on any sign-in or 2FA prompt.
@@ -77,14 +74,14 @@ Attach strictly to the product's isolated Chrome profile (`~/.autogtm/profiles/<
 
 ## 7. T+24h / T+72h Analytics + `bounced_60s_reason` Feedback Loop
 
-- At **T+24h** and **T+72h** after the human records the live permalink via `gtm_record_outcome`, inspect creator analytics in the isolated Chrome profile and record `views`, `completions` / `averageViewedPercent`, `likes`, `replies`, `bookmarks`, and link clicks into `video-insights.vibe`.
+- For a confirmed publication with a verified receipt, review private analytics at **T+24h** and **T+72h**. Use `video-insights PRODUCT` to check eligibility and preview supported creator observations. Keep other social metrics and link evidence in their respective workflows. A rehearsal or staged screenshot is never proof of publication.
 - Join video metrics against UTM clicks, APK/Luma/checkout conversions, and 60-second founder bounce interviews (`bounced_60s_reason`) so the next brief scales hooks by **real activations per 1,000 views** and kills non-converting gimmicks fast.
 
 ---
 
 ## 8. Product Compliance & Brand Guardrails
 
-- **`alpha-phone` (`brief/claims.md` lock):** Say **"on-device agent"** and **"offline chat"** (Gemma 4 E2B, signed MIT Android 10+ launcher APK). **NEVER** say `"offline agent"`, never pitch paused Pixel 10a OS installs, never invent download/revenue numbers, certifications, or mention `ALP` stock.
-- **`the-network-vip` (`ntwrk.party`):** Strictly **18+ adults** (`21+` bar venues), 1 door / 1 hook, double opt-in only, include `reply STOP anytime`, zero "reads all your info / spyware" framing.
-- **`meat-proxy` / `slop-cash` / `slop-tech`:** Verify live checkout / repo onboarding pages before staging; disclose synthetic voices/avatars truthfully (AI disclosure required).
+- Check the selected project’s `brief/claims.md` and approved sources for wording, dates, destinations, disclosures and eligibility. Keep brand-specific guidance in the product workspace.
+- Respect the 18+ minimum, venue age restrictions, consent and opt-outs. Verify each checkout, repo or onboarding destination before staging and disclose synthetic media.
+
 - **Reddit norm:** Never post retro commercials to Reddit; stage raw technical proof clips (`16:9`, `<= 15.5 MiB`) with honest limitations instead.

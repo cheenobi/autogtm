@@ -5,8 +5,8 @@ name: autogtm-oss-stack
 # - Every published port binds STRICTLY to 127.0.0.1 loopback (zero LAN/WAN exposure).
 # - Zero hardcoded passwords, tokens, or API keys (supply values via local .env or 1Password only).
 # - Never auto-sends: AutoGTM remains armed=false, autoSend=false, liveSends=0.
-# - Optional social hub (postiz) is strictly DRAFT-ONLY (POSTIZ_MODE=draft_only, AUTO_SEND=false,
-#   human approval required, API/MCP calls hard-locked to type="draft").
+# - The optional social profile runs on a separate internal network without provider egress.
+#   Its flags express intent only. No Postiz publishing API is wired into AutoGTM.
 #
 # Quick start examples:
 #   docker compose -f infra/oss-gtm-stack.compose.yml --profile verify up -d
@@ -19,6 +19,8 @@ name: autogtm-oss-stack
 networks:
   autogtm-internal:
     driver: bridge
+  social-local:
+    internal: true
 
 services:
   # ---------------------------------------------------------------------------
@@ -108,17 +110,34 @@ services:
 
   # ---------------------------------------------------------------------------
   # 5. SOCIAL (OPTIONAL, DRAFT-ONLY): Postiz Multi-Channel Draft Hub (AGPL-3.0)
-  #    STRICT INVARIANTS:
-  #    - POSTIZ_MODE=draft_only and AUTO_SEND=false; human approval required before any publish.
-  #    - Every AutoGTM API/MCP call MUST hard-lock `"type": "draft"` (never `"now"` or `"schedule"`).
-  #    - Supply POSTIZ_DB_PASSWORD and POSTIZ_JWT_SECRET via local .env or 1Password (never commit).
+  #    Supply URL-safe POSTIZ_DB_PASSWORD and POSTIZ_JWT_SECRET outside the repository.
+  #    Check them only for this profile so core services work without social credentials.
   # ---------------------------------------------------------------------------
+  postiz-config:
+    image: postgres:17-alpine
+    profiles: ["social"]
+    network_mode: none
+    environment:
+      POSTIZ_DB_PASSWORD: "${POSTIZ_DB_PASSWORD:-}"
+      POSTIZ_JWT_SECRET: "${POSTIZ_JWT_SECRET:-}"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        : "$${POSTIZ_DB_PASSWORD:?Set POSTIZ_DB_PASSWORD for the social profile}"
+        : "$${POSTIZ_JWT_SECRET:?Set POSTIZ_JWT_SECRET for the social profile}"
+        case "$$POSTIZ_DB_PASSWORD" in
+          *[!A-Za-z0-9._~-]*) echo "Use a URL-safe POSTIZ_DB_PASSWORD" >&2; exit 1 ;;
+        esac
+
   postiz-postgres:
     image: postgres:17-alpine
     container_name: autogtm-postiz-postgres
+    depends_on:
+      postiz-config:
+        condition: service_completed_successfully
     profiles: ["social"]
     restart: unless-stopped
-    networks: ["autogtm-internal"]
+    networks: ["social-local"]
     environment:
       POSTGRES_USER: "${POSTIZ_DB_USER:-postiz}"
       POSTGRES_PASSWORD: "${POSTIZ_DB_PASSWORD:-}"
@@ -131,9 +150,12 @@ services:
   postiz-redis:
     image: redis:7-alpine
     container_name: autogtm-postiz-redis
+    depends_on:
+      postiz-config:
+        condition: service_completed_successfully
     profiles: ["social"]
     restart: unless-stopped
-    networks: ["autogtm-internal"]
+    networks: ["social-local"]
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - postiz-redis-data:/data
@@ -145,7 +167,7 @@ services:
     container_name: autogtm-postiz-temporal
     profiles: ["social"]
     restart: unless-stopped
-    networks: ["autogtm-internal"]
+    networks: ["social-local"]
     depends_on:
       - postiz-postgres
     environment:
@@ -162,7 +184,7 @@ services:
     container_name: autogtm-postiz
     profiles: ["social"]
     restart: unless-stopped
-    networks: ["autogtm-internal"]
+    networks: ["social-local"]
     depends_on:
       - postiz-postgres
       - postiz-redis

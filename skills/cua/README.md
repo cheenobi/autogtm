@@ -18,7 +18,7 @@ For an authorized action, match the project ID, sender, audience, destination, c
 
 ## Non-Negotiable Safety Contract
 
-Every skill in this directory enforces all 6 hard `CuaSafetyGates`:
+Apply these six checks on every surface. The extended guides describe rehearsal steps. Reading a guide does not enable a new live driver.
 
 1. `pauseOnLogin: true` — Immediately pause (`paused_login`) on any sign-in prompt, 2FA/MFA code, Touch ID, Face ID, or device passcode screen.
 2. `pauseOnCaptcha: true` — Immediately pause (`paused_captcha`) on any CAPTCHA, Cloudflare Turnstile, or human verification challenge.
@@ -58,11 +58,11 @@ Zero-SaaS viral production and Post Desk staging playbook codifying the `weights
 
 ## Master Agent-CUA Loop (`skills/cua/AUTOGTM_AGENT_SKILL.md`)
 
-For **Skydive, Antigravity, Claude, and Codex** agents operating headlessly over MCP (`pnpm -s gtm --db ~/.autogtm/simulation.sqlite mcp`):
+Use the [HQ rehearsal](../../README.md#rehearse-a-multi-project-pipeline-in-hq) with an isolated simulation ledger. Keep all example actions inside the local emulator. If no emulator is available, stop at the packet.
 
 1. Call `gtm_next_action` to receive one ready, non-fenced CUA packet (`actionId`, `platform`, `target`, `exactCopy`, `copySha256`, `browserProfileId`, `skillPath`, `stopBeforeButton`, `safetyGates`).
 2. Follow `skillPath` inside the isolated per-product Chrome profile and **STOP RIGHT BEFORE `stopBeforeButton`** (`Send` / `Post` / `Publish` / `Follow`) — zero autonomous sends.
-3. Capture a screenshot and call `gtm_record_outcome` (`staged_ready_for_click`, `paused_login`, `paused_captcha`, `paused_dialog`, `completed_by_human`, `replied`, `bounced`, `stopped`, `skipped`) so SQLite waves, copy-variant metrics, company STOP fences, and the `:4192` dashboard stay synchronized.
+3. Capture a screenshot and call `gtm_record_outcome` (`staged_ready_for_click`, `paused_login`, `paused_captcha`, `paused_dialog`, `paused_payment`, `completed_by_human`, `replied`, `bounced`, `stopped`, `skipped`) so SQLite waves, copy-variant metrics, company STOP fences, and the selected rehearsal dashboard stay synchronized.
 
 ## Per-Product Isolated Chrome Profile Contract
 

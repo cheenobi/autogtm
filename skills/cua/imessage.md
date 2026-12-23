@@ -18,6 +18,8 @@ receiptPattern: ^imessage:(?:staged|sent|reply):[A-Za-z0-9_.:-]{4,120}$
 
 # CUA Skill: Apple Messages / iMessage (`Messages.app` via `lcu`)
 
+For a packet from `gtm_next_action`, use only an isolated local simulator. Stop at packet review if no twin exists. Never paste rehearsal data into a real site, app or account. For separate authorized work follow the [project and approval checks](README.md#check-the-project-before-acting).
+
 ## Target Surfaces & Driver
 
 - **Primary (`mac-app` via `lcu`):** Native macOS `Messages.app` bound strictly to the operator's dedicated single Apple Account / product line.
@@ -66,4 +68,4 @@ receiptPattern: ^imessage:(?:staged|sent|reply):[A-Za-z0-9_.:-]{4,120}$
 
 - **Staged before Send:** `imessage:staged:<actionId>` accompanied by `screenshotPath` showing recipient + staged text + unsent compose field.
 - **Human-confirmed Sent:** `imessage:sent:<threadSlug>:<timestamp>` or `imessage:reply:<threadSlug>:<timestamp>`.
-- Record atomically via `gtm_record_outcome` (MCP) or `pnpm -s gtm record-outcome`.
+- Record the simulated outcome with `gtm_record_outcome` on the selected rehearsal ledger. Never use it for a live receipt.

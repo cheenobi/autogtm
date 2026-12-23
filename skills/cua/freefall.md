@@ -22,28 +22,13 @@ receiptPattern: ^freefall:(?:staged|dry-run|sweep|paused):[A-Za-z0-9_.:-]{4,120}
 
 # CUA Skill: Freefall Open-Source CUA Operator (`walidboulanouar/freefall`)
 
-## Overview & Why Freefall (Zero-SaaS-Rent Skydive Alternative)
+For a packet from `gtm_next_action`, use only an isolated local simulator. Stop at packet review if no twin exists. Never paste rehearsal data into a real site, app or account. For separate authorized work follow the [project and approval checks](README.md#check-the-project-before-acting).
 
-- **Repository:** `https://github.com/walidboulanouar/freefall` (MIT open-source, 40.4k+ stars)
-- **Capabilities:** Voice + screen Computer Use Agent (CUA) supporting **Claude, Gemini, OpenAI, and 100% local Ollama** vision/action models across **macOS, Windows, Linux, and Mac Mini fleets**.
-- **Built-in Operator Safety Primitives:**
-  - `SecureFieldMask`: automatically masks password inputs, API keys, and sensitive credential fields before screenshots ever reach a model.
-  - `dry-run` mode: previews exact screen coordinates, focus targets, and keystrokes without clicking destructive or submit buttons.
-  - `Esc×2` hardware kill switch: double-tap `Escape` at any millisecond to immediately abort Freefall execution and return control to the human operator.
+## Before using an external operator
 
-## Wiring Freefall to AutoGTM Local MCP (`autogtm-v2-mcp`)
+Check the installed version of [Freefall](https://github.com/walidboulanouar/freefall) and its documentation. Verify preview mode, field masking and the emergency stop on a disposable screen. Treat `SecureFieldMask` and `Esc×2` as unverified until tested on this installation. If any control is unavailable, keep the rehearsal text-only. Keep credentials, personal sessions and real customer information off the screen.
 
-Configure Freefall's MCP client to spawn AutoGTM's local stdio JSON-RPC server against an external SQLite ledger (never inside the codebase):
-
-```bash
-pnpm -s gtm --db ~/.autogtm/simulation.sqlite mcp
-```
-
-Recommended Freefall session flags:
-- Keep **dry-run / stop-before-submit enabled** (`armed: false`, `autoSend: false`, `liveSends: 0`).
-- Enable **`SecureFieldMask`** on all browser/desktop captures so passwords, cookies, and 2FA codes are never exposed.
-- Keep **per-product isolated Chrome profiles** (`--user-data-dir=<profileDir>`, `singleAccountRequired: true`) — never mix personal and brand sessions.
-- Bind local model failover (`Ollama`) on Mac Mini fleet nodes for zero-API-cost routine staging and 1-pass Claygent research sweeps.
+Connect a trusted local client to [the rehearsal server](AUTOGTM_AGENT_SKILL.md) using the selected simulation ledger. Use a fresh browser profile for each project. Keep model processing and example data local.
 
 ## Supervised 5-Step Freefall x AutoGTM Runbook (STOP BEFORE SUBMIT)
 
@@ -51,12 +36,12 @@ Recommended Freefall session flags:
    - For outreach/social staging: call `gtm_next_action` to receive `{ actionId, platform, target, subject, exactCopy, copySha256, browserProfileId, skillPath, stopBeforeButton, safetyGates }`.
    - For 1-pass account enrichment sweeps: call `gtm_research_account` and inspect `dossier.cuaResearchChecklist[]` items with `status: "missing"` and `suggestedDriver: "freefall"`.
 2. **Verify preflight safety & deliverability first:**
-   - Before staging any cold email draft, call `gtm_verify_email` (`verify-email` on recipient + `check-domain` on sender domain) to avoid bounces and burned domains.
+   - Use `gtm_verify_email` with `checkMx: false` for offline syntax checks. DNS queries require separate network access. Neither check establishes consent or inbox placement.
    - Read the bound channel playbook (`skillPath`, e.g. `skills/cua/gmail.md`, `skills/cua/linkedin.md`, `skills/cua/x.md`, `skills/cua/telegram.md`, `skills/cua/imessage.md`).
 3. **Execute inside isolated profile with `SecureFieldMask` ON:**
    - Launch ONLY `browserProfileId` (or dedicated native macOS app for `mac-app` / `iphone-mirroring` surfaces).
    - Fill `target`, `subject`, and `exactCopy` verbatim matching `copySha256`.
-   - If a login/2FA, CAPTCHA, payment prompt, or unexpected modal appears, abort immediately (`Esc×2` available anytime) and report `paused_login` / `paused_captcha` / `paused_dialog`.
+   - If a login/2FA, CAPTCHA, payment prompt, or unexpected modal appears, abort immediately using the verified stop control and report `paused_login` / `paused_captcha` / `paused_dialog`.
 4. **HARD STOP RIGHT BEFORE `stopBeforeButton` (`Send` / `Post` / `Publish` / `Follow`):**
    - Never let Freefall click the final submit button autonomously.
    - Capture a masked full-window screenshot confirming pre-filled fields and unclicked `stopBeforeButton`.
@@ -67,7 +52,7 @@ Recommended Freefall session flags:
 ## Mac Mini Fleet & Multi-OS Deployment Notes
 
 - Run one isolated OS user / isolated Chrome profile directory per brand (`alpha-phone`, `the-network-vip`, `slop-tech`, `meat-proxy`).
-- Sync SQLite state across operator machines using zero-secret JSON export/import (`gtm_projects` `{ "op": "export" }` / `{ "op": "import" }`), NEVER by copying browser cookies or credential stores.
+- Treat `gtm_projects` exports as sensitive simulation records. Keep them private and separate from the redacted `prospect-sync` handoff. Never copy browser cookies or credentials.
 
 ## Conservative Pacing Budget
 
@@ -94,4 +79,4 @@ Recommended Freefall session flags:
 - **Staged before Submit:** `freefall:staged:<actionId>` accompanied by masked `screenshotPath`.
 - **Dry-run / Research Sweep:** `freefall:dry-run:<actionId>` or `freefall:sweep:<domain>:<timestamp>`.
 - **Paused on Gate / Esc×2:** `freefall:paused:<gate>:<actionId>`.
-- Record atomically via `gtm_record_outcome` (MCP) or `pnpm -s gtm record-outcome`.
+- Record the simulated outcome with `gtm_record_outcome` on the selected rehearsal ledger. Never use it for a live receipt.

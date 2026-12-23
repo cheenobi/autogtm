@@ -21,6 +21,8 @@ receiptPattern: ^(?:https://mail\.google\.com/mail/u/\d+/#(?:sent|inbox|all|draf
 
 # CUA Skill: Gmail Web & Local Gmail Emulator (`mail.google.com`)
 
+For a packet from `gtm_next_action`, use only an isolated local simulator. Stop at packet review if no twin exists. Never paste rehearsal data into a real site, app or account. For separate authorized work follow the [project and approval checks](README.md#check-the-project-before-acting).
+
 ## Target Surfaces & URLs
 
 - **Primary (`browser` via `chrome-devtools`):**
@@ -72,4 +74,4 @@ receiptPattern: ^(?:https://mail\.google\.com/mail/u/\d+/#(?:sent|inbox|all|draf
 
 - **Staged before Send:** `gmail:staged:<actionId>` accompanied by `screenshotPath` showing pre-filled `To`, `Subject`, `Body` and unclicked `Send` button.
 - **Human-confirmed Sent:** `https://mail.google.com/mail/u/0/#sent/<threadId>` or `gmail:sent:<threadId>`.
-- Record atomically via `gtm_record_outcome` (MCP) or `pnpm -s gtm record-outcome`.
+- Record the simulated outcome with `gtm_record_outcome` on the selected rehearsal ledger. Never use it for a live receipt.

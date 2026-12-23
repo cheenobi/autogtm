@@ -19,6 +19,8 @@ receiptPattern: ^(?:https://t\.me/[A-Za-z0-9_]{3,64}/\d+|telegram:(?:staged|dm|g
 
 # CUA Skill: Telegram Web & Desktop (`web.telegram.org` / `Telegram.app`)
 
+For a packet from `gtm_next_action`, use only an isolated local simulator. Stop at packet review if no twin exists. Never paste rehearsal data into a real site, app or account. For separate authorized work follow the [project and approval checks](README.md#check-the-project-before-acting).
+
 ## Target Surfaces & URLs
 
 - **Primary (`browser` via `chrome-devtools`):**
@@ -68,4 +70,4 @@ receiptPattern: ^(?:https://t\.me/[A-Za-z0-9_]{3,64}/\d+|telegram:(?:staged|dm|g
 
 - **Staged before Send:** `telegram:staged:<actionId>` accompanied by `screenshotPath` showing filled composer and unclicked `Send` button.
 - **Human-confirmed Sent:** Canonical `https://t.me/<channel>/<msgId>` or `telegram:dm:<handle>:<msgId>`.
-- Record atomically via `gtm_record_outcome` (MCP) or `pnpm -s gtm record-outcome`.
+- Record the simulated outcome with `gtm_record_outcome` on the selected rehearsal ledger. Never use it for a live receipt.
