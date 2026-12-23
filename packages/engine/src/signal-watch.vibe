@@ -7,7 +7,7 @@ import { active } from "./authority.vibe";
 import { day, excludesEmployer, links } from "./contacts.vibe";
 import type { Workspace } from "./engine.vibe";
 import { fingerprint, requireThat } from "./ledger.vibe";
-import { criteria as marketCriteria } from "./market-map.vibe";
+import { criteria as marketCriteria, inPlaceSense } from "./market-map.vibe";
 import { id, label, type Tables } from "./records.vibe";
 import { publicUrl, restrictedResearchHost } from "./research.vibe";
 
@@ -125,7 +125,7 @@ export function signalWatch(w: Workspace, productId: string, value: unknown) {
       const sources = selected.map(row => source(row, history, pages.includes(row), simulated, now, windowDays * day, maxAgeDays * day));
       const metadata = [company.name, company.domain, scope.segment, selection.segment, ...scope.markets, ...scope.titles];
       const excluded = exclusions.some((term, index) => excludesEmployer(company.domain, negatives[index]) ||
-        metadata.some(term) || sources.some(page => page.citation.status === "current" && page.latest.facts.some(term)));
+        metadata.some(term) || sources.some(page => page.citation.status === "current" && page.latest.facts.some(fact => term(inPlaceSense(fact, negatives[index], true)))));
       const stale = sources.some(page => page.citation.status === "stale");
       const held = sources.some(page => !["current", "stale"].includes(page.citation.status));
       const signals = triggers.map(trigger => {

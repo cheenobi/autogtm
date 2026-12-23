@@ -3,7 +3,7 @@
 module impl {
   import { Schema as S } from "effect";
   import { eventDisposition, eventPrice, eventWindow } from "../gen/engine.ts";
-  import { direct, directoryData, inspectDirectory, precise, safeText, suppressed, terms, words } from "./company-scout.vibe";
+  import { direct, directoryData, excludedBy, inspectDirectory, precise, safeText, suppressed, terms, words } from "./company-scout.vibe";
   import { day, excluded } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
@@ -191,7 +191,7 @@ module impl {
   function report(tables: Tables, productId: string, input: Input, source: URL, scripts: string[], seen: number) {
     const { days = 90, markets = [], ceiling, limit = 20 } = input;
     const { brief } = tables.products.get(productId);
-    const exclusions = [...(brief.exclusions ?? []), ...(input.exclusions ?? [])].map(words).filter(term => term.length > 2);
+    const exclusions = [...(brief.exclusions ?? []), ...(input.exclusions ?? [])].filter(term => words(term).length > 2);
     const rows = entries(scripts);
     const held = new Set<string>(), invalid = new Set<string>();
     const { root, connect } = occurrences();
@@ -241,7 +241,7 @@ module impl {
         list(item["@type"]).some(type => schema(type) === "Organization") ? [item.name] : []).sort();
       const evidence = [name, description, ...location.areas, ...organizations, url.hostname].map(words);
       const blocked = suppressed(tables, url) || excluded(tables, productId, { name, company: organizations[0] ?? "", domain: url.hostname, profiles: {} })
-        || exclusions.some(term => evidence.some(text => text.includes(term))) || evidence.some(text => restricted.test(text));
+        || exclusions.some(term => [name, description].some(text => excludedBy(text, term)) || evidence.slice(2).some(text => text.includes(words(term)))) || evidence.some(text => restricted.test(text));
       if (blocked || unavailable || locations.length > 8 || meeting || privateDetails(row, name, location.areas, url, source)) {
         held.add(key);
         return;

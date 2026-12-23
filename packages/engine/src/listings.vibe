@@ -81,7 +81,7 @@ module impl {
 
   function claimText(fields: ListingFields) {
     return [["title", fields.title], ["description", fields.description], ["overview", fields.overview],
-      ...(fields.faqs ?? []).map((f, i) => [`faq ${i + 1} answer`, f.a])] as const;
+      ...(fields.faqs ?? []).flatMap((f, i) => [[`faq ${i + 1} question`, f.q], [`faq ${i + 1} answer`, f.a]] as const)] as const;
   }
 
   export function listingKey(platform: Marketplace, scope: "listing" | "profile", service?: string) {
@@ -117,7 +117,8 @@ module impl {
   export function markReady(st: GigStore, key: string) {
     const row = st.listings.get(key);
     const result = review(st, row);
-    const listing = st.listings.put(key, { ...row, status: result.ready ? "ready" : "draft", updated: st.at }, st.at, "listing reviewed");
+    const passed = row.status === "published" ? "published" : "ready";
+    const listing = st.listings.put(key, { ...row, status: result.ready ? passed : "draft", updated: st.at }, st.at, "listing reviewed");
     return { listing, ...result };
   }
 

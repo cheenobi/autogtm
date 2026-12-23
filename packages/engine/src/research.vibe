@@ -168,7 +168,10 @@ module impl {
       throw new Refusal("Expected an HTML page.");
     }
     const bytes = await boundedBody(response, maxBytes, "HTML exceeds 2 MiB.");
-    const charset = /charset\s*=\s*["']?([\w-]+)/i.exec(type)?.[1];
+    const head = bytes.toString("latin1", 0, 1024).replace(/<!--.*?-->/gs, "");
+    const declared = head.startsWith("\u00EF\u00BB\u00BF") ? undefined :
+      /<meta\s(?:[^>]*[\s;"'])?charset\s*=\s*["']?\s*(?!utf-16)([\w-]+)/i.exec(head)?.[1];
+    const charset = /charset\s*=\s*["']?([\w-]+)/i.exec(type)?.[1] ?? declared;
     try { return new TextDecoder(charset).decode(bytes); }
     catch { return new TextDecoder("utf-8").decode(bytes); }
   }
@@ -524,7 +527,7 @@ module impl {
     const base = page.base ? publicUrl(page.base, url) : url;
     const canonical = publicUrl(page.canonicals[0] ?? "", base);
     const schema = structuredData(page.schemas);
-    const robots = [header, page.robots].join(" ").toLowerCase().split(/[\s,]+/);
+    const robots = [header, page.robots].join(" ").toLowerCase().replace(/max-snippet\s*:\s*/g, "max-snippet:").split(/[\s,]+/);
     const facts = [...new Set([title, ...headings.slice(0, 3), summary, ...blocks.map(block => block.text),
       ...page.adjacent.map(clean)].filter(Boolean))].slice(0, 12);
     const recommendations: string[] = [];
