@@ -278,7 +278,7 @@ module impl {
     requireCampaignEvidence(tables, packet, at);
     requireDistributionEvidence(tables,packet,at);
     requireThat(opportunityBinding(tables,productId,packet,at) === packet.opportunityHash, "Opportunity changed after review");
-    return { account, product };
+    return { account, product, verifiedUnsubscribe: packet.unsubscribe };
   }
 
   const usedToday = (tables: Tables, at: number, except?: string) => tables.actions.list().filter(item => item.packet.id !== except &&
@@ -286,7 +286,7 @@ module impl {
 
   // spec/engine/index.md, "Each product's Gmail runs in its own signed-in browser profile"
   export function recheckSend(tables: Tables, productId: string, row: Action, at: number) {
-    const { account, product } = requireCurrent(tables, productId, row, at, row.fingerprint);
+    const { account, product, verifiedUnsubscribe } = requireCurrent(tables, productId, row, at, row.fingerprint);
     const used = usedToday(tables, at, row.packet.id);
     const social = socialCapacity(tables, at, account.id);
     const sent = used.filter(item => item.packet.accountId === account.id).length + social.onAccount;
@@ -295,7 +295,7 @@ module impl {
     requireThat(sent < account.dailyCap, "Daily account cap reached");
     requireThat(outreachSendable(contactSafetyEligible(false, false, false, product.paused),
       used.filter(item => item.packet.contactId || item.packet.community).length + social.total, product.limits.sends), "Daily outreach cap reached");
-    checkRecipient(tables, row, at, sent, account.dailyCap, tables.mode.get("clock").simulated);
+    checkRecipient(tables, row, at, sent, account.dailyCap, tables.mode.get("clock").simulated, verifiedUnsubscribe);
   }
 
   // spec/engine/index.md, "Story: Review an action before release"
@@ -305,7 +305,7 @@ module impl {
     const row = tables.actions.get(actionId);
     const { packet } = row;
     requireThat(!packet.community || (options.token && options.community === packet.community.fingerprint), "Community approval required");
-    const { account, product } = requireCurrent(tables, productId, row, at, expected, !!options.directEmail && !!options.token);
+    const { account, product, verifiedUnsubscribe } = requireCurrent(tables, productId, row, at, expected, !!options.directEmail && !!options.token);
     const all = tables.actions.list();
     requireDistinctPageReel(tables,row,all);
     const used = usedToday(tables, at);
@@ -320,7 +320,7 @@ module impl {
     if (packet.contactId || packet.community) {
       requireThat(outreachSendable(contactSafetyEligible(false, false, false, product.paused), used.filter(item => item.packet.contactId || item.packet.community).length + social.total, product.limits.sends),
         "Daily outreach cap reached");
-      if (packet.contactId) checkRecipient(tables, row, at, sent, account.dailyCap, tables.mode.get("clock").simulated);
+      if (packet.contactId) checkRecipient(tables, row, at, sent, account.dailyCap, tables.mode.get("clock").simulated, verifiedUnsubscribe);
     }
     if (packet.amountCents) checkSpend(tables, row, all, at);
     checkAsset(tables, packet);

@@ -809,7 +809,17 @@ export function requireReadableStops(tables: Tables) {
   requireThat(pulledStopsReadable(tables), "This ledger holds opt-outs from The Network. Set AUTOGTM_SUPPRESSION_HMAC_KEY so they can be checked");
 }
 
-export function checkRecipient(tables: Tables, action: Action, at: number, used: number, cap: number, simulated = false) {
+// spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
+function recipientCopy(packet: Action["packet"], verifiedUnsubscribe?: string) {
+  const lines = packet.body.split(/\r?\n/u);
+  if (verifiedUnsubscribe && packet.unsubscribe === verifiedUnsubscribe && packet.channel === "email" &&
+    /\/gtm\/unsubscribe\/[A-Za-z0-9_-]{43}$/u.test(verifiedUnsubscribe) && lines.at(-4) === "Unsubscribe: " + verifiedUnsubscribe) {
+    lines[lines.length - 4] = "Unsubscribe: " + verifiedUnsubscribe.slice(0, -43);
+  }
+  return (packet.subject ?? "") + "\n" + lines.join("\n");
+}
+
+export function checkRecipient(tables: Tables, action: Action, at: number, used: number, cap: number, simulated = false, verifiedUnsubscribe?: string) {
   const { packet } = action;
   if (!packet.contactId) return;
   requireReadableStops(tables);
@@ -847,7 +857,7 @@ export function checkRecipient(tables: Tables, action: Action, at: number, used:
     const settings = account.mail;
     const allowlisted = !!settings?.allowlist.some(value => canonical("email", value) === canonical("email", packet.target));
     const configured = !!settings?.configured && freshObservation(settings.verifiedAt, at, day);
-    const leakFree = !/(?:-----BEGIN .*PRIVATE KEY-----|(?:password|api[_ -]?key|authorization|access[_ -]?token)\s*[:=]|(?:sk-|gh[pousr]_|xox[baprs]-)[a-z0-9_-]{14,})/i.test((packet.subject ?? "") + "\n" + packet.body);
+    const leakFree = !/(?:-----BEGIN .*PRIVATE KEY-----|(?:password|api[_ -]?key|authorization|access[_ -]?token)\s*[:=]|(?:sk-|gh[pousr]_|xox[baprs]-)[a-z0-9_-]{14,})/i.test(recipientCopy(packet, verifiedUnsubscribe));
     requireThat(address.test(account.sender) && canonical("email", packet.target) !== canonical("email", account.sender)
       && localGmailDispatchable(true, simulated || !!settings?.enabled, simulated || configured, account.takeover,
         true, simulated || allowlisted, !blocked, leakFree, used, gmailCap),

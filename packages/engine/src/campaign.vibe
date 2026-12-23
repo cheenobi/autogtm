@@ -129,7 +129,7 @@ export function campaign(tables: Tables, productId: string, value: unknown, at: 
     const issue = validateAction(candidate);
     requireThat(!issue, issue ?? "Invalid message");
     const action = { packet: candidate, fingerprint: fingerprint(candidate), state: initial, created: at };
-    checkRecipient(tables, action, at, accountUsed + selected, account.dailyCap, simulated);
+    checkRecipient(tables, action, at, accountUsed + selected, account.dailyCap, simulated, unsubscribe);
     return { execution:execution(action, simulated), contactId: contact.id, name: contact.name, company: contact.company, role: contact.role, score: contact.score, target, packet, ...review, ...(unsubscribe ? { unsubscribe } : {}), ...(opportunityHash ? { opportunityHash } : {}) };
   }
 

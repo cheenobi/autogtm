@@ -14,6 +14,7 @@ module t {
   import { chromium } from "playwright";
   import { startCollector } from "../src/analytics.vibe";
   import { agenda } from "../src/agenda.vibe";
+  import { checkRecipient } from "../src/contacts.vibe";
   import { draftMail, pollMail, verifyMail } from "../src/correspondence.vibe";
   import { sendMail, startMailEmulator } from "../src/mail.vibe";
   import { session } from "../src/assistant-tools.vibe";
@@ -723,8 +724,9 @@ module t {
       expect(run("mail-list", registration)).toEqual(receipt);
       expect(() => run("campaign-draft", { ...request, preview: old.preview })).toThrow("changed");
       const result = run("campaign-preview", request);
-      expect(result).toMatchObject({ eligible: [{ execution: { method: "Local Gmail via mail-send" } }] });
       const check = decode(result);
+      expect(check.held.filter(row => row.contactId === "ana")).toEqual([]);
+      expect(result).toMatchObject({ eligible: [{ execution: { method: "Local Gmail via mail-send" } }] });
       expect(check.eligible.map(row => row.contactId)).toEqual(["ana"]);
       expect(check.held.map(row => row.contactId)).toEqual(["bea"]);
       expect(check.preview).not.toBe(old.preview);
@@ -749,6 +751,23 @@ module t {
       const endpoint = collector.origin + url.pathname;
       return { tables, workspace, db, run, service, approval, registration, send, id, url, endpoint, dir };
     }
+
+    // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
+    test("scans the entire message except the verified token on its exact unsubscribe line", async () => {
+      const { workspace, tables, id, url } = await reviewedList();
+      const row = tables.actions.get(id);
+      const sample = "sk-" + "ab".repeat(20);
+      const bound = url.href.slice(0, -43) + sample;
+      const copy = row.packet.body.replace(url.href, bound);
+      const check = (body: string, subject: string, verified?: string) => checkRecipient(tables,
+        { ...row, packet: { ...row.packet, body, subject, unsubscribe: bound } }, workspace.now(), 0, account.dailyCap, true, verified);
+      expect(() => check(copy, "Outline", bound)).not.toThrow();
+      for (const inspect of [
+        () => check(copy, "Outline"), () => check(copy, "Outline", url.href),
+        () => check(copy, sample, bound), () => check(sample + "\n" + copy, "Outline", bound),
+        () => check(copy + "\n", "Outline", bound), () => check(bound + "\n" + copy, "Outline", bound),
+      ]) expect(inspect).toThrow("Sender identity or Gmail warm-up refused");
+    });
 
     const optout = "List-Unsubscribe=One-Click";
     const postForm = (body = optout, extra: Record<string, string> = {}): RequestInit =>
