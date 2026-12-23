@@ -122,8 +122,8 @@ jobs:
       - run: pnpm run --if-present lint
       - run: pnpm exec spec tasks @autogtm/design-system#check
         if: hashFiles('packages/design-system/package.json') != ''
-      - run: pnpm exec vibestack emulate status
-      - run: pnpm exec vibestack emulate audit --manifest emulators/manifest.json
+      - run: pnpm exec vibestack emulate status --manifest packages/emulators/manifest.json
+      - run: pnpm exec vibestack emulate audit --manifest packages/emulators/manifest.json
       - run: pnpm exec vibestack qa status --summary
       - if: >-
           success() && steps.static-cache.outputs.cache-primary-key != '' && steps.static-cache.outputs.cache-hit != 'true' &&

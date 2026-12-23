@@ -141,14 +141,14 @@ function buildFallbackBlueprints(domain: string): ProviderSetupBlueprint[] {
         "Direct Google Workspace custom-domain DNS, or Cloudflare Email Routing forwarding into a Personal Gmail isolated Chrome profile.",
       inboundPath: "Google Workspace MX (smtp.google.com) or Cloudflare Email Routing -> Personal Gmail",
       outboundPath:
-        "Google Workspace mailbox or Personal Gmail supervised CUA profile via skills/cua/gmail.md (STOP before Send)",
+        "Google Workspace mailbox or Personal Gmail supervised CUA profile via .agents/skills/cua/gmail.md (STOP before Send)",
       secretRefs: [
         "1Password · GTM Vault (isolated Chrome profile login — never plaintext passwords)",
-        "skills/cua/gmail.md (supervised staging only; armed: false, autoSend: false, sends: 0)",
+        ".agents/skills/cua/gmail.md (supervised staging only; armed: false, autoSend: false, sends: 0)",
       ],
       notes: [
         "For Google Workspace seats: publish smtp.google.com MX, _spf.google.com SPF, and google._domainkey DKIM from Google Admin.",
-        "For Personal Gmail without Workspace seats: keep Cloudflare Email Routing MX records forwarding to your personal Gmail, and bind a dedicated Chrome profile via skills/cua/gmail.md.",
+        "For Personal Gmail without Workspace seats: keep Cloudflare Email Routing MX records forwarding to your personal Gmail, and bind a dedicated Chrome profile via .agents/skills/cua/gmail.md.",
         "AutoGTM always stops before Send in Gmail compose until a human reviews and clicks Send.",
       ],
       records: [

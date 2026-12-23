@@ -59,7 +59,7 @@
     {
       "title": "Universal Computer Use (lcu / Codex CUA / iPhone Mirroring) Loop",
       "paragraphs": [
-        "Keep routine marketing reviews offline. For an authorized supervised task, check `interfaces CHANNEL`, the relevant guide under `skills/cua/` and the approved project destination. Use the enrolled sender only. Browser Gmail uses `mail-signin` and `mail-verify` for setup, `mail-draft` for an unsent draft and a separate owner `mail-confirm` for release. Never route browser Gmail through computer-use handoff.",
+        "Keep routine marketing reviews offline. For an authorized supervised task, check `interfaces CHANNEL`, the relevant guide under `.agents/skills/cua/` and the approved project destination. Use the enrolled sender only. Browser Gmail uses `mail-signin` and `mail-verify` for setup, `mail-draft` for an unsent draft and a separate owner `mail-confirm` for release. Never route browser Gmail through computer-use handoff.",
         "For supported platforms inspect `cua-runner` profiles and verify exactly one matching account. Preview `cua-handoff` prepare with `previewOnly: true` and inspect the runner plan in dry-run mode. Preparing without preview can reserve an action. Require an exact approved fingerprint and recheck the account, destination, media and suppression before a supervised action.",
         "HARD PAUSE for login, identity checks, CAPTCHA, payment or unexpected dialogs on desktop or iPhone Mirroring. Stop at any uncertainty. Verify history before recording a runner outcome. Never retry to obtain a receipt, change the skill mid-reservation or invent proof."
       ]

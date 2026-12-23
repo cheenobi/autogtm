@@ -162,7 +162,7 @@ function makeFixtureData() {
     skills: cuaPlatforms.map((platform) => ({
       platform,
       version: 1,
-      path: `skills/cua/${platform}.md`,
+      path: `.agents/skills/cua/${platform}.md`,
       sha256: "1".repeat(64),
       defaultSurface: "browser",
       surfaces: platform === "x" ? ["browser", "mac-app", "iphone-mirroring"] : ["browser", "iphone-mirroring"],

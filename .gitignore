@@ -46,3 +46,4 @@ test/__traces__/
 *.operator-key
 *.eml
 .shared/
+/emulators/

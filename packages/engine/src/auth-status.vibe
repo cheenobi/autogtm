@@ -202,7 +202,7 @@ module impl {
       providerReads: 0,
       workspaceOpened: false,
       checkedAt: new Date(nowMs).toISOString(),
-      refreshHelper: "node scripts/oauth-refresh.mjs refresh <provider> --format shell",
+      refreshHelper: "node packages/engine/tools/oauth-refresh.mjs refresh <provider> --format shell",
       summary: {
         total: providers.length,
         configured: providers.filter(item => item.state !== "missing").length,

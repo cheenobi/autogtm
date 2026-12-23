@@ -595,7 +595,7 @@ module impl {
   function loadAllFromDir(defaultDir: string, options?: CuaRunnerOptions) {
     const dir = resolveSkillsDir(defaultDir, options);
     const readmePath = join(dir, "README.md");
-    requireThat(existsSync(readmePath), "Missing skills/cua/README.md");
+    requireThat(existsSync(readmePath), "Missing .agents/skills/cua/README.md");
     const readmeRaw = verifyRegularSkillFile(readmePath);
     const readmeSha256 = createHash("sha256").update(readmeRaw, "utf8").digest("hex");
     const skills = CUA_PLATFORMS.map(platform => loadSkillFromDir(defaultDir, platform, options));
@@ -605,7 +605,7 @@ module impl {
   function loadAllExtendedFromDir(defaultDir: string, options?: CuaRunnerOptions) {
     const dir = resolveSkillsDir(defaultDir, options);
     const readmePath = join(dir, "README.md");
-    requireThat(existsSync(readmePath), "Missing skills/cua/README.md");
+    requireThat(existsSync(readmePath), "Missing .agents/skills/cua/README.md");
     const readmeRaw = verifyRegularSkillFile(readmePath);
     const readmeSha256 = createHash("sha256").update(readmeRaw, "utf8").digest("hex");
     const skills = ALL_CUA_PLATFORMS.map(platform => loadSkillFromDir(defaultDir, platform, options));
@@ -1315,7 +1315,7 @@ module impl {
     const platform = expectedPlatform;
     const skill = loadSkillFromDir(defaultDir, platform, options);
     requireThat(skill.surfaces.includes(packet.surface),
-      "Surface " + packet.surface + " is not permitted by skills/cua/" + platform + ".md");
+      "Surface " + packet.surface + " is not permitted by .agents/skills/cua/" + platform + ".md");
     const driver = skill.driverBySurface[packet.surface] ?? parseDriverForSurface(packet.surface);
     let targetUrl = packet.targetUrl;
     if (targetUrl) validateHttpsHost(targetUrl, skill.allowedHosts, "CUA targetUrl");
@@ -1464,7 +1464,7 @@ module impl {
     }
     const evidence = postUrl ?? nativeReceipt ?? "";
     requireThat(receiptFormat.test(evidence),
-      "CUA receipt evidence does not match required format in skills/cua/" + skill.platform + ".md");
+      "CUA receipt evidence does not match required format in .agents/skills/cua/" + skill.platform + ".md");
     const settled = settle(tables, { id: input.actionId, outcome: "confirmed", evidence, reviewer: input.reviewer }, at);
     const receiptCol = workspace.store.collection(productId, "cua-receipt", cuaReceiptSchema);
     const receipt = receiptCol.put(input.actionId, {
@@ -1547,7 +1547,7 @@ module impl {
       const platform = expectedPlatform;
       const skill = loadSkillFromDir(defaultDir, platform, options);
       requireThat(skill.surfaces.includes(input.surface),
-        "Outcome surface " + input.surface + " is not permitted by skills/cua/" + platform + ".md");
+        "Outcome surface " + input.surface + " is not permitted by .agents/skills/cua/" + platform + ".md");
       const driver = input.driver ?? skill.driverBySurface[input.surface] ?? parseDriverForSurface(input.surface);
       requireThat(driver === parseDriverForSurface(input.surface), "Driver " + driver + " does not match surface " + input.surface);
 
@@ -1672,7 +1672,7 @@ module impl {
   }
 
   export function init(baseUrl: string) {
-    const defaultDir = fileURLToPath(new URL("../../../skills/cua", baseUrl));
+    const defaultDir = fileURLToPath(new URL("../../../.agents/skills/cua", baseUrl));
     const loadCuaSkill = <P extends AnyCuaPlatform>(platform: P, options?: CuaRunnerOptions) => loadSkillFromDir(defaultDir, platform, options);
     const loadAllCuaSkills = (options?: CuaRunnerOptions) => loadAllFromDir(defaultDir, options);
     const loadAllExtendedCuaSkills = (options?: CuaRunnerOptions) => loadAllExtendedFromDir(defaultDir, options);

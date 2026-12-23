@@ -26,7 +26,7 @@ module t {
   }
 
   export function register(baseUrl: string) {
-    const oauthHelper = resolve(fileURLToPath(new URL("../../../scripts/oauth-refresh.mjs", baseUrl)));
+    const oauthHelper = resolve(fileURLToPath(new URL("../tools/oauth-refresh.mjs", baseUrl)));
     // spec/engine/index.md, "Story: Coordinate parallel agents"
     it("inspects JWT expiry and opaque tokens in auth-status without leaking secret values", () => {
       const nowMs = Date.parse("2026-12-19T18:00:00.000Z");
@@ -72,7 +72,7 @@ module t {
     });
 
     // spec/engine/index.md, "Story: Coordinate parallel agents"
-    it("runs scripts/oauth-refresh.mjs status, dry-run refresh, mocked refresh and shell export escaping", async () => {
+    it("runs packages/engine/tools/oauth-refresh.mjs status, dry-run refresh, mocked refresh and shell export escaping", async () => {
       const { stdout: statusOut } = await runExec(process.execPath, [oauthHelper, "status", "gmail"], {
         env: { PATH: process.env.PATH ?? "", AUTOGTM_GMAIL_TOKEN: "opaque-test-token" },
       });

@@ -9,12 +9,12 @@ name: autogtm-oss-stack
 #   Its flags express intent only. No Postiz publishing API is wired into AutoGTM.
 #
 # Quick start examples:
-#   docker compose -f infra/oss-gtm-stack.compose.yml --profile verify up -d
-#   docker compose -f infra/oss-gtm-stack.compose.yml --profile research up -d
-#   docker compose -f infra/oss-gtm-stack.compose.yml --profile search up -d
-#   docker compose -f infra/oss-gtm-stack.compose.yml --profile signals up -d
-#   docker compose -f infra/oss-gtm-stack.compose.yml --profile core up -d      # verify + research + search + signals
-#   docker compose -f infra/oss-gtm-stack.compose.yml --profile social up -d    # optional Postiz draft-only hub (2-4GB RAM)
+#   docker compose -f packages/engine/tools/oss-gtm-stack.compose.yml --profile verify up -d
+#   docker compose -f packages/engine/tools/oss-gtm-stack.compose.yml --profile research up -d
+#   docker compose -f packages/engine/tools/oss-gtm-stack.compose.yml --profile search up -d
+#   docker compose -f packages/engine/tools/oss-gtm-stack.compose.yml --profile signals up -d
+#   docker compose -f packages/engine/tools/oss-gtm-stack.compose.yml --profile core up -d      # verify + research + search + signals
+#   docker compose -f packages/engine/tools/oss-gtm-stack.compose.yml --profile social up -d    # optional Postiz draft-only hub (2-4GB RAM)
 
 networks:
   autogtm-internal:

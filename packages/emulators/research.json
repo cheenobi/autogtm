@@ -82,7 +82,7 @@
     }
   ],
   "verification": [
-    "From the repository root, run pnpm exec vibestack emulate audit and pnpm exec vibestack emulate status. An audit confirms registration coverage. Only independent redacted provider captures establish verified endpoint shapes.",
+    "From the repository root, run pnpm cli emulate audit and pnpm cli emulate status. An audit confirms registration coverage. Only independent redacted provider captures establish verified endpoint shapes.",
     "Use pnpm exec vibestack emulate start for the loopback services, pnpm exec vibestack emulate ps to inspect readiness and pnpm exec vibestack emulate stop to discard their in-memory state.",
     "Exercise the browser service at http://127.0.0.1:47833/ with fictional data. Its demo scope uses product demo and account operator. Use the same namespace, product and account to inspect replies and recover receipts.",
     "Use the Apollo and social loopback transports explicitly. Confirm identity, response status, receipt semantics and any credit reservation before a connector can change an application record.",

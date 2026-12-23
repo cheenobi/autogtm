@@ -475,7 +475,7 @@ module t {
         expect(nextData.available).toBe(true);
         expect(nextData.packet.platform).toBe("gmail");
         expect(nextData.packet.actionType).toBe("cold_email_draft");
-        expect(nextData.packet.skillPath).toBe("skills/cua/gmail.md");
+        expect(nextData.packet.skillPath).toBe(".agents/skills/cua/gmail.md");
         expect(nextData.packet.stopBeforeButton).toBe("Send");
         expect(nextData.packet.copySha256).toMatch(/^[a-f0-9]{64}$/u);
 
@@ -573,7 +573,7 @@ module t {
         expect(skill.safetyGates.neverBypassSecurity).toBe(true);
         expect(skill.aiDisclosureRequired).toBe(true);
       }
-      expect(existsSync(join(extended.dir, "AUTOGTM_AGENT_SKILL.md"))).toBe(true);
+      expect(existsSync(join(extended.dir, "SKILL.md"))).toBe(true);
 
       const { w } = makeWorkspace();
       await projectsCommand(w, { op: "seed-v2" });

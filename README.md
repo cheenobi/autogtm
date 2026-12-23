@@ -75,7 +75,7 @@ pnpm console --db "$HQ_DB"
 
 In HQ, inspect a company, its signals and the approval queue. Campaigns includes Post Desk for reviewing generated cuts. Choose **Audit → Prospecting** to open the supervised workflow. Keep prospecting decisions on the separate practice ledger. Creating a segment there makes the supervised wave checks authoritative for that project, including while the segment is disabled. To run the full mail, wave, tracking and STOP scenario instead of seeding the examples, use `pnpm -s gtm --db "$(mktemp -d)/practice.sqlite" simulate-e2e` on another fresh ledger.
 
-The [rehearsal guide](skills/cua/AUTOGTM_AGENT_SKILL.md) covers the 12 tools exposed by `pnpm -s gtm --db "$HQ_DB" mcp`. This session can read and modify multiple simulated projects. The CLI and MCP server reject live ledgers for these commands. A rehearsal outcome gives no permission to use a real account. Domain checks can make public DNS queries. Use `checkMx: false` for offline email syntax checks and leave domain audits off when offline.
+The [rehearsal guide](.agents/skills/cua/SKILL.md) covers the 12 tools exposed by `pnpm -s gtm --db "$HQ_DB" mcp`. This session can read and modify multiple simulated projects. The CLI and MCP server reject live ledgers for these commands. A rehearsal outcome gives no permission to use a real account. Domain checks can make public DNS queries. Use `checkMx: false` for offline email syntax checks and leave domain audits off when offline.
 
 HQ exports can contain simulated contacts, drafts, and account references. Keep them private. On an existing ledger, **Agent & Sync → Import JSON** verifies an unchanged snapshot. The command refuses to overwrite changed projects. To review a different snapshot, save the HQ export in a private file and use a fresh simulation for the import. For collaboration on actual projects use [prospect-sync](#share-progress-through-a-private-project-repository) and the project-scoped agent connection above.
 
@@ -1752,7 +1752,7 @@ pnpm qa:sync --check
 pnpm qa:full
 ```
 
-`pnpm qa:sync --check` verifies the installed source offline. Missing or changed files stop the rehearsal. The [registry](emulators/manifest.json) sits at the fixed path Vibestack reads when it fingerprints QA runs. Use `pnpm cli emulate` for registry operations. Run `pnpm qa:sync` during setup to restore the pinned files. The same installation drives the [interactive handoff](#rehearse-in-shared-websites) and `pnpm qa:sites`. The full suite searches all 17 sites in Chromium and checks that Craigslist writes fail even through the API. Each run uses a fresh home.
+`pnpm qa:sync --check` verifies the installed source offline. Missing or changed files stop the rehearsal. The [registry](packages/emulators/manifest.json) sits beside the scripts that maintain it. Use `pnpm cli emulate` for registry operations. Run `pnpm qa:sync` during setup to restore the pinned files. It also writes an ignored copy of the registry to `emulators/manifest.json`, the fixed path Vibestack reads when it fingerprints QA runs. The same installation drives the [interactive handoff](#rehearse-in-shared-websites) and `pnpm qa:sites`. The full suite searches all 17 sites in Chromium and checks that Craigslist writes fail even through the API. Each run uses a fresh home.
 
 The [provider HTTP probes](https://github.com/SlopDotCash/vibestack-emulators/blob/main/emulators/gtm/fixtures/provider-http.vibe) serve the shared provider responses. They cover malformed Apollo replies, uncertain publication, comment pagination, video upload redirects, Threads errors and job feeds. A gateway in front of the shared board service can also interrupt a paginated scan. AutoGTM tests drive the real clients and check requests, receipts, refusals and persisted state. Vibestack owns the provider responses, probes, traffic recorder, mailbox fixtures and service lifecycle. AutoGTM keeps client expectations, its lab pages, campaign scenarios and the X text retention policy. The lab calls the shared startGtmSuite function with that policy and closes all thirteen services on shutdown.
 
@@ -1868,7 +1868,7 @@ supplied observations and cannot attest the physical identity of a device.
 
 ### Emulator evidence
 
-`pnpm cli emulate audit` checks the [current registry](emulators/manifest.json). Regenerate it with `node packages/emulators/register.mjs` after editing adapter references. Keep a managed service running across commands that need shared receipts. For example, start `pnpm exec vibestack emulate start social` and set `SOCIAL_BASE_URL=http://127.0.0.1:47835` in the shell running the CLI.
+`pnpm cli emulate audit` checks the [current registry](packages/emulators/manifest.json). Regenerate it with `node packages/emulators/register.mjs` after editing adapter references. Keep a managed service running across commands that need shared receipts. For example, start `pnpm exec vibestack emulate start social` and set `SOCIAL_BASE_URL=http://127.0.0.1:47835` in the shell running the CLI.
 
 | Managed service | Local variable | Default port |
 | --- | --- | --- |
@@ -2180,7 +2180,7 @@ Automate the shortlist. Give the reviewer one recent, permitted source, a reason
 | [Instagram terms](https://srt.facebook.com/help/instagram/581066165581870) and [inauthentic activity](https://srt.facebook.com/help/instagram/572730176521116/) | Automated access or collection needs express permission. Exclude manufactured follows, likes and comments. Treat reactions as evidence of activity only. Restrict inbox suggestions to legitimate inbound conversations. |
 | [GitHub acceptable use](https://docs.github.com/en/site-policy/acceptable-use-policies/github-acceptable-use-policies) | Never mine commit addresses or API data for unsolicited email, manufacture stars or exchange rewards for engagement. For a developer campaign use the project’s stated contribution or sponsorship process. Keep bounty outcomes tied to actual work. |
 
-AutoGTM already documents isolated accounts, incident pauses, exact copy, one submission and uncertain-result recovery in [the computer-use guide](skills/cua/README.md). Treat that guide as a second check after platform eligibility. Where website automation is unavailable, hand the private draft to the person without a browser submission command.
+AutoGTM already documents isolated accounts, incident pauses, exact copy, one submission and uncertain-result recovery in [the computer-use guide](.agents/skills/cua/README.md). Treat that guide as a second check after platform eligibility. Where website automation is unavailable, hand the private draft to the person without a browser submission command.
 
 #### Permission, sender reputation and withdrawals
 
@@ -2302,7 +2302,7 @@ pnpm check --frozen
 pnpm dev
 ```
 
-Start at [spec/index.md](spec/index.md). The app and engine write their models in checked English. VibeStack compiles the `rules` blocks into Quint for simulation, proofs and code generation. Keep the [Vite patch](patches/vibelang-vite@0.0.16.patch) with the workspace lockfile so the compiler can read the entire input on large builds.
+Start at [spec/index.md](spec/index.md). The app and engine write their models in checked English. VibeStack compiles the `rules` blocks into Quint for simulation, proofs and code generation. The [Vite patch](patches/vibelang-vite@0.0.16.patch) hands module text to the compiler as a file, because `vibelang-vite` 0.0.16 can hang on macOS when it pipes a large module. Keep it with the workspace lockfile and remove it once a release includes the fix.
 
 VibeStack 0.7.2 includes [the QA selection fix](https://github.com/SlopDotCash/vibestack/pull/502). A story citation above a VibeLang module covers every test in that file. After upgrading, run `pnpm exec vibestack qa run --all --no-cache` and check the trace for a passing automated journey on every story.
 
@@ -2353,6 +2353,8 @@ Inspect `pnpm exec vibestack qa trace --json` for missing links or stale results
 | `apps/cli/` | Project CLI (`pnpm cli <command>`) for verification, inspection, and operational subcommands |
 | `packages/engine/` | Agent assignments, ledger, provider adapters, CLI and end-to-end journeys |
 | `packages/emulators/` | AutoGTM rehearsal scenarios, shared emulator pin and service registry |
+| `.agents/skills/` | Agent skills, including the `autogtm` operator and the `cua` computer-use guides |
 | `packages/engine/fixtures/` | Runnable launch, motion, target and video inputs |
+| `packages/engine/tools/` | OAuth refresh helper and the optional self-hosted companion services (`oss-gtm-stack.compose.yml`) |
 | `packages/engine/data/` | Channel contracts, operator guides, skills and research sources |
 | `packages/design-system/` | Design tokens (`tokens.json`) and generated CSS theme |
