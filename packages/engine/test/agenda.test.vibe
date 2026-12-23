@@ -149,6 +149,15 @@ module t {
     expect(next().items[0]).toMatchObject({ priority: 0, reason: "restricted",
       next: { command: "prospecting", pointer: "/followups/0" } });
     expect(next({ group: "contacts" }).items).toMatchObject([{ timing: "later" }]);
+    run("contact", { ...contact("private-third"), basis: "research", timeZone: "Pacific/Honolulu", nextOn: due(-3) });
+    task("private-third", 9);
+    expect(next({ group: "contacts" }).items[0]).toMatchObject({ reason: "permission", timing: "overdue", priority: 2, nextOn: due(-3),
+      timeZone: "Pacific/Honolulu", followup: { command: "prospecting" } });
+    task("private-third", -5);
+    expect(next({ group: "contacts" }).items[0]).toMatchObject({ reason: "permission", timing: "overdue", nextOn: due(-5) });
+    run("contact", { ...contact("private-fourth"), basis: "research", nextOn: "private bad date" });
+    task("private-fourth", -6);
+    expect(next({ group: "contacts" }).items[0]).toMatchObject({ reason: "permission", timing: "overdue", nextOn: due(-6) });
   });
 
   // spec/engine/index.md, "Story: Run a local prospecting pipeline"
@@ -671,6 +680,13 @@ module t {
     const gig = <T,>(value: unknown) => gigs(w, product, value) as T;
     gig({ op: "catalog", services: [{ id: "audio-walk", category: "audio", name: "Audio walk", description: "A recorded walk with its script.",
       tags: ["audio", "walk"], faqs: [], packages: { basic: { priceCents: 20000, deliveryDays: 5, revisions: 1, includes: ["one walk"] } } }] });
+    const early = gig<{ gig: { id: string } }>({ op: "add", url: "https://fiverr.com/brief/0", text: "Record a short audio walk script.",
+      budget: 300, hourBreakdown: { production: 8, communication: 2 } }).gig;
+    expect(find("gig-low-profit")).toBeUndefined();
+    setupCommand(w, product, { op: "answer", id: "rate_floor", value: 100 });
+    expect(idAt(gigs(w, product, { op: "status" }), find("gig-low-profit")?.next.pointer ?? "")).toBe(early.id);
+    gig({ op: "update", id: early.id, status: "skipped" });
+    expect(find("gig-low-profit")).toBeUndefined();
     gig({ op: "settings", by: "owner", thresholds: { audio: 5000 } });
     gig({ op: "claim", by: "owner", text: "The studio recorded the Harbor Market audio walk.", source: "Portfolio page", engagement: "own_work", services: ["audio-walk"] });
     const low = gig<{ gig: { id: string } }>({ op: "add", url: "https://fiverr.com/brief/1", text: "Record a three-minute audio walk with field sound.",

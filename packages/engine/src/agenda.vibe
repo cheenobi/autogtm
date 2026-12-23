@@ -40,9 +40,10 @@ module impl {
   import { ownerStep } from "./dashboard-work.vibe";
   import type { OwnerStep } from "./dashboard.vibe";
   import { revenue } from "./gig-money.vibe";
+  import { scoreGig, scoreInputs } from "./gig-score.vibe";
   import { gigStore } from "./gig-store.vibe";
   import { machineState, openingStore } from "./opening-store.vibe";
-  import { setupCommandWith } from "./setup.vibe";
+  import { setupCommandWith, setupGigs } from "./setup.vibe";
   import { outreachTemplate } from "./strategy.vibe";
   import { targetStep } from "./targets.vibe";
   import { requireList } from "./unsubscribe.vibe";
@@ -152,11 +153,14 @@ module impl {
     for (const [index, draft] of pendingDrafts(w, productId).entries()) {
       add("answer-review", draft.id, locate("answers", "/drafts/" + index, { command: "answers", fields: ["op","id","version"] }, { op: "drafts" }));
     }
-    const gigs = gigStore(w, productId);
+    // spec/engine/gigs.md, "A score adds weighted criteria, counts the unknown as neutral and keeps red flags apart"
+    const gigs = gigStore(w, productId, setupGigs(w, productId).settings);
     const found = gigs.gigs.list();
+    const inputs = scoreInputs(gigs);
     for (const [index, gig] of found.entries()) {
-      const reason = gigWaitsOnOwner(gig.stage, gig.status === "skipped", gig.score.flags.some(flag => flag.code !== "low_profit"),
-        gig.score.profit.low, gig.lowProfitAccepted);
+      const { flags, profit } = scoreGig(gigs, gig, inputs);
+      const reason = gigWaitsOnOwner(gig.stage, gig.status === "skipped", flags.some(flag => flag.code !== "low_profit"),
+        profit.low, gig.lowProfitAccepted);
       if (reason !== "none") add(reason, gig.id, locate("gigs", "/gigs/" + index,
         { command: "gigs", fields: reason === "gig-low-profit" ? ["op","id","lowProfitAccepted"] : ["op","id","status"] }, { op: "status" }));
     }
@@ -509,7 +513,8 @@ module impl {
       // spec/engine/index.md, "Keep professional research separate from permission"
       const indices = unresolved.get(id);
       for (const reply of indices ?? []) add("reply", replies[reply].id, locate("status", "/replies/" + reply));
-      const context = followup ? { ...dates(followup.due), followup: followup.next } : dates(row.nextOn, row.timeZone);
+      const own = dates(row.nextOn, row.timeZone);
+      const context = followup ? { ...(own.nextOn && own.nextOn < followup.due ? own : dates(followup.due)), followup: followup.next } : own;
       if (brief.audiences && !audience) {
         if (used?.(row) || !brief.audiences.some(item => compatibleAudience(row, item))) add("audience-held", id, next, context);
         else add("audience-review", id, locate("contacts", "/" + index, { command:"contact-review",

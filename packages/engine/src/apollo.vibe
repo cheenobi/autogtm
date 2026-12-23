@@ -5,6 +5,7 @@ module impl {
   import { request as httpRequest, type IncomingMessage } from "node:http";
   import { request as httpsRequest } from "node:https";
   import { Schema as S } from "effect";
+  import { linkedinSlug } from "./contacts.vibe";
   import { rateLimitMessage } from "./rate-limit.vibe";
 
   import {
@@ -179,11 +180,13 @@ module impl {
     if (row.person_id != null && row.person_id !== row.id) throw new Error("Conflicting Apollo person IDs.");
     const name = label(row.name) || [label(row.first_name), label(row.last_name ?? row.last_name_obfuscated)].filter(Boolean).join(" ");
     const domain = row.organization?.primary_domain?.toLowerCase() ?? "";
-    const slug = /^https?:\/\/(?:www\.)?linkedin\.com\/in\/([a-z0-9][a-z0-9_-]{0,99})\/?$/i.exec(row.linkedin_url ?? "")?.[1];
+    // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+    const link = URL.parse(row.linkedin_url ?? "");
+    const slug = link && /^https?:$/.test(link.protocol) && !link.port && !link.search && !link.hash ? linkedinSlug(link.href) : undefined;
     return {
       id: row.id, name: label(name), company: label(row.organization?.name), title: label(row.title),
       domain: S.is(domainSchema)(domain) ? domain : "", verified: false,
-      ...(slug ? { linkedin: "https://www.linkedin.com/in/" + slug } : {}),
+      ...(slug ? { linkedin: "https://www.linkedin.com/in/" + encodeURIComponent(slug) } : {}),
     };
   }
 

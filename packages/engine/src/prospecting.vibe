@@ -107,22 +107,24 @@ function change(tables: Tables, productId: string, input: typeof edit.Type, at: 
 }
 
 // spec/engine/index.md, "Reconcile a mailbox within its project"
-function inboxView(tables: Tables) {
+function inboxView(tables: Tables, review: number) {
   const actions = tables.actions.list();
   const deliveries = tables.deliveryHistory();
   const conversations = conversationState(tables, actions, deliveries);
   const threads = deliveries.flatMap(reply => {
     const actionId = reply.deliveryId ?? reply.actionId;
     if (!conversations.unanswered(actionId, reply.id)) return [];
-    const packet = tables.actions.find(actionId)?.packet;
-    return [{ actionId, accountId: packet?.accountId, contactId: packet?.contactId,
-      channel: packet?.channel, type: reply.type, at: reply.receivedAt ?? reply.at, next: reply.nextStep }];
+    const action = tables.actions.find(actionId);
+    if (!action || action.erased) return [];
+    const { accountId, contactId, channel } = action.packet;
+    const contact = contactId ? tables.contacts.find(contactId) : undefined;
+    if (contactId && (!contact || contact.minor || contact.banned || isSuppressed(tables, contact.profiles))) return [];
+    return [{ actionId, accountId, contactId, channel, type: reply.type, at: reply.receivedAt ?? reply.at, next: reply.nextStep }];
   });
   const receipts = actions.filter(row => !row.erased && reserved(row)).map(row => ({
     actionId: row.packet.id, accountId: row.packet.accountId, channel: row.packet.channel, phase: row.state.phase,
   }));
-  return { unanswered: threads.length, uncertain: receipts.length, threads, receipts,
-    review: deliveries.filter(row => row.review || row.matched === false).length };
+  return { unanswered: threads.length, uncertain: receipts.length, threads, receipts, review };
 }
 
 function view(w: Workspace, productId: string, tables: Tables, asOf: number) {
@@ -133,8 +135,8 @@ function view(w: Workspace, productId: string, tables: Tables, asOf: number) {
     ({ contactId, name, company, segment, role, title: title ?? "" }));
   const signals = tables.prospectSignals.list().map(row => ({ ...row, current: currentSignal(row.observedOn, asOf) }));
   const followups = tables.prospectFollowups.list().sort((a,b) => a.due.localeCompare(b.due));
-  const inbox = inboxView(tables);
   const nativeMail = nativeMailStatus(tables, asOf);
+  const inbox = inboxView(tables, nativeMail.uncredited);
   const instantly = instantlySummary(w, productId);
   const wave = prospectWave(tables, productId, asOf);
   const social = socialSummary(w, productId);

@@ -53,7 +53,7 @@ function priorKey(channel: string, raw: string): string {
   return channel + ":" + value.replace(/^@/, "").replace(/^(?:x\.com|instagram\.com|linkedin\.com\/in)\//, "");
 }
 
-function linkedinSlug(raw: string) {
+export function linkedinSlug(raw: string) {
   const value = raw.trim().normalize("NFKC").toLowerCase();
   const url = URL.parse(/^(?:[\w-]+\.)?linkedin\.com\.?\//.test(value) ? "https://" + value : value);
   let part = value.replace(/^(?:urn:li:person:|linkedin:)/, "");

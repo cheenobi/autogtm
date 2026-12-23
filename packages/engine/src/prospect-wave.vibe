@@ -90,15 +90,13 @@ export function prospectHistory(tables: Tables, contacts: Map<string, Contact>, 
     if (responses.has(packet.id) || tables.optouts.find(packet.id)) {
       for (const key of [...keys, ...firms]) answered.add(key);
     }
-    if (packet.kind !== "message" || !postal.has(packet.channel)) {
-      if (!erased && (packet.kind === "comment" || packet.kind === "message") &&
-        (state.phase !== "Confirmed" && state.phase !== "Cancelled" ||
-          socialDay(at, verifiedAt ?? reservedAt ?? created, person?.timeZone ?? "UTC"))) {
-        for (const key of keys) engaged.add(key);
-      }
-      continue;
+    if (state.phase === "Cancelled") continue;
+    if (!erased && (packet.kind === "comment" || packet.kind === "message" && !postal.has(packet.channel)) &&
+      (state.phase !== "Confirmed" || socialDay(at, verifiedAt ?? reservedAt ?? created, person?.timeZone ?? "UTC"))) {
+      for (const key of keys) engaged.add(key);
     }
-    if (state.phase !== "Confirmed" && state.phase !== "Cancelled") {
+    if (packet.kind !== "message") continue;
+    if (state.phase !== "Confirmed") {
       if (!erased) for (const key of [...keys, ...firms]) pending.add(key);
     } else {
       for (const key of keys) touched.add(key);
@@ -189,6 +187,19 @@ export function prospectWave(tables: Tables, productId: string, at: number, omit
   });
 }
 
+function consentIssue(tables: Tables, productId: string, buyer: ReturnType<Tables["prospectBuyers"]["get"]>, person: Contact,
+  { channel, campaign }: Pick<Packet, "channel"|"campaign">, at: number) {
+  const { domain, authority } = buyer;
+  const company = tables.prospectCompanies.get(domain);
+  const original = person.apolloOrigin?.employerDomain ?? person.csvOrigin?.employerDomain;
+  if (!active(tables, productId) || !companyActive(tables, productId, domain) || company.segment !== person.segment ||
+    firmName(person.company) !== firmName(company.name) || (original && original.trim().toLowerCase().replace(/^www\./u, "") !== domain) ||
+    authority === "blocker") return "Review the active segment, employer and buyer";
+  return !restrictedPerson(tables, person) && currentFit(tables, productId, person, at) && person.basis === "consent" &&
+    person.scope?.channel === channel && person.scope.campaign === campaign ? "" :
+    "Review fit and explicit consent for this channel and campaign";
+}
+
 export function prospectBinding(tables: Tables, productId: string,
   packet: Pick<Packet, "kind"|"channel"|"contactId"|"body"|"id"|"campaign"|"accountId">, at: number,
   selection?: ReadonlyMap<string, Row>): Pick<Packet, "prospectHash"|"prospectEmployer"> {
@@ -209,13 +220,8 @@ export function prospectBinding(tables: Tables, productId: string,
     tables.evidenceSequence("prospect-company", domain), tables.evidenceSequence("prospect-buyer", contactId)]);
   const binding = { prospectHash, prospectEmployer: fingerprint(domain) };
   if (!postal.has(packet.channel)) {
-    const original = person.apolloOrigin?.employerDomain ?? person.csvOrigin?.employerDomain;
-    requireThat(active(tables, productId) && companyActive(tables, productId, domain) && segment.id === person.segment &&
-      firmName(person.company) === firmName(company.name) && (!original || original.trim().toLowerCase().replace(/^www\./u, "") === domain) &&
-      buyer.authority !== "blocker", "Review the active segment, employer and buyer");
-    requireThat(!restrictedPerson(tables, person) && currentFit(tables, productId, person, at) &&
-      person.basis === "consent" && person.scope?.channel === packet.channel && person.scope.campaign === packet.campaign,
-    "Review fit and explicit consent for this channel and campaign");
+    const issue = consentIssue(tables, productId, buyer, person, packet, at);
+    requireThat(!issue, issue);
     const prior = prospectHistory(tables, new Map(tables.contacts.list().map(item => [item.id, item])), at, packet.id);
     const social = socialCapacity(tables, at, packet.accountId);
     const keys = [...prospectKeys(tables, person)];
@@ -225,6 +231,23 @@ export function prospectBinding(tables: Tables, productId: string,
     "Review the inbox, existing conversation or outstanding attempt");
     requireThat(!social.pending && prior.sent + social.total < limits.sends &&
       !keys.some(key => social.recipients.has(key) || prior.engaged.has(key)), "Pending or same-day social interaction or cap reached");
+    if (packet.kind === "message") {
+      const rank = (role: typeof buyer, lead: Contact) => prospectRank(lead.score, company.value, company.urgency, role.authority, false);
+      const first = !tables.prospectBuyers.list().some(other => {
+        const rival = other.domain === domain && other.contactId !== contactId && tables.contacts.find(other.contactId);
+        if (!rival || consentIssue(tables, productId, other, rival, packet, at)) return false;
+        const lead = rank(other, rival) - rank(buyer, person);
+        if (lead < 0 || (lead === 0 && rival.id > person.id) || [...prospectKeys(tables, rival)].some(key =>
+          prior.touched.has(key) || prior.engaged.has(key) || social.recipients.has(key))) return false;
+        try {
+          checkPermission(tables, productId, rival, packet.channel, packet.campaign, at, { kind: "message", ...fitBinding(rival) });
+          return !!targetFor(rival, packet.channel);
+        } catch { return false; }
+      });
+      const last = prior.last.get(firm);
+      requireThat(prospectFirst(true, true, false, false, false, last === undefined ? Number.MAX_SAFE_INTEGER : at - last, first),
+        first ? "Wait 48 hours after the last company attempt" : "A higher-ranked buyer is first");
+    }
     return binding;
   }
   const row = selection ? selection.get(contactId) : prospectWave(tables, productId, at, packet.id).find(item => item.contactId === contactId);

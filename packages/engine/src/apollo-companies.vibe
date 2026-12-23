@@ -26,6 +26,7 @@ module impl {
 
   function companies(organizations: readonly ApolloOrganization[]) {
     const rows = new Map<string, typeof company.Type>();
+    const conflicting = new Set<string>();
     for (const item of organizations) {
       const domain = item.primary_domain?.toLowerCase().replace(/^www\./u, "");
       const name = item.name?.normalize("NFKC").trim();
@@ -36,10 +37,10 @@ module impl {
         if (!site || !/^https?:$/u.test(site.protocol) || site.username || site.password || site.port ||
           site.hostname.replace(/^www\./u, "") !== domain) continue;
       }
-      requireThat(!rows.has(domain), "Conflicting Apollo employer identities");
+      if (rows.has(domain)) conflicting.add(domain);
       rows.set(domain, { name, domain, employees: item.estimated_num_employees ?? null, source: "https://app.apollo.io/#/companies/" + item.id });
     }
-    return [...rows.values()];
+    return [...rows.values()].filter(row => !conflicting.has(row.domain));
   }
 
   export async function apolloCompanies(w: Workspace, productId: string, value: unknown) {
