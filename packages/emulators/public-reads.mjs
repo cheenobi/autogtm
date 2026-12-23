@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Rehearse the plan offline"
 // spec/engine/index.md, "Story: Find openings"
 // spec/engine/index.md, "Story: Publish social posts"
-import "./shared.mjs";
+import { copyRegistry } from "./shared.mjs";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -11,7 +11,7 @@ import { loadManifest, resolveManifestStatus } from "vibestack/emulate";
 import "vibelang/register";
 
 const root = resolve(import.meta.dirname, "../..");
-const registry = "emulators/manifest.json";
+const registry = "packages/emulators/manifest.json";
 const { boardParity, boardCapturePath } = await import("./board-parity.mjs");
 const { openingsParity, openingCapturePath } = await import("./.shared/qa/openings-parity.mjs");
 const { postsParity } = await import("./.shared/qa/posts-parity.mjs");
@@ -67,7 +67,7 @@ function checkRegistry(file, reads, evidence) {
 }
 
 async function verify(reads, evidence) {
-  const candidate = "emulators/.public-" + process.pid + ".json";
+  const candidate = "packages/emulators/.public-" + process.pid + ".json";
   const file = resolve(root, candidate);
   const manifest = resolve(root, registry);
   const original = readFileSync(manifest);
@@ -91,6 +91,7 @@ async function verify(reads, evidence) {
     checkRegistry(candidate, reads, evidence);
     assert.deepEqual(readFileSync(manifest), original);
     renameSync(file, manifest);
+    copyRegistry();
   } finally {
     rmSync(file, { force: true });
   }

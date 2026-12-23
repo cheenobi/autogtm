@@ -16,7 +16,7 @@ module t {
     // spec/engine/index.md, "Story: Publish social posts"
     test("checks each provider against its evidence and never promotes a denial, browser visit or health check", async () => {
       const root = fileURLToPath(new URL("../../../", __metaUrl));
-      const prior = loadManifest(root, "emulators/manifest.json");
+      const prior = loadManifest(root, "packages/emulators/manifest.json");
       const read = (...args: string[]) => execute(process.execPath, ["--import", vibelangRegister, audit, ...args],
         { env: {}, encoding: "utf8" });
       const { stdout } = await read();
@@ -33,7 +33,7 @@ module t {
         evidence: expect.arrayContaining([expect.objectContaining({ service: "apollo", evidence: "health-only" })]),
       });
       await expect(read("--observe-public")).rejects.toThrow("Usage:");
-      expect(loadManifest(root, "emulators/manifest.json")).toEqual(prior);
+      expect(loadManifest(root, "packages/emulators/manifest.json")).toEqual(prior);
     }, 60000);
 
     test("replays public job response contracts against a fresh loopback server without refreshing or stamping the registry", async () => {
@@ -57,7 +57,7 @@ module t {
         ["ashbyhq", "GET /posting-api/job-board/example"],
       ] as const) {
         const route = entries.find(entry => entry.service === service);
-        expect(route, service + " needs a current board replay. Run pnpm exec node packages/emulators/register.mjs then pnpm exec node packages/emulators/verify-boards.mjs.")
+        expect(route, service + " needs a current board replay. Run pnpm exec node packages/emulators/register.mjs then pnpm exec node packages/emulators/public-reads.mjs --verify.")
           .toMatchObject({ effectiveStatus: "verified", missingFiles: [] });
         expect(route?.verifiedEndpoints).toContain(endpoint);
       }

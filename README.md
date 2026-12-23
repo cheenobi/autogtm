@@ -1891,7 +1891,7 @@ Run `node packages/emulators/contract-check.mjs` to exercise the [shared contrac
 
 ### What the provider checks establish
 
-The [provider review](packages/emulators/provider-review.json) accounts for each of the 61 [registry entries](emulators/manifest.json) on December 23, 2026. Of the 58 previously unverified entries, nine supplied successful public responses that could be compared directly with the corresponding emulator. A verified entry covers only its named GET routes. The observation timestamp dates the upstream response. The registry timestamp dates a local replay. Neither one establishes an account grant, delivery, an application or permission to publish.
+The [provider review](packages/emulators/provider-review.json) accounts for each of the 61 [registry entries](packages/emulators/manifest.json) on December 23, 2026. Of the 58 previously unverified entries, nine supplied successful public responses that could be compared directly with the corresponding emulator. A verified entry covers only its named GET routes. The observation timestamp dates the upstream response. The registry timestamp dates a local replay. Neither one establishes an account grant, delivery, an application or permission to publish.
 
 | Primary evidence | Entries | What we checked |
 | --- | ---: | --- |

@@ -109,7 +109,7 @@ async function publish() {
     ["x", "social"],
   ]) {
     const service = create ? await observe(name, create) : social;
-    if (path) await refused(service, channel + "/denied", path, 401);
+    if (path) await refused(service, channel + "/denied", path, ["threads", "facebook"].includes(channel) ? 400 : 401);
     const kind = channel === "facebook" ? "reel" : channel === "x" ? "clip" : "post";
     const result = await service.run(channel + "/" + kind, transport => reviewedExample(channel, transport));
     assert.equal(result.state, "confirmed", result.text);
@@ -117,7 +117,7 @@ async function publish() {
   }
   await refused(social, "x/denied", "/2/users/me", 401);
   await refused(social, "x/malformed", "/2/tweets", 400, { text: 7 }, "x");
-  await refused(community, "youtube/denied", "/youtube/v3/commentThreads?part=snippet", 401);
+  await refused(community, "youtube/denied", "/youtube/v3/commentThreads?part=snippet", 403);
   for (const example of [...Object.values(socialExamples), reelExample]) {
     const { channel, accountId } = example;
     const input = channel === "youtube" ? { ...example, privacyStatus: "public" } : example;
