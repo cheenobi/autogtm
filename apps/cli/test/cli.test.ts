@@ -900,6 +900,12 @@ describe("project CLI", () => {
         ok: true, command: "emulate", data: { ok: true, exists: false,
           summary: { total: 0, verified: 0, unverified: 0, stale: 0 } },
       });
+      const bare = createRecorder();
+      expect(await runCli({ argv: ["emulate"], commands, rootDir: templateRoot, cwd: templateRoot, io: bare.io }), bare.err()).toBe(0);
+      expect(bare.out()).toContain("twins");
+      const unknown = createRecorder();
+      expect(await runCli({ argv: ["emulate", "nonsense"], commands, rootDir: templateRoot, cwd: templateRoot, io: unknown.io })).toBe(1);
+      expect(unknown.err()).toContain("nonsense");
     } finally { fs.rmSync(empty, { recursive: true, force: true }); }
 
     const { entries } = loadManifest(templateRoot, "emulators/manifest.json");

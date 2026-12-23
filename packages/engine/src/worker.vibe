@@ -34,6 +34,7 @@ module impl {
   }));
   const recorded = S.is(S.Struct({ report: S.Struct({ status: S.String }) }));
   const maxBytes = 2_000_000;
+  const stopSignals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
   type Output = { usage: AgentObservation; report?: unknown };
 
   function decoded(text: string): unknown {
@@ -80,18 +81,32 @@ module impl {
         : ["-p",...override,"--output-format","json",...cap,"--no-session-persistence","--strict-mcp-config","--tools",""];
       const binary = codex ? process.env.AUTOGTM_CODEX ?? "codex" : "claude";
       const child = spawn(binary, args, { cwd, env:{ HOME, PATH, USER, LOGNAME, SHELL, TMPDIR, CODEX_HOME, CLAUDE_CONFIG_DIR },
-        timeout: cliTimeout, killSignal: "SIGKILL", stdio:["pipe","pipe","ignore"] });
+        detached:true, stdio:["pipe","pipe","ignore"] });
+      const stop = () => {
+        try { if (child.pid) process.kill(-child.pid, "SIGKILL"); }
+        catch { child.kill("SIGKILL"); }
+      };
+      const interrupted = (signal: NodeJS.Signals) => {
+        stop();
+        process.kill(process.pid, signal);
+      };
+      const limit = AbortSignal.timeout(cliTimeout);
       const parts: Buffer[] = [];
       let bytes = 0;
       child.stdout.on("data", (chunk: Buffer) => {
         bytes += chunk.byteLength;
-        if (bytes > maxBytes) child.kill("SIGKILL");
+        if (bytes > maxBytes) stop();
         else parts.push(chunk);
       });
       const done = once(child, "close");
-      child.stdin.on("error", () => child.kill("SIGKILL"));
+      child.stdin.on("error", stop);
       child.stdin.end("Return only JSON without markdown. Do not invoke tools. Work solely from the provided evidence.\n" + prompt);
-      const code: unknown = (await done)[0];
+      limit.addEventListener("abort", stop, { once: true });
+      for (const signal of stopSignals) process.once(signal, interrupted);
+      const code: unknown = (await done.finally(() => {
+        limit.removeEventListener("abort", stop);
+        for (const signal of stopSignals) process.off(signal, interrupted);
+      }))[0];
       requireThat(bytes <= maxBytes, "Agent output exceeded its limit");
       return await result(codex, Buffer.concat(parts).toString("utf8"), output, code === 0);
     } finally {

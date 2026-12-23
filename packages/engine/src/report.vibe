@@ -234,16 +234,16 @@ function latestVideo(tables: Tables, rows: Action[], samples: (typeof videoMetri
     if (videoHighlight(action.state.phase === "Confirmed", isVideo(tables, action.packet), measured,
       action.verifiedAt ?? 0, sample.observed, at, latest?.observed ?? 0)) latest = sample;
   }
-  let reel: {observed:number; plays:number} | undefined;
+  let reel: {actionId:string; observed:number; plays:number} | undefined;
   for (const action of rows) {
     if (action.erased || action.packet.channel !== "facebook" || !action.packet.assetHash) continue;
     const sample = tables.pageReels.latest.find(action.packet.id);
     if (sample && sample.receipt === action.receipt && sample.fingerprint === action.fingerprint &&
       videoHighlight(action.state.phase === "Confirmed",isVideo(tables,action.packet),true,
-        action.verifiedAt ?? 0,sample.observed,at,reel?.observed ?? latest?.observed ?? 0)) reel = sample;
+        action.verifiedAt ?? 0,sample.observed,at,reel?.observed ?? latest?.observed ?? 0)) reel = {actionId:action.packet.id,observed:sample.observed,plays:sample.plays};
   }
-  if (reel) return {observed:reel.observed,plays:reel.plays,views:null,likes:null,comments:null,shares:null};
-  return latest ? { observed: latest.observed, views: latest.views, likes: latest.likes ?? null,
+  if (reel) return {...reel,views:null,likes:null,comments:null,shares:null};
+  return latest ? { actionId: latest.actionId, observed: latest.observed, views: latest.views, likes: latest.likes ?? null,
     comments: latest.comments ?? null, shares: latest.shares ?? null } : null;
 }
 
@@ -342,7 +342,7 @@ export function snapshot(tables: Tables, productId: string, at: number, simulate
     videos: metrics.flatMap(row => {
       const { packet } = tables.actions.get(row.actionId);
       if (row.views === null || !isVideo(tables, packet)) return [];
-      return [{ label: packet.asset ?? packet.id, channel: packet.channel, views: row.views, watchSeconds: row.watchSeconds ?? null,
+      return [{ actionId: packet.id, label: packet.asset ?? packet.id, channel: packet.channel, views: row.views, watchSeconds: row.watchSeconds ?? null,
         completionBps: row.completions === undefined || !row.views ? null : responseBps(row.completions, row.views) }];
     }),
     alerts: [...(paused ? ["Emergency pause active"] : []), ...alertRows,

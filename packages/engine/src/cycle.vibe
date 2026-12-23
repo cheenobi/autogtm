@@ -245,17 +245,20 @@ module impl {
     });
     if (started.op !== "started") return started;
     let current = started.row;
-    const check = () => {
+    // spec/engine/index.md, "Execute one bounded campaign cycle"
+    const renew = () => {
       const held = runs.get(key);
       requireThat(cycleCanContinue(active(tables,productId),fingerprint(tables.products.get(productId)) === current.version,
         held.status === "running" && held.leaseUntil > Date.now() && held.digest === current.digest,
         current.progress.every(stage => !stage.held)), "Cycle paused, superseded, incomplete or expired");
+      return runs.put(key,{...held,leaseUntil:Date.now()+leaseMs},w.now(),"campaign cycle lease");
     };
+    const check = () => { current = w.store.db.isTransaction ? renew() : w.store.transaction(renew); };
     const save = (row:Receipt) => w.store.transaction(() => runs.put(key,row,w.now(),"campaign cycle checkpoint"));
     for (const step of current.steps) {
       try {
         check();
-        current = save({...current,pending:step,leaseUntil:Date.now()+leaseMs});
+        current = save({...current,pending:step});
         const outcome = await perform(w,selection,step,check);
         check();
         const {pending,...rest} = current;

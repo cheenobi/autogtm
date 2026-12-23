@@ -8,7 +8,7 @@ module t {
   import { Schema as S } from "effect";
   import { chromium } from "playwright";
   import { expect, onTestFinished, test } from "vitest";
-  import { applications } from "../src/applications.vibe";
+  import { applications, openingEvent } from "../src/applications.vibe";
   import { registerAsset } from "../src/assets.vibe";
   import { renderDashboard, type Dashboard } from "../src/dashboard.vibe";
   import { dashboard } from "../src/demo.vibe";
@@ -46,7 +46,7 @@ module t {
         { channel: "email", sent: 400, replies: 75, ambiguousReplies: 0,
           measuredSpendCents: null, budgetExposureCents: 0, clicks: 0, conversions: 1 },
         { channel: "meta-ads", sent: 2, replies: 0, ambiguousReplies: 0,
-          impressions: 4330, latestVideo: { observed: Date.parse("2026-11-24T09:50:00Z"), views: 700, likes: 8, comments: 0, shares: null },
+          impressions: 4330, latestVideo: { actionId: "teaser", observed: Date.parse("2026-11-24T09:50:00Z"), views: 700, likes: 8, comments: 0, shares: null },
           measuredSpendCents: 17341, budgetExposureCents: 22309, clicks: 144, conversions: 55 },
       ],
       audiences: [{ audience:"Pilot operators", campaign:"spring", hypothesis:"Test a walkthrough", delivered:400,
@@ -58,8 +58,8 @@ module t {
       actions: [{ id: "boost-042", channel: "meta-ads", campaign: "seed", kind: "ad", phase: "Uncertain",
         execution:{method:"Paid handoff", proof:"Check provider history"} }],
       videos: [
-        { label: "Studio tour", channel: "meta-ads", views: 3100, completionBps: 7425, watchSeconds: 8452 },
-        { label: "Teaser", channel: "meta-ads", views: 700, completionBps: null, watchSeconds: null },
+        { actionId: "tour", label: "Studio tour", channel: "meta-ads", views: 3100, completionBps: 7425, watchSeconds: 8452 },
+        { actionId: "teaser", label: "Teaser", channel: "meta-ads", views: 700, completionBps: null, watchSeconds: null },
       ],
       operations: { pending:9, safety:2, receipts:1, publishing:0, stop:0, hold:1, review:1, descriptive:0 },
       alerts: ["Check account status", "Reconcile boost-042 before retrying this account."],
@@ -129,7 +129,7 @@ module t {
       expect(empty).toContain('Measured spend</dt><dd><span class="quiet" role="img" tabindex="0" aria-label="Measured spend not reported" title="Measured spend not reported">—</span></dd>');
       expect(empty).not.toMatch(/Needs attention|NaN|Infinity|undefined/);
       const zero = renderDashboard({
-        ...campaign, videos: [{ label: "Cut A", channel: "video", views: 10, completionBps: 0, watchSeconds: 0 }],
+        ...campaign, videos: [{ actionId: "cut-a", label: "Cut A", channel: "video", views: 10, completionBps: 0, watchSeconds: 0 }],
         totals: { ...campaign.totals, replies: 0, humanReplies: 0, positive: 0, measuredResponseBps: 0 },
       });
       expect(zero).toContain("<strong>0%</strong>");
@@ -245,6 +245,17 @@ module t {
       expect(current.channel("youtube")?.latestVideo).toMatchObject({ observed: w.now(), views: 0 });
       expect(current.html).toContain('<strong title="Video views" aria-label="0 Video views">0</strong>');
       expect(current.html).not.toMatch(/Private caption|Private cut|Private delivery|Private measurement/u);
+      run("advance", { milliseconds: 1000 });
+      measure("premiere", 500);
+      run("advance", { milliseconds: 1000 });
+      run("measure", { actionId: "encore", views: 500, likes: 9, comments: 4, shares: 2, observed: w.now(), evidence: "Private measurement notes" });
+      const tied = view("tied").html;
+      const rows = [...tied.slice(tied.indexOf('id="video"'), tied.indexOf('id="pipeline"')).matchAll(/<tr><td.*?<\/tr>/gsu)].map(([row]) => row);
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toContain("Engagement not reported");
+      expect(rows[0]).not.toContain("videoHighlight");
+      expect(rows[1]).toContain("videoHighlight");
+      expect(rows[1]).toContain('aria-label="9 Likes"');
     });
 
     // spec/engine/index.md, "Story: Buy and reconcile paid placements"
@@ -414,7 +425,7 @@ module t {
     // spec/engine/gigs.md, "Story: Count money received"
     // spec/engine/gigs.md, "Revenue is the payments received, and a payment without proof is shown as unverified"
     test("shows the openings waiting on the owner and the open gigs with verified revenue only once a product has them", { timeout: 60_000 }, async () => {
-      const { w, run, view } = rehearsal(["email"]);
+      const { w, run, view, dir } = rehearsal(["email"]);
       const product = "studio";
       expect(view("quiet").html).not.toMatch(/id="(applications|gigs)"|#applications|#gigs|applications\.md|gigs\.md/u);
       const fields = [{ key: "name", label: "Full name", kind: "text" as const, required: true, options: [] },
@@ -469,6 +480,18 @@ module t {
       gigs(w, product, { op: "payment", project: paid ?? "", grossCents: 5000, feeCents: 500, status: "received" });
 
       const { html } = view("work");
+      const commands = (markup: string) => [...markup.matchAll(/<code[^>]*>(pnpm[^{]*)/gu)].map(([, command]) => command);
+      expect(new Set(commands(html))).toEqual(new Set(["pnpm -s gtm apply " + product + " &#39;"]));
+      const actual = new Workspace(join(dir, "live.sqlite"), false);
+      onTestFinished(() => actual.close());
+      actual.create({ brief: { id: product, name: "Studio", url: pilotSource, description: "Private launch", audience: "Venues",
+        markets: ["North"], goals: ["Pilot"], channels: ["email"] } });
+      await applications(actual, product, { op: "add", id: "owner", kind: "job", url: "https://boards.example/owner", employer: "Hooli", role: "Technical Writer",
+        source: "greenhouse", titleBps: 9000, descriptionBps: 8000, resumeBps: 7000, ownerOnly: "LinkedIn Easy Apply" }, { site, planner });
+      openingEvent(actual, product, "owner", { type: "claim" });
+      openingEvent(actual, product, "owner", { type: "reserveForOwner", needsOwnerNow: true, noForm: false });
+      const live = readFileSync(dashboard(actual, product, join(dir, "live.html")).output, "utf8");
+      expect(commands(live)).toEqual(["pnpm -s gtm --live apply " + product + " &#39;"]);
       for (const markup of [html, prototypeHtml]) {
         expect(markup).toContain(`id="applications" aria-labelledby="applications-title" data-story='spec/engine/applications.md, "Story: Submit only when everything allows it"' data-quint="reachOf"`);
         expect(markup).toContain(`id="gigs" aria-labelledby="gigs-title" data-story='spec/engine/gigs.md, "Story: Count money received"' data-quint="revenueCents"`);
