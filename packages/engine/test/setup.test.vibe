@@ -286,6 +286,12 @@ module t {
   it("sets the daily limit from the most applications a day and shows a limit already on the switches as answered", async () => {
     const { w, run, item } = setup();
     expect(item("per_day")).toMatchObject({ status: "open", fallback: 20 });
+    const fresh = setup();
+    for (const value of ["2", "50", "50"]) {
+      fresh.run({ op: "answer", id: "per_day", value });
+      expect(fresh.item("per_day")).toMatchObject({ status: "answered", value });
+      expect(openingStore(fresh.w.store, product).switches().dailyLimit).toBe(Number(value));
+    }
     await applications(w, product, { op: "switch", limit: 5 });
     expect(item("per_day")).toMatchObject({ status: "answered", value: "5", fromRecords: true });
     expect(setupNeeds(w, product).items.map(question => question.id)).not.toContain("per_day");

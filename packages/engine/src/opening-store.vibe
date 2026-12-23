@@ -24,7 +24,7 @@ module impl {
   export const opening = S.Struct({
     id, kind: S.Literals(["job", "gig"]), url: label, canonical: label, employer: label, role: label,
     requisition: opt(label), profile: opt(id), source: label, agency: opt(label), postedAt: opt(amount), relevance: amount,
-    state: openingState, reason: opt(label), payText: opt(label), payCents: opt(amount), sentAt: opt(amount),
+    state: openingState, reason: opt(label), payText: opt(label), payCents: opt(amount), sentAt: opt(amount), recordedAt: opt(amount),
     sentBy: opt(S.Literals(["agent", "owner"])), outcome: opt(label), failures: opt(amount),
     evidence: opt(S.Struct({ confirmation: opt(label), page: opt(label), answers: opt(S.Record(label, label)) })),
     created: amount, updated: amount,
@@ -117,6 +117,13 @@ module impl {
     return "https://" + host + path + query;
   }
 
+  // spec/engine/applications.md, "The same listing from another source is the same opening"
+  export function sameLink(row: Pick<OpeningRow, "url" | "canonical">, link: string): boolean {
+    const posting = (url: string) => /^https?:/iu.test(url)
+      ? canonicalUrl(url).replace(/^(https:\/\/jobs\.(?:eu\.)?lever\.co\/.+)\/apply(?=$|\?)|^(https:\/\/jobs\.ashbyhq\.com\/.+)\/application(?=$|\?)/u, "$1$2") : url;
+    return [row.canonical, row.url].some(known => posting(known) === posting(link));
+  }
+
   const placeWords = /\b(remote|hybrid|onsite|on-site|contract|full[- ]time|part[- ]time|temporary|us|usa|united states)\b/giu;
 
   export function roleKey(role: string): string {
@@ -132,6 +139,6 @@ module impl {
 
 export {
   boardScoped, boardSlug, canonicalUrl, defaultSwitches, employerKey, machineState, opening, openingSource, openingSources, openingState,
-  openingStore, OpeningRefusal, ownerDay, ownState, roleKey, sentToday, step, switches, type OpeningRow, type OpeningSource, type Schedule,
+  openingStore, OpeningRefusal, ownerDay, ownState, roleKey, sameLink, sentToday, step, switches, type OpeningRow, type OpeningSource, type Schedule,
   type Switches,
 } from impl;

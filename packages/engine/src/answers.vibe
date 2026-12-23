@@ -11,7 +11,7 @@ module impl {
   import type { Workspace } from "./engine.vibe";
   import type { Filled, FilledValue, FormField, FormPage, Plan, Planner } from "./form-site.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
-  import { canonicalUrl, employerKey, openingStore } from "./opening-store.vibe";
+  import { canonicalUrl, employerKey, openingStore, sameLink, type OpeningRow } from "./opening-store.vibe";
   import { looksPrivate } from "./privacy.vibe";
   import { amount, id, label, text } from "./records.vibe";
   import { chosenCountries, eligibilityMatch, ownerFacts, ownerProfile, recordFacts, setupAnswer, type OwnerProfile } from "./setup.vibe";
@@ -47,7 +47,7 @@ module impl {
     ({ opening: string; employer: string; role: string } | { question: string; scope: AnswerScope; scopeValue?: string });
 
   export type AnswerScope = typeof scopeType.Type;
-  export type AnswerContext = { url?: string; employer?: string; profile?: string; family?: string; region?: string; countries?: readonly string[] };
+  export type AnswerContext = { url?: string; opening?: Pick<OpeningRow, "url" | "canonical">; employer?: string; profile?: string; family?: string; region?: string; countries?: readonly string[] };
   export type Resolution = {
     action: "fill" | "suggest" | "ask"; value?: string; answerId?: string; matchBps: number; reason: string;
   };
@@ -180,7 +180,7 @@ module impl {
     const value = row.scopeValue?.trim();
     if (!value) return false;
     if (row.scope === "employer") return !!ctx.employer && employerKey(value) === employerKey(ctx.employer);
-    if (row.scope === "job") return !!ctx.url && canonicalUrl(value) === canonicalUrl(ctx.url);
+    if (row.scope === "job") return !!ctx.url && sameLink(ctx.opening ?? { url: ctx.url, canonical: ctx.url }, value);
     const mine = ctx[row.scope];
     return !!mine && norm(value) === norm(mine);
   }
@@ -349,10 +349,10 @@ module impl {
     const profile = book.profile();
     const posted = parsePay(input.payText);
     const employer = employerKey(input.employer);
-    const sent = openingStore(w.store, productId).rows.list().filter(row => row.sentBy === "agent" && row.state.sent > 0).map(row => row.canonical);
+    const sent = openingStore(w.store, productId).rows.list().filter(row => row.sentBy === "agent" && row.state.sent > 0);
     const priorIn = (u: "hour" | "year") => [
       ...[book.quotes.find(employer + "-" + u)].flatMap(row => row ? [row] : []),
-      ...book.offers.list().filter(row => row.unit === u && employerKey(row.employer) === employer && sent.includes(row.url)),
+      ...book.offers.list().filter(row => row.unit === u && employerKey(row.employer) === employer && sent.some(opening => sameLink(opening, row.url))),
     ].sort((a, b) => b.at - a.at).at(0)?.amount ?? 0;
     const floors = profile.payFloors ?? {};
     const single = floors.hour && !floors.year ? "hour" : floors.year && !floors.hour ? "year" : undefined;
@@ -410,18 +410,26 @@ module impl {
     const prior = book.questions.find(key);
     if (prior) return prior;
     return book.questions.put(key, {
-      id: key, question: question.trim().slice(0, 2000), normalized, scope, ...(scopeValue ? { scopeValue } : {}),
-      ...(field ? { kind: field.kind } : {}), options: (field?.options ?? []).slice(0, 50).map(o => o.slice(0, 320)).filter(Boolean),
-      asked: at, ...(suggestion ? { suggestion: suggestion.slice(0, 2000) } : {}),
+      id: key, question: question.trim().slice(0, 2000).trimEnd(), normalized, scope, ...(scopeValue ? { scopeValue } : {}),
+      ...(field ? { kind: field.kind } : {}), options: (field?.options ?? []).slice(0, 50).map(o => o.trim().slice(0, 320).trimEnd()).filter(Boolean),
+      asked: at, ...(suggestion ? { suggestion: suggestion.trim().slice(0, 2000).trimEnd() } : {}),
     }, at, "question asked");
   }
 
-  function closeAnswered(book: Book, at: number) {
+  const openingAt = (w: Workspace, productId: string, url: string) => openingStore(w.store, productId).rows.list().find(row => sameLink(row, url));
+
+  // spec/engine/applications.md, "An answer fills a field only from an exact match that its tier agrees on"
+  function jobOf(w: Workspace, productId: string, url: string | undefined): Pick<AnswerContext, "url" | "opening"> {
+    const opening = url === undefined ? undefined : openingAt(w, productId, url);
+    return { ...(url === undefined ? {} : { url }), ...(opening ? { opening } : {}) };
+  }
+
+  function closeAnswered(w: Workspace, productId: string, book: Book, at: number) {
     const answers = book.all();
     const profile = book.profile();
     for (const q of book.questions.list()) {
       if (q.closed !== undefined) continue;
-      const ctx: AnswerContext = q.scope === "job" ? { url: q.scopeValue } : q.scope === "employer" ? { employer: q.scopeValue } :
+      const ctx: AnswerContext = q.scope === "job" ? jobOf(w, productId, q.scopeValue) : q.scope === "employer" ? { employer: q.scopeValue } :
         q.scope === "global" ? {} : { [q.scope]: q.scopeValue };
       const result = resolveWith({ answers, profile }, q.question, ctx);
       if (result.action === "fill" && result.answerId) book.questions.put(q.id, { ...q, closed: at, answerId: result.answerId }, at, "question answered");
@@ -436,7 +444,7 @@ module impl {
   function letterFor(w: Workspace, productId: string, opening: { employer: string; role: string; url: string }) {
     const book = answerBook(w, productId);
     const url = canonicalUrl(opening.url);
-    const row = openingStore(w.store, productId).rows.list().find(r => r.canonical === url);
+    const row = openingAt(w, productId, url);
     // spec/engine/applications.md, "A drafted answer, letter or reply is used only once the owner approves exactly that text"
     const body = (row && book.drafts.find(draftId("letter", row.id))?.approved?.text) ??
       book.profile().coverLetter?.replaceAll("[Company]", opening.employer).replaceAll("[Role]", opening.role);
@@ -505,7 +513,7 @@ module impl {
     const search = opening.profile ? profile.searchProfiles?.[opening.profile] : undefined;
     const region = search?.region ?? profile.state ?? profile.country;
     return {
-      url: opening.url, employer: opening.employer, countries: chosenCountries(w, productId), ...(opening.profile ? { profile: opening.profile } : {}),
+      ...jobOf(w, productId, opening.url), employer: opening.employer, countries: chosenCountries(w, productId), ...(opening.profile ? { profile: opening.profile } : {}),
       ...(search?.family ? { family: search.family } : {}), ...(region ? { region } : {}),
     };
   }
@@ -603,7 +611,7 @@ module impl {
           const wanted = /\b(hour|hourly)\b/u.test(n) ? "hour" : /\b(annual|year|yearly)\b/u.test(n) ? "year" : undefined;
           const decided = quotePay(w, productId, { employer: opening.employer, ...(opening.payText ? { payText: opening.payText } : {}),
             ...(wanted ? { unit: wanted } : {}) });
-          const stored = openingStore(w.store, productId).rows.list().find(r => r.canonical === canonicalUrl(opening.url))?.payCents;
+          const stored = openingAt(w, productId, opening.url)?.payCents;
           if (decided.action === "quote" && decided.amount && decided.unit) {
             payCents = decided.amount * 100;
             const url = canonicalUrl(opening.url);
@@ -717,7 +725,7 @@ module impl {
       book.answers.put(q.id, { id: q.id, question: q.question, patterns: [], answer: text, scope: q.scope,
         ...(q.scopeValue ? { scopeValue: q.scopeValue } : {}), status: "confirmed", source: "drafted by an agent, approved by the owner",
         created: at, updated: at }, at, "owner approved a drafted answer");
-      closeAnswered(book, at);
+      closeAnswered(w, productId, book, at);
       requireThat(book.questions.get(target).closed !== undefined, "Another of your answers to this question disagrees with the draft. Correct that answer first");
     }
     return shown;
@@ -741,7 +749,7 @@ module impl {
         status: input.confirm === false ? "needs_confirmation" : "confirmed", source: "answered by the owner",
         created: prior?.created ?? at, updated: at,
       }, at, "owner answered");
-      closeAnswered(book, at);
+      closeAnswered(w, productId, book, at);
       return { op: input.op, answer: row, open: book.questions.list().filter(q => q.closed === undefined).length };
     }
     if (input.op === "confirm") {
@@ -749,7 +757,7 @@ module impl {
       requireThat(row, "Unknown answer");
       requireThat(!looksPrivate(row.answer), "Keep private data out of the answer bank");
       const confirmed = book.answers.put(row.id, { ...row, status: "confirmed", updated: at }, at, "owner confirmed");
-      closeAnswered(book, at);
+      closeAnswered(w, productId, book, at);
       return { op: input.op, answer: confirmed };
     }
     if (input.op === "draft") {
@@ -761,7 +769,7 @@ module impl {
     if (input.op === "questions") return { op: input.op, questions: book.questions.list().filter(q => q.closed === undefined) };
     if (input.op === "resolve") {
       const { question, options, op, ...asked } = input;
-      const ctx: AnswerContext = { ...asked, countries: chosenCountries(w, productId) };
+      const ctx: AnswerContext = { ...asked, ...jobOf(w, productId, asked.url), countries: chosenCountries(w, productId) };
       const result = resolveWith({ answers: book.all(), profile: book.profile() }, question, ctx);
       const chosen = options && result.value !== undefined ? chooseOption(result.value, options) : undefined;
       return { op, ...result, ...(chosen ? { option: chosen } : {}) };
