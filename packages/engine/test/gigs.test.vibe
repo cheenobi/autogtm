@@ -40,7 +40,7 @@ module t {
       const state = { stage, ownerOnly: false, possibleDuplicate: false, cleared: false, backed: true, claimed: true,
         humanCheck: false, clicks: 1, sent: 1 };
       w.store.transaction(() => rows.put("job-" + String(rows.list().length + 1), {
-        id: "job-" + String(rows.list().length + 1), kind: "job", url, canonical: canonicalUrl(url), employer, role: "Designer",
+        id: "job-" + String(rows.list().length + 1), kind: "job", url, canonical: url.startsWith("elsewhere:") ? url : canonicalUrl(url), employer, role: "Designer",
         source: "manual", relevance: 1, state, created: at, updated: at,
       }, at, "applied"));
     };
@@ -130,6 +130,7 @@ module t {
     applied("https://jobs.beta.example/roles/2", "Beta Co", "Queued");
     expect(() => run({ op: "add", url: "https://jobs.beta.example/roles/2", text: brandPost }))
       .toThrow("This link is already in the job search (Queued).");
+    applied("elsewhere:gamma-designer", "Gamma Ltd");
     const caution = run({ op: "add", url: "https://contra.com/opportunity/42", text: brandPost, client: "ACME" });
     expect(caution.gig.overlap).toEqual({ result: "caution", reasons: [expect.stringContaining("1 application(s) at this employer")] });
     expect(status().gigs.map(g => g.title)).toEqual([brandPost, "Separate listing", "Brand refresh", "Poster", "A short brief", brandPost]);
