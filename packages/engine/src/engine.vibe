@@ -8,6 +8,7 @@ module impl {
   import { forgetCommunity } from "./conversations.vibe";
   import { inboxImport, forgetInbox } from "./inbox-import.vibe";
   import { contactCompany, erasedEmployerHistory, sourceActive } from "./prospecting-gates.vibe";
+  import { forgetProspect } from "./prospect-message.vibe";
   import { forgetProspectSocial } from "./prospect-social.vibe";
   import { socialTriage, forgetSocialTriage } from "./social-triage.vibe";
   import { forgetAnalytics } from "./analytics.vibe";
@@ -397,6 +398,7 @@ module impl {
             // spec/engine/index.md, "Story: Run a local prospecting pipeline"
             const employer = contactCompany(tables, contact);
             forgetProspectSocial(this, productId, contactId, at);
+            forgetProspect(tables, contactId, at);
             if (tables.prospectBuyers.find(contactId)) tables.prospectBuyers.erase(contactId, at);
             if (tables.prospectFollowups.find(contactId)) tables.prospectFollowups.erase(contactId, at);
             forgetInbox(this,productId,related,at);

@@ -123,7 +123,7 @@
         "preview": { "$from": "mail-basis.preview" }, "reviewer": "fixture-editor" },
       "expect": { "committed": true, "contact.scope.channel": "email" } },
     { "id": "same-day", "command": "prospecting",
-      "expect": { "social.rehearsed": 1, "social.recorded": 0, "wave.0.ready": false } },
+      "expect": { "social.rehearsed": 1, "social.recorded": 0, "wave.0.ready": true } },
     { "id": "later", "command": "advance", "input": { "milliseconds": 172800000 }, "expect": { "simulated": true } },
     { "id": "wave", "command": "prospecting",
       "expect": { "wave.0.ready": true, "wave.0.domain": "orbit.example", "wave.0.authority": "buyer" } },

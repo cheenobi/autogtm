@@ -1,0 +1,134 @@
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
+// spec/engine/index.md, "Open a first email with one reviewed sentence"
+module impl {
+  import { Schema as S } from "effect";
+  import { prospectMessage, prospectOpener } from "../gen/engine.ts";
+  import { links, postal, sensitiveProfessional, targetFor } from "./contacts.vibe";
+  import { previewAction, propose } from "./dispatch.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, parse, requireThat, sha256Hex } from "./ledger.vibe";
+  import { prospectingEnabled } from "./prospecting-gates.vibe";
+  import { prospectStanding } from "./prospect-wave.vibe";
+  import { id, label, type Action, type Contact, type openerFields, type Tables } from "./records.vibe";
+  import { publicUrl } from "./research.vibe";
+
+  type Segment = ReturnType<Tables["prospectSegments"]["get"]>;
+  type Copied = Pick<Action["packet"], "id" | "channel" | "body" | "accountId">;
+  const secret = /[<>@{}\p{Cf}]|\b(?:password|credential|bearer|api[ _-]?key)\b/iu;
+  const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
+
+  function greeting(person: Contact) {
+    const [first] = person.name.trim().split(/\s+/u);
+    return /^\p{L}[\p{L}\p{M}'’-]*$/u.test(first) ? "Hi " + first + "," : undefined;
+  }
+
+  function reviewedCopy(segment: Segment, pass: 1 | 2) {
+    const copy = pass === 1 ? segment : segment.followup;
+    requireThat(copy, "Add a reviewed follow-up pitch and ask to this segment");
+    return copy.pitch + " " + copy.ask;
+  }
+
+  export function checkProspectBody(tables: Tables, productId: string, packet: Copied, person: Contact, segment: Segment, pass: 1 | 2) {
+    const { brief } = tables.products.get(productId);
+    const paragraphs = packet.body.replaceAll("\r\n", "\n").split("\n\n");
+    const editorial = packet.channel === "press" && /^distribution-[a-f0-9]{64}$/u.test(packet.id);
+    const hello = greeting(person);
+    const opener = pass === 1 ? tables.prospectOpeners.find(person.id)?.text : undefined;
+    const lead = editorial ? [] : paragraphs.slice(0, -2);
+    if (hello && lead[0] === hello) lead.shift();
+    const personal = editorial || !opener || lead[0] === opener;
+    if (!editorial && opener && personal) lead.shift();
+    const exact = paragraphs.at(editorial ? 2 : -2) === reviewedCopy(segment, pass);
+    requireThat(exact, "Use the exact reviewed pitch and ask");
+    requireThat(personal, "Include the reviewed opening sentence for this person before the pitch");
+    const account = tables.accounts.get(packet.accountId);
+    const footer = paragraphs.at(-1)?.replace(/^Unsubscribe: https:\/\/[^\s]+\/gtm\/unsubscribe\/[a-zA-Z0-9_-]{43}\n/u, "");
+    const signed = !!account.postalAddress && (!editorial || paragraphs.length === 5) &&
+      [brief.name + "\n", account.sender + " · "].some(prefix =>
+        footer === prefix + account.postalAddress + "\nReply STOP to opt out.");
+    requireThat(!lead.length, "Use only the greeting, reviewed opening sentence, pitch and ask");
+    requireThat(prospectMessage(exact, signed, personal, lead.length), "Keep the sender address and STOP footer after one blank line");
+  }
+
+  export function reviewOpener(tables: Tables, input: Pick<S.Struct<typeof openerFields>["Type"], "contactId" | "text" | "source">,
+    stamp: { reviewer: string; at: number }) {
+    const { contactId, text, source } = input;
+    const person = tables.contacts.get(contactId);
+    const buyer = tables.prospectBuyers.find(contactId);
+    requireThat(buyer, "Review this person's buying role first");
+    const company = tables.prospectCompanies.get(buyer.domain);
+    const known = [...person.sources, ...links(company.evidence), ...links(buyer.evidence),
+      ...tables.prospectSignals.list().filter(signal => signal.domain === buyer.domain).map(signal => signal.source)];
+    const page = publicUrl(source);
+    requireThat(page && prospectOpener([...text].length, [...sentences.segment(text)].length, links(text).length, known.includes(source)),
+      "Write one sentence of up to 240 characters without a link. Cite a public page already saved for this person, company or signal");
+    requireThat(!secret.test(text.normalize("NFKC")) && !sensitiveProfessional.test(text.normalize("NFKC")),
+      "Leave private or sensitive details out of the opening sentence");
+    tables.prospectOpeners.put(contactId, { ...stamp, contactId, text, source }, stamp.at, "reviewed opening sentence");
+  }
+
+  export const emailFields = {
+    contactIds: S.Array(id).check(S.isBetweenLength(1, 50)), accountId: S.optionalKey(id), subject: S.optionalKey(label),
+  };
+  const selection = S.Struct({ ...emailFields, preview: S.optionalKey(sha256Hex) });
+
+  // spec/engine/index.md, "Follow up once after the list is exhausted"
+  export function prospectEmails(w: Workspace, productId: string, value: unknown) {
+    const { preview: expected, ...input } = parse(selection, value);
+    const run = () => {
+      const tables = w.tables(productId), at = w.now();
+      requireThat(!tables.prospectObserver() && prospectingEnabled(tables), "Review a segment on the designated dispatch ledger first");
+      const { brief } = tables.products.get(productId);
+      const wave = new Map(prospectStanding(tables, productId, at).rows.map(row => [row.contactId, row]));
+      const attempts = tables.actions.list();
+      function prepare(contactId: string) {
+        const row = wave.get(contactId);
+        requireThat(row, "Review this person's buying role first");
+        requireThat(row.ready, row.reason);
+        const person = tables.contacts.get(contactId);
+        const segment = tables.prospectSegments.get(row.segment);
+        const audience = brief.audiences?.find(area => area.id === segment.id);
+        const channels = (audience?.channels ?? brief.channels).filter(channel => postal.has(channel) &&
+          (person.profiles[channel] || person.profiles.email));
+        const account = tables.accounts.list().find(item => channels.includes(item.channel) && !item.suspended && !item.takeover &&
+          (!input.accountId || item.id === input.accountId));
+        requireThat(account?.postalAddress, "Choose an active mailbox with a sender postal address");
+        const hello = greeting(person);
+        const body = [...(hello ? [hello] : []), ...(row.pass === 1 && row.opener ? [row.opener] : []), reviewedCopy(segment, row.pass),
+          account.sender + " · " + account.postalAddress + "\nReply STOP to opt out."].join("\n\n");
+        const prior = attempts.filter(action => action.packet.contactId === contactId).length;
+        const packet = {
+          id: "prospect-" + fingerprint([productId, contactId, row.pass, prior]), accountId: account.id, channel: account.channel,
+          kind: "message" as const, contactId, source: brief.url, body,
+          campaign: audience?.campaign ?? person.scope?.campaign ?? segment.id,
+          subject: input.subject ?? brief.name + " for " + person.company,
+        };
+        previewAction(tables, productId, packet, at, w.simulated);
+        return { packet, target: targetFor(person, account.channel), name: person.name, company: person.company, pass: row.pass };
+      }
+      const eligible: ReturnType<typeof prepare>[] = [], held: { contactId: string; reason: string }[] = [];
+      for (const contactId of new Set(input.contactIds)) {
+        try { eligible.push(prepare(contactId)); }
+        catch (error) { held.push({ contactId, reason: error instanceof Error ? error.message : "Review this person" }); }
+      }
+      const preview = fingerprint([productId, input, eligible, held]);
+      requireThat(!expected || expected === preview && eligible.length > 0, "These emails changed. Review a fresh preview");
+      const drafts = expected ? eligible.map(item => propose(tables, productId, item.packet, at, w.simulated).packet.id) : [];
+      return { preview, held, drafts, emails: eligible.map(({ packet, ...item }) => ({ ...item, actionId: packet.id,
+        contactId: packet.contactId, accountId: packet.accountId, channel: packet.channel, subject: packet.subject, body: packet.body })) };
+    };
+    return w.store.db.isTransaction ? run() : w.store.transaction(run);
+  }
+
+  // spec/engine/index.md, "Reconcile a mailbox within its project"
+  export function keepProspectReply(tables: Tables, message: { id: string; actionId: string; body: string }, contactId: string, origin: string, at: number) {
+    if (origin === "owner-export" || !prospectingEnabled(tables)) return;
+    tables.prospectReplies.put(message.id, { id: message.id, actionId: message.actionId, contactId, text: message.body }, at, "kept reply text");
+  }
+
+  export function forgetProspect(tables: Tables, contactId: string, at: number) {
+    if (tables.prospectOpeners.find(contactId)) tables.prospectOpeners.erase(contactId, at);
+    for (const reply of tables.prospectReplies.list()) if (reply.contactId === contactId) tables.prospectReplies.erase(reply.id, at);
+  }
+}
+export { emailFields, checkProspectBody, reviewOpener, prospectEmails, keepProspectReply, forgetProspect } from impl;

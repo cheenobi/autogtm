@@ -2,9 +2,9 @@
 // spec/engine/index.md, "Keep paid discovery and social review separate from delivery"
 module impl {
   import { Schema as S } from "effect";
-  import { freshObservation, keyedStopsReadable, maxPlatformReportRisk, prospectSocialReady } from "../gen/engine.ts";
+  import { freshObservation, keyedStopsReadable, maxPlatformReportRisk, prospectSocialReady, prospectWarmup } from "../gen/engine.ts";
   import { active, identity } from "./authority.vibe";
-  import { canonical, checkPermission, counted, currentFit, day, excluded, fitBinding, isSuppressed, links, ownsSender,
+  import { canonical, checkPermission, checkSafety, counted, currentFit, day, excluded, fitBinding, isSuppressed, links, ownsSender,
     restricted, sensitiveProfessional, targetFor } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, parse, requireThat, sha256Hex as hash } from "./ledger.vibe";
@@ -15,6 +15,7 @@ module impl {
   import { prospectHistory, prospectKeys } from "./prospect-wave.vibe";
   import { areaActive, companyActive, contactCompany, firmName } from "./prospecting-gates.vibe";
   import { label, personAlias, type Tables } from "./records.vibe";
+  import { publicUrl } from "./research.vibe";
   import { rehearsal } from "./social-network.vibe";
   import { experimentFor } from "./targets.vibe";
 
@@ -140,21 +141,29 @@ module impl {
     requireThat(inbox && !routes.some(route => prior.answered.has(route)),
       "Reconcile the inbox and any existing conversation or open follow-up first");
     requireThat(!routes.some(route => prior.pending.has(route)), "Review the employer's pending mail first");
-    requireThat(contact.basis === "consent" && contact.scope?.channel === item.channel &&
-      contact.scope.campaign === item.campaign && currentFit(tables,productId,contact,at), "Review contact fit and explicit consent for this channel and campaign");
-    checkPermission(tables,productId,contact,item.channel,item.campaign,at,{kind:"message",...fitBinding(contact)});
     const samePerson = (id?:string) => {
       if (!id) return false;
       if (id === item.contactId) return true;
       const other = contacts.get(id);
       return !!other && [...prospectKeys(tables,other)].some(key => keys.has(key));
     };
+    const touchedToday = usage.some(other => samePerson(other.contactId) && (other.pending || socialDay(at,other.at,contact.timeZone)));
+    requireThat(!touchedToday, "Review prior contact. One warm touch per person per day");
+    if (item.kind === "comment") {
+      requireThat(contact.basis === "consent" && contact.scope?.channel === item.channel &&
+        contact.scope.campaign === item.campaign && currentFit(tables,productId,contact,at), "Review contact fit and explicit consent for this channel and campaign");
+      checkPermission(tables,productId,contact,item.channel,item.campaign,at,{kind:"message",...fitBinding(contact)});
+    }
+    // spec/engine/index.md, "Warm up a public profile without holding email"
+    requireThat(currentFit(tables,productId,contact,at) && prospectWarmup(!contact.minor && !contact.banned,
+      contact.sources.some(source => !!publicUrl(source)), contact.basis, routes.some(route => prior.bounced.has(route)), touchedToday),
+    "Review this adult's fit and a public source before a warm touch");
+    checkSafety(tables,productId,contact);
     const sending = actions.filter(action => action.packet.accountId === item.accountId &&
       (action.state.phase !== "Confirmed" || Math.floor((action.reservedAt ?? 0)/day) === Math.floor(at/day)));
     const account = used.filter(other => other.accountId === item.accountId);
     requireThat(!routes.some(route => prior.engaged.has(route)) && !account.some(other => other.pending) &&
       !sending.some(action => action.state.phase !== "Confirmed") &&
-      !usage.some(other => samePerson(other.contactId) && (other.pending || socialDay(at,other.at,contact.timeZone))) &&
       !actions.some(({packet,state,reservedAt,verifiedAt}) => packet.contactId &&
         (samePerson(packet.contactId) || keys.has(fingerprint(canonical(packet.channel,packet.target)))) &&
         (state.phase !== "Confirmed" || socialDay(at,verifiedAt ?? reservedAt ?? 0,contact.timeZone))) &&

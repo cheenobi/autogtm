@@ -1,20 +1,24 @@
 // spec/engine/index.md, "Story: Run a local prospecting pipeline"
 // spec/engine/index.md, "Rank each company once and preserve the first pass"
-import { prospectFirst, prospectRank } from "../gen/engine.ts";
+import { prospectBounceHold, prospectFirst, prospectFollowup, prospectFollowupWait, prospectRank, suppress } from "../gen/engine.ts";
 import { active } from "./authority.vibe";
 import { canonical, checkPermission, counted, currentFit, day, excludesEmployer, fitBinding, isSuppressed, linkedKeys, personalMail, postal, targetFor } from "./contacts.vibe";
 import { fingerprint, requireThat } from "./ledger.vibe";
 import { inboxClear } from "./native-mail-status.vibe";
+import { checkProspectBody } from "./prospect-message.vibe";
 import { prospectSocialUsage, socialAliases, socialDay } from "./prospect-social-usage.vibe";
-import { areaActive, companyActive, contactCompany, currentSignal, firmName, prospectingEnabled } from "./prospecting-gates.vibe";
+import { areaActive, companyActive, contactCompany, currentSignal, firmName, prospectingEnabled, readOnce } from "./prospecting-gates.vibe";
 import type { Action, Contact, Tables } from "./records.vibe";
 import { publicUrl } from "./research.vibe";
 
 type Packet = Action["packet"];
 type Row = {
   contactId: string; name: string; domain: string; segment: string; authority: string;
-  score: number; reason: string; ready: boolean;
+  score: number; reason: string; ready: boolean; pass: 1 | 2; opener: string | null;
 };
+export type Standing = Row & { opens: number | null; routed: boolean };
+type First = { at: number; email: boolean };
+type Omitted = string | ReadonlySet<string>;
 
 export function prospectKeys(tables: Tables, person: Contact) {
   const keys = linkedKeys(tables, person.profiles);
@@ -24,7 +28,7 @@ export function prospectKeys(tables: Tables, person: Contact) {
   return keys;
 }
 
-function restrictedPerson(tables: Tables, person: Contact) {
+export function restrictedPerson(tables: Tables, person: Contact) {
   return person.minor || person.banned || isSuppressed(tables, person.profiles) ||
     socialAliases(person.profiles).some(extra => isSuppressed(tables, extra));
 }
@@ -44,13 +48,25 @@ export function socialCapacity(tables: Tables, at: number, accountId?: string) {
   return { recipients, total:social.length, onAccount:account.length, pending:account.some(item => item.pending) };
 }
 
-export function prospectHistory(tables: Tables, contacts: Map<string, Contact>, at: number, omit?: string) {
-  const pending = new Set<string>(), answered = new Set<string>(), touched = new Set<string>();
+// spec/engine/index.md, "Follow up once after the list is exhausted"
+// spec/engine/index.md, "Close a bounced address without closing its company"
+export function prospectHistory(tables: Tables, contacts: Map<string, Contact>, at: number, omit?: Omitted,
+  personKeys: (person: Contact) => ReadonlySet<string> = person => prospectKeys(tables, person)) {
+  const pending = new Set<string>(), answered = new Set<string>(), replied = new Set<string>(), bounced = new Set<string>();
   const engaged = new Set<string>();
   const last = new Map<string, number>();
-  const responses = new Set(tables.deliveryHistory().flatMap(reply =>
-    reply.human || reply.review || ["stop", "report", "minor", "bounce"].includes(reply.type) ?
-      [reply.actionId, reply.deliveryId ?? reply.actionId] : []));
+  const sentTo = new Map<string, Map<string, First>>();
+  const bounces = new Map<string, Map<string, number>>();
+  const responses = new Set<string>(), human = new Set<string>(), failed = new Map<string, number>();
+  for (const reply of tables.deliveryHistory()) {
+    const failure = reply.type === "bounce";
+    if (!failure && !reply.human && !reply.review && !["stop", "report", "minor"].includes(reply.type)) continue;
+    for (const id of [reply.actionId, reply.deliveryId ?? reply.actionId]) {
+      if (failure) failed.set(id, Math.max(failed.get(id) ?? 0, tables.messageOrder("reply", reply.id)));
+      else responses.add(id);
+      if (reply.human && !reply.review && reply.matched !== false && !suppress(reply.type)) human.add(id);
+    }
+  }
   const domains = new Set(tables.prospectCompanies.list().map(row => row.domain));
   const employer = (domain: string) => {
     const parts = domain.toLowerCase().replace(/^www\./u, "").split(".");
@@ -66,16 +82,18 @@ export function prospectHistory(tables: Tables, contacts: Map<string, Contact>, 
     if (item.status !== "open" || !person) continue;
     const domain = contactCompany(tables, person);
     if (domain) answered.add(employer(domain));
-    for (const key of prospectKeys(tables, person)) answered.add(key);
+    for (const key of personKeys(person)) answered.add(key);
   }
+  const omitted = (id: string) => typeof omit === "string" ? id === omit : !!omit?.has(id);
   let sent = 0;
   for (const row of tables.actions.list()) {
     const { packet, state, erased, reservedAt, providerSubmittedAt, verifiedAt, created } = row;
-    if (packet.id !== omit && (packet.contactId || packet.community) && counted(row) &&
+    const skip = omitted(packet.id);
+    if (!skip && (packet.contactId || packet.community) && counted(row) &&
       (state.phase !== "Confirmed" || Math.floor((reservedAt ?? 0) / day) === Math.floor(at / day))) sent++;
-    if (packet.id === omit || !packet.contactId || state.phase === "Cancelled" && !state.attempts) continue;
+    if (skip || !packet.contactId || state.phase === "Cancelled" && !state.attempts) continue;
     const person = contacts.get(packet.contactId);
-    const keys = person ? prospectKeys(tables, person) : new Set<string>();
+    const keys = new Set(person ? personKeys(person) : []);
     if (!erased) keys.add(fingerprint(canonical(packet.channel, packet.target)));
     const firms = new Set<string>();
     const domain = person && contactCompany(tables, person);
@@ -90,23 +108,37 @@ export function prospectHistory(tables: Tables, contacts: Map<string, Contact>, 
     if (responses.has(packet.id) || tables.optouts.find(packet.id)) {
       for (const key of [...keys, ...firms]) answered.add(key);
     }
-    if (packet.kind !== "message" || !postal.has(packet.channel)) {
-      if (!erased && (packet.kind === "comment" || packet.kind === "message") &&
-        (state.phase !== "Confirmed" && state.phase !== "Cancelled" ||
-          socialDay(at, verifiedAt ?? reservedAt ?? created, person?.timeZone ?? "UTC"))) {
-        for (const key of keys) engaged.add(key);
-      }
-      continue;
+    if (human.has(packet.id)) for (const key of keys) replied.add(key);
+    const bounce = failed.get(packet.id);
+    if (bounce !== undefined) {
+      for (const key of keys) bounced.add(key);
+      for (const key of firms) bounces.set(key, new Map([...bounces.get(key) ?? [], [packet.id, bounce]]));
     }
-    if (state.phase !== "Confirmed" && state.phase !== "Cancelled") {
+    if (state.phase === "Cancelled") continue;
+    if (!erased && (packet.kind === "comment" || packet.kind === "message" && !postal.has(packet.channel)) &&
+      (state.phase !== "Confirmed" || socialDay(at, verifiedAt ?? reservedAt ?? created, person?.timeZone ?? "UTC"))) {
+      for (const key of keys) engaged.add(key);
+    }
+    if (packet.kind !== "message") continue;
+    if (state.phase !== "Confirmed") {
       if (!erased) for (const key of [...keys, ...firms]) pending.add(key);
     } else {
-      for (const key of keys) touched.add(key);
-      for (const key of firms) last.set(key, Math.max(last.get(key) ?? 0, created, reservedAt ?? 0,
-        providerSubmittedAt ?? 0, verifiedAt ?? 0));
+      const reached = Math.max(created, reservedAt ?? 0, providerSubmittedAt ?? 0, verifiedAt ?? 0);
+      for (const key of keys) {
+        const mail = sentTo.get(key) ?? new Map<string, First>();
+        mail.set(packet.id, { at: reached, email: postal.has(packet.channel) });
+        sentTo.set(key, mail);
+      }
+      for (const key of firms) last.set(key, Math.max(last.get(key) ?? 0, reached));
     }
   }
-  return { employer, pending, answered, touched, last, sent, engaged };
+  const emails = (keys: Iterable<string>) => [...new Map([...keys].flatMap(key => [...sentTo.get(key) ?? []])).values()]
+    .sort((a, b) => a.at - b.at);
+  const bounceHeld = (domain: string) => {
+    const list = [...bounces.get(employer(domain))?.values() ?? []];
+    return prospectBounceHold(list.length, list.length > 1 && tables.evidenceSequence("prospect-company", domain) > Math.max(0, ...list));
+  };
+  return { employer, pending, answered, replied, bounced, touched: sentTo, emails, last, sent, engaged, bounceHeld };
 }
 
 export function matchesEmployer(person: Contact, domain: string, target: string) {
@@ -120,6 +152,10 @@ export function matchesEmployer(person: Contact, domain: string, target: string)
     const page = publicUrl(source);
     return !!page && excludesEmployer(page.hostname, domain) && page.pathname !== "/" && !page.search;
   });
+}
+
+export function mailboxVerified(person: Contact, domain: string) {
+  return Object.entries(person.profiles).some(([channel, target]) => postal.has(channel) && matchesEmployer(person, domain, target));
 }
 
 function qualification(tables: Tables, productId: string, person: Contact, domain: string, at: number) {
@@ -143,50 +179,123 @@ function qualification(tables: Tables, productId: string, person: Contact, domai
   return "";
 }
 
-export function prospectWave(tables: Tables, productId: string, at: number, omit?: string): Row[] {
-  if (!prospectingEnabled(tables)) return [];
+const shortDay = (at: number) => new Date(at).toISOString().slice(0, 10);
+
+// spec/engine/index.md, "Follow up once after the list is exhausted"
+export function prospectStanding(source: Tables, productId: string, at: number, omit?: Omitted) {
+  const tables = readOnce(source);
   const contacts = new Map(tables.contacts.list().map(person => [person.id, person]));
-  const prior = prospectHistory(tables, contacts, at, omit);
-  const social = socialCapacity(tables, at);
-  const exhausted = prior.sent + social.total >= tables.products.get(productId).limits.sends;
+  const saved = new Map<string, ReadonlySet<string>>();
+  const keysOf = (person: Contact) => {
+    const keys = saved.get(person.id) ?? prospectKeys(tables, person);
+    saved.set(person.id, keys);
+    return keys;
+  };
+  const prior = prospectHistory(tables, contacts, at, omit, keysOf);
+  const { limits } = tables.products.get(productId);
+  const capped = prior.sent + socialCapacity(tables, at).total >= limits.sends;
   const available = active(tables, productId);
-  const inbox = inboxClear(tables, at, omit);
+  const inbox = inboxClear(tables, at, typeof omit === "string" ? omit : undefined);
   const current = new Set(tables.prospectSignals.list().filter(signal => currentSignal(signal.observedOn, at)).map(signal => signal.domain));
+  const segments = new Map(tables.prospectSegments.list().map(row => [row.id, { row, active: areaActive(tables, productId, row.id) }]));
+  const firms = new Map(tables.prospectCompanies.list().map(row => [row.domain, { row,
+    active: companyActive(tables, productId, row.domain), held: prior.bounceHeld(row.domain), firm: prior.employer(row.domain) }]));
   const ranked = tables.prospectBuyers.list().flatMap(buyer => {
     const { contactId, authority, domain } = buyer;
     const person = contacts.get(contactId);
     if (!person) return [];
     const { segment, name } = person;
-    const company = tables.prospectCompanies.find(domain);
-    const keys = [...prospectKeys(tables, person)];
-    const score = prospectRank(person.score, company?.value ?? 0, company?.urgency ?? 0, authority, current.has(domain));
-    const issue = !available ? "Workspace or product on hold" : !inbox ? "Reconcile inbox coverage" :
-      exhausted ? "Daily outreach cap reached" :
-      keys.some(key => social.recipients.has(key) || prior.engaged.has(key)) ? "Pending or same-day social interaction" :
-      !areaActive(tables, productId, segment) ? "Review segment approval and focus" :
-      !company || company.segment !== segment || !companyActive(tables, productId, domain) ||
-      firmName(person.company) !== firmName(company.name) ? "Review employer and existing relationships" :
+    const company = firms.get(domain);
+    const keys = [...keysOf(person)];
+    const score = prospectRank(person.score, company?.row.value ?? 0, company?.row.urgency ?? 0, authority, current.has(domain));
+    const hold = !available ? "Workspace or product on hold" : !inbox ? "Reconcile inbox coverage" :
+      capped ? "Daily outreach cap reached" :
+      keys.some(key => prior.engaged.has(key)) ? "Pending or same-day social interaction" : "";
+    const issue = !segments.get(segment)?.active ? "Review segment approval and focus" :
+      !company || company.row.segment !== segment || !company.active ||
+      firmName(person.company) !== firmName(company.row.name) ? "Review employer and existing relationships" :
+      company.held ? "Two emails bounced here. Check the company and save it again" :
       authority === "blocker" ? "Choose a decision maker" : qualification(tables, productId, person, domain, at);
-    const firm = prior.employer(domain);
-    const touched = keys.some(key => prior.touched.has(key));
-    const pending = prior.pending.has(firm) || keys.some(key => prior.pending.has(key));
-    const answered = prior.answered.has(firm) || keys.some(key => prior.answered.has(key));
+    const firm = company?.firm ?? prior.employer(domain);
+    const emails = prior.emails(keys);
+    const heard = prior.answered.has(firm) || keys.some(key => prior.answered.has(key));
+    const bounced = keys.some(key => prior.bounced.has(key));
+    const eligible = available ? !issue : company?.row.status === "prospect" && !restrictedPerson(tables, person);
     const last = prior.last.get(firm);
-    const elapsed = last === undefined ? Number.MAX_SAFE_INTEGER : at - last;
-    return [{ row: { contactId, name, segment, domain, authority, score }, issue, keys, firm, touched, pending, answered, elapsed }];
+    return [{ row: { contactId, name, segment, domain, authority, score }, hold, issue, keys, firm, emails, heard, bounced,
+      pending: prior.pending.has(firm) || keys.some(key => prior.pending.has(key)),
+      waiting: eligible && !emails.length && !heard && !bounced,
+      elapsed: last === undefined ? Number.MAX_SAFE_INTEGER : at - last, last: last ?? 0,
+      followup: segments.get(segment)?.row.followup, opener: tables.prospectOpeners.find(contactId)?.text ?? null,
+      routed: mailboxVerified(person, domain) }];
   });
   ranked.sort((a, b) => b.row.score - a.row.score || (a.row.contactId < b.row.contactId ? -1 : a.row.contactId > b.row.contactId ? 1 : 0));
+  const remaining = ranked.filter(entry => entry.waiting).length;
   const selected = new Set<string>();
-  return ranked.map(({ row, issue, keys, firm, touched, pending, answered, elapsed }) => {
+  const rows = ranked.map((entry): Standing => {
+    const { row, hold, issue, keys, firm, emails, heard, bounced, pending, elapsed, last, followup, opener, routed } = entry;
     const first = !selected.has(firm) && !keys.some(key => selected.has(key));
-    const ready = prospectFirst(available && inbox, !issue, touched, pending, answered, elapsed, first);
+    const [original] = emails;
+    const touched = emails.length > 0;
+    const held = heard || bounced;
+    const qualified = !hold && !issue;
+    const sinceFirst = touched ? at - original.at : 0;
+    const ready = prospectFirst(available && inbox, qualified, touched, pending, held, elapsed, first) ||
+      touched && prospectFollowup(available && inbox, qualified && !!followup, emails.length, original.email,
+        held || pending, remaining, sinceFirst, elapsed, first);
+    const repeatable = emails.length === 1 && original.email && !!followup && remaining === 0;
+    const open = !issue && !held && !pending && (!touched || repeatable);
     if (ready) for (const key of [firm, ...keys]) selected.add(key);
-    const reason = issue || (answered ? "Review the existing conversation or follow-up" :
-      pending ? "A draft or unresolved attempt is outstanding" : touched ? "Already contacted in this project" :
+    const opens = open && available && inbox ? Math.max(touched ? original.at + prospectFollowupWait : 0, last + 2 * day,
+      capped ? (Math.floor(at / day) + 1) * day : 0) : null;
+    const contacted = "Already contacted in this project";
+    const reason = hold || issue || (heard ? "Review the existing conversation or follow-up" :
+      bounced ? "The address bounced. Verify another person at this company" :
+      pending ? "A draft or unresolved attempt is outstanding" :
+      emails.length > 1 ? contacted + ". The one follow-up was sent" :
+      touched && !original.email ? contacted :
+      touched && !followup ? contacted + ". Add a reviewed follow-up to this segment" :
+      touched && remaining ? contacted + ". The follow-up waits for " + remaining + " first contacts" :
+      touched && sinceFirst < prospectFollowupWait ? contacted + ". The follow-up opens on " + shortDay(original.at + prospectFollowupWait) :
       !first ? "A higher-ranked buyer is first" : !ready ? "Wait 48 hours after the last company attempt" :
+      touched ? "Follow-up candidate. Check sender, timing and quotas" :
         "First contact candidate. Check sender, timing and quotas");
-    return { ...row, ready, reason };
+    return { ...row, ready, reason, pass: touched ? 2 : 1, opener, opens, routed };
   });
+  const followups = rows.flatMap(row => row.pass === 2 && row.opens !== null ? [row.opens] : []);
+  const exhausted = remaining === 0 && rows.some(row => row.pass === 2);
+  const pass: { number: 1 | 2; remainingFirst: number; opensAt: number | null } = { number: exhausted ? 2 : 1,
+    remainingFirst: remaining, opensAt: exhausted && followups.length ? Math.min(...followups) : null };
+  const reviewed = (contactId: string) => reviewHash(tables, contactId, tables.prospectBuyers.get(contactId).domain);
+  return { prior, keysOf, rows, pass, reviewed };
+}
+
+export function prospectWave(tables: Tables, productId: string, at: number, omit?: string): Row[] {
+  if (!prospectingEnabled(tables)) return [];
+  return prospectStanding(tables, productId, at, omit).rows;
+}
+
+// spec/engine/index.md, "Open a first email with one reviewed sentence"
+function reviewHash(tables: Tables, contactId: string, domain: string) {
+  const buyer = tables.prospectBuyers.get(contactId);
+  const company = tables.prospectCompanies.get(domain);
+  const opener = tables.prospectOpeners.find(contactId);
+  return fingerprint([tables.prospectSegments.get(company.segment), company, buyer,
+    tables.evidenceSequence("prospect-company", domain), tables.evidenceSequence("prospect-buyer", contactId),
+    ...(opener ? [opener, tables.evidenceSequence("prospect-opener", contactId)] : [])]);
+}
+
+function consentIssue(tables: Tables, productId: string, buyer: ReturnType<Tables["prospectBuyers"]["get"]>, person: Contact,
+  { channel, campaign }: Pick<Packet, "channel"|"campaign">, at: number) {
+  const { domain, authority } = buyer;
+  const company = tables.prospectCompanies.get(domain);
+  const original = person.apolloOrigin?.employerDomain ?? person.csvOrigin?.employerDomain;
+  if (!active(tables, productId) || !companyActive(tables, productId, domain) || company.segment !== person.segment ||
+    firmName(person.company) !== firmName(company.name) || (original && original.trim().toLowerCase().replace(/^www\./u, "") !== domain) ||
+    authority === "blocker") return "Review the active segment, employer and buyer";
+  return !restrictedPerson(tables, person) && currentFit(tables, productId, person, at) && person.basis === "consent" &&
+    person.scope?.channel === channel && person.scope.campaign === campaign ? "" :
+    "Review fit and explicit consent for this channel and campaign";
 }
 
 export function prospectBinding(tables: Tables, productId: string,
@@ -205,17 +314,10 @@ export function prospectBinding(tables: Tables, productId: string,
   requireThat(brief.channels.includes(packet.channel) && (!brief.audiences || brief.audiences.some(area =>
     area.id === segment.id && area.campaign === packet.campaign &&
     area.channels.includes(packet.channel))), "Use the reviewed campaign for this segment");
-  const prospectHash = fingerprint([segment, company, buyer,
-    tables.evidenceSequence("prospect-company", domain), tables.evidenceSequence("prospect-buyer", contactId)]);
-  const binding = { prospectHash, prospectEmployer: fingerprint(domain) };
+  const binding = { prospectHash: reviewHash(tables, contactId, domain), prospectEmployer: fingerprint(domain) };
   if (!postal.has(packet.channel)) {
-    const original = person.apolloOrigin?.employerDomain ?? person.csvOrigin?.employerDomain;
-    requireThat(active(tables, productId) && companyActive(tables, productId, domain) && segment.id === person.segment &&
-      firmName(person.company) === firmName(company.name) && (!original || original.trim().toLowerCase().replace(/^www\./u, "") === domain) &&
-      buyer.authority !== "blocker", "Review the active segment, employer and buyer");
-    requireThat(!restrictedPerson(tables, person) && currentFit(tables, productId, person, at) &&
-      person.basis === "consent" && person.scope?.channel === packet.channel && person.scope.campaign === packet.campaign,
-    "Review fit and explicit consent for this channel and campaign");
+    const issue = consentIssue(tables, productId, buyer, person, packet, at);
+    requireThat(!issue, issue);
     const prior = prospectHistory(tables, new Map(tables.contacts.list().map(item => [item.id, item])), at, packet.id);
     const social = socialCapacity(tables, at, packet.accountId);
     const keys = [...prospectKeys(tables, person)];
@@ -225,18 +327,28 @@ export function prospectBinding(tables: Tables, productId: string,
     "Review the inbox, existing conversation or outstanding attempt");
     requireThat(!social.pending && prior.sent + social.total < limits.sends &&
       !keys.some(key => social.recipients.has(key) || prior.engaged.has(key)), "Pending or same-day social interaction or cap reached");
+    if (packet.kind === "message") {
+      const rank = (role: typeof buyer, lead: Contact) => prospectRank(lead.score, company.value, company.urgency, role.authority, false);
+      const first = !tables.prospectBuyers.list().some(other => {
+        const rival = other.domain === domain && other.contactId !== contactId && tables.contacts.find(other.contactId);
+        if (!rival || consentIssue(tables, productId, other, rival, packet, at)) return false;
+        const lead = rank(other, rival) - rank(buyer, person);
+        if (lead < 0 || (lead === 0 && rival.id > person.id) || [...prospectKeys(tables, rival)].some(key =>
+          prior.touched.has(key) || prior.engaged.has(key) || social.recipients.has(key))) return false;
+        try {
+          checkPermission(tables, productId, rival, packet.channel, packet.campaign, at, { kind: "message", ...fitBinding(rival) });
+          return !!targetFor(rival, packet.channel);
+        } catch { return false; }
+      });
+      const last = prior.last.get(firm);
+      requireThat(prospectFirst(true, true, false, false, false, last === undefined ? Number.MAX_SAFE_INTEGER : at - last, first),
+        first ? "Wait 48 hours after the last company attempt" : "A higher-ranked buyer is first");
+    }
     return binding;
   }
   const row = selection ? selection.get(contactId) : prospectWave(tables, productId, at, packet.id).find(item => item.contactId === contactId);
   requireThat(row?.ready, row?.reason ?? "Review this decision maker for the prospecting wave");
   requireThat(matchesEmployer(person, domain, targetFor(person, packet.channel)), "Verify this mailbox on an employer page");
-  const paragraphs = packet.body.replaceAll("\r\n", "\n").split("\n\n");
-  const editorial = packet.channel === "press" && /^distribution-[a-f0-9]{64}$/u.test(packet.id);
-  requireThat(paragraphs[editorial ? 2 : 0] === segment.pitch + " " + segment.ask, "Use the exact reviewed pitch and ask");
-  const account = tables.accounts.get(packet.accountId);
-  const footer = paragraphs.at(-1)?.replace(/^Unsubscribe: https:\/\/[^\s]+\/gtm\/unsubscribe\/[a-zA-Z0-9_-]{43}\n/u, "");
-  requireThat(account.postalAddress && paragraphs.length === (editorial ? 5 : 2) &&
-    [brief.name + "\n", account.sender + " · "].some(prefix =>
-      footer === prefix + account.postalAddress + "\nReply STOP to opt out."), "Keep the sender address and STOP footer after one blank line");
+  checkProspectBody(tables, productId, packet, person, segment, row.pass);
   return binding;
 }

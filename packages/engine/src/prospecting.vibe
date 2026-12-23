@@ -2,16 +2,17 @@
 import { Schema as S } from "effect";
 import { active } from "./authority.vibe";
 import { excluded, excludesEmployer, isSuppressed } from "./contacts.vibe";
-import { conversationState, reserved } from "./dispatch.vibe";
 import type { Workspace } from "./engine.vibe";
 import { instantlySummary } from "./instantly.vibe";
 import { fingerprint, requireThat, sha256Hex } from "./ledger.vibe";
 import { nativeMailStatus } from "./native-mail-status.vibe";
 import { socialSummary } from "./prospect-social.vibe";
-import { prospectWave } from "./prospect-wave.vibe";
-import { areaActive, companyActive, companyDiscoverable, currentSignal, firmDomain, firmName } from "./prospecting-gates.vibe";
+import { emailFields, prospectEmails, reviewOpener } from "./prospect-message.vibe";
+import { inboxView, ownerAliases, prospectView, testerView } from "./prospect-view.vibe";
+import { areaActive, companyActive, companyDiscoverable, currentSignal, firmDomain, firmName, readOnce } from "./prospecting-gates.vibe";
 import {
-  buyerFields, companyFields, followupFields, id, personAlias, segmentDecision, segmentFields, signalFields, type Tables,
+  buyerFields, companyFields, followupFields, id, openerFields, personAlias, segmentDecision, segmentFields, signalFields, testerFields,
+  type Tables,
 } from "./records.vibe";
 
 const review = { revision: sha256Hex, reviewer: personAlias };
@@ -19,6 +20,9 @@ const edit = S.Union([
   S.Struct({ op: S.Literal("segment"), ...review, ...segmentFields }),
   S.Struct({ op: S.Literal("decide"), ...review, id, status: segmentDecision }),
   S.Struct({ op: S.Literal("company"), ...review, ...companyFields }),
+  S.Struct({ op: S.Literal("companies"), ...review, rows: S.Array(S.Struct(companyFields)).check(S.isBetweenLength(1, 50)) }),
+  S.Struct({ op: S.Literal("opener"), ...review, ...openerFields }),
+  S.Struct({ op: S.Literal("tester"), ...review, ...testerFields }),
   S.Struct({ op: S.Literal("buyer"), ...review, ...buyerFields }),
   S.Struct({ op: S.Literal("signal"), ...review, ...signalFields }),
   S.Struct({ op: S.Literal("followup"), ...review, ...followupFields }),
@@ -34,13 +38,34 @@ function version(w: Workspace, productId: string, tables: Tables) {
 }
 
 // spec/engine/index.md, "Review an audience before working on its companies"
+function saveCompany(tables: Tables, productId: string, input: S.Struct<typeof companyFields>["Type"], stamp: { reviewer: string; at: number }) {
+  const { name, segment, status, value, urgency, evidence } = input;
+  const domain = firmDomain(input.domain);
+  tables.prospectSegments.get(segment);
+  const existing = tables.prospectCompanies.find(domain);
+  const firms = tables.prospectCompanies.list();
+  const same = firms.find(row => row.domain !== domain && (firmName(row.name) === firmName(name) ||
+    excludesEmployer(row.domain, domain) || excludesEmployer(domain, row.domain)));
+  requireThat(!same, "Review this company's existing domain before adding an alias");
+  requireThat(!existing || firmName(existing.name) === firmName(name), "Do not repurpose an existing company domain");
+  if (status === "prospect") {
+    requireThat(areaActive(tables, productId, segment), "Select an approved active segment first");
+    requireThat(!excluded(tables, productId, { name, company: name, profiles: {}, domain, segment }),
+      "Excluded by the project brief");
+  }
+  tables.prospectCompanies.put(domain, { ...stamp, domain, name, segment, status, value, urgency, evidence }, stamp.at, "reviewed employer");
+  requireThat(status !== "prospect" || companyDiscoverable(tables, productId, domain), "Employer is suppressed");
+  return domain;
+}
+
 function change(tables: Tables, productId: string, input: typeof edit.Type, at: number) {
   const product = tables.products.get(productId);
   const { reviewer } = input;
   const stamp = { reviewer, at };
   requireThat(!tables.prospectObserver(), "Make changes on the designated dispatch ledger");
   const restricting = input.op === "decide" && input.status === "disabled" ||
-    input.op === "company" && input.status !== "prospect" || input.op === "followup";
+    input.op === "company" && input.status !== "prospect" || input.op === "followup" || input.op === "tester" ||
+    input.op === "companies" && input.rows.every(row => row.status !== "prospect");
   requireThat(restricting || active(tables, productId), "Resolve the project hold before prospecting");
   if (input.op === "segment" || input.op === "decide") {
     const prior = tables.prospectSegments.find(input.id);
@@ -49,10 +74,10 @@ function change(tables: Tables, productId: string, input: typeof edit.Type, at: 
     if (input.op === "segment") {
       requireThat(!product.brief.audiences || product.brief.audiences.some(area => area.id === input.id),
         "Choose an existing audience ID or add a distinct experiment with brief-review first");
-      const { id, name, problem, roles, pitch, ask, evidence } = input;
+      const { id, name, problem, roles, pitch, ask, evidence, followup } = input;
       requireThat(new Set(roles.map(firmName)).size === roles.length, "Use distinct buying roles");
       tables.prospectSegments.put(id, { ...stamp, id, name, problem, roles, pitch, ask, evidence, briefHash, revision,
-        status: "proposed" }, at, "proposed prospect segment");
+        ...(followup ? { followup } : {}), status: "proposed" }, at, "proposed prospect segment");
     } else {
       requireThat(prior && (input.status === "disabled" || prior.briefHash === briefHash),
         "Revisit the segment against the current product brief");
@@ -61,22 +86,24 @@ function change(tables: Tables, productId: string, input: typeof edit.Type, at: 
     return;
   }
   if (input.op === "company") {
-    const { name, segment, status, value, urgency, evidence } = input;
-    const domain = firmDomain(input.domain);
-    tables.prospectSegments.get(segment);
-    const existing = tables.prospectCompanies.find(domain);
-    const firms = tables.prospectCompanies.list();
-    const same = firms.find(row => row.domain !== domain && (firmName(row.name) === firmName(name) ||
-      excludesEmployer(row.domain, domain) || excludesEmployer(domain, row.domain)));
-    requireThat(!same, "Review this company's existing domain before adding an alias");
-    requireThat(!existing || firmName(existing.name) === firmName(name), "Do not repurpose an existing company domain");
-    if (status === "prospect") {
-      requireThat(areaActive(tables, productId, segment), "Select an approved active segment first");
-      requireThat(!excluded(tables, productId, { name, company: name, profiles: {}, domain, segment }),
-        "Excluded by the project brief");
-    }
-    tables.prospectCompanies.put(domain, { ...stamp, domain, name, segment, status, value, urgency, evidence }, at, "reviewed employer");
-    requireThat(status !== "prospect" || companyDiscoverable(tables, productId, domain), "Employer is suppressed");
+    saveCompany(tables, productId, input, stamp);
+    return;
+  }
+  if (input.op === "companies") {
+    const domains = input.rows.map(row => saveCompany(tables, productId, row, stamp));
+    requireThat(new Set(domains).size === domains.length, "List each company once");
+    return;
+  }
+  if (input.op === "tester") {
+    const { alias, joinedOn, leftWithin60s, reason, community } = input;
+    requireThat(Date.parse(joinedOn) <= at, "Use a joining date through today");
+    tables.prospectTesters.put(alias, { ...stamp, alias, joinedOn, leftWithin60s, reason, community }, at, "logged early user");
+    return;
+  }
+  if (input.op === "opener") {
+    const buyer = tables.prospectBuyers.find(input.contactId);
+    requireThat(!buyer || companyActive(tables, productId, buyer.domain), "Review the segment and employer hold first");
+    reviewOpener(tables, input, stamp);
     return;
   }
   if (input.op === "followup") {
@@ -106,39 +133,20 @@ function change(tables: Tables, productId: string, input: typeof edit.Type, at: 
   tables.prospectSignals.put(key, { ...stamp, key, domain, kind, source, observedOn, evidence }, at, "recorded prospect signal");
 }
 
-// spec/engine/index.md, "Reconcile a mailbox within its project"
-function inboxView(tables: Tables) {
-  const actions = tables.actions.list();
-  const deliveries = tables.deliveryHistory();
-  const conversations = conversationState(tables, actions, deliveries);
-  const threads = deliveries.flatMap(reply => {
-    const actionId = reply.deliveryId ?? reply.actionId;
-    if (!conversations.unanswered(actionId, reply.id)) return [];
-    const packet = tables.actions.find(actionId)?.packet;
-    return [{ actionId, accountId: packet?.accountId, contactId: packet?.contactId,
-      channel: packet?.channel, type: reply.type, at: reply.receivedAt ?? reply.at, next: reply.nextStep }];
-  });
-  const receipts = actions.filter(row => !row.erased && reserved(row)).map(row => ({
-    actionId: row.packet.id, accountId: row.packet.accountId, channel: row.packet.channel, phase: row.state.phase,
-  }));
-  return { unanswered: threads.length, uncertain: receipts.length, threads, receipts,
-    review: deliveries.filter(row => row.review || row.matched === false).length };
-}
-
-function view(w: Workspace, productId: string, tables: Tables, asOf: number) {
+function view(w: Workspace, productId: string, source: Tables, asOf: number) {
+  const tables = readOnce(source);
   const observer = tables.prospectObserver();
   const segments = tables.prospectSegments.list().map(row => ({ ...row, active: areaActive(tables, productId, row.id) }));
-  const companies = tables.prospectCompanies.list();
-  const people = tables.contacts.list().map(({ id: contactId, name, company, segment, role, title }) =>
-    ({ contactId, name, company, segment, role, title: title ?? "" }));
   const signals = tables.prospectSignals.list().map(row => ({ ...row, current: currentSignal(row.observedOn, asOf) }));
-  const followups = tables.prospectFollowups.list().sort((a,b) => a.due.localeCompare(b.due));
-  const inbox = inboxView(tables);
+  const followups = [...tables.prospectFollowups.list()].sort((a,b) => a.due.localeCompare(b.due));
   const nativeMail = nativeMailStatus(tables, asOf);
+  const inbox = inboxView(tables, nativeMail.uncredited);
   const instantly = instantlySummary(w, productId);
-  const wave = prospectWave(tables, productId, asOf);
+  const pipeline = prospectView(w, tables, productId, asOf);
+  const { wave, companies, pass, drafts } = pipeline;
   const social = socialSummary(w, productId);
   const due = followups.find(item => item.status === "open" && Date.parse(item.due) <= asOf);
+  const waiting = drafts.filter(item => item.state === "to-approve").length;
   const next = observer ? "Read the last prospect-sync handoff. Only the designated ledger can dispatch." :
     !active(tables, productId) ? "Resolve the project hold before starting new work." :
     inbox.uncertain || social.pending ? "Reconcile pending receipts before attempting another action." :
@@ -147,13 +155,17 @@ function view(w: Workspace, productId: string, tables: Tables, asOf: number) {
     due ? "Review the follow-up assigned to " + due.owner + " for " + due.due + "." :
     !segments.length ? "Propose a segment with evidence, buying roles, pitch and ask." :
     !segments.some(row => row.active) ? "Review the proposed segments and select an active audience." :
-    wave.some(row => row.ready) ? "Review the highest-ranked first contacts, then preview the exact campaign." :
+    waiting ? "Read and approve the prepared emails. " + waiting + " waiting." :
+    wave.some(row => row.ready) ? pass.number === 2 ? "Everyone has had a first email. Review the follow-ups, then preview the exact emails." :
+      "Review the highest-ranked first contacts, then preview the exact campaign." :
     companies.some(row => row.status === "prospect" && !wave.some(item => item.domain === row.domain)) ?
       "Check the employer and identify a decision maker." :
+    pass.opensAt !== null ? "The list is finished. Follow-ups open on " + new Date(pass.opensAt).toISOString().slice(0, 10) + ". Add companies in the meantime." :
     wave.length ? "Review holds and contact history. Expand research without repeating a pitch." :
       "Discover organizations in the active segments and check existing relationships.";
   return { productId, simulated: w.simulated, asOf, revision: version(w, productId, tables), observer,
-    enabled: segments.length > 0, next, segments, companies, people, buyers: tables.prospectBuyers.list(), wave, signals, followups, inbox, nativeMail, instantly, social };
+    enabled: segments.length > 0, next, segments, buyers: tables.prospectBuyers.list(), signals, followups, inbox, nativeMail, instantly, social,
+    ...pipeline, ...testerView(tables), owners: ownerAliases(tables) };
 }
 
 export function prospecting(w: Workspace, productId: string, value: unknown = {}) {
@@ -169,4 +181,16 @@ export function prospecting(w: Workspace, productId: string, value: unknown = {}
     return view(w, productId, tables, at);
   };
   return w.store.db.isTransaction ? run() : w.store.transaction(run);
+}
+
+const emails = S.decodeUnknownOption(S.Union([
+  S.Struct({ op: S.Literal("preview"), ...emailFields }), S.Struct({ op: S.Literal("draft"), ...emailFields, preview: sha256Hex }),
+]), { onExcessProperty: "error" });
+
+// spec/engine/index.md, "Open a first email with one reviewed sentence"
+export function prospectingCommand(w: Workspace, productId: string, value: unknown) {
+  const request = emails(value);
+  if (request._tag === "None") return prospecting(w, productId, value);
+  const { op: _op, ...input } = request.value;
+  return prospectEmails(w, productId, input);
 }

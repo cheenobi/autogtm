@@ -30,7 +30,12 @@ module t {
   const role = { domain, contactId, authority: "buyer", evidence: "Owns budget" };
   const signal = { domain, kind: "hiring", source: "https://orbit.example/careers", observedOn: "2026-01-04", evidence: "Open roles" };
   const task = { contactId, owner: "sales", due: "2026-01-06", next: "Review scope", status: "open" };
-  const ops = { segment, decide: decision, company: account, buyer: role, signal, followup: task };
+  const firm = { ...account, domain: "west.example", name: "West Hall" };
+  const opener = { contactId, text: "Your workshop calendar caught my eye.", source: "https://orbit.example/about" };
+  const tester = { alias: "early-one", joinedOn: "2026-01-04", leftWithin60s: true, reason: "Setup took too long", community: "venue forum" };
+  const ops = { segment, decide: decision, company: account, companies: { rows: [firm] }, buyer: role, opener, preview: { contactIds: [contactId] },
+    signal, followup: task, tester };
+  const read = ["status", "preview"];
 
   function ledger(simulated: boolean) {
     const cwd = mkdtempSync(join(tmpdir(), "prospecting-mcp-"));
@@ -51,7 +56,7 @@ module t {
           fit: { audience: true, market: true, stage: true, size: true },
         });
       }
-      return { cwd, file, simulated, initial: w.store.verify() };
+      return { cwd, file, simulated };
     } finally { w.close(); }
   }
 
@@ -100,7 +105,7 @@ module t {
     const client = await connect(db);
     try {
       expect(client.list).toMatchObject({ result: { tools: ["status", ...Object.keys(ops)].map(op => ({
-        name: prefix + op, inputSchema: { additionalProperties: false }, annotations: { readOnlyHint: op === "status" },
+        name: prefix + op, inputSchema: { additionalProperties: false }, annotations: { readOnlyHint: read.includes(op) },
       })) } });
       const start = data(await client.call("status"));
       expect(start).toMatchObject({ simulated: true, productId: "field", segments: [], people: [{ name: "Prospect One" }] });
@@ -120,9 +125,18 @@ module t {
       expect(focused).toMatchObject({ segments: [{ ...decision, active: true }] });
       const company = data(await client.call("company", { ...account, revision: focused.revision }));
       expect(company).toMatchObject({ companies: [account] });
-      const buyer = data(await client.call("buyer", { ...role, revision: company.revision }));
+      const twice = { rows: [firm, { ...firm, name: "Other Hall" }], revision: company.revision };
+      expect(await client.call("companies", twice)).toMatchObject({ result: { isError: true } });
+      const batch = data(await client.call("companies", { rows: [firm], revision: company.revision }));
+      expect(batch).toMatchObject({ companies: [account, { ...firm, stage: "Found", held: "Find a decision maker at this company" }] });
+      const buyer = data(await client.call("buyer", { ...role, revision: batch.revision }));
       expect(buyer).toMatchObject({ wave: [{ contactId, domain, authority: "buyer", ready: false }] });
-      const observed = data(await client.call("signal", { ...signal, revision: buyer.revision }));
+      const opened = data(await client.call("opener", { ...opener, revision: buyer.revision }));
+      expect(opened).toMatchObject({ wave: [{ contactId, opener: opener.text }] });
+      expect(data(await client.call("preview", { contactIds: [contactId] }))).toMatchObject({ emails: [], drafts: [], held: [{ contactId }] });
+      const logged = data(await client.call("tester", { ...tester, revision: opened.revision }));
+      expect(logged).toMatchObject({ testers: [tester], learning: { testers: 1, left60s: 1, reasons: [{ reason: tester.reason, count: 1 }] } });
+      const observed = data(await client.call("signal", { ...signal, revision: logged.revision }));
       expect(observed).toMatchObject({ signals: [{ ...signal, current: true }] });
       expect(data(await client.call("followup", { ...task, revision: observed.revision }))).toMatchObject({ followups: [task] });
     } finally { await client.close(); }
@@ -143,16 +157,19 @@ module t {
     } finally { check.close(); }
   }, 90000);
 
-  test("a live-mode fixture only permits status and the connected assistant cannot access even that private view", async () => {
+  test("a live session reviews its own project, holds no release tool and stays closed to the connected assistant", async () => {
     const db = ledger(false);
     const client = await connect(db);
     try {
-      expect(client.list).toMatchObject({ result: { tools: [{ name: prefix + "status", annotations: { readOnlyHint: true } }] } });
+      expect(client.list).toMatchObject({ result: { tools: ["status", ...Object.keys(ops)].map(op => ({ name: prefix + op })) } });
       const status = data(await client.call("status"));
       expect(status).toMatchObject({ simulated: false, productId: "field" });
-      for (const [op, fields] of Object.entries(ops)) {
-        expect(await client.call(op, { ...fields, revision: status.revision })).toMatchObject(invalid);
+      for (const op of ["approve", "deliver", "send", "contact-review", "operator", "resume"]) {
+        expect(await client.call(op, { revision: status.revision })).toMatchObject(invalid);
       }
+      const proposed = data(await client.call("segment", { ...segment, revision: status.revision,
+        followup: { pitch: "The trial is still open.", ask: "Should we close it?" } }));
+      expect(proposed).toMatchObject({ simulated: false, segments: [{ ...segment, status: "proposed", reviewer: "local-agent" }] });
     } finally { await client.close(); }
     const narrow = await connect(db, "field", "tools");
     try {
@@ -160,8 +177,11 @@ module t {
       expect(await narrow.call("status")).toMatchObject(invalid);
     } finally { await narrow.close(); }
     const check = new Workspace(db.file, false, undefined, "snapshot");
-    try { expect(check.store.verify()).toEqual(db.initial); }
-    finally { check.close(); }
+    try {
+      const tables = check.tables("field");
+      expect(tables.prospectSegments.list()).toHaveLength(1);
+      expect([tables.actions.list(), tables.permissions.list()]).toEqual([[], []]);
+    } finally { check.close(); }
   }, 90000);
 
   export const loaded = true;

@@ -146,6 +146,36 @@ module t {
     } finally { w.close(); peer.close(); }
   });
 
+  // spec/engine/index.md, "Reconcile a mailbox within its project"
+  test.each(["reply", "stop", "forget", "uncertain"])("a closed conversation (%s) leaves the inbox step", ending => {
+    const w = fixture();
+    try {
+      const { run, contactId, id, reviewer, selected } = approvedMail(w);
+      const tables = w.tables(brief.id);
+      const inbox = () => prospecting(w, brief.id).inbox;
+      const next = () => sync(w, { ...dispatcher, base: sync(w).digest });
+      const reply = (key: string, body: string) => run("reply", { id: key, actionId: id, from: "one@employer.example", body });
+      const reconcile = (outcome: string) => run("reconcile", { id, outcome, evidence: "Private receipt", reviewer });
+      w.store.transaction(() => reserve(tables, brief.id, id, w.now(), selected));
+      if (ending === "uncertain") {
+        reconcile("uncertain");
+        reply("stop", "STOP");
+        reconcile("confirmed");
+      } else {
+        reconcile("confirmed");
+        reply("question", "Yes, when can we meet?");
+        expect(inbox()).toMatchObject({ unanswered: 1, threads: [{ actionId: id, contactId }] });
+        expect(next()).toMatchObject({ next: "inbox", snapshot: { summary: { needsReply: true } } });
+        if (ending === "reply") reply("stop", "STOP");
+        if (ending === "stop") run("stop", { contactId, reason: "Private refusal" });
+        if (ending === "forget") run("forget", { id: contactId });
+      }
+      change(w, segment);
+      expect(inbox()).toMatchObject({ unanswered: 0, review: 0, threads: [] });
+      expect(next()).toMatchObject({ next: "review-segments", snapshot: { summary: { needsReply: false } } });
+    } finally { w.close(); }
+  });
+
   test("rejects unknown fields, corrupt data, product or mode swaps and a fork without advancing the observer", () => {
     const w = fixture(), peer = fixture();
     try {

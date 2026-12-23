@@ -1,0 +1,87 @@
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
+module impl {
+  import { Schema as S } from "effect";
+  import { reserve } from "../src/dispatch.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import { sha256Hex } from "../src/ledger.vibe";
+  import { defaults } from "../src/records.vibe";
+  import { prospectEmails } from "../src/prospect-message.vibe";
+  import { prospecting } from "../src/prospecting.vibe";
+
+  export const product = "field-trial", reviewer = "sales-owner", dayMs = 86_400_000;
+  export const segment = { id: "guides", name: "Guides", problem: "Late schedules", roles: ["Director"], pitch: "A trial helps plan visits.",
+    ask: "Could we show the schedule?", evidence: "Interviews with guides", followup: { pitch: "The trial is still open.", ask: "Should we close it?" } };
+  export const brief = { id: product, name: "Field Guide", url: "https://field.example/", description: "Plan group visits.", audience: "Guides",
+    goals: ["Arrange a trial"], markets: ["East"], channels: ["email", "x", "sales"] };
+  export const desk = { id: "desk", channel: "email", sender: "desk@field.example", postalAddress: "1 Studio Lane",
+    dailyCap: 10, warmupDay: 30, suspended: false, risk: 0, linkFree: true };
+  export const footer = desk.sender + " · " + desk.postalAddress + "\nReply STOP to opt out.";
+  const preview = S.decodeUnknownSync(S.Struct({ preview: sha256Hex }));
+  type Person = { id: string; domain: string; authority: string; email?: string; more?: Record<string, string> };
+
+  export const firm = (domain: string, value = 60) => ({ domain, name: domain.split(".")[0] + " hall", segment: segment.id, status: "prospect",
+    value, urgency: 50, evidence: "Public visitor plan" });
+  export const page = (domain: string) => "https://" + domain + "/team";
+
+  export function outreach(file = ":memory:", limits = { ...defaults, sends: 50 }) {
+    const w = new Workspace(file);
+    w.startClock(Date.parse("2026-01-05T12:00:00Z"));
+    w.create({ brief, account: desk, limits });
+    return attach(w);
+  }
+
+  export function attach(w: Workspace) {
+    let count = w.tables(product).actions.list().length + w.tables(product).replies.list().length;
+    const run = (command: string, value: unknown, owner = product) => w.run(owner, command, value);
+    const view = () => prospecting(w, product);
+    const change = (input: object) => prospecting(w, product, { ...input, reviewer, revision: view().revision });
+    const permit = (id: string, domain: string, profiles?: Record<string, string>) => {
+      const request = { id, source: page(domain), basis: "business", adultConfirmed: true, permission: "Published business route",
+        scope: { channel: "email", campaign: segment.id },
+        ...(profiles ? { profiles } : {}) };
+      return run("contact-review", { ...request, ...preview(run("contact-review", request)), reviewer });
+    };
+    function open() {
+      change({ op: "segment", ...segment });
+      change({ op: "decide", id: segment.id, status: "approved" });
+    }
+    function add({ id, domain, authority, email = id + "@" + domain, more = {} }: Person) {
+      run("contact", { id, name: "Guide " + id, company: firm(domain).name, segment: segment.id, role: "buyer", title: "Director",
+        profiles: { ...(email ? { email } : {}), ...more }, sources: [page(domain)], timeZone: "UTC", basis: email ? "business" : "research",
+        ...(email ? { permission: "Published business route" } : {}), minor: false, banned: false,
+        fit: { audience: true, market: true, stage: true, size: true } });
+      change({ op: "buyer", contactId: id, domain, authority, evidence: "Named on the public team page" });
+    }
+    function draft(contactId: string) {
+      const asked = prospectEmails(w, product, { contactIds: [contactId] });
+      if (!asked.emails.length) return;
+      return prospectEmails(w, product, { contactIds: [contactId], preview: asked.preview }).drafts[0];
+    }
+    function deliver(id: string, outcome = "confirmed") {
+      const tables = w.tables(product), { fingerprint } = tables.actions.get(id);
+      run("approve", { id, fingerprint, reviewer });
+      w.store.transaction(() => reserve(tables, product, id, w.now(), fingerprint));
+      run("reconcile", { id, outcome, evidence: "Receipt for " + id, reviewer });
+    }
+    function send(contactId: string) {
+      const id = draft(contactId);
+      if (id) deliver(id);
+      return !!id;
+    }
+    const sent = (contactId: string) => w.tables(product).actions.list()
+      .filter(row => row.packet.contactId === contactId && row.packet.kind === "message" && row.state.phase === "Confirmed")
+      .sort((a, b) => (a.verifiedAt ?? 0) - (b.verifiedAt ?? 0));
+    function answer(contactId: string, body: string, headers = {}) {
+      const { packet: { id: actionId, target } } = sent(contactId).at(-1) ?? never("No sent message for " + contactId);
+      return run("reply", { id: "in-" + ++count, actionId, from: target, body, headers });
+    }
+    const reply = (contactId: string, body = "What does the trial cost?") => answer(contactId, body);
+    const bounce = (contactId: string) => answer(contactId, "550 5.1.1 Recipient address rejected", { "Auto-Submitted": "auto-generated" });
+    const stop = (contactId: string) => sent(contactId).length ? answer(contactId, "STOP") : run("stop", { contactId, reason: "Asked by phone" });
+    const advance = (days = 1) => run("advance", { milliseconds: Math.round(days * dayMs) });
+    return { w, run, view, change, permit, open, add, draft, deliver, send, sent, reply, bounce, stop, advance };
+  }
+
+  function never(message: string): never { throw new Error(message); }
+}
+export { product, reviewer, dayMs, segment, brief, desk, footer, firm, page, outreach, attach } from impl;
