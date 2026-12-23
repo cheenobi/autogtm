@@ -28,11 +28,13 @@ function seedMetaCuaLedger(dbPath: string, cacheDir: string): void {
   const engineSrcDir = dirname(defaultEngineMainPath());
   const engineUrl = pathToFileURL(join(engineSrcDir, "engine.vibe")).href;
   const metaUrl = pathToFileURL(join(engineSrcDir, "meta-network.vibe")).href;
+  const handoffUrl = pathToFileURL(join(engineSrcDir, "cua-handoff.vibe")).href;
   const syncUrl = pathToFileURL(join(engineSrcDir, "network-sync.vibe")).href;
   const script = `
     const { Workspace } = await import(${JSON.stringify(engineUrl)});
     const { metaNetworkCommand } = await import(${JSON.stringify(metaUrl)});
     const { networkSync } = await import(${JSON.stringify(syncUrl)});
+    const { cuaHandoffCommand } = await import(${JSON.stringify(handoffUrl)});
     const [dbPath] = process.argv.slice(1);
     const NOW = Date.UTC(2026, 11, 20, 18, 0, 0);
     const workspace = new Workspace(dbPath, true);
@@ -152,6 +154,15 @@ function seedMetaCuaLedger(dbPath: string, cacheDir: string): void {
           ],
           supplyGapSignals: [],
         },
+      });
+      const posted = workspace.run(${JSON.stringify(PRODUCT)}, "draft", {
+        id: "ig-posted", accountId: "acc-instagram", channel: "instagram", kind: "post", target: "public", body: "Open house on Friday.",
+        source: "https://ntwrk.party/join", campaign: "the-network-v1-ntwrk-nyc-sf", review: "Reviewed", rights: "Original",
+      });
+      workspace.run(${JSON.stringify(PRODUCT)}, "approve", { id: "ig-posted", fingerprint: posted.fingerprint, reviewer: "Operator" });
+      cuaHandoffCommand(workspace, ${JSON.stringify(PRODUCT)}, { id: "ig-posted", fingerprint: posted.fingerprint });
+      cuaHandoffCommand(workspace, ${JSON.stringify(PRODUCT)}, {
+        op: "record", id: "ig-posted", fingerprint: posted.fingerprint, postUrl: "https://www.instagram.com/p/C8abcDEF/", reviewer: "Operator",
       });
       metaNetworkCommand(workspace, ${JSON.stringify(PRODUCT)}, {
         op: "scout-plan",
@@ -289,7 +300,9 @@ describe("Meta & CUA operator console server endpoints", () => {
       expect(skill.browserProfile.singleAccountRequired).toBe(true);
       expect(skill.browserProfile.productId).toBe(PRODUCT);
     }
+    expect(snapshot.skills.find((skill) => skill.platform === "instagram")).toMatchObject({ hourlyUsed: 1, dailyUsed: 1, completedRuns: 0 });
     const xSkill = snapshot.skills.find((skill) => skill.platform === "x");
+    expect(xSkill).toMatchObject({ hourlyUsed: 0, dailyUsed: 0 });
     expect(xSkill?.browserProfile.source).toBe("engine");
     expect(xSkill?.browserProfile.status).toBe("bound");
     expect(xSkill?.browserProfile.profileId).toMatch(/^cua-/u);

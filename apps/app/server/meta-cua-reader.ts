@@ -410,16 +410,17 @@ function parseCuaOutcomes(db: DatabaseSync, productId: string): CuaOutcomeSummar
   return outcomes;
 }
 
-function countReservedByPlatform(db: DatabaseSync, productId: string): Map<CuaPlatform, number> {
-  const counts = new Map<CuaPlatform, number>();
+function readActionPacing(db: DatabaseSync, productId: string, recorded: Set<string>) {
+  const reserved = new Map<CuaPlatform, number>();
+  const confirmed = new Map<CuaPlatform, number[]>();
   const rows = db
     .prepare("SELECT data FROM documents WHERE scope=? AND collection='action'")
     .all(productId);
   for (const row of rows) {
     if (!isRecord(row)) continue;
     const doc = parseDocData(row.data);
-    if (!doc || bool(doc.erased) || !isRecord(doc.state) || !isRecord(doc.packet)) continue;
-    if (str(doc.state.phase) !== "Reserved") continue;
+    if (!doc || !isRecord(doc.state) || !isRecord(doc.packet)) continue;
+    const phase = str(doc.state.phase);
     const channel = str(doc.packet.channel).toLowerCase();
     const targetUrl = str(doc.packet.link || doc.packet.target).toLowerCase();
     const platform = isCuaPlatform(channel)
@@ -427,9 +428,14 @@ function countReservedByPlatform(db: DatabaseSync, productId: string): Map<CuaPl
       : channel === "events" && targetUrl.startsWith("https://partiful.com/")
         ? "partiful"
         : null;
-    if (platform) counts.set(platform, (counts.get(platform) ?? 0) + 1);
+    if (!platform) continue;
+    if (phase === "Reserved" && !bool(doc.erased)) reserved.set(platform, (reserved.get(platform) ?? 0) + 1);
+    if (phase === "Confirmed" && !recorded.has(str(doc.packet.id)) && !doc.packet.provider && !doc.packet.community &&
+        !["research", "record"].includes(str(doc.packet.kind))) {
+      confirmed.set(platform, [...(confirmed.get(platform) ?? []), num(doc.verifiedAt, num(doc.reservedAt, num(doc.created)))]);
+    }
   }
-  return counts;
+  return { reserved, confirmed };
 }
 
 function parseSupplyDeficits(db: DatabaseSync, productId: string): SupplyDeficitsSnapshot | null {
@@ -668,7 +674,8 @@ export function readMetaCuaSnapshot(
 
     const { items: triageItems, counts: triageCounts } = parseMetaTriageItems(db, productId);
     const cuaOutcomes = parseCuaOutcomes(db, productId);
-    const reservedByPlatform = countReservedByPlatform(db, productId);
+    const actionPacing = readActionPacing(db, productId,
+      new Set(cuaOutcomes.filter((item) => item.state === "completed").map((item) => item.actionId)));
     const supplyDeficits = parseSupplyDeficits(db, productId);
     const scoutRuns = parseScoutRuns(db, productId);
     const enrolledAccounts = parseEnrolledAccounts(db, productId);
@@ -681,9 +688,10 @@ export function readMetaCuaSnapshot(
       const platformRuns = cuaOutcomes.filter((item) => item.platform === skill.platform);
       const completed = platformRuns.filter((item) => item.state === "completed");
       const paused = platformRuns.filter((item) => item.state.startsWith("paused_"));
-      const reserved = reservedByPlatform.get(skill.platform) ?? 0;
-      const hourlyUsed = completed.filter((item) => referenceNow - item.recordedAt < HOUR_MS).length + reserved;
-      const dailyUsed = completed.filter((item) => referenceNow - item.recordedAt < DAY_MS).length + reserved;
+      const reserved = actionPacing.reserved.get(skill.platform) ?? 0;
+      const sentAt = [...completed.map((item) => item.recordedAt), ...(actionPacing.confirmed.get(skill.platform) ?? [])];
+      const hourlyUsed = sentAt.filter((time) => referenceNow - time < HOUR_MS).length + reserved;
+      const dailyUsed = sentAt.filter((time) => referenceNow - time < DAY_MS).length + reserved;
       const lastRunAt = platformRuns.length > 0 ? Math.max(...platformRuns.map((item) => item.recordedAt)) : null;
       const browserProfile =
         engineProfiles.byPlatform.get(skill.platform) ??

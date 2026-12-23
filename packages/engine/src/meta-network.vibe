@@ -9,7 +9,7 @@ module impl {
   import { active } from "./authority.vibe";
   import { classifyPublicComment } from "./community-read.vibe";
   import { block, isSuppressed, linkAliases, linkedKeys, senderKeys, targetFor } from "./contacts.vibe";
-  import type { CuaSurface } from "./cua-handoff.vibe";
+  import { platformUrl, shellCommand, type CuaSurface } from "./cua-handoff.vibe";
   import { CUA_PLATFORMS, cuaRunnerCommand, loadCuaSkill, type CuaPlatform, type CuaRunnerOptions } from "./cua-runner.vibe";
   import { approve, metaReplyRoute, propose } from "./dispatch.vibe";
   import type { Workspace } from "./engine.vibe";
@@ -19,7 +19,6 @@ module impl {
   import { brandOf } from "./policy.vibe";
   import { looksPrivate } from "./privacy.vibe";
   import { amount, id, label, text, type Contact, type Tables } from "./records.vibe";
-  import { publicUrl } from "./research.vibe";
 
   export const META_CITIES = ["nyc", "sf", "la", "chicago", "miami"] as const;
   export const META_DOORS = ["ntwrk", "friendship", "love", "career"] as const;
@@ -243,6 +242,9 @@ module impl {
   export type MetaScoutRecord = typeof scoutRecordSchema.Type;
 
   const personalContactPattern = /(?:[^\s@,;<>]+@[a-z0-9.-]+\.[a-z]{2,63}|\+?\d[\d\s().-]{7,18}\d)/iu;
+  const isoDay = /(?<!\d)(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?!\d)/gu;
+  const withoutDays = (value: string) => value.replace(isoDay, "x");
+  const namesContact = (value: string) => personalContactPattern.test(withoutDays(value));
   const unsafeCopy = /(?:-----BEGIN .*PRIVATE KEY-----|\b(?:api[_ -]?key|authorization|password|secret|access[_ -]?token|refresh[_ -]?token|cookie|session[_ -]?id)\s*[:=]|\bbearer\s+\S+|\b(?:sk[-_]|gh[pousr]_|github_pat_|AKIA|xox[baprs]-|eyJ)[a-z0-9_.-]{12,}|[\u202a-\u202e\u2066-\u2069])/iu;
   const handleLikePattern = /(?:^|\s)@[a-zA-Z0-9_.-]{2,}/u;
 
@@ -303,8 +305,8 @@ module impl {
 
   function assertNoPii(value: string, context: string, allowAtHandle = false) {
     requireThat(
-      !personalContactPattern.test(value) &&
-      !looksPrivate(value) &&
+      !namesContact(value) &&
+      !looksPrivate(withoutDays(value)) &&
       !unsafeCopy.test(value) &&
       (allowAtHandle || !handleLikePattern.test(value)),
       context + " must not contain PII, handles, or secrets",
@@ -459,6 +461,19 @@ module impl {
     };
   }
 
+  function inboundThread(item: typeof inboundEventSchema.Type): { threadUrl?: string; refused?: string } {
+    if (!item.threadUrl || item.eventKind === "dm") return {};
+    const url = platformUrl(item.threadUrl);
+    if (!url) return { refused: "Inbound threadUrl must be a clean public HTTPS URL" };
+    url.search = "";
+    if (item.platform === "x") {
+      const status = /^\/(?:[a-zA-Z0-9_]+|i\/web)\/status\/(\d+)\/?$/u.exec(url.pathname);
+      if (!status || !/^(?:www\.)?(?:x|twitter)\.com$/u.test(url.hostname)) return { refused: "Use an X status link for the inbound threadUrl" };
+      url.pathname = "/i/web/status/" + status[1];
+    }
+    return { threadUrl: url.href };
+  }
+
   function ingestTriageItems(
     workspace: Workspace,
     productId: string,
@@ -470,6 +485,7 @@ module impl {
       const at = workspace.now();
       const globalStopped = !active(tables, productId) || !!tables.suppressed.find(fingerprint("global:stop"));
       const records: MetaTriageItem[] = [];
+      const held: Array<{ externalId: string; reason: string }> = [];
       let pendingApproval = 0;
       let blockedSuppressed = 0;
       let blockedMinor = 0;
@@ -484,7 +500,7 @@ module impl {
         const triageId = triageIdFor(authorHash);
         const existing = col.find(triageId);
         const inboundTextHash = createHash("sha256").update(item.text, "utf8").digest("hex");
-        const privacyRedacted = looksPrivate(item.text) || personalContactPattern.test(item.text);
+        const privacyRedacted = looksPrivate(item.text) || namesContact(item.text);
 
         const signal = replySignals({ channel: item.platform, text: item.text });
         const publicKind = classifyPublicComment(item.platform, item.text);
@@ -545,8 +561,7 @@ module impl {
           continue;
         }
 
-        const alreadySuppressed = globalStopped ||
-          isSuppressed(tables, authorRoute) ||
+        const alreadySuppressed = isSuppressed(tables, authorRoute) ||
           isSuppressed(tables, { [item.platform]: "*" }) ||
           (contact ? isSuppressed(tables, contact.profiles) : false);
 
@@ -584,27 +599,26 @@ module impl {
           continue;
         }
 
-        let threadUrl: string | undefined;
-        if (item.threadUrl && item.eventKind !== "dm") {
-          const parsedUrl = publicUrl(item.threadUrl.trim());
-          requireThat(parsedUrl, "Inbound threadUrl must be a clean public HTTPS URL");
-          parsedUrl.search = "";
-          if (item.platform === "x") {
-            const status = /^\/(?:[a-zA-Z0-9_]+|i\/web)\/status\/(\d+)\/?$/u.exec(parsedUrl.pathname);
-            requireThat(status && /^(?:www\.)?(?:x|twitter)\.com$/u.test(parsedUrl.hostname),
-              "Use an X status link for the inbound thread");
-            parsedUrl.pathname = "/i/web/status/" + status[1];
-          }
-          threadUrl = parsedUrl.href;
+        const { threadUrl, refused } = inboundThread(item);
+        const reason = globalStopped ? "Global STOP, lockdown or product pause holds new items. Ingest it again after the pause" : refused;
+        if (reason) {
+          held.push({ externalId: item.externalId, reason });
+          continue;
         }
-        const link = buildHandoffLink(tables, productId, {
-          platform: item.platform,
-          city: item.city,
-          door: item.door,
-          campaignId: item.campaignId,
-          medium: item.eventKind === "dm" ? "dm_reply" : "inbound_reply",
-          contentTag: item.city + "_" + item.door + "_" + item.eventKind,
-        });
+        let link: MetaHandoffLink;
+        try {
+          link = buildHandoffLink(tables, productId, {
+            platform: item.platform,
+            city: item.city,
+            door: item.door,
+            campaignId: item.campaignId,
+            medium: item.eventKind === "dm" ? "dm_reply" : "inbound_reply",
+            contentTag: item.city + "_" + item.door + "_" + item.eventKind,
+          });
+        } catch (error) {
+          held.push({ externalId: item.externalId, reason: error instanceof Error ? error.message : "Review this item" });
+          continue;
+        }
         const draftReply = buildNonSpamReply(classification, item.door, item.city, link);
         const draftFingerprint = createHash("sha256").update(draftReply, "utf8").digest("hex");
         pendingApproval++;
@@ -631,6 +645,7 @@ module impl {
         blockedMinor,
         noReplyNeeded,
         duplicatesPreserved,
+        held,
         items: records,
       };
     });
@@ -726,7 +741,7 @@ module impl {
         ...(actionId && actionFingerprint ? {
           actionId,
           actionFingerprint,
-          cuaRunnerHint: "pnpm gtm cua-runner " + productId + " " + JSON.stringify({
+          cuaRunnerHint: shellCommand(workspace, "cua-runner", productId, {
             op: "plan",
             actionId,
             fingerprint: actionFingerprint,
@@ -912,6 +927,16 @@ module impl {
               city: cityName,
               terms: cleanTags,
               guestListScrapingForbidden: true,
+            }
+            : provider === "eventbrite" ? {
+              command: "events-bridge",
+              mode: "supervised-search",
+              automatedWriteAllowed: false,
+              publicDiscoverUrl: "https://www.eventbrite.com/",
+              city: cityName,
+              terms: cleanTags,
+              requiredInput: ["organizationId", "eventId"],
+              nextStep: "Find a public organizer or event, then run op discover with provider eventbrite and either its organizationId or its eventId",
             }
             : {
               command: "events-bridge",

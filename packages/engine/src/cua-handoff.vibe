@@ -8,8 +8,8 @@ module impl {
   import { Schema as S } from "effect";
   import { checkAsset, media as inspectMedia } from "./assets.vibe";
   import { active } from "./authority.vibe";
-  import { checkPermission, isSuppressed } from "./contacts.vibe";
-  import { reserve, settle } from "./dispatch.vibe";
+  import { checkPermission, isSuppressed, requireReadableStops } from "./contacts.vibe";
+  import { metaReplyRoute, replyIsCurrent, reserve, settle } from "./dispatch.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, parse, requireThat, sha256Hex } from "./ledger.vibe";
   import { amount, id, label, text, type Action, type Tables } from "./records.vibe";
@@ -139,6 +139,20 @@ module impl {
     github: "https://github.com/",
   };
 
+  const CHANNEL_INBOX_URLS: Record<string, string> = {
+    x: "https://x.com/messages",
+    linkedin: "https://www.linkedin.com/messaging/",
+    tiktok: "https://www.tiktok.com/messages",
+    instagram: "https://www.instagram.com/direct/inbox/",
+    reddit: "https://www.reddit.com/message/inbox",
+    pinterest: "https://www.pinterest.com/",
+  };
+
+  const COMPOSER_CHANNELS = ["x", "tiktok", "reddit", "pinterest"];
+
+  export const directKind = (kind: string) => kind === "message" || kind === "reply";
+  export const existingItemKind = (kind: string) => kind === "comment" || kind === "edit" || kind === "archive";
+
   const CHANNEL_DEFAULT_NATIVE_APPS: Record<string, string> = {
     imessage: "Messages",
     sms: "Messages",
@@ -186,8 +200,32 @@ module impl {
     return allowed.some(base => clean === base || clean.endsWith("." + base));
   }
 
+  const signInPage = /^(?:accounts?|auth(?:orize|wall)?|checkpoint|log[-_]?(?:in|out)(?:[-_]submit)?|oauth2?|password(?:[-_]reset)?|(?:forgot|reset)[-_]password|register|reset|sign[-_]?(?:in|out|up)|sso|verify)(?:\.(?:php|aspx?|html?|jsp))?$/iu;
+  const handleSegment = /^@[\w.-]+(?:@[\w.-]+)?$/u;
+  const gmailMessage = /^#(?!drafts\/|(?:label|search|category)\/[^/]*$)[^?]*\/([A-Za-z0-9]{10,})(?:\?[^/]*)?$/u;
+
+  export function platformUrl(value: string): URL | undefined {
+    const raw = value.trim();
+    const url = raw.length <= 2048 && !/[\\\p{Cc}]/u.test(raw) ? URL.parse(raw) : null;
+    if (!url || url.username || url.password || !publicUrl(url.origin + "/" + url.search)) return;
+    if (url.hostname !== "mail.google.com") url.hash = "";
+    try {
+      const path = decodeURIComponent(url.pathname);
+      const refused = /[%\\\p{Cc}]/u.test(path) ||
+        path.split("/").some(part => signInPage.test(part) || (part.includes("@") && !handleSegment.test(part)));
+      return refused ? undefined : url;
+    } catch {
+      return;
+    }
+  }
+
+  export function shellCommand(workspace: Workspace, command: string, productId: string, payload: unknown) {
+    return "pnpm gtm " + (workspace.simulated ? "" : "--live ") + command + " " + productId + " '" +
+      JSON.stringify(payload).replaceAll("'", "'\\''") + "'";
+  }
+
   function validateChannelUrl(channel: string, rawUrl: string): string {
-    const parsed = publicUrl(rawUrl.trim());
+    const parsed = platformUrl(rawUrl);
     requireThat(parsed && parsed.protocol === "https:", "Provide a clean public HTTPS URL without credentials");
     const allowed = CHANNEL_ALLOWED_HOSTS[channel];
     if (allowed) {
@@ -195,6 +233,28 @@ module impl {
         "URL host " + parsed.hostname + " does not match channel " + channel);
     }
     return parsed.href;
+  }
+
+  function receiptUrl(channel: string, rawUrl: string): string {
+    const href = validateChannelUrl(channel, rawUrl);
+    const url = new URL(href);
+    if (url.hostname !== "mail.google.com") return href;
+    const query = ["permmsgid", "permthid"].find(name => /^[\w:-]{10,}$/u.test(url.searchParams.get(name) ?? ""));
+    const message = gmailMessage.exec(url.hash)?.[1] ?? /^[A-Za-z0-9]{10,}$/u.exec(url.searchParams.get("th") ?? "")?.[0];
+    requireThat(message || query,
+      "This Gmail link names no sent message. Open the sent message and copy its link, or record its message ID as receipt");
+    return url.origin + (/^\/mail\/u\/\d+\//u.exec(url.pathname)?.[0] ?? "/mail/u/0/") +
+      (message ? "#sent/" + message : "?" + query + "=" + url.searchParams.get(query ?? ""));
+  }
+
+  export function checkCommentTarget(packet: Action["packet"], targetUrl: string | null) {
+    if (packet.kind !== "comment" || !packet.contactId || !targetUrl) return;
+    const page = (value: string) => {
+      const url = platformUrl(value);
+      return url && (url.hostname.replace(/^www\./u, "") + url.pathname.replace(/\/$/u, "")).toLowerCase();
+    };
+    requireThat(page(targetUrl) !== page(packet.target),
+      "Provide the targetUrl of the item for this comment, not the person's profile");
   }
 
   function resolveSurfaceAndDestination(
@@ -225,7 +285,9 @@ module impl {
     if (packet.channel === "partiful" || (packet.channel === "events" && packet.target.startsWith("https://partiful.com/"))) {
       return { surface, nativeApp: requestedApp ?? null, targetUrl: validateChannelUrl(packet.channel, packet.target) };
     }
-    if (packet.channel === "reddit") {
+    const inbox = CHANNEL_INBOX_URLS[packet.channel];
+    if (directKind(packet.kind) && inbox) return { surface, nativeApp: requestedApp ?? null, targetUrl: inbox };
+    if (packet.channel === "reddit" && !existingItemKind(packet.kind)) {
       const sub = packet.target.replace(/^\/?r\//iu, "");
       if (/^[A-Za-z0-9_]{2,21}$/u.test(sub)) {
         return { surface, nativeApp: requestedApp ?? null, targetUrl: "https://www.reddit.com/r/" + sub + "/submit" };
@@ -234,6 +296,8 @@ module impl {
     if (packet.target.startsWith("https://")) {
       return { surface, nativeApp: requestedApp ?? null, targetUrl: validateChannelUrl(packet.channel, packet.target) };
     }
+    requireThat(!existingItemKind(packet.kind) || !COMPOSER_CHANNELS.includes(packet.channel),
+      "Provide the targetUrl of the item for this " + packet.kind + ". Never open a new public post for it");
     const fallback = CHANNEL_DEFAULT_URLS[packet.channel];
     requireThat(fallback,
       "Provide a public HTTPS targetUrl or surface 'mac-app'/'iphone-mirroring' with nativeApp for channel " + packet.channel);
@@ -279,18 +343,27 @@ module impl {
     };
   }
 
-  function checkSuppressionAndStop(tables: Tables, productId: string, packet: Action["packet"], at: number) {
+  // spec/engine/index.md, "Review a reserved packet in a private browser"
+  // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+  export function checkRelease(tables: Tables, productId: string, row: Action, at: number) {
+    const { packet } = row;
     requireThat(active(tables, productId), "Global STOP, lockdown or product pause blocks CUA handoff");
     requireThat(!tables.suppressed.find(fingerprint("global:stop")), "Global STOP marker blocks CUA handoff");
-    requireThat(!isSuppressed(tables, { [packet.channel]: packet.target }) &&
+    const account = tables.accounts.get(packet.accountId);
+    requireThat(!account.takeover && !account.suspended && account.risk <= 24,
+      "Account is held in takeover, suspended or at risk; resolve it before CUA execution");
+    requireThat(!isSuppressed(tables, { [packet.channel]: packet.target, ...metaReplyRoute(productId, packet.id) }) &&
       !isSuppressed(tables, { [packet.channel]: "*" }),
     "Channel or target is suppressed; CUA handoff blocked");
     if (packet.contactId) {
+      requireReadableStops(tables);
       const contact = tables.contacts.get(packet.contactId);
       requireThat(!contact.minor && !contact.banned && !isSuppressed(tables, contact.profiles),
-        "Recipient contact is suppressed or restricted; CUA handoff blocked");
+        "Recipient contact is minor, banned or suppressed; CUA handoff blocked");
       checkPermission(tables, productId, contact, packet.channel, packet.campaign, at, packet);
     }
+    requireThat(replyIsCurrent(tables, row), "Recheck the conversation and reconcile this reservation before preparing another reply");
+    requireThat(!tables.mail.find(packet.id), "A mail draft already exists for this action. Confirm or cancel that draft instead");
   }
 
   function buildChecklist(
@@ -310,14 +383,19 @@ module impl {
       imessage: "Confirm Apple Messages / iPhone Mirroring sender matches " + packet.sender + " and recipient matches " + packet.target + ".",
       email: "Confirm the signed-in mail account matches sender " + packet.sender + " and recipient matches " + packet.target + ".",
     };
-    const intro = channelSteps[packet.channel] ??
-      ("Confirm the signed-in " + packet.channel + " account matches sender " + packet.sender + ".");
+    const account = "Confirm the signed-in " + packet.channel + " account matches sender " + packet.sender;
+    const socialDirect = directKind(packet.kind) && packet.channel !== "email" && packet.channel !== "imessage";
+    const intro = socialDirect ? account + " and open the private conversation with " + packet.target + ". Never paste this copy into a public post."
+      : existingItemKind(packet.kind) ? account + " and open the exact item for this " + packet.kind + ". Never start a new public post."
+        : channelSteps[packet.channel] ?? account + ".";
     const openStep = surface === "iphone-mirroring"
       ? "2. Focus macOS " + (nativeApp ?? "iPhone Mirroring") + " in the supervised session (lcu / Codex Computer Use) and open the " + packet.channel + " iOS app" + (targetUrl ? " (" + targetUrl + ")" : "") + "."
       : surface === "mac-app"
         ? "2. Focus local macOS app " + (nativeApp ?? packet.channel) + " in the supervised session (lcu / Codex Computer Use)" + (targetUrl ? " and open " + targetUrl : "") + "."
         : "2. Navigate to " + (targetUrl ?? packet.target) + " in the supervised browser session (lcu / Codex Computer Use).";
-    const receiptStep = surface === "browser"
+    const receiptStep = directKind(packet.kind)
+      ? "8. Copy the sent message link or thread receipt and record it in AutoGTM using `gtm cua-handoff` with op='record' and postUrl or receipt."
+      : surface === "browser"
       ? "8. Copy the live post URL and record the receipt in AutoGTM using `gtm cua-handoff` with op='record' and postUrl."
       : "8. Copy the live post URL (or native message/thread receipt) and record it in AutoGTM using `gtm cua-handoff` with op='record'.";
     return [
@@ -337,7 +415,7 @@ module impl {
   // spec/engine/index.md, "Story: Review an action before release"
   // spec/engine/index.md, "Story: Publish social posts"
   // spec/engine/index.md, "Story: Freeze and isolate products"
-  export function cuaHandoffCommand(workspace: Workspace, productId: string, rawInput: unknown) {
+  export function cuaHandoffCommand(workspace: Workspace, productId: string, rawInput: unknown, publish?: (value: unknown) => void) {
     const input = parse(commandSchema, rawInput);
     const tables = workspace.tables(productId);
 
@@ -353,8 +431,9 @@ module impl {
           "Record a live CUA post only for a Reserved or Uncertain handoff");
         requireThat(input.postUrl || input.receipt,
           "Provide postUrl (HTTPS) or a native receipt identifier when recording a CUA delivery");
-        const postUrl = input.postUrl ? validateChannelUrl(packet.channel, input.postUrl) : undefined;
-        const nativeReceipt = input.receipt?.trim();
+        const postUrl = input.postUrl ? receiptUrl(packet.channel, input.postUrl) : undefined;
+        const pasted = input.receipt?.trim();
+        const nativeReceipt = pasted && /^https:\/\/mail\.google\.com\//iu.test(pasted) ? receiptUrl(packet.channel, pasted) : pasted;
         if (nativeReceipt !== undefined) {
           requireThat(nativeReceipt.length >= 3 && !unsafeCopy.test(nativeReceipt),
             "Provide a clean native receipt without secrets or control characters");
@@ -393,7 +472,7 @@ module impl {
       const at = workspace.now();
       const row = tables.actions.get(input.id);
       const { packet } = row;
-      checkSuppressionAndStop(tables, productId, packet, at);
+      checkRelease(tables, productId, row, at);
       // spec/engine/index.md, "Each product's Gmail runs in its own signed-in browser profile"
       requireThat(!tables.accounts.find(packet.accountId)?.browser, "Draft with mail-draft and send with mail-confirm for a browser mail account");
       requireThat(!row.erased && !!row.reviewedBy && row.fingerprint === input.fingerprint &&
@@ -407,6 +486,7 @@ module impl {
         input.nativeApp,
         input.targetUrl,
       );
+      checkCommentTarget(packet, targetUrl);
       const media = verifyMediaFile(tables, packet, input.mediaPath);
 
       let reserved = row.state.phase === "Reserved";
@@ -435,10 +515,10 @@ module impl {
         neverAutoResendOnUncertain: true,
       };
       const checklist = buildChecklist(packet, surface, nativeApp, targetUrl, contentSha256, media);
-      const recordHintPayload = surface === "browser"
+      const recordHintPayload = surface === "browser" && !directKind(packet.kind)
         ? { op: "record", id: packet.id, fingerprint: row.fingerprint, postUrl: "<LIVE_POST_URL>", reviewer: "<OPERATOR_NAME>" }
         : { op: "record", id: packet.id, fingerprint: row.fingerprint, receipt: "<POST_URL_OR_NATIVE_RECEIPT>", surface, ...(nativeApp ? { nativeApp } : {}), reviewer: "<OPERATOR_NAME>" };
-      const recordCommandHint = "pnpm gtm cua-handoff " + productId + " " + JSON.stringify(recordHintPayload);
+      const recordCommandHint = shellCommand(workspace, "cua-handoff", productId, recordHintPayload);
 
       const base = {
         schemaVersion: "cua-handoff/v1" as const,
@@ -466,13 +546,20 @@ module impl {
       };
       const packetDigest = fingerprint(base);
       const result: CuaHandoffPacket = { ...base, packetDigest };
+      publish?.(result);
       return result;
     });
   }
 }
 
 export {
+  checkCommentTarget,
+  checkRelease,
   cuaHandoffCommand,
+  directKind,
+  existingItemKind,
+  platformUrl,
+  shellCommand,
   type CuaHandoffPacket,
   type CuaMediaAttachment,
   type CuaSafetyGates,
