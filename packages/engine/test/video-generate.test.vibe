@@ -9,8 +9,8 @@ module t {
   import { expect, it } from "vitest";
   import { Workspace } from "../src/engine.vibe";
   import {
-    buildTranscodeArgs, generateVideoAsset, MAX_VIDEO_BYTES, resolveFfmpegTools,
-    type VideoExecRunner,
+    ASPECT_DIMENSIONS, buildTranscodeArgs, generateVideoAsset, MAX_VIDEO_BYTES,
+    resolveAspectDimensions, resolveFfmpegTools, type VideoExecRunner,
   } from "../src/video-generate.vibe";
 
   const execFileAsync = promisify(execFile);
@@ -313,6 +313,125 @@ module t {
       expect(result.height).toBe(1280);
       expect(result.fps).toBe(30);
       expect(result.preservedAudio).toBe(true);
+    } finally {
+      w.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // spec/engine/index.md, "Story: Produce videos"
+  it("supports launch-videos Remotion studio, 16:9 and 4:3 aspect ratios, and Post Desk bundle metadata with zero live sends", async () => {
+    const { dir, w } = createWorkspace();
+    const mediaDir = join(dir, "private-media");
+    const launchVideosDir = join(dir, "launch-videos");
+    const projectDir = join(launchVideosDir, "alpha-demo");
+    mkdirSync(join(launchVideosDir, "node_modules/.bin"), { recursive: true });
+    mkdirSync(join(projectDir, "src"), { recursive: true });
+    writeFileSync(join(launchVideosDir, "node_modules/.bin/remotion"), "#!/bin/sh\n");
+    writeFileSync(join(projectDir, "src/index.ts"), "// mock remotion entry\n");
+
+    const captionedFile = join(dir, "alpha-demo-captioned.mp4");
+    const srtFile = join(dir, "alpha-demo.srt");
+    const posterFile = join(dir, "alpha-demo-poster.png");
+    const symPoster = join(dir, "poster-link.png");
+    writeFileSync(captionedFile, fakeMp4(512));
+    writeFileSync(srtFile, "1\n00:00:00,000 --> 00:00:02,000\nyou already own a phone\n");
+    writeFileSync(posterFile, Buffer.from("png-placeholder"));
+    symlinkSync(posterFile, symPoster);
+
+    expect(resolveAspectDimensions("9:16")).toEqual({ width: 720, height: 1280 });
+    expect(resolveAspectDimensions("16:9")).toEqual({ width: 1280, height: 720 });
+    expect(resolveAspectDimensions("4:3")).toEqual({ width: 960, height: 720 });
+    expect(ASPECT_DIMENSIONS["4:3"]).toEqual({ width: 960, height: 720 });
+
+    const args16x9 = buildTranscodeArgs("in.mp4", "out.mp4", true, undefined, "16:9");
+    expect(args16x9.join(" ")).toContain("scale=1280:720");
+    const args4x3 = buildTranscodeArgs("in.mp4", "out.mp4", true, undefined, "4:3");
+    expect(args4x3.join(" ")).toContain("scale=960:720");
+
+    const calls: Array<{ program: string; args: readonly string[]; env?: Record<string, string> }> = [];
+    let currentDims = { width: 1280, height: 720 };
+    let encodeCount = 0;
+    const runner: VideoExecRunner = async (program, args, options) => {
+      calls.push({ program, args, env: options.env });
+      if (program.endsWith("remotion")) {
+        const outPath = args[3];
+        writeFileSync(outPath, fakeMp4(700 + encodeCount * 16));
+        return { stdout: "rendered remotion\n", stderr: "" };
+      }
+      if (program.endsWith("ffprobe")) {
+        return {
+          stdout: JSON.stringify({
+            streams: [
+              { codec_type: "video", codec_name: "h264", width: currentDims.width, height: currentDims.height, avg_frame_rate: "30/1", duration: "24.0" },
+              { codec_type: "audio", codec_name: "aac", sample_rate: "48000", channels: 2, duration: "24.0" },
+            ],
+            format: { duration: "24.0", size: "700" },
+          }),
+          stderr: "",
+        };
+      }
+      encodeCount++;
+      writeFileSync(args[args.length - 1], fakeMp4(520 + encodeCount * 64));
+      return { stdout: "", stderr: "" };
+    };
+
+    try {
+      const remotionRes = await generateVideoAsset(w, "vid-prod", {
+        id: "lv-alpha-16x9",
+        description: "Alpha launcher 16:9 Remotion walkthrough",
+        studio: "launch-videos",
+        aspect: "16:9",
+        studioDir: launchVideosDir,
+        project: "alpha-demo",
+        mediaDir,
+        firstReplyText: "mit licensed signed apk for stock android 10+ — source in repo releases",
+        soundOffCaptionedPath: captionedFile,
+        srtPath: srtFile,
+        posterPath: posterFile,
+      }, { runner, tools: { ffmpeg: "/usr/bin/ffmpeg", ffprobe: "/usr/bin/ffprobe" } });
+
+      expect(remotionRes.studio).toBe("launch-videos");
+      expect(remotionRes.aspect).toBe("16:9");
+      expect(remotionRes.studioInvoked).toBe(true);
+      expect(remotionRes.width).toBe(1280);
+      expect(remotionRes.height).toBe(720);
+      expect(remotionRes.firstReplyText).toContain("mit licensed signed apk");
+      expect(remotionRes.soundOffCaptionedPath).toBe(captionedFile);
+      expect(remotionRes.srtPath).toBe(srtFile);
+      expect(remotionRes.posterPath).toBe(posterFile);
+      expect(remotionRes.armed).toBe(false);
+      expect(remotionRes.autoSend).toBe(false);
+      expect(remotionRes.sends).toBe(0);
+
+      const remotionCall = calls.find(c => c.program.endsWith("remotion"));
+      expect(remotionCall?.args).toContain("MainLandscape");
+      expect(remotionCall?.env?.REMOTION_DISABLE_TELEMETRY).toBe("1");
+
+      currentDims = { width: 960, height: 720 };
+      const retroRes = await generateVideoAsset(w, "vid-prod", {
+        id: "lv-retro-4x3",
+        description: "Retro broadcast 4:3 viral cut",
+        studio: "launch-videos",
+        aspect: "4:3",
+        studioDir: launchVideosDir,
+        project: "alpha-demo",
+        mediaDir,
+      }, { runner, tools: { ffmpeg: "/usr/bin/ffmpeg", ffprobe: "/usr/bin/ffprobe" } });
+
+      expect(retroRes.aspect).toBe("4:3");
+      expect(retroRes.width).toBe(960);
+      expect(retroRes.height).toBe(720);
+      expect(calls.some(c => c.program.endsWith("remotion") && c.args.includes("MainRetro"))).toBe(true);
+
+      await expect(generateVideoAsset(w, "vid-prod", {
+        id: "sym-poster-cut",
+        description: "Reject symlink poster",
+        studio: "export",
+        exportPath: captionedFile,
+        posterPath: symPoster,
+        mediaDir,
+      }, { runner, tools: { ffmpeg: "/usr/bin/ffmpeg", ffprobe: "/usr/bin/ffprobe" } })).rejects.toThrow(/symlink/i);
     } finally {
       w.close();
       rmSync(dir, { recursive: true, force: true });

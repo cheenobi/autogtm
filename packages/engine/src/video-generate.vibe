@@ -16,7 +16,7 @@ module impl {
   import type { Workspace } from "./engine.vibe";
   import { decode, parse, requireThat, sha256Hex } from "./ledger.vibe";
   import { dataHome } from "./project.vibe";
-  import { id, label } from "./records.vibe";
+  import { id, label, text } from "./records.vibe";
 
   const execFileAsync = promisify(execFile);
 
@@ -24,6 +24,17 @@ module impl {
   export const TARGET_WIDTH = 720;
   export const TARGET_HEIGHT = 1280;
   export const TARGET_FPS = 30;
+  export const VIDEO_STUDIOS = ["cold-open", "hyperframes", "launch-videos", "export"] as const;
+  export const VIDEO_ASPECTS = ["9:16", "16:9", "4:3"] as const;
+  export type VideoStudio = (typeof VIDEO_STUDIOS)[number];
+  export type VideoAspect = (typeof VIDEO_ASPECTS)[number];
+
+  export const ASPECT_DIMENSIONS: Readonly<Record<VideoAspect, { width: number; height: number }>> = {
+    "9:16": { width: TARGET_WIDTH, height: TARGET_HEIGHT },
+    "16:9": { width: 1280, height: 720 },
+    "4:3": { width: 960, height: 720 },
+  };
+
   const MAX_SOURCE_BYTES = 512 * 1024 * 1024;
   const opt = S.optionalKey;
 
@@ -38,21 +49,29 @@ module impl {
     options: { cwd?: string; env?: Record<string, string>; timeoutMs?: number },
   ) => Promise<VideoExecResult>;
 
-  const safeSlug = S.NonEmptyString.check(S.isPattern(/^[a-z0-9][a-z0-9._-]{0,79}$/u));
+  const safeSlug = S.NonEmptyString.check(S.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/u));
   const safePath = S.NonEmptyString.check(S.isMaxLength(400), S.isPattern(/^[^\p{Cc}]+$/u));
+  const studioSchema = S.Literals([...VIDEO_STUDIOS]);
+  const aspectSchema = S.Literals([...VIDEO_ASPECTS]);
 
   const generateInputSchema = S.Struct({
     id,
     description: label,
-    studio: S.Literals(["cold-open", "hyperframes", "export"]),
+    studio: studioSchema,
+    aspect: opt(aspectSchema),
     studioDir: opt(safePath),
     episode: opt(safeSlug),
     variant: opt(S.Literals(["A", "B"])),
     project: opt(safePath),
+    composition: opt(safeSlug),
     exportPath: opt(safePath),
     render: opt(S.Boolean),
     mediaDir: opt(safePath),
     requireAudio: opt(S.Boolean),
+    firstReplyText: opt(text),
+    soundOffCaptionedPath: opt(safePath),
+    srtPath: opt(safePath),
+    posterPath: opt(safePath),
   });
 
   const probeStreamSchema = S.Struct({
@@ -74,7 +93,8 @@ module impl {
 
   const generationReceiptSchema = S.Struct({
     id,
-    studio: S.Literals(["cold-open", "hyperframes", "export"]),
+    studio: studioSchema,
+    aspect: opt(aspectSchema),
     sourceHash: sha256Hex,
     outputHash: sha256Hex,
     privatePath: safePath,
@@ -86,8 +106,25 @@ module impl {
     audioCodec: S.NullOr(S.NonEmptyString),
     preservedAudio: S.Boolean,
     ffmpegBin: S.NonEmptyString,
+    firstReplyText: opt(text),
+    soundOffCaptionedPath: opt(safePath),
+    srtPath: opt(safePath),
+    posterPath: opt(safePath),
+    armed: opt(S.Literal(false)),
+    autoSend: opt(S.Literal(false)),
+    sends: opt(S.Literal(0)),
     createdAt: S.Int,
   });
+
+  export function resolveAspectDimensions(aspect: VideoAspect = "9:16"): { width: number; height: number } {
+    return ASPECT_DIMENSIONS[aspect];
+  }
+
+  function defaultLaunchVideosComposition(aspect: VideoAspect): string {
+    if (aspect === "16:9") return "MainLandscape";
+    if (aspect === "4:3") return "MainRetro";
+    return "MainVertical";
+  }
 
   function safePathList(envPath: string | undefined): string[] {
     return (envPath ?? "").split(delimiter).filter(item => item && isAbsolute(item));
@@ -126,6 +163,7 @@ module impl {
       HOME: process.env.HOME ?? homedir(),
       TMPDIR: process.env.TMPDIR ?? cwd,
       HYPERFRAMES_NO_TELEMETRY: "1",
+      REMOTION_DISABLE_TELEMETRY: "1",
       DO_NOT_TRACK: "1",
       HYPERFRAMES_NO_UPDATE: "1",
     };
@@ -155,6 +193,20 @@ module impl {
 
   function validateNoTraversal(raw: string, message: string) {
     requireThat(!raw.split(/[\\/]/u).includes(".."), message);
+  }
+
+  function resolveOptionalBundlePath(raw: string | undefined, fieldName: string): string | undefined {
+    if (!raw) return undefined;
+    validateNoTraversal(raw, fieldName + " cannot contain parent traversal");
+    const resolved = resolve(expandHome(raw));
+    if (existsSync(resolved)) {
+      const stat = lstatSync(resolved);
+      requireThat(stat.isFile() && !stat.isSymbolicLink(),
+        fieldName + " must be a regular local file, never a symlink");
+      const canonical = join(realpathSync(dirname(resolved)), basename(resolved));
+      requireThat(realpathSync(resolved) === canonical, fieldName + " cannot be a symlink");
+    }
+    return resolved;
   }
 
   function readRegularFile(filePath: string, maxBytes: number): { bytes: Buffer; sha256: string } {
@@ -212,9 +264,11 @@ module impl {
     outputPath: string,
     includeAudio: boolean,
     videoBitrateKbps?: number,
+    aspect: VideoAspect = "9:16",
   ): string[] {
-    const vf = "scale=" + String(TARGET_WIDTH) + ":" + String(TARGET_HEIGHT) +
-      ":force_original_aspect_ratio=decrease,pad=" + String(TARGET_WIDTH) + ":" + String(TARGET_HEIGHT) +
+    const dims = resolveAspectDimensions(aspect);
+    const vf = "scale=" + String(dims.width) + ":" + String(dims.height) +
+      ":force_original_aspect_ratio=decrease,pad=" + String(dims.width) + ":" + String(dims.height) +
       ":(ow-iw)/2:(oh-ih)/2:black,fps=" + String(TARGET_FPS) + ",format=yuv420p";
     const videoQuality = videoBitrateKbps !== undefined
       ? ["-b:v", String(videoBitrateKbps) + "k", "-maxrate", String(videoBitrateKbps) + "k", "-bufsize", String(videoBitrateKbps * 2) + "k"]
@@ -292,6 +346,13 @@ module impl {
     requireThat(!tables.media.find(input.id) && !tables.creative.find(input.id),
       "Asset ID already exists in workspace; choose a new ID");
 
+    const aspect: VideoAspect = input.aspect ?? "9:16";
+    const dims = resolveAspectDimensions(aspect);
+    const soundOffCaptionedPath = resolveOptionalBundlePath(input.soundOffCaptionedPath, "soundOffCaptionedPath");
+    const srtPath = resolveOptionalBundlePath(input.srtPath, "srtPath");
+    const posterPath = resolveOptionalBundlePath(input.posterPath, "posterPath");
+    const firstReplyText = input.firstReplyText;
+
     const runner = deps.runner ?? defaultRunner;
     const tools = deps.tools ?? resolveFfmpegTools();
     const mediaDir = ensurePrivateMediaDir(input.mediaDir);
@@ -343,6 +404,40 @@ module impl {
         } else {
           sourceMp4 = projectDir;
         }
+      } else if (input.studio === "launch-videos") {
+        const studioDir = resolve(expandHome(input.studioDir ?? "~/Git/launch-videos"));
+        validateNoTraversal(input.studioDir ?? "", "Studio directory cannot contain parent traversal");
+        requireThat(input.project, "Provide project path (or exportPath) for Launch Videos Remotion studio");
+        validateNoTraversal(input.project, "Launch Videos project path cannot contain parent traversal");
+        const projectDir = isAbsolute(input.project) ? resolve(input.project) : resolve(studioDir, input.project);
+        if (input.render !== false) {
+          const studioBin = join(studioDir, "node_modules/.bin/remotion");
+          const projectBin = join(projectDir, "node_modules/.bin/remotion");
+          const remotionCli = existsSync(studioBin) ? studioBin : projectBin;
+          requireThat(existsSync(remotionCli), "Launch Videos Remotion CLI not found under " + studioDir);
+          const entryTs = join(projectDir, "src/index.ts");
+          const entryTsx = join(projectDir, "src/index.tsx");
+          const entryPoint = existsSync(entryTs) ? entryTs : entryTsx;
+          requireThat(existsSync(entryPoint), "Launch Videos Remotion entry not found under " + projectDir);
+          const composition = input.composition ?? defaultLaunchVideosComposition(aspect);
+          const renderedOut = join(stagingDir, "launch-videos-render.mp4");
+          await runner(remotionCli, [
+            "render",
+            entryPoint,
+            composition,
+            renderedOut,
+            "--overwrite",
+            "--codec=h264",
+          ], {
+            cwd: projectDir,
+            env: cleanEnv(projectDir),
+            timeoutMs: 600_000,
+          });
+          studioInvoked = true;
+          sourceMp4 = renderedOut;
+        } else {
+          sourceMp4 = projectDir;
+        }
       } else {
         throw new Error("Provide exportPath when studio is 'export'");
       }
@@ -356,7 +451,7 @@ module impl {
         "Source video has no audio track; audio preservation is required (pass requireAudio: false only for intentionally silent cuts)");
 
       const transcoded = join(stagingDir, "transcoded.mp4");
-      const firstArgs = buildTranscodeArgs(sourceMp4, transcoded, sourceInfo.hasAudio);
+      const firstArgs = buildTranscodeArgs(sourceMp4, transcoded, sourceInfo.hasAudio, undefined, aspect);
       await runner(tools.ffmpeg, firstArgs, { cwd: stagingDir, env: cleanEnv(stagingDir), timeoutMs: 180_000 });
 
       let finalCandidate = transcoded;
@@ -369,7 +464,7 @@ module impl {
         const audioBits = sourceInfo.hasAudio ? 128_000 : 0;
         const targetKbps = Math.max(250, Math.floor(((MAX_VIDEO_BYTES * 0.9 * 8) / duration - audioBits) / 1000));
         const capped = join(stagingDir, "transcoded-capped.mp4");
-        const secondArgs = buildTranscodeArgs(sourceMp4, capped, sourceInfo.hasAudio, targetKbps);
+        const secondArgs = buildTranscodeArgs(sourceMp4, capped, sourceInfo.hasAudio, targetKbps, aspect);
         await runner(tools.ffmpeg, secondArgs, { cwd: stagingDir, env: cleanEnv(stagingDir), timeoutMs: 180_000 });
         finalCandidate = capped;
         candidateStat = lstatSync(finalCandidate);
@@ -379,9 +474,9 @@ module impl {
         "Transcoded video exceeds the 15.5 MiB upload ceiling (" + String(candidateStat.size) + " bytes)");
 
       const outInfo = await probeVideo(tools.ffprobe, finalCandidate, runner, stagingDir);
-      requireThat(outInfo.videoCodec === "h264" && outInfo.width === TARGET_WIDTH && outInfo.height === TARGET_HEIGHT &&
+      requireThat(outInfo.videoCodec === "h264" && outInfo.width === dims.width && outInfo.height === dims.height &&
         outInfo.fps >= 29.5 && outInfo.fps <= 30.5,
-      "Transcoded video must be 720x1280 30fps H.264");
+      "Transcoded video must be " + String(dims.width) + "x" + String(dims.height) + " 30fps H.264");
       if (sourceInfo.hasAudio) {
         requireThat(outInfo.hasAudio && outInfo.audioCodec === "aac",
           "Audio preservation check failed: transcoded video lost AAC audio stream");
@@ -390,28 +485,43 @@ module impl {
       const transcodedRead = readRegularFile(finalCandidate, MAX_VIDEO_BYTES);
       const privatePath = copyRegularPrivateFile(finalCandidate, mediaDir, input.id, transcodedRead.sha256);
 
+      const receiptPayload = {
+        id: input.id,
+        studio: input.studio,
+        aspect,
+        sourceHash: sourceRead.sha256,
+        outputHash: transcodedRead.sha256,
+        privatePath,
+        bytes: transcodedRead.bytes.length,
+        width: outInfo.width,
+        height: outInfo.height,
+        fps: Math.round(outInfo.fps * 100) / 100,
+        videoCodec: outInfo.videoCodec,
+        audioCodec: outInfo.audioCodec,
+        preservedAudio: sourceInfo.hasAudio && outInfo.hasAudio,
+        ffmpegBin: tools.ffmpeg,
+        ...(firstReplyText !== undefined ? { firstReplyText } : {}),
+        ...(soundOffCaptionedPath !== undefined ? { soundOffCaptionedPath } : {}),
+        ...(srtPath !== undefined ? { srtPath } : {}),
+        ...(posterPath !== undefined ? { posterPath } : {}),
+        armed: false as const,
+        autoSend: false as const,
+        sends: 0 as const,
+        createdAt: workspace.now(),
+      };
+
       const asset = registerAsset(workspace, productId, {
         id: input.id,
         description: input.description,
         path: privatePath,
       }, registeredDigest => {
         requireThat(registeredDigest === transcodedRead.sha256, "Registered asset digest mismatch");
-        workspace.store.collection(productId, "video-generation", generationReceiptSchema).put(input.id, {
-          id: input.id,
-          studio: input.studio,
-          sourceHash: sourceRead.sha256,
-          outputHash: transcodedRead.sha256,
-          privatePath,
-          bytes: transcodedRead.bytes.length,
-          width: outInfo.width,
-          height: outInfo.height,
-          fps: Math.round(outInfo.fps * 100) / 100,
-          videoCodec: outInfo.videoCodec,
-          audioCodec: outInfo.audioCodec,
-          preservedAudio: sourceInfo.hasAudio && outInfo.hasAudio,
-          ffmpegBin: tools.ffmpeg,
-          createdAt: workspace.now(),
-        }, workspace.now(), "video generated and registered for 3-stage asset-review");
+        workspace.store.collection(productId, "video-generation", generationReceiptSchema).put(
+          input.id,
+          receiptPayload,
+          workspace.now(),
+          "video generated and registered for 3-stage asset-review",
+        );
       });
 
       const creative = tables.creative.get(input.id);
@@ -420,6 +530,7 @@ module impl {
         creativeStage: creative.stage,
         nextReviewSteps: ["VideoScript", "VideoVoiceRender", "VideoQa"] as const,
         studio: input.studio,
+        aspect,
         studioInvoked,
         privatePath,
         isSymlink: lstatSync(privatePath).isSymbolicLink(),
@@ -433,6 +544,13 @@ module impl {
         preservedAudio: sourceInfo.hasAudio && outInfo.hasAudio,
         sourceSha256: sourceRead.sha256,
         sha256: transcodedRead.sha256,
+        firstReplyText: firstReplyText ?? null,
+        soundOffCaptionedPath: soundOffCaptionedPath ?? null,
+        srtPath: srtPath ?? null,
+        posterPath: posterPath ?? null,
+        armed: false as const,
+        autoSend: false as const,
+        sends: 0 as const,
       };
     } finally {
       rmSync(stagingDir, { recursive: true, force: true });
@@ -441,13 +559,19 @@ module impl {
 }
 
 export {
+  ASPECT_DIMENSIONS,
   buildTranscodeArgs,
   generateVideoAsset,
   MAX_VIDEO_BYTES,
+  resolveAspectDimensions,
   resolveFfmpegTools,
   TARGET_FPS,
   TARGET_HEIGHT,
   TARGET_WIDTH,
+  VIDEO_ASPECTS,
+  VIDEO_STUDIOS,
+  type VideoAspect,
   type VideoExecResult,
   type VideoExecRunner,
+  type VideoStudio,
 } from impl;

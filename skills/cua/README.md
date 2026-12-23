@@ -46,6 +46,10 @@ Every skill in this directory enforces all 6 hard `CuaSafetyGates`:
 | iMessage / Messages (Extended Messaging) | `skills/cua/imessage.md` | `mac-app` | 2 | 5 |
 | Freefall Open-Source CUA (Extended Operator) | `skills/cua/freefall.md` | `mac-app` | 3 | 10 |
 
+## Astra Viral Video Studio (`skills/cua/astra-viral-studio.md`)
+
+Zero-SaaS viral production and Post Desk staging playbook codifying the `weights.sol` loop: live cultural trigger within 72h → 0–3s comedic cold open → local HyperFrames / `launch-videos` Remotion + `ffmpeg` + `Qwen3-TTS`/`Kokoro`/`Pocket` + `whisper.cpp` captions → frame-by-frame visual QA → Post Desk Main Post + First Reply split → loopback CUA staging (`agent-browser` / `chrome-devtools-mcp` / `freefall`) stopping strictly before `Post`/`Reply` → T+24h/72h analytics + `bounced_60s_reason` feedback loop.
+
 ## Master Agent-CUA Loop (`skills/cua/AUTOGTM_AGENT_SKILL.md`)
 
 For **Skydive, Antigravity, Claude, and Codex** agents operating headlessly over MCP (`pnpm -s gtm --db ~/.autogtm/simulation.sqlite mcp`):

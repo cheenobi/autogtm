@@ -947,3 +947,236 @@ it("renders 3-column Clean HQ across channels, messaging, People, Accounts, and 
   await page.getByRole("button", { name: "Audit", exact: true }).click();
   await expect.element(page.getByText("SIMULATION — 0 LIVE SENDS")).toBeVisible();
 });
+
+// spec/app/index.md, "Story: Browse the workspace"
+it("renders Post Desk (Viral Cuts) inside Campaigns with MP4 preview, Sound-Off Captions toggle, Main Post + First Reply copy, and SHA-256 Approve/Skip", async () => {
+  const fixtures = makeCleanHqFixtures();
+  const cutFingerprintA = "d".repeat(64);
+  const cutFingerprintB = "e".repeat(64);
+  const calls: string[] = [];
+
+  const alphaBase = fixtures.details["alpha-phone"];
+  if (!alphaBase || !alphaBase.gojiberry) throw new Error("Missing alpha-phone fixture");
+
+  let alphaDetail: ProductDetail = {
+    ...alphaBase,
+    assets: [
+      {
+        id: "alpha-pin-brick-16x9",
+        productId: "alpha-phone",
+        digest: "f".repeat(64),
+        format: "video/mp4",
+        description: "Your $700 AI Pin Just Got Bricked",
+        created: 1798782982000,
+        stage: "VideoQa",
+        safetyLintPass: true,
+        qaApproved: true,
+        qaApprovedAt: 1798782982000,
+        showsPerson: false,
+        release: null,
+        lintEvidence: "Passed claims.md check",
+        qaEvidence: "Frame-by-frame QA passed",
+        evidence: null,
+        updated: 1798782982000,
+        streamAvailable: true,
+        fileBytes: 4_200_000,
+        streamUrl: "/api/console/products/alpha-phone/assets/alpha-pin-brick-16x9/stream",
+        gates: [],
+        linkedDraftIds: ["cut-alpha-pin"],
+        studio: "launch-videos",
+        aspect: "16:9",
+        firstReplyText:
+          "mit licensed signed apk for stock android 10+ (github releases, no play store needed)\n\nsource + apk: github.com/AlphaPhone/alpha",
+        soundOffCaptionedPath: "/tmp/alpha-pin-captioned.mp4",
+        srtPath: "/tmp/alpha-pin.srt",
+        posterPath: "/tmp/alpha-pin-poster.png",
+      },
+    ],
+    gojiberry: {
+      ...alphaBase.gojiberry,
+      contentQueue: [
+        {
+          id: "cut-alpha-pin",
+          persona: "astro-video",
+          channel: "x",
+          title: "Your $700 AI Pin Just Got Bricked [IR CLEAR]",
+          body: "people really spent $700 on an ai lapel pin that turned into a paperweight\n\nwe made a free open source android launcher for the phone you already have\n\nalphaphone.dev",
+          aiDisclosed: true,
+          complianceChecked: true,
+          status: "pending_approval",
+          contentFingerprint: cutFingerprintA,
+          reviewer: null,
+          reviewedAt: null,
+          createdAt: 1798782982000,
+        },
+        {
+          id: "cut-alpha-reddit-proof",
+          persona: "astro-video",
+          channel: "reddit",
+          title: "Offline Gemma 4 E2B Chat Proof Clip",
+          body: "Raw airplane-mode Android 10+ capture showing offline chat and approval cards.\n\nFirst reply:\nHonest note: local actions are tracked in issue #3134; chat runs offline on Gemma 4 E2B.",
+          aiDisclosed: false,
+          complianceChecked: true,
+          status: "pending_approval",
+          contentFingerprint: cutFingerprintB,
+          reviewer: null,
+          reviewedAt: null,
+          createdAt: 1798782981000,
+        },
+      ],
+      approvalQueue: [
+        ...alphaBase.gojiberry.approvalQueue,
+        {
+          id: "cut-alpha-pin",
+          kind: "content_item",
+          title: "Your $700 AI Pin Just Got Bricked [IR CLEAR]",
+          channel: "x",
+          target: "astro-video",
+          preview: "people really spent $700 on an ai lapel pin that turned into a paperweight",
+          body: "people really spent $700 on an ai lapel pin that turned into a paperweight\n\nwe made a free open source android launcher for the phone you already have\n\nalphaphone.dev",
+          status: "pending",
+          rawStatus: "pending_approval",
+          fingerprint: cutFingerprintA,
+          createdAt: 1798782982000,
+          autoSend: false,
+        },
+        {
+          id: "cut-alpha-reddit-proof",
+          kind: "content_item",
+          title: "Offline Gemma 4 E2B Chat Proof Clip",
+          channel: "reddit",
+          target: "astro-video",
+          preview: "Raw airplane-mode Android 10+ capture showing offline chat and approval cards.",
+          body: "Raw airplane-mode Android 10+ capture showing offline chat and approval cards.\n\nFirst reply:\nHonest note: local actions are tracked in issue #3134; chat runs offline on Gemma 4 E2B.",
+          status: "pending",
+          rawStatus: "pending_approval",
+          fingerprint: cutFingerprintB,
+          createdAt: 1798782981000,
+          autoSend: false,
+        },
+      ],
+    },
+  };
+
+  const noopMutation = (productId: string): Promise<ConsoleMutationResponse> =>
+    Promise.resolve({
+      ok: true,
+      action: "noop",
+      productId,
+      detail: alphaDetail,
+      portfolio: fixtures.bootstrap.portfolio,
+      lockdown: null,
+    });
+
+  const client: ConsoleClient = {
+    loadBootstrap: () => Promise.resolve(fixtures.bootstrap),
+    loadProduct: () => Promise.resolve(alphaDetail),
+    loadConnections: () => Promise.resolve({ connections: fixtures.bootstrap.connections, suppressions: [] }),
+    approveDraft: (p) => noopMutation(p),
+    rejectDraft: (p) => noopMutation(p),
+    pauseProduct: (p) => noopMutation(p),
+    resumeProduct: (p) => noopMutation(p),
+    lockdownWorkspace: () => noopMutation("alpha-phone"),
+    unlockWorkspace: () => noopMutation("alpha-phone"),
+    approveMetaTriage: () => Promise.reject(new Error("unused")),
+    dismissMetaTriage: () => Promise.reject(new Error("unused")),
+    generateMetaHandoffLink: () => Promise.reject(new Error("unused")),
+    approveGojiberryItem: (productId, kind, itemId, fingerprint, reviewer) => {
+      calls.push(`approve:${productId}:${kind}:${itemId}:${fingerprint}:${reviewer}`);
+      if (!alphaDetail.gojiberry) throw new Error("Missing gojiberry");
+      alphaDetail = {
+        ...alphaDetail,
+        gojiberry: {
+          ...alphaDetail.gojiberry,
+          approvalQueue: alphaDetail.gojiberry.approvalQueue.map((item) =>
+            item.id === itemId ? { ...item, status: "approved" } : item,
+          ),
+          contentQueue: alphaDetail.gojiberry.contentQueue.map((item) =>
+            item.id === itemId ? { ...item, status: "approved" } : item,
+          ),
+        },
+      };
+      return Promise.resolve({
+        ok: true,
+        action: "gojiberry-approve",
+        productId,
+        detail: alphaDetail,
+        portfolio: fixtures.bootstrap.portfolio,
+        lockdown: null,
+      });
+    },
+    skipGojiberryItem: (productId, kind, itemId, fingerprint, reviewer) => {
+      calls.push(`skip:${productId}:${kind}:${itemId}:${fingerprint}:${reviewer}`);
+      if (!alphaDetail.gojiberry) throw new Error("Missing gojiberry");
+      alphaDetail = {
+        ...alphaDetail,
+        gojiberry: {
+          ...alphaDetail.gojiberry,
+          approvalQueue: alphaDetail.gojiberry.approvalQueue.map((item) =>
+            item.id === itemId ? { ...item, status: "skipped" } : item,
+          ),
+          contentQueue: alphaDetail.gojiberry.contentQueue.map((item) =>
+            item.id === itemId ? { ...item, status: "skipped" } : item,
+          ),
+        },
+      };
+      return Promise.resolve({
+        ok: true,
+        action: "gojiberry-skip",
+        productId,
+        detail: alphaDetail,
+        portfolio: fixtures.bootstrap.portfolio,
+        lockdown: null,
+      });
+    },
+  };
+
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  mounted.push({ container, root });
+  root.render(
+    <OperatorConsole
+      initialBootstrap={fixtures.bootstrap}
+      initialProduct={alphaDetail}
+      defaultView="hq"
+      client={client}
+    />,
+  );
+
+  await page.getByRole("button", { name: /^Campaigns\b/u }).click();
+  await expect.element(page.getByRole("heading", { name: "Post Desk (Viral Cuts)" })).toBeVisible();
+  await expect.element(page.getByText("Remotion (launch-videos)", { exact: false })).toBeVisible();
+  await expect.element(page.getByText("16:9", { exact: false }).first()).toBeVisible();
+
+  const videoEl = container.querySelector("video");
+  expect(videoEl).not.toBeNull();
+  expect(videoEl?.getAttribute("src")).toBe("/api/console/products/alpha-phone/assets/alpha-pin-brick-16x9/stream");
+  expect(videoEl?.muted).toBe(false);
+
+  const captionsToggle = page.getByRole("button", { name: /Sound-Off Captions:/u });
+  await captionsToggle.click();
+  await expect.element(page.getByRole("button", { name: "Sound-Off Captions: On" })).toBeVisible();
+  expect(container.querySelector("video")?.muted).toBe(true);
+  await expect.element(page.getByText("alpha-pin.srt", { exact: false })).toBeVisible();
+
+  await expect.element(page.getByText(/people really spent \$700 on an ai lapel pin/u).first()).toBeVisible();
+  await expect.element(page.getByText(/mit licensed signed apk for stock android 10\+/u)).toBeVisible();
+
+  await page.getByRole("button", { name: "Copy Main Post" }).click();
+  await expect.element(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  await page.getByRole("button", { name: "Copy First Reply" }).click();
+  await expect.element(page.getByRole("button", { name: "Copied" })).toBeVisible();
+
+  expect(document.body.textContent).not.toContain("DISARMED · 0 LIVE SENDS");
+  expect(document.body.textContent).not.toContain("copySha256");
+  expect(document.body.textContent).not.toContain(cutFingerprintA);
+  expect(document.body.textContent).not.toContain("[IR CLEAR]");
+
+  await page.getByRole("button", { name: "Approve Cut" }).click();
+  expect(calls.some((entry) => entry.includes(`approve:alpha-phone:content_item:cut-alpha-pin:${cutFingerprintA}`))).toBe(true);
+
+  await page.getByRole("tab", { name: /Offline Gemma 4 E2B Chat Proof Clip/u }).click();
+  await expect.element(page.getByText(/local actions are tracked in issue #3134/u)).toBeVisible();
+  await page.getByRole("button", { name: "Skip Cut" }).click();
+  expect(calls.some((entry) => entry.includes(`skip:alpha-phone:content_item:cut-alpha-reddit-proof:${cutFingerprintB}`))).toBe(true);
+});

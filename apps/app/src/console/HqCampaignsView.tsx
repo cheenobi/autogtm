@@ -1,9 +1,13 @@
 import { useState } from "react";
 import {
+  type CreativeAsset,
+  type GojiberryApprovalItem,
+  type GojiberrySnapshot,
   type GojiberryVariantMetric,
   type GojiberryWowTracker,
   type HqPlaybooksSnapshot,
-} from "./gojiberry-types.ts";
+} from "./types.ts";
+import { HqPostDeskSection } from "./HqPostDeskSection.tsx";
 import { formatProjectLabel } from "./hq-helpers.ts";
 
 export interface HqCampaignsViewProps {
@@ -11,6 +15,11 @@ export interface HqCampaignsViewProps {
   playbooks: HqPlaybooksSnapshot;
   variantMetrics: GojiberryVariantMetric[];
   wow: GojiberryWowTracker | null;
+  assets?: readonly CreativeAsset[];
+  snapshot?: GojiberrySnapshot;
+  busyKey?: string | null;
+  onApproveItem?: (item: GojiberryApprovalItem) => void;
+  onSkipItem?: (item: GojiberryApprovalItem) => void;
 }
 
 function StatusDot({ status }: { status: string }) {
@@ -28,6 +37,11 @@ export function HqCampaignsView({
   playbooks,
   variantMetrics,
   wow,
+  assets = [],
+  snapshot,
+  busyKey = null,
+  onApproveItem,
+  onSkipItem,
 }: HqCampaignsViewProps) {
   const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(null);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
@@ -113,6 +127,16 @@ export function HqCampaignsView({
                 ))}
               </ul>
             </div>
+          ) : null}
+
+          {snapshot ? (
+            <HqPostDeskSection
+              assets={assets}
+              snapshot={snapshot}
+              busyKey={busyKey}
+              onApproveItem={onApproveItem}
+              onSkipItem={onSkipItem}
+            />
           ) : null}
 
           {variantMetrics.length > 0 ? (

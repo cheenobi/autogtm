@@ -135,6 +135,12 @@ export interface CreativeAsset {
   streamUrl: string;
   gates: AssetGate[];
   linkedDraftIds: string[];
+  studio?: string | null;
+  aspect?: string | null;
+  firstReplyText?: string | null;
+  soundOffCaptionedPath?: string | null;
+  srtPath?: string | null;
+  posterPath?: string | null;
 }
 
 export interface DraftPacket {

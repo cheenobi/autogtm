@@ -318,6 +318,12 @@ function decodeAssets(raw: unknown): CreativeAsset[] {
       streamUrl: str(item.streamUrl),
       gates,
       linkedDraftIds: strList(item.linkedDraftIds),
+      studio: optStr(item.studio),
+      aspect: optStr(item.aspect),
+      firstReplyText: optStr(item.firstReplyText),
+      soundOffCaptionedPath: optStr(item.soundOffCaptionedPath),
+      srtPath: optStr(item.srtPath),
+      posterPath: optStr(item.posterPath),
     });
   }
   return assets;

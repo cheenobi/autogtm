@@ -3,6 +3,7 @@ import {
   type AccountRosterEntry,
   type ConsoleBootstrap,
   type ConsoleClient,
+  type CreativeAsset,
   type DomainAuditItem,
   type GojiberryApprovalItem,
   type GojiberrySnapshot,
@@ -103,6 +104,7 @@ function CleanHqMainContent({
   projectId,
   messages,
   accounts,
+  assets,
   snapshot,
   resolvedPlaybooks,
   domains,
@@ -123,6 +125,7 @@ function CleanHqMainContent({
   projectId: string;
   messages: ReturnType<typeof buildInboxMessages>;
   accounts: AccountRosterEntry[];
+  assets: readonly CreativeAsset[];
   snapshot: GojiberrySnapshot;
   resolvedPlaybooks: HqPlaybooksSnapshot;
   domains: DomainAuditItem[] | null;
@@ -180,6 +183,11 @@ function CleanHqMainContent({
         playbooks={resolvedPlaybooks}
         variantMetrics={snapshot.variantMetrics}
         wow={snapshot.wow}
+        assets={assets}
+        snapshot={snapshot}
+        busyKey={busyKey}
+        onApproveItem={onApproveGojiberryItem}
+        onSkipItem={onSkipGojiberryItem}
       />
     );
   }
@@ -416,6 +424,7 @@ export function CleanHqConsole({
           projectId={projectId}
           messages={messages}
           accounts={accounts}
+          assets={detail?.assets ?? []}
           snapshot={snapshot}
           resolvedPlaybooks={resolvedPlaybooks}
           domains={domains}
