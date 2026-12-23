@@ -158,8 +158,8 @@ export function HqPostDeskSection({
                     aria-label="Sound-off captions preview"
                     className="space-y-1 border-t border-border bg-foreground px-4 py-2.5 text-center text-background"
                   >
-                    {activeCut.captionPreviewLines.map((line) => (
-                      <p key={line} className="text-xs font-medium leading-snug">
+                    {activeCut.captionPreviewLines.map((line, idx) => (
+                      <p key={`${String(idx)}:${line}`} className="text-xs font-medium leading-snug">
                         {line}
                       </p>
                     ))}

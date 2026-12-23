@@ -72,7 +72,7 @@ services:
     ports:
       - "127.0.0.1:${SEARXNG_PORT:-8888}:8080"
     volumes:
-      - ${SEARXNG_CONFIG_DIR:-./infra/searxng}:/etc/searxng:rw
+      - ${SEARXNG_CONFIG_DIR:-searxng-config}:/etc/searxng:rw
     environment:
       SEARXNG_BASE_URL: "http://127.0.0.1:${SEARXNG_PORT:-8888}/"
       SEARXNG_SECRET: "${SEARXNG_SECRET:-}"
@@ -189,6 +189,7 @@ services:
       - no-new-privileges:true
 
 volumes:
+  searxng-config:
   changedetection-data:
   postiz-postgres-data:
   postiz-redis-data:

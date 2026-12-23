@@ -199,8 +199,8 @@ module impl {
     if (!raw) return undefined;
     validateNoTraversal(raw, fieldName + " cannot contain parent traversal");
     const resolved = resolve(expandHome(raw));
-    if (existsSync(resolved)) {
-      const stat = lstatSync(resolved);
+    const stat = lstatSync(resolved, { throwIfNoEntry: false });
+    if (stat) {
       requireThat(stat.isFile() && !stat.isSymbolicLink(),
         fieldName + " must be a regular local file, never a symlink");
       const canonical = join(realpathSync(dirname(resolved)), basename(resolved));

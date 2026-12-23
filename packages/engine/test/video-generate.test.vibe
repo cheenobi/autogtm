@@ -334,10 +334,12 @@ module t {
     const srtFile = join(dir, "alpha-demo.srt");
     const posterFile = join(dir, "alpha-demo-poster.png");
     const symPoster = join(dir, "poster-link.png");
+    const danglingSrt = join(dir, "dangling.srt");
     writeFileSync(captionedFile, fakeMp4(512));
     writeFileSync(srtFile, "1\n00:00:00,000 --> 00:00:02,000\nyou already own a phone\n");
     writeFileSync(posterFile, Buffer.from("png-placeholder"));
     symlinkSync(posterFile, symPoster);
+    symlinkSync(join(dir, "missing-subtitles.srt"), danglingSrt);
 
     expect(resolveAspectDimensions("9:16")).toEqual({ width: 720, height: 1280 });
     expect(resolveAspectDimensions("16:9")).toEqual({ width: 1280, height: 720 });
@@ -430,6 +432,15 @@ module t {
         studio: "export",
         exportPath: captionedFile,
         posterPath: symPoster,
+        mediaDir,
+      }, { runner, tools: { ffmpeg: "/usr/bin/ffmpeg", ffprobe: "/usr/bin/ffprobe" } })).rejects.toThrow(/symlink/i);
+
+      await expect(generateVideoAsset(w, "vid-prod", {
+        id: "dangling-srt-cut",
+        description: "Reject dangling symlink srt",
+        studio: "export",
+        exportPath: captionedFile,
+        srtPath: danglingSrt,
         mediaDir,
       }, { runner, tools: { ffmpeg: "/usr/bin/ffmpeg", ffprobe: "/usr/bin/ffprobe" } })).rejects.toThrow(/symlink/i);
     } finally {
