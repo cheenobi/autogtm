@@ -3048,6 +3048,22 @@ Check lawBuyerQueueNoRepeatPilot(unresolved of boolean, held of boolean, conflic
     implies not(unresolved or held or conflict or draft or approved or confirmed or cancelled).
 ```
 
+### Say only what a domain check read
+
+A lookup that times out or fails is not an empty answer. A domain gets a grade only when its mail, SPF and
+DMARC records were all read, and one failed read means no grade and no advice. An SPF record that redirects
+takes its ending from the other domain's record, and nothing is added after a redirect. A subdomain without
+its own DMARC record inherits its parent's. A domain that accepts mail does not prove that a mailbox exists.
+
+```rules
+Check domainGraded(mailRead of boolean, spfRead of boolean, dmarcRead of boolean) when mailRead and spfRead and dmarcRead.
+Check spfAdvice(read of boolean, redirected of boolean, open of boolean) when read and not(redirected) and open.
+Check mailboxProven(domainAccepts of boolean, confirmed of boolean) when domainAccepts and confirmed.
+Check lawFailedLookupHasNoGrade(spfRead of boolean, dmarcRead of boolean) when not(domainGraded(false, spfRead, dmarcRead)).
+Check lawRedirectIsNeverRewritten(read of boolean, open of boolean) when not(spfAdvice(read, true, open)).
+Check lawDomainProvesNoMailbox(domainAccepts of boolean) when not(mailboxProven(domainAccepts, false)).
+```
+
 ## Story: Lease a healthy account
 
 > As an operator, I want every session to run on one healthy device
@@ -3095,6 +3111,17 @@ Value gmailWarmupDayValues equals Set(0, 1, 3, 4, 7, 8, 14, 15, 30).
 Value gmailDayAValues equals gmailWarmupDayValues.
 Value gmailDayBValues equals gmailWarmupDayValues.
 Value maxCapOverrideValues equals Set(-1, 0, 3, 10, 50, 80).
+```
+
+### Keep account profiles without their secrets
+
+For each project, record which browser profile, sender and channel an account uses, who looks after it and
+whether it is signed in. A login is named only by its password manager item. Refuse any field that looks like a
+password, a key, a code or a recovery phrase, and never repeat it.
+
+```rules
+Check accountProfileKept(reference of boolean, secret of boolean) when reference and not(secret).
+Check lawProfileHoldsNoSecret(reference of boolean) when not(accountProfileKept(reference, true)).
 ```
 
 ### A phone step needs the device online, unleased, safe, under its warm-up cap and free of takeover, lockdown and STOP
@@ -7086,17 +7113,57 @@ Check lawProspectGuards(room of boolean, eligible of boolean) when
 ### Warm up a public profile without holding email
 
 Following, connecting, liking and one public comment are optional and never delay an email. They need a
-reviewed adult business contact whose fit is current and who has a public source, on a consent, business,
-introduction or research basis. A person receives at most one such touch a day. STOP, suppression, open
-conversations, pending mail and the daily caps still apply. A direct message needs consent.
+reviewed adult business contact whose fit is current and who has a public source. A follow, connection or
+like can rest on a consent, business, introduction or research basis. A public comment or a direct message
+needs consent. A person receives at most one such touch a day. STOP, suppression, open conversations,
+pending mail and the daily caps still apply.
 
 ```rules
-Check prospectWarmup(adult of boolean, publicSource of boolean, basis of string, stopped of boolean, touchedToday of boolean) when
+Check prospectWarmup(adult of boolean, publicSource of boolean, basis of string, comment of boolean, stopped of boolean, touchedToday of boolean) when
   adult and publicSource and not(stopped) and not(touchedToday) and
-    (basis is "consent" or basis is "business" or basis is "intro" or basis is "research").
-Check lawProspectWarmupLimits(adult of boolean, publicSource of boolean, basis of string) when
-  not(prospectWarmup(adult, publicSource, basis, true, false)) and not(prospectWarmup(adult, publicSource, basis, false, true)) and
-    not(prospectWarmup(false, publicSource, basis, false, false)) and not(prospectWarmup(adult, false, basis, false, false)).
+    (basis is "consent" or (not(comment) and (basis is "business" or basis is "intro" or basis is "research"))).
+Check lawProspectWarmupLimits(adult of boolean, publicSource of boolean, basis of string, comment of boolean) when
+  not(prospectWarmup(adult, publicSource, basis, comment, true, false)) and not(prospectWarmup(adult, publicSource, basis, comment, false, true)) and
+    not(prospectWarmup(false, publicSource, basis, comment, false, false)) and not(prospectWarmup(adult, false, basis, comment, false, false)).
+Check lawProspectCommentNeedsConsent(basis of string) when
+  prospectWarmup(true, true, basis, true, false, false) implies basis is "consent".
+```
+
+### Find an address and never write to a guess
+
+`enrich` looks for one person's work address in the project's own records, then in each connected provider in
+order. When none has it, the address follows the pattern shared by every checked address at that domain, from
+at least two of them. That is a guess, and no draft or send can use it until a verifier accepts it or a person
+confirms it from a page. A rejected address stays closed. A paid lookup needs a named reviewer and room in the
+credit budget. Titles, time zones, phone numbers and fit stay unknown unless a source gives them. When no
+provider is connected, say which to connect and what to search by hand.
+
+```rules
+Check emailConvention(matching of integer, checked of integer) when matching is at least 2 and matching is checked.
+Check routeSendable(status of string) when not(status is "guess" or status is "rejected").
+Check lookupReady(connected of boolean, paid of boolean, reviewed of boolean, room of boolean) when
+  connected and (not(paid) or (reviewed and room)).
+Check lawOneAddressShowsNoPattern(checked of integer) when not(emailConvention(1, checked)).
+Check lawGuessIsNeverSent(status of string) when status is "guess" implies not(routeSendable(status)).
+Check lawPaidLookupIsReviewed(connected of boolean, room of boolean) when not(lookupReady(connected, true, false, room)).
+```
+
+### Rank titles by who can decide
+
+Assistants, coordinators, business partners and product owners are not decision makers, whatever else their
+title says. In a small company the owner, founder or chief executive comes first. When the size is unknown or
+large, they never rank below a director. A role named in the approved segment moves ahead of other titles at
+its level.
+
+```rules
+Compute titleRank(level of string, small of boolean, wanted of boolean) returning integer using
+  (if (level is "owner") (if (small) 100 else 86) else if (level is "executive") (if (small) 95 else 88)
+    else if (level is "vp") 90 else if (level is "director") 80 else if (level is "manager") 60
+    else if (level is "staff") 25 else 0) plus (if (wanted and not(level is "support")) 15 else 0).
+Check lawOwnerAboveDirector(small of boolean, wanted of boolean) when
+  titleRank("owner", small, wanted) is greater than titleRank("director", small, wanted) and
+    titleRank("executive", small, wanted) is greater than titleRank("director", small, wanted).
+Check lawSupportNeverDecides(small of boolean, wanted of boolean) when titleRank("support", small, wanted) is 0.
 ```
 
 ### Give every person and company a stage
@@ -7150,14 +7217,19 @@ Check lawProspectNoPartialInbox(workspaceMatches of boolean, accountMatches of b
 
 ### Share progress without delegating dispatch
 
-The local prospecting MCP session is pinned to one product. Live and simulation sessions read
-progress and change local reviews. No session can send, approve an outgoing message, spend, lift a
-hold or grant permission. Share only a redacted checkpoint through the
-project's private Git repository. A second ledger can observe a non-conflicting sequence for
-the same product and mode. Receiving a checkpoint never grants permission to send.
+One local agent server covers a live or a simulated ledger. It lists every project, or is pinned to one
+product and cannot name another. It reads progress, changes local reviews and records what a person says they
+did on a site, with evidence. It has no tool that sends, approves an outgoing message, spends, lifts a hold,
+grants permission or changes a credential. A practice run is offered only on a simulated ledger. Share only a
+redacted checkpoint through the project's private Git repository. The checkpoint carries stops as keyed
+digests, or says how many it left out. A second ledger can observe a non-conflicting sequence for the same
+product and mode. Receiving a checkpoint never grants permission to send.
 
 ```rules
 Check prospectTool(reading of boolean, reviewing of boolean, acting of boolean) when (reading or reviewing) and not(acting).
+Check prospectToolOffered(simulated of boolean, practice of boolean) when simulated or not(practice).
+Check prospectProjectVisible(pinned of boolean, selected of boolean) when not(pinned) or selected.
+Check lawPracticeNeedsASimulatedLedger(practice of boolean) when prospectToolOffered(false, practice) implies not(practice).
 Check prospectSyncNext(sameProject of boolean, sameMode of boolean, baseCurrent of boolean, sequential of boolean, conflict of boolean) when
   sameProject and sameMode and baseCurrent and sequential and not(conflict).
 Check lawProspectScope(reading of boolean, reviewing of boolean, baseCurrent of boolean, sequential of boolean) when

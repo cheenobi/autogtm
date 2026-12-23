@@ -1,0 +1,118 @@
+// spec/engine/index.md, "Story: Qualify contacts"
+// spec/engine/index.md, "Say only what a domain check read"
+module t {
+  import { expect, test } from "vitest";
+  import { checkDomainDeliverability, verifyEmail, verifyEmailsCommand, type DnsMxRecord, type DnsResolver } from "../src/deliverability.vibe";
+
+  type Records = { mx?: Record<string, DnsMxRecord[]>; txt?: Record<string, string[][]>; address?: Record<string, string[]>; failing?: string[] };
+
+  function resolverFor({ mx = {}, txt = {}, address = {}, failing = [] }: Records): DnsResolver {
+    const answer = <T>(kind: string, name: string, found: T[] | undefined) => failing.includes(kind + " " + name)
+      ? Promise.reject(Object.assign(new Error("queryMx ETIMEOUT"), { code: "ETIMEOUT" })) : Promise.resolve(found ?? []);
+    return {
+      resolveMx: name => answer("mx", name, mx[name]),
+      resolveTxt: name => answer("txt", name, txt[name]),
+      resolveAddress: name => answer("address", name, address[name]),
+    };
+  }
+
+  const google = [{ exchange: "aspmx.l.google.com", priority: 1 }];
+  const key = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAw1234567890";
+  function domain(records: Records = {}): Records {
+    return { ...records, mx: { "hall.example": google, ...records.mx }, txt: {
+      "hall.example": [["v=spf1 include:_spf.post.example -all"]], "_dmarc.hall.example": [["v=DMARC1; p=reject"]],
+      "google._domainkey.hall.example": [["v=DKIM1; k=rsa; p=" + key]], ...records.txt } };
+  }
+  const check = (records: Records, name = "hall.example") =>
+    checkDomainDeliverability(name, { dkimSelectors: ["google"], resolver: resolverFor(records) });
+
+  test("a domain that accepts mail never proves the mailbox, and a failed lookup is not an answer", async () => {
+    const resolver = resolverFor({
+      mx: { "hall.example": google, "closed.example": [{ exchange: "", priority: 0 }] },
+      address: { "plain.example": ["192.0.2.4"], "closed.example": ["192.0.2.5"] },
+      failing: ["mx slow.example", "address half.example"],
+    });
+    const verify = (email: string, options = {}) => verifyEmail(email, { resolver, ...options });
+    expect(await verify("Robin.Vale@hall.example")).toMatchObject({ verdict: "valid_mx", mailboxVerified: false, safeToSend: false, sends: 0,
+      normalizedEmail: "robin.vale@hall.example", checks: { providerHint: "Google Workspace", addressOnly: false } });
+    expect(await verify("robin@plain.example")).toMatchObject({ verdict: "valid_mx", checks: { mxValid: false, addressOnly: true } });
+    expect(await verify("robin@slow.example")).toMatchObject({ verdict: "mx_unknown", safeToSend: false, checks: { mxChecked: false } });
+    expect(await verify("robin@half.example")).toMatchObject({ verdict: "mx_unknown" });
+    expect(await verify("robin@closed.example")).toMatchObject({ verdict: "no_mx", checks: { mxValid: false } });
+    expect(await verify("robin@absent.example")).toMatchObject({ verdict: "no_mx" });
+    expect(await verify("support+billing@hall.example")).toMatchObject({ verdict: "risky_role", checks: { roleAddress: true } });
+    expect(await verify("robin@mailinator.com")).toMatchObject({ verdict: "disposable", checks: { mxChecked: false } });
+    expect(await verify("robin@hall.example", { checkMx: false })).toMatchObject({ verdict: "mx_unchecked", checks: { mxChecked: false } });
+    for (const bad of ["not an email@@hall", "robin@www.hall.example/path"]) expect(await verify(bad)).toMatchObject({ verdict: "invalid_syntax" });
+    const emails = ["robin.vale@hall.example", "info@hall.example", "robin@slow.example", "bad-email"];
+    expect(await verifyEmailsCommand({ op: "verify-email", emails }, { resolver }))
+      .toMatchObject({ total: 4, domainAccepts: 1, unread: 1, mailboxVerified: 0 });
+  });
+
+  test("a domain is graded only from records that were read, with fixes that can be pasted", async () => {
+    const good = await check(domain());
+    expect(good).toMatchObject({ grade: "A+", score: 100, readyForColdEmail: true, fixes: [], unread: [], next: null, dkim: { verifiedSelectors: ["google"] } });
+    const empty = await check({}, "bare.example");
+    expect(empty).toMatchObject({ grade: "F", score: 0, readyForColdEmail: false });
+    expect(empty.fixes.map(fix => fix.recordType)).toEqual(["MX", "SPF", "DMARC", "DKIM"]);
+    expect(empty.fixes[2].suggestedRecord).toContain("v=DMARC1; p=none; rua=mailto:dmarc@bare.example; adkim=r; aspf=r");
+    for (const failing of ["mx hall.example", "txt hall.example", "txt _dmarc.hall.example"]) {
+      expect(await check(domain({ failing: [failing] }))).toMatchObject({ grade: null, score: null, readyForColdEmail: false, fixes: [],
+        next: expect.stringContaining("lookup failed") });
+    }
+    const slowKey = await check(domain({ failing: ["txt google._domainkey.hall.example"] }));
+    expect(slowKey).toMatchObject({ grade: "B", readyForColdEmail: false, fixes: [], dkim: { results: [{ found: false, unread: true }] } });
+    const weak = await check(domain({ txt: { "hall.example": [["v=spf1 +all"], ["v=spf1 include:second.example ~all"]],
+      "google._domainkey.hall.example": [["v=DKIM1; p="]] } }));
+    expect(weak).toMatchObject({ spf: { duplicateRecords: true }, readyForColdEmail: false, dkim: { results: [{ revoked: true }] } });
+    expect(weak.fixes.map(fix => fix.issue).join(" ")).toMatch(/Multiple.*revoked/u);
+  });
+
+  test("a redirected SPF record takes the target's ending and is never rewritten", async () => {
+    const root = { "hall.example": [["v=spf1 redirect=_spf.hall.example"]] };
+    expect(await check(domain({ txt: { ...root, "_spf.hall.example": [["v=spf1 ip4:192.0.2.0/24 -all"]] } })))
+      .toMatchObject({ readyForColdEmail: true, fixes: [], spf: { qualifier: "-all", redirect: "_spf.hall.example", lookupCount: 1 } });
+    expect(await check(domain({ txt: root, failing: ["txt _spf.hall.example"] })))
+      .toMatchObject({ grade: null, unread: ["SPF"], fixes: [], spf: { qualifier: "unknown" } });
+    expect(await check(domain({ txt: { ...root, "_spf.hall.example": [["v=spf1 redirect=hall.example"]] } })))
+      .toMatchObject({ grade: null, fixes: [], spf: { qualifier: "unknown" } });
+    const open = await check(domain({ txt: { ...root, "_spf.hall.example": [["v=spf1 +all"]] } }));
+    expect(open).toMatchObject({ readyForColdEmail: false, spf: { qualifier: "+all" } });
+    expect(JSON.stringify(open.fixes)).not.toContain("redirect");
+  });
+
+  test("tightening SPF changes only its ending, and nested includes count toward the limit", async () => {
+    const loose = await check(domain({ txt: { "hall.example": [["v=spf1 include:mail.smallall.example ?all"]] } }));
+    expect(loose.fixes.map(fix => fix.suggestedRecord)).toEqual([expect.stringContaining('"v=spf1 include:mail.smallall.example ~all"')]);
+    const nested = Object.fromEntries(Array.from({ length: 6 }, (_, index) => ["n" + index + ".example", [["v=spf1 a mx -all"]]]));
+    const deep = await check(domain({ txt: { ...nested, "hall.example": [["v=spf1 " + Object.keys(nested).map(name => "include:" + name).join(" ") + " -all"]] } }));
+    expect(deep).toMatchObject({ spf: { exceedsLookupLimit: true, valid: false }, readyForColdEmail: false });
+  });
+
+  test("a subdomain inherits its parent's DMARC policy", async () => {
+    const records = domain({ mx: { "mail.hall.example": google }, txt: { "mail.hall.example": [["v=spf1 -all"]],
+      "google._domainkey.mail.hall.example": [["p=" + key]], "_dmarc.hall.example": [["v=DMARC1; p=reject; sp=quarantine"]] } });
+    expect(await check(records, "mail.hall.example")).toMatchObject({ readyForColdEmail: true, fixes: [],
+      dmarc: { present: true, inherited: true, host: "_dmarc.hall.example", policy: "quarantine" } });
+  });
+
+  test("a forwarding setup is recognised and its instructions hold no secret", async () => {
+    const report = await checkDomainDeliverability("hall.example", { resolver: resolverFor({
+      mx: { "hall.example": [{ exchange: "route1.mx.cloudflare.net", priority: 10 }], "send.hall.example": [{ exchange: "feedback-smtp.us-east-1.amazonses.com", priority: 10 }] },
+      txt: { "hall.example": [["v=spf1 include:_spf.mx.cloudflare.net ~all"]], "send.hall.example": [["v=spf1 include:amazonses.com ~all"]],
+        "_dmarc.hall.example": [["v=DMARC1; p=reject"]], "resend._domainkey.hall.example": [["p=" + key]] },
+    }) });
+    expect(report).toMatchObject({ grade: "A+", mx: { providerHint: "Cloudflare Email Routing + Resend" }, dkim: { verifiedSelectors: ["resend"] } });
+    expect(report.providerBlueprints.map(row => row.id)).toEqual(["cloudflare-resend", "google-workspace-gmail"]);
+    const [forwarding] = report.providerBlueprints;
+    expect(forwarding.records.map(row => row.host)).toEqual(expect.arrayContaining(["send.hall.example", "resend._domainkey.hall.example"]));
+    const text = JSON.stringify(report.providerBlueprints);
+    expect(text).toContain("password manager");
+    expect(text).not.toMatch(/https?:\/\/|p=quarantine; pct|1Password/u);
+  });
+
+  export const loaded = true;
+}
+
+import { loaded } from t;
+void loaded;

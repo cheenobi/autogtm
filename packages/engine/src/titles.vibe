@@ -1,0 +1,24 @@
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
+// spec/engine/index.md, "Rank titles by who can decide"
+import { titleRank } from "../gen/engine.ts";
+
+const levels: readonly (readonly [string, RegExp])[] = [
+  ["support", /\b(?:assistant to|(?:executive|administrative|personal|virtual|team|office) assistant|business partner|coordinator|(?:product|process|scrum) owner|secretary|receptionist|intern)\b/u],
+  ["owner", /\b(?:co-?owner|owner|co-?founder|founder|founding partner|proprietor)\b/u],
+  ["vp", /\b(?:[es]?vp|avp|vice[ -]president|head of)\b/u],
+  ["executive", /\b(?:c[efotimrp]o|ciso|chief (?:[a-z]+ ){1,3}officer|president|managing (?:director|partner)|general (?:manager|partner)|(?:senior )?partner)\b/u],
+  ["director", /\bdirector\b/u],
+  ["manager", /\b(?:manager|supervisor|(?:team|tech(?:nical)?) lead)\b/u],
+];
+
+export function titleLevel(title?: string | null) {
+  const value = title?.normalize("NFKC").toLowerCase().trim() ?? "";
+  return value ? levels.find(([, pattern]) => pattern.test(value))?.[0] ?? "staff" : "unknown";
+}
+
+export function rankTitle(title: string | null | undefined, employees: number | null, roles: readonly string[] = []) {
+  const value = title?.normalize("NFKC").toLowerCase() ?? "";
+  const level = titleLevel(title);
+  const wanted = roles.some(role => value.includes(role.normalize("NFKC").toLowerCase().trim()));
+  return { level, rank: titleRank(level, employees !== null && employees <= 50, wanted) };
+}

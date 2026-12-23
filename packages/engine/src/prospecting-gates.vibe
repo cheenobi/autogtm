@@ -54,6 +54,7 @@ export function readOnce(tables: Tables): Tables {
     prospectSegments: remember(tables.prospectSegments), prospectCompanies: remember(tables.prospectCompanies),
     prospectBuyers: remember(tables.prospectBuyers), prospectSignals: remember(tables.prospectSignals),
     prospectFollowups: remember(tables.prospectFollowups), prospectOpeners: remember(tables.prospectOpeners),
+    prospectRoutes: remember(tables.prospectRoutes),
     deliveryHistory: once(() => tables.deliveryHistory()),
   };
 }

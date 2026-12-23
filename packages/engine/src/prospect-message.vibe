@@ -8,6 +8,7 @@ module impl {
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, parse, requireThat, sha256Hex } from "./ledger.vibe";
   import { prospectingEnabled } from "./prospecting-gates.vibe";
+  import { forgetRoutes } from "./prospect-routes.vibe";
   import { prospectStanding } from "./prospect-wave.vibe";
   import { id, label, type Action, type Contact, type openerFields, type Tables } from "./records.vibe";
   import { publicUrl } from "./research.vibe";
@@ -128,6 +129,7 @@ module impl {
 
   export function forgetProspect(tables: Tables, contactId: string, at: number) {
     if (tables.prospectOpeners.find(contactId)) tables.prospectOpeners.erase(contactId, at);
+    forgetRoutes(tables, contactId, at);
     for (const reply of tables.prospectReplies.list()) if (reply.contactId === contactId) tables.prospectReplies.erase(reply.id, at);
   }
 }

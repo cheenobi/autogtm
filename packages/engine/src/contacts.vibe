@@ -3,6 +3,7 @@ import { keyedStopsReadable, aliasSuppressed, apolloAliasHeld, apolloOutreachSit
 // spec/engine/index.md, "Story: Run a local prospecting pipeline"
 import { prospectBinding } from "./prospect-wave.vibe";
 import { keepProspectReply } from "./prospect-message.vibe";
+import { requireAddress } from "./prospect-routes.vibe";
 import { replySignals } from "./inbound.vibe";
 import { candidateRefusal } from "./policy.vibe";
 import { decode, fingerprint, parse, requireThat } from "./ledger.vibe";
@@ -703,6 +704,7 @@ export function checkPermission(tables: Tables, productId:string, contact: Conta
     denied ? "Excluded by brief" : "Review contact permission before live outreach");
   const routes = Object.keys(contact.profiles).filter(name => name !== "apollo");
   const approvedChannel = contact.scope?.channel ?? (contact.profiles.email ? "email" : routes.length === 1 ? routes[0] : undefined);
+  requireAddress(tables, contact, channel);
   const match = routeMatches(contact, approvedChannel, channel);
   const purpose = contact.scope?.campaign;
   requireThat(correctedScope(!!contact.audienceRepair, purpose === campaign), "Review permission for the exact corrected campaign");

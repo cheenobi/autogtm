@@ -7,6 +7,7 @@ import { fingerprint, requireThat } from "./ledger.vibe";
 import { inboxClear } from "./native-mail-status.vibe";
 import { checkProspectBody } from "./prospect-message.vibe";
 import { prospectSocialUsage, socialAliases, socialDay } from "./prospect-social-usage.vibe";
+import { addressUsable } from "./prospect-routes.vibe";
 import { areaActive, companyActive, contactCompany, currentSignal, firmName, prospectingEnabled, readOnce } from "./prospecting-gates.vibe";
 import type { Action, Contact, Tables } from "./records.vibe";
 import { publicUrl } from "./research.vibe";
@@ -154,8 +155,9 @@ export function matchesEmployer(person: Contact, domain: string, target: string)
   });
 }
 
-export function mailboxVerified(person: Contact, domain: string) {
-  return Object.entries(person.profiles).some(([channel, target]) => postal.has(channel) && matchesEmployer(person, domain, target));
+export function mailboxVerified(tables: Tables, person: Contact, domain: string) {
+  return Object.entries(person.profiles).some(([channel, target]) => postal.has(channel) && matchesEmployer(person, domain, target) &&
+    addressUsable(tables, target));
 }
 
 function qualification(tables: Tables, productId: string, person: Contact, domain: string, at: number) {
@@ -227,7 +229,7 @@ export function prospectStanding(source: Tables, productId: string, at: number, 
       waiting: eligible && !emails.length && !heard && !bounced,
       elapsed: last === undefined ? Number.MAX_SAFE_INTEGER : at - last, last: last ?? 0,
       followup: segments.get(segment)?.row.followup, opener: tables.prospectOpeners.find(contactId)?.text ?? null,
-      routed: mailboxVerified(person, domain) }];
+      routed: mailboxVerified(tables, person, domain) }];
   });
   ranked.sort((a, b) => b.row.score - a.row.score || (a.row.contactId < b.row.contactId ? -1 : a.row.contactId > b.row.contactId ? 1 : 0));
   const remaining = ranked.filter(entry => entry.waiting).length;

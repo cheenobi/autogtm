@@ -1,0 +1,85 @@
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
+// spec/engine/index.md, "Find an address and never write to a guess"
+module impl {
+  import { Schema as S } from "effect";
+  import { requireThat } from "./ledger.vibe";
+
+  const field = S.optionalKey(S.NullOr(S.String.check(S.isMaxLength(2048))));
+  const services = {
+    pdl: { name: "People Data Labs", key: "PDL_API_KEY", origin: "https://api.peopledatalabs.com", paid: true },
+    instantly: { name: "Instantly leads", key: "INSTANTLY_API_KEY", origin: "https://api.instantly.ai", paid: false },
+    hunter: { name: "Hunter", key: "HUNTER_API_KEY", origin: "https://api.hunter.io", paid: true },
+    zerobounce: { name: "ZeroBounce", key: "ZEROBOUNCE_API_KEY", origin: "https://api.zerobounce.net", paid: true },
+  } as const;
+  export type Service = keyof typeof services;
+  export type Found = { email?: string; title?: string; checked: boolean };
+  export const finders = ["pdl", "instantly"] as const;
+  export const verifiers = ["hunter", "zerobounce"] as const;
+  export const service = (id: Service) => services[id];
+
+  const practiceKey = "rehearsal-lookup";
+  const practiceOrigin = () => process.env.LOOKUP_BASE_URL;
+  const keyFor = (id: Service, simulated: boolean) => simulated ? practiceOrigin() && practiceKey : process.env[services[id].key]?.trim();
+  export const connected = (id: Service, simulated: boolean) => !!keyFor(id, simulated);
+
+  function address(id: Service, simulated: boolean, path: string) {
+    if (!simulated) return new URL(path, services[id].origin);
+    const origin = URL.parse(practiceOrigin() ?? "");
+    requireThat(origin?.protocol === "http:" && origin.hostname === "127.0.0.1" && Number(origin.port) >= 1024,
+      "Use a loopback LOOKUP_BASE_URL in simulation");
+    return new URL("/" + id + path, origin);
+  }
+
+  async function ask(id: Service, simulated: boolean, path: string, query: Record<string, string>, body?: object): Promise<unknown> {
+    const key = keyFor(id, simulated);
+    const { name } = services[id];
+    requireThat(key && key.length <= 4096 && /^[!-~]+$/u.test(key), name + " key is missing or invalid");
+    const url = address(id, simulated, path);
+    for (const [field, value] of Object.entries(query)) url.searchParams.set(field, value);
+    if (id === "zerobounce") url.searchParams.set("api_key", key);
+    const headers: Record<string, string> = id === "instantly" ? { authorization: "Bearer " + key } : id === "zerobounce" ? {} : { "x-api-key": key };
+    const response = await fetch(url, {
+      method: body ? "POST" : "GET", redirect: "error", signal: AbortSignal.timeout(15_000),
+      headers: { accept: "application/json", ...(body ? { "content-type": "application/json" } : {}), ...headers },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    }).catch(() => { throw new Error(name + " did not answer. The outcome is unknown"); });
+    if (response.status === 404) return null;
+    requireThat(response.ok, name + " refused the request (HTTP " + String(response.status) + ")");
+    const text = await response.text();
+    requireThat(text.length <= 2_000_000, name + " sent an oversized answer");
+    return JSON.parse(text);
+  }
+
+  const person = S.Struct({ data: S.Struct({ full_name: field, work_email: field, job_title: field }) });
+  const leads = S.Struct({ items: S.Array(S.Struct({ email: field, first_name: field, last_name: field, verification_status: S.optionalKey(S.NullOr(S.Finite)) })) });
+  const words = (value: string) => value.normalize("NFKC").toLowerCase().trim().replace(/\s+/gu, " ");
+  const decoded = <T>(schema: S.Decoder<T>, value: unknown, name: string): T => {
+    const result = S.decodeUnknownOption(schema)(value);
+    requireThat(result._tag === "Some", name + " sent an unexpected answer");
+    return result.value;
+  };
+
+  export async function findPerson(id: (typeof finders)[number], name: string, domain: string, simulated: boolean): Promise<Found | undefined> {
+    if (id === "pdl") {
+      const answer = await ask(id, simulated, "/v5/person/enrich", { name, company: domain, min_likelihood: "8" });
+      if (answer === null) return;
+      const { full_name, work_email, job_title } = decoded(person, answer, services.pdl.name).data;
+      if (words(full_name ?? "") !== words(name)) return;
+      return { checked: false, ...(work_email ? { email: work_email } : {}), ...(job_title ? { title: job_title } : {}) };
+    }
+    const { items } = decoded(leads, await ask(id, simulated, "/api/v2/leads/list", {}, { search: name, limit: 25 }), services.instantly.name);
+    const matches = items.filter(row => row.email?.toLowerCase().endsWith("@" + domain) &&
+      words((row.first_name ?? "") + " " + (row.last_name ?? "")) === words(name));
+    const [lead] = matches;
+    return matches.length === 1 && lead.email ? { email: lead.email, checked: lead.verification_status === 1 } : undefined;
+  }
+
+  export async function verifyMailbox(id: (typeof verifiers)[number], email: string, simulated: boolean): Promise<"valid" | "invalid" | "unknown"> {
+    const answer = await (id === "hunter" ? ask(id, simulated, "/v2/email-verifier", { email }) : ask(id, simulated, "/v2/validate", { email, ip_address: "" }));
+    const state = S.Struct({ status: S.String });
+    const { status } = id === "hunter" ? decoded(S.Struct({ data: state }), answer, services[id].name).data : decoded(state, answer, services[id].name);
+    return status === "valid" || status === "invalid" ? status : "unknown";
+  }
+}
+export { connected, finders, findPerson, service, verifiers, verifyMailbox } from impl;
+export type { Found, Service } from impl;

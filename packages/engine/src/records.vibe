@@ -340,6 +340,11 @@ export const followupFields = {
 export const openerFields = { contactId: id, text: label.check(S.isMaxLength(240)), source: label };
 // spec/engine/index.md, "Learn why early users leave"
 export const testerFields = { alias: personAlias, joinedOn: calendarDay, leftWithin60s: flag, reason: label, community: label };
+// spec/engine/index.md, "Find an address and never write to a guess"
+export const prospectRoute = S.Struct({
+  email: label, name: label, domain: label, contactId: S.NullOr(id), status: S.Literals(["guess", "verified", "confirmed", "rejected"]),
+  source: label, reviewer: S.NullOr(personAlias), at: amount,
+});
 const prospectSegment = S.Struct({
   ...segmentFields, ...reviewed, status: S.Union([S.Literal("proposed"), segmentDecision]), briefHash: digest, revision: amount,
 });
@@ -355,6 +360,7 @@ export function collections(store: Ledger, scope: string) {
     prospectSignals: store.collection(scope, "prospect-signal", S.Struct({ ...signalFields, ...reviewed, key: digest })),
     prospectFollowups: store.collection(scope, "prospect-followup", S.Struct({ ...followupFields, ...reviewed })),
     prospectOpeners: store.collection(scope, "prospect-opener", S.Struct({ ...openerFields, ...reviewed })),
+    prospectRoutes: store.collection(scope, "prospect-route", prospectRoute),
     prospectTesters: store.collection(scope, "prospect-tester", S.Struct({ ...testerFields, ...reviewed })),
     prospectReplies: store.collection(scope, "prospect-reply", S.Struct({ id, actionId: id, contactId: id, text })),
     mode: store.collection("workspace", "mode", clock),

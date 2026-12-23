@@ -1,0 +1,295 @@
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
+// spec/engine/index.md, "Find an address and never write to a guess"
+// spec/engine/index.md, "Rank titles by who can decide"
+module impl {
+  import { Schema as S } from "effect";
+  import { emailConvention, freshObservation, lookupReady, matchAllowed } from "../gen/engine.ts";
+  import { active } from "./authority.vibe";
+  import { address, day, employerSiteStopped, excluded, isSuppressed, matchingContact } from "./contacts.vibe";
+  import { isRoleAddress } from "./deliverability.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { credit, creditUsage } from "./enrichment.vibe";
+  import { fingerprint, requireThat } from "./ledger.vibe";
+  import { connected, findPerson, finders, service, verifiers, verifyMailbox, type Service } from "./lookup-providers.vibe";
+  import { restrictedPerson } from "./prospect-wave.vibe";
+  import { addressUsable, routeKey } from "./prospect-routes.vibe";
+  import { contactCompany, firmDomain, firmName, prospectingEnabled } from "./prospecting-gates.vibe";
+  import { amount, id, label, personAlias, type Contact, type prospectRoute, type Tables } from "./records.vibe";
+  import { publicUrl } from "./research.vibe";
+  import { rankTitle } from "./titles.vibe";
+
+  const paid = { reviewer: S.optionalKey(personAlias), adultConfirmed: S.optionalKey(S.Literal(true)) };
+  const decision = { email: label, reviewer: personAlias, source: label };
+  const read = S.decodeUnknownOption(S.Union([
+    S.Struct({ contactId: id, ...paid }),
+    S.Struct({ name: label, domain: label, ...paid }),
+    S.Struct({ domain: label, employees: S.optionalKey(amount) }),
+    S.Struct({ op: S.Literal("confirm"), ...decision }),
+    S.Struct({ op: S.Literal("reject"), ...decision }),
+  ]), { onExcessProperty: "error" });
+  type Route = typeof prospectRoute.Type;
+  type Step = { provider: string; status: "found" | "empty" | "failed" | "not connected" | "held"; note?: string; selection?: object };
+  type Paid = { reviewer?: string; adultConfirmed?: true };
+  type Person = { contact?: Contact; name: string; domain: string; company: string };
+  const reason = (error: unknown) => error instanceof Error ? error.message : "The lookup failed";
+  const apolloConnected = (w: Workspace) => w.simulated || !!process.env.APOLLO_API_KEY?.trim();
+
+  function nameParts(name: string) {
+    const words = name.normalize("NFKD").replaceAll(/\p{M}/gu, "").toLowerCase().replaceAll(/['’.]/gu, "").split(/[^a-z]+/u).filter(Boolean);
+    const [first, last] = [words.at(0), words.at(-1)];
+    return words.length > 1 && first && last && last.length > 1 ? { first, last } : undefined;
+  }
+
+  const patterns: Readonly<Record<string, (first: string, last: string) => string>> = {
+    "first.last": (first, last) => first + "." + last, "first_last": (first, last) => first + "_" + last,
+    "first-last": (first, last) => first + "-" + last, "firstlast": (first, last) => first + last,
+    "flast": (first, last) => first[0] + last, "f.last": (first, last) => first[0] + "." + last,
+    "firstl": (first, last) => first + last[0], "first": first => first, "last": (_, last) => last,
+    "last.first": (first, last) => last + "." + first, "lastf": (first, last) => last + first[0],
+  };
+
+  function guessAddress(checked: readonly { name: string; email: string }[], name: string, domain: string) {
+    const person = nameParts(name);
+    const known = checked.flatMap(row => {
+      const local = row.email.toLowerCase().split("@")[0];
+      return isRoleAddress(local) ? [] : [{ local, parts: nameParts(row.name) }];
+    });
+    if (!person) return;
+    const fits = Object.entries(patterns).filter(([, write]) => emailConvention(
+      known.filter(({ local, parts }) => parts && write(parts.first, parts.last) === local).length, known.length));
+    const guesses = new Set(fits.map(([, write]) => write(person.first, person.last)));
+    const [local] = guesses;
+    return guesses.size === 1 ? { email: local + "@" + domain, pattern: fits[0][0], from: known.length } : undefined;
+  }
+
+  function openCompany(tables: Tables, productId: string, domain: string) {
+    requireThat(active(tables, productId), "Resolve the project hold first");
+    const row = tables.prospectCompanies.find(domain);
+    requireThat(!row || row.status === "prospect", "This company is set aside. Review it before looking for people");
+    requireThat(!employerSiteStopped(tables, "https://" + domain) &&
+      !excluded(tables, productId, { name: domain, company: row?.name ?? domain, profiles: {}, domain }), "This company is excluded or asked not to be contacted");
+    return row;
+  }
+
+  function checkedAddresses(tables: Tables, domain: string) {
+    const bounced = new Set(tables.deliveryHistory().filter(row => row.type === "bounce").flatMap(row => {
+      const action = tables.actions.find(row.actionId);
+      return action && !action.erased ? [routeKey(action.packet.target)] : [];
+    }));
+    const answered = new Set(tables.deliveryHistory().filter(row => row.human && !row.review && row.matched !== false).map(row => row.actionId));
+    const replied = new Set(tables.actions.list().filter(row => answered.has(row.packet.id) && !row.erased).map(row => routeKey(row.packet.target)));
+    const found = new Map<string, { name: string; email: string }>();
+    for (const person of tables.contacts.list()) {
+      const { email } = person.profiles;
+      if (email && address.test(email) && (person.apolloOrigin || person.csvOrigin || replied.has(routeKey(email)))) found.set(routeKey(email), { name: person.name, email });
+    }
+    for (const row of tables.prospectRoutes.list()) if (row.status === "verified" || row.status === "confirmed") found.set(routeKey(row.email), row);
+    for (const row of tables.prospectRoutes.list()) if (row.status === "guess" || row.status === "rejected") found.delete(routeKey(row.email));
+    return [...found].filter(([key, row]) => !bounced.has(key) && row.email.toLowerCase().endsWith("@" + domain)).map(([, row]) => row);
+  }
+
+  // spec/engine/index.md, "A match needs an approved selection and credit room"
+  async function charged<T>(w: Workspace, productId: string, provider: Service, subject: string, { reviewer }: Paid, run: () => Promise<T>) {
+    const credits = w.store.collection(productId, "credit", credit);
+    const at = w.now();
+    const key = fingerprint([provider, subject, Math.floor(at / day)]);
+    w.store.transaction(() => {
+      const { limits, paused } = w.tables(productId).products.get(productId);
+      const usage = creditUsage(credits.list(), at);
+      const room = matchAllowed(true, !!reviewer, usage.daily, limits.apolloDaily ?? 0, usage.monthly, limits.apolloMonthly ?? 0,
+        limits.armed, paused, false, false);
+      requireThat(lookupReady(true, true, !!reviewer, room), reviewer ? "No room in the lookup budget. Review the project's apolloDaily and apolloMonthly limits"
+        : "This lookup costs a credit. Add your reviewer alias to spend it");
+      const prior = credits.find(key);
+      requireThat(!prior || prior.status === "released", "Already looked up today");
+      if (reviewer) credits.put(key, { at, id: key, fingerprint: key, purpose: "lookup", status: "reserved", reviewer }, at, "one lookup reserved");
+    });
+    const result = await run();
+    w.store.transaction(() => { credits.put(key, { ...credits.get(key), status: "charged" }, w.now(), "one lookup used"); });
+    return result;
+  }
+
+  async function apolloStep(w: Workspace, productId: string, person: Person, spend: Paid): Promise<{ step: Step; email?: string; title?: string }> {
+    const provider = "Apollo";
+    if (!apolloConnected(w)) return { step: { provider, status: "not connected", note: "Set APOLLO_API_KEY" } };
+    try {
+      const api = w.apollo(productId);
+      const matches = (await api.search({ q_organization_domains_list: [person.domain], q_keywords: person.name, per_page: 25 }))
+        .filter(({ row }) => firmName(row.name) === firmName(person.name));
+      if (matches.length !== 1) return { step: { provider, status: "empty", ...(matches.length ? { note: "Several people have this name. Compare their profiles by hand" } : {}) } };
+      const [{ row, fingerprint: chosen }] = matches;
+      const title = row.title || undefined;
+      const selection = { id: row.id, fingerprint: chosen };
+      const cached = () => { try { return api.contact(row.id).profiles.email; } catch { return undefined; } };
+      const email = cached() ?? (spend.reviewer && spend.adultConfirmed
+        ? (await api.enrich({ ...selection, reviewer: spend.reviewer, adultConfirmed: true })).person.email : undefined);
+      return email ? { step: { provider, status: "found" }, email, title } : { title, step: spend.reviewer && spend.adultConfirmed
+        ? { provider, status: "empty", note: "Apollo has no checked address for this person" }
+        : { provider, status: "held", note: "Apollo knows this person. One credit reads the address: add reviewer and adultConfirmed", selection } };
+    } catch (error) { return { step: { provider, status: "failed", note: reason(error) } }; }
+  }
+
+  async function verify(w: Workspace, productId: string, email: string, spend: Paid) {
+    const steps: Step[] = [];
+    for (const id of verifiers) {
+      const provider = service(id).name;
+      if (!connected(id, w.simulated)) { steps.push({ provider, status: "not connected", note: "Set " + service(id).key }); continue; }
+      try {
+        const verdict = await charged(w, productId, id, email, spend, () => verifyMailbox(id, email, w.simulated));
+        steps.push({ provider, status: verdict === "unknown" ? "empty" : "found", note: verdict === "unknown" ? "The mail server would not say whether this mailbox exists" : "Mailbox " + verdict });
+        if (verdict !== "unknown") return { steps, verdict };
+      } catch (error) { steps.push({ provider, status: spend.reviewer ? "failed" : "held", note: reason(error) }); }
+    }
+    return { steps, verdict: "unknown" as const };
+  }
+
+  async function find(w: Workspace, productId: string, person: Person, spend: Paid) {
+    const tables = w.tables(productId);
+    const steps: Step[] = [];
+    const { contact, name, domain } = person;
+    let title: string | undefined;
+    let found: { email: string; status: Route["status"]; source: string } | undefined;
+    const saved = tables.prospectRoutes.list().find(row => row.domain === domain && firmName(row.name) === firmName(name) && row.status !== "rejected");
+    const own = contact?.profiles.email;
+    if (saved && saved.status !== "guess") {
+      found = { email: saved.email, status: saved.status, source: saved.source };
+    } else if (own && own.toLowerCase().endsWith("@" + domain) && addressUsable(tables, own)) {
+      found = contact.apolloOrigin || contact.csvOrigin ? { email: own, status: "verified", source: "import" }
+        : { email: own, status: "confirmed", source: "contact record" };
+    }
+    steps.push({ provider: "This project", status: found ? "found" : "empty" });
+    const take = (email: string, status: Route["status"], source: string) => {
+      const clean = email.toLowerCase();
+      const owner = matchingContact(tables, { email: clean });
+      const usable = address.test(clean) && clean.endsWith("@" + domain) && tables.prospectRoutes.find(routeKey(clean))?.status !== "rejected" &&
+        !isSuppressed(tables, { email: clean }) && (!owner || owner.id === contact?.id);
+      if (usable) found = { email: clean, status, source };
+      return usable;
+    };
+    if (!found) {
+      const apollo = await apolloStep(w, productId, person, spend);
+      title = apollo.title;
+      if (apollo.email && !take(apollo.email, "verified", "apollo")) apollo.step.status = "empty";
+      steps.push(apollo.step);
+    }
+    for (const id of finders) {
+      if (found) break;
+      const { name: provider, paid: costs, key } = service(id);
+      if (!connected(id, w.simulated)) { steps.push({ provider, status: "not connected", note: "Set " + key }); continue; }
+      try {
+        const lookup = () => findPerson(id, name, domain, w.simulated);
+        const row = await (costs ? charged(w, productId, id, name + "@" + domain, spend, lookup) : lookup());
+        title ??= row?.title;
+        const usable = !!row?.email && take(row.email, row.checked ? "verified" : "guess", id);
+        steps.push({ provider, status: usable ? "found" : "empty", ...(usable && !row.checked ? { note: "Nobody has checked this address yet" } : {}) });
+      } catch (error) { steps.push({ provider, status: costs && !spend.reviewer ? "held" : "failed", note: reason(error) }); }
+    }
+    if (!found) {
+      const checked = checkedAddresses(tables, domain);
+      const guess = guessAddress(checked, name, domain);
+      const usable = !!guess && take(guess.email, "guess", guess.pattern + "@ on " + guess.from + " checked addresses");
+      steps.push({ provider: "Address pattern", status: usable ? "found" : "empty",
+        note: usable ? "A guess from " + guess.from + " checked addresses" : checked.length < 2 ? "Needs two checked addresses at " + domain : "No single pattern fits the checked addresses" });
+    }
+    const pending = found;
+    if (pending?.status === "guess" || pending?.source === "contact record" && spend.reviewer) {
+      const checked = await verify(w, productId, pending.email, spend);
+      steps.push(...checked.steps);
+      if (checked.verdict !== "unknown") found = { ...pending, status: checked.verdict === "valid" ? "verified" : "rejected",
+        source: checked.steps.at(-1)?.provider ?? pending.source };
+    }
+    return { found, steps, title };
+  }
+
+  function searches(person: Person) {
+    const { name, domain, company } = person;
+    return ["https://" + domain + "/team, /about and /contact", '"' + name + '" "' + company + '" email', '"@' + domain + '" ' + name,
+      "site:linkedin.com/in " + '"' + name + '" "' + company + '"'];
+  }
+
+  function describe(status: Route["status"] | undefined, contact: Contact | undefined, email: string | undefined, steps: readonly Step[]) {
+    const saved = !!email && !!contact?.profiles.email && routeKey(contact.profiles.email) === routeKey(email);
+    if (status === "guess") return "This is a guess, so nobody can be emailed at it. Find the address on a page or ask, then use op confirm with that source.";
+    if (status === "rejected") return "The mailbox does not exist. Search by hand or choose another person.";
+    if (status) return saved ? "This address is on the person. Review their role next." : contact
+      ? "Add this address to the person with contact-review: put it in profiles.email with the page or provider as the source."
+      : "Add this person with contact. You need their time zone and a public page that names them.";
+    if (steps.some(step => step.selection)) return "Spend the Apollo credit, or search by hand.";
+    const missing = steps.filter(step => step.status === "not connected").map(step => step.provider);
+    return (missing.length ? "Connect " + missing.join(" or ") + ", or search" : "Search") + " by hand with the searches listed. Never write to an address nobody checked.";
+  }
+
+  async function people(w: Workspace, productId: string, domain: string, employees?: number) {
+    const tables = w.tables(productId);
+    const company = openCompany(tables, productId, domain);
+    const pages = w.store.collection(productId, "apollo-company-page", S.Struct({ companies: S.Array(S.Struct({ domain: label, employees: S.NullOr(amount) })) }));
+    const size = employees ?? pages.list().flatMap(page => page.companies).find(row => row.domain === domain)?.employees ?? null;
+    const roles = company ? tables.prospectSegments.find(company.segment)?.roles ?? [] : [];
+    const known = tables.contacts.list().filter(person => contactCompany(tables, person) === domain && !restrictedPerson(tables, person))
+      .map(person => ({ name: person.name, title: person.title ?? null, contactId: person.id, source: "This project" }));
+    let step: Step = { provider: "Apollo", status: "not connected", note: "Set APOLLO_API_KEY" };
+    const found: { name: string; title: string | null; contactId: null; source: string }[] = [];
+    if (apolloConnected(w)) {
+      try {
+        const rows = await w.apollo(productId).search({ q_organization_domains_list: [domain], per_page: 25 });
+        for (const { row } of rows) if (!known.some(person => firmName(person.name) === firmName(row.name))) found.push({ name: row.name, title: row.title || null, contactId: null, source: "Apollo" });
+        step = { provider: "Apollo", status: rows.length ? "found" : "empty" };
+      } catch (error) { step = { provider: "Apollo", status: "failed", note: reason(error) }; }
+    }
+    const ranked = [...known, ...found].map(person => ({ ...person, ...rankTitle(person.title, size, roles) }))
+      .sort((a, b) => b.rank - a.rank || a.name.localeCompare(b.name));
+    return { productId, simulated: w.simulated, domain, employees: size, people: ranked, steps: [step],
+      next: ranked.length ? "Check who decides on the company's own pages, then run enrich with a name and domain." :
+        "Nobody is on record. Read https://" + domain + "/team or the company's LinkedIn page and note who decides." };
+  }
+
+  function decide(w: Workspace, productId: string, input: { op: "confirm" | "reject"; email: string; reviewer: string; source: string }) {
+    return w.store.transaction(() => {
+      const tables = w.tables(productId);
+      const at = w.now(), { op, email, reviewer, source } = input;
+      const route = tables.prospectRoutes.get(routeKey(email));
+      openCompany(tables, productId, route.domain);
+      const page = publicUrl(source);
+      requireThat(page || source.startsWith("record:"), "Name the public page or the record: note that shows this address");
+      requireThat(!isSuppressed(tables, { email }), "This person asked not to be contacted");
+      const status = op === "confirm" ? "confirmed" as const : "rejected" as const;
+      tables.prospectRoutes.put(routeKey(email), { ...route, status, source, reviewer, at }, at, "reviewed address");
+      return { productId, simulated: w.simulated, route: { email: route.email, status, source },
+        next: describe(status, matchingContact(tables, { email }), route.email, []) };
+    });
+  }
+
+  export async function enrich(w: Workspace, productId: string, value: unknown) {
+    const parsed = read(value);
+    requireThat(parsed._tag === "Some", "Use enrich with a contactId, or a name and a company domain, or a domain alone to list its people");
+    const input = parsed.value;
+    if ("op" in input) return decide(w, productId, input);
+    const tables = w.tables(productId);
+    if (!("contactId" in input) && !("name" in input)) return people(w, productId, firmDomain(input.domain), input.employees);
+    const contact = "contactId" in input ? tables.contacts.get(input.contactId) : undefined;
+    const domain = "domain" in input ? firmDomain(input.domain) : contact && contactCompany(tables, contact);
+    requireThat(domain, "Record the company's domain first, or pass the name and domain");
+    const company = openCompany(tables, productId, domain);
+    requireThat(!contact || !restrictedPerson(tables, contact), "This person asked not to be contacted or is restricted");
+    const person: Person = { contact, name: contact?.name ?? ("name" in input ? input.name : ""), domain, company: contact?.company ?? company?.name ?? domain };
+    const { found, steps, title } = await find(w, productId, person, input);
+    return w.store.transaction(() => {
+      const at = w.now();
+      openCompany(tables, productId, domain);
+      for (const row of tables.prospectRoutes.list()) {
+        if (!row.contactId && !freshObservation(row.at, at, 30 * day)) tables.prospectRoutes.erase(routeKey(row.email), at);
+      }
+      if (found) tables.prospectRoutes.put(routeKey(found.email), { ...found, name: person.name, domain, contactId: contact?.id ?? null,
+        reviewer: input.reviewer ?? null, at }, at, "address " + found.status);
+      const known = contact?.title ?? title;
+      return {
+        productId, simulated: w.simulated, person: { contactId: contact?.id ?? null, name: person.name, domain, title: known ?? null, timeZone: contact?.timeZone ?? null },
+        route: found ?? null, usable: !!found && found.status !== "guess" && found.status !== "rejected", steps,
+        unknown: [...(known ? [] : ["title"]), ...(contact ? [] : ["time zone", "fit"])],
+        searches: found && found.status !== "guess" && found.status !== "rejected" ? [] : searches(person),
+        next: describe(found?.status, contact, found?.email, steps) + (prospectingEnabled(tables) ? "" : " Propose a segment before any outreach."),
+      };
+    });
+  }
+}
+export { enrich } from impl;
