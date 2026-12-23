@@ -324,7 +324,7 @@ module impl {
     });
   }
 
-  const OWN_WORK = /\b(?:have you|do you (?:have|know|use)|can you (?:design|write|build|create|manage)|does your (?:portfolio|work)|are you (?:familiar|experienced|proficient|skilled|comfortable)|experience (?:with|in)(?! (?:us|our)\b)|(?:marketing|newsletter|sms) experience)\b/u;
+  const OWN_WORK = /\b(?:have you|do you (?:have|know|use)|can you (?:design|write|build|create|manage)|does your (?:portfolio|work)|are you (?:familiar|experienced|proficient|skilled)|are you comfortable (?:with )?(?:(?:design|writ|build|creat|manag|lead|runn|work|develop|present|send)ing|using(?! (?:sms|text)\b))|experience (?:with|in)(?! (?:us|our)\b)|(?:marketing|newsletter|sms) experience)\b/u;
   const OPTS_IN = new RegExp("\\b(?:" + [
     /receive|receiving|join|subscrib(?:e|ed|ing)|consent\w*|agreed?|opt(?:ed|ing)?|sign(?:ed|ing)? up|stay in touch/,
     /would you like|(?:may|can|could) we|(?:send|sending|contact|contacting|text|texting) (?:me|you)|talent (?:community|network|pool)|job alerts/,

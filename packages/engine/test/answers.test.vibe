@@ -285,11 +285,22 @@ module t {
           "Join our talent community to hear about roles matching your experience in design", "Have you read our policy, and would you like marketing email?",
           "Join our newsletter to improve your experience with us"];
         expect(plan(choices(requests))).toEqual({ values: Object.fromEntries(requests.map((_, i) => ["k" + i, "No"])), missing: [] });
+        const texts = ["Are you comfortable communicating via text message?", "Are you comfortable being contacted by text message?",
+          "Are you comfortable with text message updates about your application?", "Are you comfortable with SMS communication during the hiring process?",
+          "Are you comfortable using SMS to coordinate interviews?"];
+        const emails = ["Are you comfortable with occasional marketing emails?", "Are you comfortable with being added to our newsletter?"];
+        for (const [smsConsent, texted] of [[false, "No"], [true, "Yes"]] as const) {
+          run({ op: "profile", facts: { smsConsent } });
+          expect(plan(choices([...texts, ...emails]))).toEqual({
+            values: Object.fromEntries([...texts.map(() => texted), ...emails.map(() => "No")].map((value, i) => ["k" + i, value])), missing: [],
+          });
+        }
         const work = ["Do you have experience with email marketing?", "Do you have hands-on experience with email marketing platforms (e.g., Klaviyo, Mailchimp)?",
           "Have you managed email marketing campaigns?", "Do you have at least 3 years of email marketing experience?", "Have you designed email newsletters before?",
           "Have you managed newsletters with 10,000 subscribers?", "Have you worked on mobile marketing campaigns?", "Does your portfolio include marketing or brand work?",
           "Have you led website and marketing design projects?", "Do you have experience with SMS and email campaigns?", "Are you familiar with email marketing tools?", "Can you design email newsletters?",
-          "Do you have experience with marketing?"];
+          "Do you have experience with marketing?", "Are you comfortable designing marketing emails?", "Are you comfortable with managing SMS campaigns?",
+          "Are you comfortable working on marketing campaigns?", "Are you comfortable using Mailchimp for newsletters?"];
         expect(plan(choices(work))).toEqual({ values: {}, missing: work });
         run({ op: "answer", question: work[0], answer: "Yes" });
         expect(plan(choices([work[0]]))).toEqual({ values: { k0: "Yes" }, missing: [] });
