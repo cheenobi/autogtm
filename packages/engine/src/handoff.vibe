@@ -25,7 +25,7 @@ module impl {
   import { reserved } from "./spending.vibe";
 
   const reviewUrl = "https://handoff.invalid/review";
-  const templateHash = "24025a8ca2cfaa02032b446a70f9570eaf9232419ce4c07d3ba9771e8004d960";
+  const templateHash = "1a6376111ae861340413a4ed4cfae29e8a8fa5c89c2f923214a1944b27269c1e";
   const request = S.Struct({ id, fingerprint:id });
   const client = promisify(execFile);
   const mail = "https://mail.google.com/mail/#drafts";
@@ -74,7 +74,7 @@ module impl {
       "The approved publisher or its instructions changed");
     const help = safe("Publisher instructions unavailable", () => handoff(packet));
     requireThat(help.url === path[0], "Publisher location changed");
-    return { label:selected.label, url:path[0], instructions:help.instructions };
+    return { label:selected.label, name:path[0] === mail ? "Gmail" : selected.label, url:path[0], instructions:help.instructions };
   }
 
   function review(workspace:Workspace, productId:string, input:unknown) {
@@ -139,8 +139,8 @@ module impl {
         source:service.label + " · " + label(packet.kind), route:product.brief.name + " · " + packet.campaign,
         sender:packet.sender, target:packet.target, account:packet.accountId, subject:packet.subject ?? "", body:packet.body,
         reviewer:row.reviewedBy, rights:packet.rights ?? "", review:packet.review ?? "",
-        media:packet.asset && packet.assetHash ? packet.asset + " · SHA-256 " + packet.assetHash : "",
-        guide:service.instructions, publisher:service.url, action:packet.id, fingerprint:row.fingerprint,
+        media:packet.asset && packet.assetHash ? packet.asset : "", digest:packet.asset && packet.assetHash ? packet.assetHash : "",
+        service:service.name, guide:service.instructions, publisher:service.url, action:packet.id, fingerprint:row.fingerprint,
       };
       requireThat(Object.values(fields).every(text => !privateFields.test(text)
         && !/[\p{Cc}\p{Cs}]/u.test(text.replaceAll(/[\r\n\t]/g, ""))), "Remove credentials or unsafe controls and review a new packet");

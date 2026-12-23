@@ -303,6 +303,25 @@ export function readWorkspaceMeta(dbPath: string): WorkspaceLedgerMeta {
   }
 }
 
+export function readWaitingCounts(dbPath: string, simulated: boolean): ReadonlyMap<string, number> {
+  const db = new DatabaseSync(dbPath, { readOnly: true, timeout: 5000 });
+  try {
+    const rows = db.prepare(`
+      SELECT scope, COUNT(*) AS waiting FROM documents WHERE CASE collection
+        WHEN 'action' THEN data ->> '$.state.phase' = 'Draft' AND data ->> '$.erased' IS NOT 1
+        WHEN 'meta-triage' THEN data ->> '$.status' = 'pending_approval'
+        WHEN 'gojiberry-warm-touch' THEN :simulated AND version = 1
+          AND COALESCE(data ->> '$.status', '') NOT IN ('approved', 'completed', 'skipped')
+        WHEN 'gojiberry-content' THEN :simulated AND version = 1
+          AND COALESCE(data ->> '$.status', '') NOT IN ('approved', 'skipped')
+        ELSE 0 END
+      GROUP BY scope`).all({ simulated: Number(simulated) });
+    return new Map(rows.map((row) => [str(row.scope), num(row.waiting)]));
+  } finally {
+    db.close();
+  }
+}
+
 export interface ProductLedgerRecords {
   drafts: DraftAction[];
   assets: CreativeAsset[];

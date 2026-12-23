@@ -16,54 +16,56 @@ export function formatMoney(cents: number): string {
   return `${sign}$${(abs / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-export function shortDigest(hex: string): string {
-  if (hex.length <= 18) return hex;
-  return `${hex.slice(0, 10)}...${hex.slice(-8)}`;
+const PROJECT_LABELS: Readonly<Record<string, string>> = {
+  "alpha-phone": "Alpha Phone",
+  "the-network-vip": "The Network",
+  "meat-proxy": "Meat Proxy",
+  "slop-cash": "Slop.cash",
+  "slop-tech": "Slop.tech",
+};
+
+export function formatProjectLabel(productId: string): string {
+  return (
+    PROJECT_LABELS[productId] ??
+    productId
+      .split(/[-_]+/u)
+      .filter(Boolean)
+      .map((part) => (part[0]?.toUpperCase() ?? "") + part.slice(1))
+      .join(" ")
+  );
 }
 
-export function compactPath(fullPath: string): string {
-  return fullPath.replace(/^\/Users\/[^/]+\//u, "~/").replace(/^\/home\/[^/]+\//u, "~/");
+export function formatChannelName(raw: string): string {
+  const normalized = raw.trim().toLowerCase();
+  const labels: Readonly<Record<string, string>> = {
+    email: "Email",
+    gmail: "Gmail",
+    x: "X",
+    linkedin: "LinkedIn",
+    instagram: "Instagram",
+    tiktok: "TikTok",
+    luma: "Luma",
+    reddit: "Reddit",
+    github: "GitHub",
+    hackernews: "Hacker News",
+    youtube: "YouTube",
+    facebook: "Facebook",
+    discord: "Discord",
+    apollo: "Apollo",
+    instantly: "Instantly",
+    "meta-ads": "Meta / X Ads",
+    "x-ads": "X Ads",
+    telegram: "Telegram",
+    imessage: "iMessage",
+    events: "Luma",
+  };
+  return labels[normalized] ?? raw;
 }
 
-export function phaseToneClass(phase: string): string {
-  switch (phase) {
-    case "Approved":
-    case "Confirmed":
-      return "border-ok/30 bg-ok-wash text-ok";
-    case "Draft":
-    case "Reserved":
-    case "Uncertain":
-      return "border-warn/30 bg-warn-wash text-warn";
-    case "Cancelled":
-      return "border-destructive/30 bg-destructive-wash text-destructive";
-    default:
-      return "border-border bg-secondary text-secondary-foreground";
-  }
+export function formatDay(at: number | string): string {
+  return new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
-export function connectionToneClass(state: "configured" | "missing" | "check-setting"): string {
-  switch (state) {
-    case "configured":
-      return "border-ok/30 bg-ok-wash text-ok";
-    case "check-setting":
-      return "border-warn/30 bg-warn-wash text-warn";
-    case "missing":
-      return "border-border bg-muted text-muted-foreground";
-  }
-}
-
-export function taskStatusToneClass(status: string): string {
-  switch (status) {
-    case "ready":
-      return "border-ok/30 bg-ok-wash text-ok";
-    case "available":
-    case "leased":
-      return "border-primary/30 bg-accent text-accent-foreground";
-    case "blocked":
-    case "stale":
-    case "paused":
-      return "border-destructive/30 bg-destructive-wash text-destructive";
-    default:
-      return "border-border bg-muted text-muted-foreground";
-  }
+export function firstName(name: string): string {
+  return name.split(" ", 1)[0] ?? name;
 }

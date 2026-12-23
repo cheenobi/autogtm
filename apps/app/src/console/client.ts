@@ -103,6 +103,7 @@ function decodePortfolioRow(raw: unknown): PortfolioRow | null {
     locked: bool(raw.locked),
     priority: num(raw.priority),
     pending: num(raw.pending),
+    waiting: num(raw.waiting),
     safety: num(raw.safety),
     receipts: num(raw.receipts),
     next: nextRaw ? { group: str(nextRaw.group), summary: str(nextRaw.summary), reason: str(nextRaw.reason) } : null,
@@ -614,10 +615,6 @@ export function createHttpConsoleClient(baseUrl = ""): ConsoleClient {
     async skipGojiberryItem(productId, kind, itemId, fingerprint, reviewer, reason) {
       const path = `/api/console/products/${encodeURIComponent(productId)}/gojiberry/approval/${encodeURIComponent(kind)}/${encodeURIComponent(itemId)}/skip`;
       return decodeMutation(await post(path, { fingerprint, reviewer, ...(reason ? { reason } : {}) }));
-    },
-    async loadAccounts(projectId) {
-      const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
-      return decodeAccountRosterResponse(await fetchJson(`${baseUrl}/api/console/accounts${query}`));
     },
     async upsertAccount(input) {
       const raw = await post("/api/console/accounts", { op: "upsert", ...input });

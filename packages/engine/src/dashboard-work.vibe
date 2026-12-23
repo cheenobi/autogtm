@@ -3,6 +3,7 @@ module impl {
     canAnswer, canFinishByHand, canOwnerSaysItWentThrough, canRequeue, reachOf, realSiteClickAllowed, type Opening, type Reach,
   } from "../gen/engine__applications.store.ts";
   import { gigStage } from "../gen/engine__gigs.ts";
+  import type { agenda } from "./agenda.vibe";
   import type { Dashboard, OwnerStep } from "./dashboard.vibe";
   import type { Workspace } from "./engine.vibe";
   import { revenue } from "./gig-money.vibe";
@@ -17,6 +18,21 @@ module impl {
 
   // spec/engine/index.md, "The queue shows every application, gig and brand item waiting on the owner"
   export const ownerStep = (state: Opening): OwnerStep | undefined => ownerMoves.find(([, can]) => can(state))?.[0];
+
+  const alerted = ["in-flight", "expired-flight", "provider-pending", "mail-direct", "mail-handoff", "manual-handoff", "receipt-missing"];
+
+  // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+  export function ownerQueue(items: ReturnType<typeof agenda>["items"], blocked: (account: string) => boolean) {
+    const rows = new Map<string, NonNullable<NonNullable<Dashboard["operations"]>["queue"]>[number]>();
+    for (const { reason, group, summary, channel = "", next: { pointer } } of items) {
+      if (group === "agents" || ["lockdown", "paused", "experiment-stop"].includes(reason) || /^opening-[A-Z]/u.test(reason) ||
+        (alerted.includes(reason) && pointer.startsWith("/actions/")) || (reason === "account-held" && blocked(pointer))) continue;
+      const row = rows.get(reason) ?? { reason, group, summary, channels: [] };
+      if (channel && !row.channels.includes(channel)) row.channels.push(channel);
+      rows.set(reason, row);
+    }
+    return [...rows.values()];
+  }
 
   // spec/engine/applications.md, "Story: Submit only when everything allows it"
   // spec/engine/applications.md, "Each application shows the furthest it reached, and an attempt never reads as sent"
@@ -56,4 +72,4 @@ module impl {
   }
 }
 
-export { applicationBoard, gigBoard, ownerStep } from impl;
+export { applicationBoard, gigBoard, ownerQueue, ownerStep } from impl;

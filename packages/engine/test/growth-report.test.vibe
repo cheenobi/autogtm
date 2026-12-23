@@ -16,6 +16,7 @@ module t {
   import { demoPages, prototypeFile } from "../src/demo-pages.vibe";
   import * as sample from "../src/demo-workspace.vibe";
 
+  const short = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
   const product = "private-checkpoint";
   const report = S.Struct({
     op: S.Literal("report"), simulated: S.Boolean, saved: S.Int, baselineAt: S.NullOr(S.Int), asOf: S.Int, preview: S.String,
@@ -63,40 +64,59 @@ module t {
 
   async function checkReadings(page: Page, data?: typeof report.Type) {
     const bindings = (name: string) => page.locator(`[data-story='spec/engine/index.md, "Story: Measure acquisition"'][data-quint="${name}"]`);
-    const main = page.getByRole("main", { name: "Growth checkpoints", exact: true }).and(bindings("growthComparison"));
-    const focus = main.getByRole("region", { name: "Next review", exact: true }).and(bindings("growthFocus"));
+    const title = data ? "What changed since " + short.format(data.asOf - 86400000) : "What changed since Dec 6";
+    const main = page.getByRole("main", { name: title, exact: true }).and(bindings("growthComparison"));
     expect(await main.isVisible()).toBe(true);
-    expect(await main.getByRole("img", { name: /^Figures include earlier briefs for this product\. Rates are cumulative\./u }).isVisible()).toBe(true);
+    expect(await main.getByRole("heading", { level: 1, name: title, exact: true }).isVisible()).toBe(true);
+    expect(await main.locator(".lead").innerText()).toBe(data ? "Nothing has changed." : "248 more people reached, 34 more replied.");
+    expect(await main.getByText("Simulation", { exact: true }).isVisible()).toBe(true);
+    const focus = main.locator("p").and(bindings("growthFocus"));
     expect(await focus.isVisible()).toBe(true);
-    expect(await page.getByRole("img", { name: "Simulation", exact: true }).isVisible()).toBe(true);
-    expect(await focus.getByRole("img", { name: data ? "Paused or frozen" : "Safety holds", exact: true }).isVisible()).toBe(true);
+    expect(await focus.getByText(data ? "Stopped" : "Safety", { exact: true }).isVisible()).toBe(true);
     expect(await focus.innerText()).toContain(data?.focus.summary ?? sample.growth.focus.summary);
     expect(await focus.locator("code").count()).toBe(0);
+    if (!data) expect(await focus.getByRole("link", { name: sample.growth.focus.summary, exact: true }).getAttribute("href")).toBe("campaign.html");
     const times = await main.locator("time").evaluateAll(nodes => nodes.map(node => node.getAttribute("datetime")));
-    expect(times).toHaveLength(2);
-    expect(await main.locator("time").first().getAttribute("title")).toContain("UTC");
+    expect(await main.locator("time").innerText()).toContain("UTC");
+    const key = main.getByRole("region", { name: "Key figures", exact: true });
+    if (data) expect(await key.count()).toBe(0);
+    else {
+      expect(await key.locator(".key").innerText()).toMatch(/^Dec 13\s+Dec 6$/u);
+      expect(await key.locator("dl > div").evaluateAll(rows => rows.map(row =>
+        [...row.children].filter(part => !part.classList.contains("track")).map(part => part.textContent)))).toEqual([
+        ["Reached", "1,248", "+248, was 1,000"], ["Replied", "234", "+34, was 200"],
+        ["Response rate", "18.75%", "−1.25 pts, was 20%"], ["Positive", "86", "+16, was 70"],
+        ["Meetings held", "2", "+1, was 1"], ["Revenue", "$14,600", "+$4,800, was $9,800"]]);
+    }
+    const all = main.getByRole("region", { name: "All measures", exact: true }).and(bindings("growthChange"));
+    const table = all.getByRole("table", { name: "All measures", exact: true });
+    expect(await table.isVisible()).toBe(false);
+    const finding = all.locator("summary");
+    expect(await finding.innerText()).toBe(data ? "0 of 30 measures changed" : "22 of 30 measures changed");
+    await finding.click();
+    expect(await table.isVisible()).toBe(true);
+    expect(await all.getByText(/^Totals include earlier briefs for this product\. Rates cover everything so far/u).isVisible()).toBe(true);
     if (data) {
       expect(data.focus.reason).toBe("freeze");
-      expect(times).toEqual([new Date(data.asOf).toISOString(), new Date(data.asOf - 86400000).toISOString()]);
-      expect(await main.locator("tbody tr > td:first-child").allTextContents()).toEqual(data.rows.map(row => row.label));
+      expect(times).toEqual([new Date(data.asOf).toISOString()]);
+      expect(await table.locator("tbody tr > td:first-child").allTextContents()).toEqual(data.rows.map(row => row.label));
     }
-    for (const name of ["Prospects", "Outreach", "Pipeline", "Media", "Finance"]) {
-      expect(await main.getByRole("table", { name, exact: true }).isVisible()).toBe(true);
-    }
+    expect(await table.locator("tbody .group > th").allTextContents()).toEqual(["Prospects", "Outreach", "Pipeline", "Media", "Finance"]);
+    expect(await table.locator("thead").count()).toBe(1);
     const values = async (key: string, sample: string) => {
       const name = data?.rows.find(row => row.key === key)?.label ?? sample;
-      const row = main.getByRole("row").filter({ has: page.getByRole("cell", { name, exact: true }) });
+      const row = table.getByRole("row").filter({ has: page.getByRole("cell", { name, exact: true }) });
       expect(await row.count()).toBe(1);
-      return (await row.locator("td").evaluateAll(cells => cells.map(cell =>
-        cell.querySelector("[role=img]")?.getAttribute("aria-label") ?? cell.textContent))).slice(1);
+      return (await row.locator("td").allTextContents()).slice(1);
     };
-    const missing = ["Unavailable", "Unavailable", "Unavailable"];
-    expect(await values("responseRate", "Response rate")).toEqual(data ? missing : ["18.75%", "20%", "−1.25 pts, worse"]);
-    expect(await values("measuredSpend", "Measured spend")).toEqual(data ? missing : ["$842.50", "$512.50", "+$330.00"]);
-    expect(await values("netSales", "Revenue")).toEqual(data ? ["$0.00", "$0.00", "$0.00"] : ["$14,600.00", "$9,800.00", "+$4,800.00, better"]);
-    if (!data) expect(await values("withdrawn", "Withdrawals")).toEqual(["2", "1", "+1, worse"]);
-    if (!data) expect(await values("videoViews", "Reported video views")).toEqual(["10,840", "Unavailable", "Unavailable"]);
-    expect(await values("open", "Open opportunities")).toEqual(data ? ["0", "0", "0"] : ["3", "4", "−1"]);
+    const missing = ["Not measured", "Not measured", "Not comparable"];
+    expect(await values("responseRate", "Response rate")).toEqual(data ? missing : ["18.75%", "20%", "−1.25 pts"]);
+    expect(await values("measuredSpend", "Spent")).toEqual(data ? missing : ["$842.50", "$512.50", "+$330"]);
+    expect(await values("netSales", "Revenue")).toEqual(data ? ["$0", "$0", "No change"] : ["$14,600", "$9,800", "+$4,800"]);
+    if (!data) expect(await values("withdrawn", "Withdrawals")).toEqual(["2", "1", "+1"]);
+    if (!data) expect(await values("videoViews", "Reported video views")).toEqual(["10,840", "Not measured", "Not comparable"]);
+    expect(await values("open", "Open opportunities")).toEqual(data ? ["0", "0", "No change"] : ["3", "4", "−1"]);
+    expect(await table.locator("td .dot").count()).toBe(data ? 0 : 3);
   }
 
   export function register(base: string) {
@@ -114,7 +134,7 @@ module t {
         expect(await page.locator("script, form, button, [src], [srcset]").count()).toBe(0);
         // spec/app/index.md, "Story: Browse the workspace"
         expect(await page.locator("[href]").evaluateAll(nodes => nodes.map(node => node.getAttribute("href")))).toEqual(source.data ? []
-          : ["index.html", "campaign.html", "growth.html", "research.html", "buyers.html", "drafts.html"]);
+          : ["index.html", "campaign.html", "growth.html", "research.html", "buyers.html", "drafts.html", "campaign.html"]);
         if (!source.data) expect(await page.getByRole("navigation", { name: "Product pages" }).getByRole("link", { name: "Growth", exact: true })
           .getAttribute("aria-current")).toBe("page");
         await checkReadings(page, source.data);
@@ -122,12 +142,12 @@ module t {
           await page.setViewportSize({ width, height: 850 });
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
           expect(await page.locator("td, code").evaluateAll(nodes => nodes.filter(el => el.scrollWidth > el.clientWidth + 1).length)).toBe(0);
-          if (width >= 390) expect(await page.getByRole("group").evaluateAll(nodes => nodes.filter(el => el.scrollWidth > el.clientWidth).map(el => el.getAttribute("aria-labelledby")))).toEqual([]);
         }
+        await page.reload();
         await page.setViewportSize({ width: 768, height: 960 });
         await page.emulateMedia({ media: "print" });
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(768);
-        expect(await page.getByRole("table", { name: "Finance", exact: true }).isVisible()).toBe(true);
+        expect(await page.locator(".fold > .inside").evaluate(node => node.checkVisibility({ contentVisibilityAuto: true }))).toBe(true);
         expect(errors).toEqual([]);
       } finally { await browser.close(); }
     }, 60_000);

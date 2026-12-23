@@ -1,931 +1,336 @@
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, it } from "vitest";
-import { page } from "vitest/browser";
-import { OperatorConsole } from "../src/console/OperatorConsole.tsx";
-import {
-  type ConsoleBootstrap,
-  type ConsoleClient,
-  type ConsoleMutationResponse,
-  type CuaPlatform,
-  type MetaCuaSnapshot,
-  type ProductDetail,
-} from "../src/console/types.ts";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { OperatorConsole, type OperatorConsoleProps } from "../src/console/OperatorConsole.tsx";
+import { bootstrapOf, hash, ledgerClient, mode, NETWORK, pilot, playbooks, prospectingOf, rehearsal } from "./console-fixtures.ts";
+import "../src/main.css";
 
 const mounted: { container: HTMLDivElement; root: Root }[] = [];
 
+beforeEach(() => page.viewport(1440, 900));
 afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
   for (const { container, root } of mounted.splice(0)) {
     root.unmount();
     container.remove();
   }
 });
 
-function makeFixtureData() {
-  const networkTasks = Array.from({ length: 64 }, (_, index) => ({
-    id: `net-task-${index + 1}`,
-    audienceId: "nyc-short-form-video",
-    campaign: "nyc-short-form-video",
-    role: "Video producer",
-    title: `Network pilot task ${index + 1}`,
-    channel: "youtube",
-    dependsOn: index === 0 ? [] : [`net-task-${index}`],
-    status: index === 0 ? "available" : "waiting",
-    agent: null,
-    deliverables: ["cut-plan"],
-    metrics: ["completion-rate"],
-  }));
+function show(props: OperatorConsoleProps) {
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  mounted.push({ container, root });
+  root.render(<OperatorConsole {...props} />);
+}
 
-  const alphaTasks = Array.from({ length: 55 }, (_, index) => ({
-    id: `alpha-task-${index + 1}`,
-    audienceId: "enterprise-cisos",
-    campaign: "alpha-enterprise",
-    role: "Sales lead",
-    title: `Alpha enterprise task ${index + 1}`,
-    channel: "email",
-    dependsOn: [],
-    status: index === 0 ? "available" : "waiting",
-    agent: null,
-    deliverables: ["account-play"],
-    metrics: ["qualified-meetings"],
-  }));
+function openPilot() {
+  const { bootstrap, details } = pilot();
+  const ledger = ledgerClient({ bootstrap, details });
+  show({ initialBootstrap: bootstrap, initialProduct: details[NETWORK], client: ledger.client });
+  return ledger;
+}
 
-  const providers = [
-    "apollo", "email", "linkedin", "x", "instagram", "facebook",
-    "threads", "bluesky", "tiktok", "youtube", "pinterest", "mastodon",
-    "discord", "telegram", "slack", "reddit", "luma", "eventbrite",
-  ].map((provider, index) => ({
-    provider,
-    checks: [
-      {
-        use: provider === "email" ? "Gmail" : "Publishing",
-        state: index === 0 ? ("configured" as const) : ("missing" as const),
-        settings: [
-          {
-            key: `AUTOGTM_${provider.toUpperCase()}_TOKEN`,
-            state: index === 0 ? ("configured" as const) : ("missing" as const),
-          },
-        ],
-        review: `Review ${provider} permissions separately.`,
-      },
-    ],
-  }));
+const button = (name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" });
+const go = (view: string) => page.getByRole("navigation", { name: "Views" }).getByRole("button", { name: new RegExp(`^${view}`, "u") }).click();
+const row = (name: string | RegExp) => page.getByRole("region", { name: "Inbox", exact: true }).getByRole("listitem").getByRole("button", { name });
+const title = (name: string) => expect.element(page.getByRole("heading", { level: 2, name, exact: true })).toBeVisible();
+const defaultText = () => document.body.textContent;
 
-  const suppressions = [
-    { key: "a".repeat(64), at: 1797700500000, reason: "stop", personalOnly: false },
-  ];
-
-  const cuaPlatforms: readonly CuaPlatform[] = ["x", "instagram", "tiktok", "linkedin", "partiful", "reddit"];
-  const networkMetaCua: MetaCuaSnapshot = {
-    productId: "the-network-nyc-pilot",
-    autoSend: false,
-    zeroPiiVerified: true,
-    triageCounts: {
-      total: 4,
-      pendingApproval: 2,
-      approved: 0,
-      dismissed: 0,
-      blockedSuppressed: 1,
-      blockedMinor: 1,
-      noReplyNeeded: 0,
-    },
-    triageItems: [
-      {
-        id: "triage-nyc-x-1",
-        externalId: "x-mention-1",
-        platform: "x",
-        sourceType: "api",
-        eventKind: "mention",
-        authorHash: "c".repeat(64),
-        city: "nyc",
-        door: "ntwrk",
-        doorDomain: "ntwrk.party",
-        campaignId: "the-network-v1-ntwrk-nyc-sf",
-        threadUrl: "https://x.com/curious/status/1900000001",
-        contactId: null,
-        observedAt: 1797700590000,
-        ingestedAt: 1797700591000,
-        classification: "positive",
-        status: "pending_approval",
-        privacyRedacted: false,
-        inboundTextHash: "d".repeat(64),
-        redactedSnippet: "Inbound mention (positive) on x · NYC / ntwrk.party · hash dddddddd…dddd",
-        handoffWebUrl: "https://ntwrk.party/join?utm_source=x&city=nyc&door=ntwrk",
-        handoffSmsUrl: "sms:+18087881821?body=Hey%20NYC",
-        draftReply: "Love that you're down — ntwrk.party is open live in NYC. Join in 1 tap at https://ntwrk.party/join?utm_source=x&city=nyc&door=ntwrk or text +18087881821 directly.",
-        draftFingerprint: "e".repeat(64),
-        autoSend: false,
-        requiresHumanApproval: true,
-        approvedBy: null,
-        approvedAt: null,
-        dismissedBy: null,
-        dismissedAt: null,
-        actionId: null,
-      },
-      {
-        id: "triage-nyc-rd-2",
-        externalId: "rd-reply-2",
-        platform: "reddit",
-        sourceType: "cua_observation",
-        eventKind: "reply",
-        authorHash: "9".repeat(64),
-        city: "nyc",
-        door: "career",
-        doorDomain: "peon.biz",
-        campaignId: "the-network-v1-career-nyc-sf",
-        threadUrl: null,
-        contactId: null,
-        observedAt: 1797700580000,
-        ingestedAt: 1797700581000,
-        classification: "neutral",
-        status: "pending_approval",
-        privacyRedacted: true,
-        inboundTextHash: "8".repeat(64),
-        redactedSnippet: "Inbound reply (neutral) on reddit · NYC / peon.biz · [PII redacted & SHA-256 hashed 88888888…8888]",
-        handoffWebUrl: "https://peon.biz/join?utm_source=reddit&city=nyc&door=career",
-        handoffSmsUrl: "sms:+18087881821?body=Hey%20career",
-        draftReply: "Happy to share details — join at https://peon.biz/join?utm_source=reddit&city=nyc&door=career or text +18087881821.",
-        draftFingerprint: "7".repeat(64),
-        autoSend: false,
-        requiresHumanApproval: true,
-        approvedBy: null,
-        approvedAt: null,
-        dismissedBy: null,
-        dismissedAt: null,
-        actionId: null,
-      },
-    ],
-    skills: cuaPlatforms.map((platform) => ({
-      platform,
-      version: 1,
-      path: `skills/cua/${platform}.md`,
-      sha256: "1".repeat(64),
-      defaultSurface: "browser",
-      surfaces: platform === "x" ? ["browser", "mac-app", "iphone-mirroring"] : ["browser", "iphone-mirroring"],
-      driverBySurface: { browser: "chrome-devtools", "iphone-mirroring": "lcu", "mac-app": "lcu" },
-      targetUrls: { post: `https://${platform}.example/post` },
-      allowedHosts: [`${platform}.example`],
-      hourlyLimit: platform === "x" ? 3 : 2,
-      dailyLimit: platform === "x" ? 10 : 6,
-      minIntervalSeconds: 900,
-      mediaMaxBytes: 16252928,
-      safetyGatesVerified: true,
-      hourlyUsed: 0,
-      dailyUsed: 0,
-      completedRuns: 0,
-      pausedRuns: 0,
-      lastRunAt: null,
-      browserProfile: {
-        productId: "the-network-nyc-pilot",
-        platform,
-        accountId: platform === "x" ? "x-main" : null,
-        profileId: `cua-the-network-nyc-pilot-${platform}-a1b2c3d4e5f6`,
-        profileDir: `/Users/nubs/.cache/autogtm-nubs-ready/rehearsal.sqlite.profiles/cua-${platform}`,
-        expectedAccount: platform === "x" ? "x-main" : null,
-        expectedHandle: platform === "x" ? "ntwrk-x" : null,
-        singleAccountRequired: true,
-        isolatedPerProduct: true,
-        isolationScope: "product-platform-account",
-        initialized: platform === "x",
-        profileDigest: "2".repeat(64),
-        status: platform === "x" ? "bound" : "unconfigured",
-        source: "engine",
-      },
-    })),
-    cuaOutcomes: [],
-    profileIsolation: {
-      isolatedPerProduct: true,
-      singleAccountRequired: true,
-      isolationScope: "product-platform-account",
-      profileRoot: "/Users/nubs/.cache/autogtm-nubs-ready/rehearsal.sqlite.profiles",
-      boundCount: 1,
-      missingPlatforms: ["instagram", "tiktok", "linkedin", "partiful", "reddit"],
-      source: "engine",
-    },
-    supplyDeficits: {
-      syncedAt: 1797700550000,
-      kFloor: 5,
-      digest: "5".repeat(64),
-      cohorts: [
-        {
-          city: "New York",
-          door: "friendship",
-          siteDomain: "friends.help",
-          priority: "high",
-          deficitScore: 78,
-          activeAdults: 24,
-          waitingAdults: 11,
-          openTicketCount: 8,
-          topTags: ["run-club", "supper-club"],
-        },
-      ],
-    },
-    scoutRuns: [],
-    defaultHandoffPreview: {
-      door: "ntwrk",
-      domain: "ntwrk.party",
-      city: "nyc",
-      platform: "x",
-      campaignId: "the-network-nyc-pilot-ntwrk-nyc",
-      webUrl: "https://ntwrk.party/join?utm_source=x&city=nyc&door=ntwrk",
-      smsNumber: "+18087881821",
-      smsUrl: "sms:+18087881821?body=Hey%20NYC",
-      prefillText: "Hey! Coming from x in NYC for ntwrk — 18+ ready to join.",
-      zeroPiiVerified: true,
-      linkDigest: "6".repeat(64),
-    },
-  };
-
-  const networkDetail: ProductDetail = {
-    productId: "the-network-nyc-pilot",
-    name: "The Network NYC Pilot",
-    url: "https://ntwrk.party",
-    description: "Invitation-only NYC pilot for slop.date and The Network hub.",
-    audience: "Committed NYC adults",
-    motion: "NYC pilot enrollment or partner confirmation",
-    goals: ["Enroll 40-75 committed NYC adults"],
-    markets: ["New York City"],
-    channels: ["youtube", "tiktok", "instagram", "x"],
-    exclusions: ["Minors (under 18)", "Scraped or shadow non-member profiles"],
-    paused: false,
-    armed: false,
-    limits: { turns: 60, sends: 0, perTask: 0, daily: 0, monthly: 0, armed: false },
-    lockdown: null,
-    mode: { simulated: true, principal: "simulation", time: 0 },
-    asOf: "2026-12-19T17:17:21.931Z",
-    totals: {
-      sent: 0, delivered: 0, replies: 0, positive: 0, stopped: 1,
-      revenueCents: 0, committedCents: 0, fundedCents: 0, acquisitions: 0,
-    },
-    audiences: [
-      {
-        id: "nyc-short-form-video",
-        audience: "NYC 21-38 adults discovering slop.date",
-        campaign: "nyc-short-form-video",
-        hypothesis: "Anti-slop A/B vertical videos drive opt-in requests.",
-        channels: ["youtube", "tiktok", "instagram", "x"],
-        successMetric: "signup",
-        goal: "signup",
-        successes: 0, delivered: 0, replies: 0, positive: 0, bounced: 0, ambiguousReplies: 0,
-      },
-    ],
-    tasks: networkTasks,
-    drafts: [
-      {
-        id: "nyc-match-shorts",
-        fingerprint: "2d06a46aa5f05869055524aaa77d028f09f7ebd0f15de66931779cd626e8b4f1",
-        phase: "Draft",
-        attempts: 0,
-        created: 1797700604050,
-        reviewedBy: null,
-        verifiedAt: null,
-        result: null,
-        receipt: null,
-        erased: false,
-        packet: {
-          id: "nyc-match-shorts",
-          accountId: "youtube",
-          channel: "youtube",
-          kind: "post",
-          body: "Cold Open pilot cut A adapted for The Network NYC opt-in pilot (ntwrk.party).",
-          subject: "What happens when an agent runs the intro",
-          target: "unlisted",
-          contactId: null,
-          source: "https://ntwrk.party",
-          campaign: "nyc-short-form-video",
-          rights: "Rehearsal only. Original Cold Open synthetic film cleared for NYC pilot testing.",
-          review: "Checked 9:16 720x1280 framing and captions.",
-          asset: "cold-open-02-match-a",
-          assetHash: "e8016d6a4dd6d8e808a4b4aa756cde1bbba6444f2f2f55ff9fe394d39d9eb3cc",
-          videoUrl: null,
-          imageUrl: null,
-          privacy: "unlisted",
-          madeForKids: false,
-          synthetic: true,
-          original: null,
-          provider: true,
-          sender: "ntwrk-youtube",
-          dueAt: null,
-          amountCents: null,
-        },
-        execution: { method: "Emulated social post", proof: "Awaiting release" },
-        channelRule: "Hold for false visual claims or unlicensed assets.",
-      },
-      {
-        id: "nyc-match-x-video",
-        fingerprint: "19ecbc02d34f4dcebca6c8ef8ff4676837a337443ab7801ffa748e73787a9283",
-        phase: "Draft",
-        attempts: 0,
-        created: 1797700640113,
-        reviewedBy: null,
-        verifiedAt: null,
-        result: null,
-        receipt: null,
-        erased: false,
-        packet: {
-          id: "nyc-match-x-video",
-          accountId: "x",
-          channel: "x",
-          kind: "post",
-          body: "No swipe decks, no scraped profiles. Opt-in NYC introductions start this month.",
-          subject: null,
-          target: "public",
-          contactId: null,
-          source: "https://ntwrk.party",
-          campaign: "nyc-short-form-video",
-          rights: "Rehearsal only.",
-          review: "Checked bytes and digest.",
-          asset: "cold-open-02-match-a",
-          assetHash: "e8016d6a4dd6d8e808a4b4aa756cde1bbba6444f2f2f55ff9fe394d39d9eb3cc",
-          videoUrl: null,
-          imageUrl: null,
-          privacy: null,
-          madeForKids: null,
-          synthetic: null,
-          original: true,
-          provider: true,
-          sender: "ntwrk-x",
-          dueAt: null,
-          amountCents: null,
-        },
-        execution: { method: "Emulated social post", proof: "Awaiting release" },
-        channelRule: "No website scripting, bulk mentions, or repeated messages.",
-      },
-    ],
-    assets: [
-      {
-        id: "cold-open-02-match-a",
-        productId: "the-network-nyc-pilot",
-        digest: "e8016d6a4dd6d8e808a4b4aa756cde1bbba6444f2f2f55ff9fe394d39d9eb3cc",
-        format: "video/mp4",
-        description: "Cold Open pilot 02 (match cut A, transcoded <=16 MiB)",
-        created: 1797700557926,
-        stage: "VideoQa",
-        safetyLintPass: true,
-        qaApproved: true,
-        qaApprovedAt: 1797700560893,
-        showsPerson: null,
-        release: null,
-        lintEvidence: "Whisper ASR timing + synthetic-voice disclosure checked",
-        qaEvidence: "Reviewed in local Cold Open screening room",
-        evidence: "Reviewed in local Cold Open screening room",
-        updated: 1797700560893,
-        streamAvailable: true,
-        fileBytes: 2919886,
-        streamUrl: "/api/console/products/the-network-nyc-pilot/assets/cold-open-02-match-a/stream",
-        gates: [
-          { stage: "VideoScript", label: "VideoScript", passed: true, at: 1797700559000, evidence: "Script reviewed" },
-          { stage: "VideoVoiceRender", label: "VideoVoiceRender", passed: true, at: 1797700560000, evidence: "Whisper ASR lint passed" },
-          { stage: "VideoQa", label: "VideoQa", passed: true, at: 1797700560893, evidence: "Screening room QA approved" },
-        ],
-        linkedDraftIds: ["nyc-match-shorts", "nyc-match-x-video"],
-      },
-    ],
-    accounts: [
-      {
-        id: "youtube",
-        channel: "youtube",
-        sender: "ntwrk-youtube",
-        status: "ready",
-        dailyCap: 4,
-        warmupDay: 4,
-        risk: 0,
-        linkFree: true,
-        suspended: false,
-        takeover: false,
-        providerId: "UCabcdefghijklmnopqrstuv",
-      },
-      {
-        id: "x-main",
-        channel: "x",
-        sender: "ntwrk-x",
-        status: "ready",
-        dailyCap: 10,
-        warmupDay: 14,
-        risk: 0,
-        linkFree: false,
-        suspended: false,
-        takeover: false,
-        providerId: null,
-      },
-    ],
-    alerts: [],
-    optOuts: [],
-    suppressions,
-    channelRules: { youtube: "Hold for false visual claims or unlicensed assets." },
-    metaCua: networkMetaCua,
-  };
-
-  const alphaDetail: ProductDetail = {
-    ...networkDetail,
-    productId: "alpha-enterprise-binary-test",
-    name: "Alpha Phone Enterprise Binary Test",
-    url: "https://alphaphone.dev",
-    description: "30-day binary enterprise customer validation for Alpha Phone Enterprise Edition.",
-    audience: "Enterprise CISOs and mobile platform leads",
-    tasks: alphaTasks,
-    drafts: [],
-    assets: [],
-    accounts: [],
-    audiences: [
-      {
-        id: "enterprise-cisos",
-        audience: "Enterprise security and device leaders",
-        campaign: "alpha-enterprise",
-        hypothesis: "On-device MIT launcher lowers compliance approval friction.",
-        channels: ["sales", "email", "linkedin"],
-        successMetric: "meeting",
-        goal: "meeting",
-        successes: 0, delivered: 0, replies: 0, positive: 0, bounced: 0, ambiguousReplies: 0,
-      },
-    ],
-  };
-
-  const bootstrap: ConsoleBootstrap = {
-    enabled: true,
-    dbPath: "/Users/nubs/.cache/autogtm-nubs-ready/rehearsal.sqlite",
-    mediaDir: "/Users/nubs/.cache/autogtm-nubs-ready/media",
-    mode: { simulated: true, principal: "simulation", time: 0 },
-    lockdown: null,
-    portfolio: {
-      asOf: "2026-12-19T17:17:21.016Z",
-      simulated: true,
-      selection: "all",
-      counts: { products: 2, paused: 0, safety: 0, receipts: 0 },
-      rows: [
-        {
-          product: "the-network-nyc-pilot",
-          motion: "custom",
-          paused: false,
-          locked: false,
-          priority: 4,
-          pending: 9,
-          safety: 0,
-          receipts: 0,
-          next: { group: "publishing", summary: "Inspect exact drafts privately.", reason: "draft-review" },
-          tasks: { ready: 0, total: 64 },
-          pipeline: { open: 0, achieved: 0, lost: 0, incompleteHistory: 0 },
-          outreach: { delivered: 0, replies: 0, measuredResponseBps: null, positive: 0, ambiguousReplies: 0 },
-          finance: { measuredSpendCents: null, unmeasuredPlacements: 0, budgetExposureCents: 0, revenueCents: 0, committedCents: 0, fundedCents: 0 },
-        },
-        {
-          product: "alpha-enterprise-binary-test",
-          motion: "custom",
-          paused: false,
-          locked: false,
-          priority: 5,
-          pending: 5,
-          safety: 0,
-          receipts: 0,
-          next: { group: "agents", summary: "Inspect available tasks.", reason: "available" },
-          tasks: { ready: 0, total: 55 },
-          pipeline: { open: 0, achieved: 0, lost: 0, incompleteHistory: 0 },
-          outreach: { delivered: 0, replies: 0, measuredResponseBps: null, positive: 0, ambiguousReplies: 0 },
-          finance: { measuredSpendCents: null, unmeasuredPlacements: 0, budgetExposureCents: 0, revenueCents: 0, committedCents: 0, fundedCents: 0 },
-        },
-      ],
-    },
-    connections: {
-      scope: "local-settings-only",
-      providerReads: 0,
-      workspaceOpened: false,
-      authorizesRelease: false,
-      limits: "Presence alone cannot establish token validity.",
-      providers,
-    },
-    suppressions,
-    defaultProductId: "the-network-nyc-pilot",
-  };
-
-  return { bootstrap, details: { "the-network-nyc-pilot": networkDetail, "alpha-enterprise-binary-test": alphaDetail } };
+async function bound(locator: ReturnType<typeof button>, story: string, quint: string) {
+  await expect.element(locator).toHaveAttribute("data-story", story);
+  await expect.element(locator).toHaveAttribute("data-quint", quint);
 }
 
 // spec/app/index.md, "Story: Browse the workspace"
-it("renders operator safety banner, switches products, approves/rejects drafts, screens videos, and opens connections drawer", async () => {
-  const fixtures = makeFixtureData();
-  const state = {
-    bootstrap: fixtures.bootstrap,
-    details: { ...fixtures.details },
-    calls: [] as string[],
-  };
-
-  const client: ConsoleClient = {
-    loadBootstrap: () => Promise.resolve(state.bootstrap),
-    loadProduct: (productId) => {
-      const found = productId === "alpha-enterprise-binary-test"
-        ? state.details["alpha-enterprise-binary-test"]
-        : state.details["the-network-nyc-pilot"];
-      return Promise.resolve(found);
-    },
-    loadConnections: () => Promise.resolve({
-      connections: state.bootstrap.connections,
-      suppressions: state.bootstrap.suppressions,
-    }),
-    approveDraft: (productId, actionId, fingerprint, reviewer) => {
-      state.calls.push(`approve:${productId}:${actionId}:${fingerprint}:${reviewer}`);
-      const current = state.details["the-network-nyc-pilot"];
-      const updated: ProductDetail = {
-        ...current,
-        drafts: current.drafts.map((item) =>
-          item.id === actionId ? { ...item, phase: "Approved", reviewedBy: reviewer } : item,
-        ),
-      };
-      state.details["the-network-nyc-pilot"] = updated;
-      const result: ConsoleMutationResponse = {
-        ok: true,
-        action: "approve",
-        productId,
-        detail: updated,
-        portfolio: state.bootstrap.portfolio,
-        lockdown: state.bootstrap.lockdown,
-      };
-      return Promise.resolve(result);
-    },
-    rejectDraft: (productId, actionId, fingerprint, reviewer, reason) => {
-      state.calls.push(`reject:${productId}:${actionId}:${fingerprint}:${reviewer}:${reason}`);
-      const current = state.details["the-network-nyc-pilot"];
-      const updated: ProductDetail = {
-        ...current,
-        drafts: current.drafts.map((item) =>
-          item.id === actionId ? { ...item, phase: "Cancelled", result: reason } : item,
-        ),
-      };
-      state.details["the-network-nyc-pilot"] = updated;
-      return Promise.resolve({
-        ok: true,
-        action: "reject",
-        productId,
-        detail: updated,
-        portfolio: state.bootstrap.portfolio,
-        lockdown: state.bootstrap.lockdown,
-      });
-    },
-    pauseProduct: (productId, reason) => {
-      state.calls.push(`pause:${productId}:${reason}`);
-      const current = state.details["the-network-nyc-pilot"];
-      const updated: ProductDetail = { ...current, paused: true };
-      state.details["the-network-nyc-pilot"] = updated;
-      return Promise.resolve({
-        ok: true,
-        action: "pause",
-        productId,
-        detail: updated,
-        portfolio: {
-          ...state.bootstrap.portfolio,
-          counts: { ...state.bootstrap.portfolio.counts, paused: 1 },
-          rows: state.bootstrap.portfolio.rows.map((row) =>
-            row.product === productId ? { ...row, paused: true } : row,
-          ),
-        },
-        lockdown: state.bootstrap.lockdown,
-      });
-    },
-    resumeProduct: (productId) => Promise.resolve({
-      ok: true,
-      action: "resume",
-      productId,
-      detail: { ...state.details["the-network-nyc-pilot"], paused: false },
-      portfolio: state.bootstrap.portfolio,
-      lockdown: state.bootstrap.lockdown,
-    }),
-    lockdownWorkspace: (reason, reviewer) => {
-      state.calls.push(`lockdown:${reviewer}:${reason}`);
-      const lockdown = { locked: true, reviewer, at: 1797700700000, reasonDigest: "b".repeat(64) };
-      state.bootstrap = { ...state.bootstrap, lockdown };
-      return Promise.resolve({
-        ok: true,
-        action: "lockdown",
-        productId: "the-network-nyc-pilot",
-        detail: { ...state.details["the-network-nyc-pilot"], lockdown },
-        portfolio: state.bootstrap.portfolio,
-        lockdown,
-      });
-    },
-    unlockWorkspace: () => Promise.resolve({
-      ok: true,
-      action: "unlock",
-      productId: "the-network-nyc-pilot",
-      detail: state.details["the-network-nyc-pilot"],
-      portfolio: state.bootstrap.portfolio,
-      lockdown: null,
-    }),
-    approveMetaTriage: (productId, triageId, input) => {
-      state.calls.push(`meta-approve:${productId}:${triageId}:${input.draftFingerprint}:${String(input.createAction)}`);
-      const current = state.details["the-network-nyc-pilot"];
-      const prevMeta = current.metaCua;
-      const updatedMeta = prevMeta
-        ? {
-            ...prevMeta,
-            triageCounts: {
-              ...prevMeta.triageCounts,
-              pendingApproval: Math.max(0, prevMeta.triageCounts.pendingApproval - 1),
-              approved: prevMeta.triageCounts.approved + 1,
-            },
-            triageItems: prevMeta.triageItems.map((item) =>
-              item.id === triageId
-                ? { ...item, status: "approved" as const, approvedBy: input.reviewer, actionId: "meta-reply-101" }
-                : item,
-            ),
-          }
-        : undefined;
-      const updated: ProductDetail = { ...current, metaCua: updatedMeta };
-      state.details["the-network-nyc-pilot"] = updated;
-      return Promise.resolve({
-        ok: true,
-        action: "triage-approve",
-        productId,
-        triageId,
-        autoSend: false,
-        createdActionId: input.createAction ? "meta-reply-101" : null,
-        detail: updated,
-        portfolio: state.bootstrap.portfolio,
-        lockdown: state.bootstrap.lockdown,
-      });
-    },
-    dismissMetaTriage: (productId, triageId, input) => {
-      state.calls.push(`meta-dismiss:${productId}:${triageId}:${input.draftFingerprint}:${String(input.suppressAuthor)}`);
-      const current = state.details["the-network-nyc-pilot"];
-      const prevMeta = current.metaCua;
-      const nextSuppressions = input.suppressAuthor
-        ? [
-            ...current.suppressions,
-            { key: "9".repeat(64), at: 1797700710000, reason: input.reason ?? "dismissed", personalOnly: false },
-          ]
-        : current.suppressions;
-      const updatedMeta = prevMeta
-        ? {
-            ...prevMeta,
-            triageCounts: {
-              ...prevMeta.triageCounts,
-              pendingApproval: Math.max(0, prevMeta.triageCounts.pendingApproval - 1),
-              dismissed: prevMeta.triageCounts.dismissed + 1,
-            },
-            triageItems: prevMeta.triageItems.map((item) =>
-              item.id === triageId
-                ? { ...item, status: "dismissed" as const, dismissedBy: input.reviewer }
-                : item,
-            ),
-          }
-        : undefined;
-      const updated: ProductDetail = { ...current, suppressions: nextSuppressions, metaCua: updatedMeta };
-      state.details["the-network-nyc-pilot"] = updated;
-      return Promise.resolve({
-        ok: true,
-        action: "triage-dismiss",
-        productId,
-        triageId,
-        autoSend: false,
-        suppressed: Boolean(input.suppressAuthor),
-        detail: updated,
-        portfolio: state.bootstrap.portfolio,
-        lockdown: state.bootstrap.lockdown,
-      });
-    },
-    generateMetaHandoffLink: (productId, input) => {
-      state.calls.push(`meta-handoff:${productId}:${input.door}:${input.city}:${input.platform}`);
-      const domains = { ntwrk: "ntwrk.party", friendship: "friends.help", love: "slop.date", career: "peon.biz" };
-      const domain = domains[input.door];
-      return Promise.resolve({
-        ok: true,
-        autoSend: false,
-        productId,
-        link: {
-          door: input.door,
-          domain,
-          city: input.city,
-          platform: input.platform,
-          campaignId: `${productId}-${input.door}-${input.city}`,
-          webUrl: `https://${domain}/join?utm_source=${input.platform}&city=${input.city}&door=${input.door}`,
-          smsNumber: "+18087881821",
-          smsUrl: `sms:+18087881821?body=Hey%20${input.city}`,
-          prefillText: `Hey! Coming from ${input.platform} in ${input.city.toUpperCase()} for ${input.door} — 18+ ready to join.`,
-          zeroPiiVerified: true,
-          linkDigest: "4".repeat(64),
-        },
-      });
-    },
-  };
-
-  const container = document.body.appendChild(document.createElement("div"));
-  const root = createRoot(container);
-  mounted.push({ container, root });
-  root.render(
-    <OperatorConsole
-      initialBootstrap={state.bootstrap}
-      initialProduct={state.details["the-network-nyc-pilot"]}
-      client={client}
-    />,
-  );
-
-  await expect.element(page.getByText("SIMULATION — 0 LIVE SENDS")).toBeVisible();
-  await expect.element(page.getByText("DEMO / REHEARSAL LEDGER — NOT LIVE")).toBeVisible();
+// spec/engine/index.md, "Story: Review an action before release"
+it("decides exact drafts one at a time and moves to the next", async () => {
+  const { calls } = openPilot();
+  await expect.element(page.getByText("Simulation", { exact: true })).toBeVisible();
   expect(document.querySelectorAll("main").length).toBe(1);
-  await expect.element(page.getByText("2d06a46aa5f05869055524aaa77d028f09f7ebd0f15de66931779cd626e8b4f1")).toBeVisible();
+  await row(/When an agent runs the intro/u).click();
+  await title("When an agent runs the intro");
+  expect(document.querySelector("video")?.getAttribute("src")).toBe(`/api/console/products/${NETWORK}/assets/match-cut/stream`);
+  await expect.element(page.getByText("Made with AI media.")).toBeVisible();
+  await expect.element(page.getByText("as nubs-operator")).toBeVisible();
+  expect(defaultText()).not.toMatch(/[0-9a-f]{64}/u);
+  await page.getByText("Details", { exact: true }).click();
+  await expect.element(page.getByText(hash("e"))).toBeVisible();
 
-  await page.getByRole("button", { name: "Approve Draft as nubs-operator" }).click();
-  await expect.element(page.getByText(/Approved nyc-match-shorts/u)).toBeVisible();
-  expect(state.calls[0]).toContain("2d06a46aa5f05869055524aaa77d028f09f7ebd0f15de66931779cd626e8b4f1");
+  await userEvent.keyboard("{Control>}a{/Control}");
+  expect(calls).toEqual([]);
+  await bound(button("Approve"), 'spec/engine/index.md, "Story: Review an action before release"', "approve");
+  await button("Approve").click();
+  await expect.element(page.getByRole("status").getByText("Approved")).toBeVisible();
+  expect(calls).toEqual([`approve:${NETWORK}:shorts:${hash("e")}:nubs-operator`]);
 
-  await page.getByRole("button", { name: /nyc-match-x-video/u }).click();
-  await page.getByRole("button", { name: "Reject / Hold Draft" }).click();
-  await expect.element(page.getByText(/Held \/ cancelled nyc-match-x-video/u)).toBeVisible();
+  await title("No swipe decks");
+  await button("Reject").click();
+  const why = page.getByRole("dialog", { name: "Why reject it?" });
+  await expect.element(why.getByRole("button", { name: "Rights or AI disclosure is missing" })).toBeVisible();
+  await expect.element(why.getByRole("button", { name: "The pacing or captions are off" })).toBeVisible();
+  await expect.element(why.getByRole("button", { name: "Wrong time or audience" })).toBeVisible();
+  await expect.element(why.getByRole("button", { name: "A newer version replaces it" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(why).not.toBeInTheDocument();
+  expect(calls).toHaveLength(1);
+  await button("Reject").click();
+  await button("The copy needs work").click();
+  expect(calls[1]).toBe(`reject:${NETWORK}:x-video:${hash("9")}:nubs-operator:Copy needs revision before release`);
 
-  await page.getByRole("button", { name: /Video Screening \(1\)/u }).click();
-  const gatesList = page.getByRole("list");
-  await expect.element(gatesList.getByText("VideoScript")).toBeVisible();
-  await expect.element(gatesList.getByText("VideoVoiceRender")).toBeVisible();
-  await expect.element(gatesList.getByText("VideoQa")).toBeVisible();
-  expect(document.querySelectorAll("video[controls]").length).toBe(1);
+  await button("Done").click();
+  await row(/No swipe decks/u).click();
+  await expect.element(page.getByText("Rejected. The copy needs work")).toBeVisible();
+  await row(/When an agent runs the intro/u).click();
+  await expect.element(page.getByText("Approved by nubs-operator")).toBeVisible();
+  await button("Withdraw").click();
+  await button("Wrong time or audience").click();
+  expect(calls[2]).toBe(`reject:${NETWORK}:shorts:${hash("e")}:nubs-operator:Hold pending audience and channel timing`);
+});
 
-  await page.getByRole("button", { name: /Connections \(1\/18\)/u }).click();
-  await expect.element(page.getByRole("dialog", { name: "Connections and global STOP suppressions" })).toBeVisible();
-  await page.getByRole("button", { name: /Global STOP Suppressions \(1\)/u }).click();
-  await expect.element(page.getByText("stop", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Close" }).click();
+// spec/engine/index.md, "Story: Review an action before release"
+it("withholds approval from a video that failed a check", async () => {
+  const { calls } = openPilot();
+  await row(/The unfinished film/u).click();
+  await expect.element(page.getByText("Check the video first: final check.")).toBeVisible();
+  await expect.element(button("Approve")).not.toBeInTheDocument();
+  await userEvent.keyboard("a");
+  await button("Reject").click();
+  await button("The pacing or captions are off").click();
+  expect(calls).toEqual([`reject:${NETWORK}:rough:${hash("3")}:nubs-operator:Creative pacing or caption check failed`]);
 
-  await page.getByRole("button", { name: "Pause Product" }).click();
-  await expect.element(page.getByRole("button", { name: "Resume Product" })).toBeVisible();
+  await go("Results");
+  const spare = page.getByRole("region", { name: "Videos without a post" });
+  await expect.element(spare.getByLabelText("Play Spare cut")).toBeVisible();
+  await expect.element(spare.getByText("Quality check passed")).toBeVisible();
+  await expect.element(spare.getByText("Match cut")).not.toBeInTheDocument();
+});
 
-  await page.getByRole("button", { name: "Global Lockdown" }).click();
-  await expect.element(page.getByText("GLOBAL LOCKDOWN")).toBeVisible();
+// spec/engine/index.md, "Story: Review an action before release"
+it("shows the current copy after the ledger refuses a stale approval", async () => {
+  const { bootstrap, details } = pilot();
+  const { client } = ledgerClient({ bootstrap, details });
+  const old = details[NETWORK];
+  const approve = vi.fn<typeof client.approveDraft>(() => Promise.reject(new Error("Review the current draft.")));
+  const drafts = old.drafts.map((draft) => draft.id === "x-video"
+    ? { ...draft, fingerprint: hash("b"), packet: { ...draft.packet, body: "The rewritten post" } } : draft);
+  show({ initialBootstrap: bootstrap, initialProduct: old, client: { ...client, approveDraft: approve, loadProduct: () => Promise.resolve({ ...old, drafts }) } });
+  await row(/No swipe decks/u).click();
+  await button("Approve").click();
+  await expect.element(page.getByRole("alert")).toMatchTextContent("Review the current draft.");
+  await expect.element(page.getByRole("article").getByText("The rewritten post")).toBeVisible();
+  await button("Approve").click();
+  await expect.poll(() => approve.mock.calls.map((call) => call[2])).toEqual([hash("9"), hash("b")]);
+});
 
-  await page.getByRole("button", { name: /alpha-enterprise-binary-test/u }).click();
-  await expect.element(page.getByRole("heading", { name: "Alpha Phone Enterprise Binary Test" })).toBeVisible();
-  await expect.element(page.getByText("Task Queue (55 of 55)")).toBeVisible();
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+it("answers a mention from the chosen account and honors a stop", async () => {
+  const { calls } = openPilot();
+  await row(/Is this open in Brooklyn yet/u).click();
+  await expect.element(page.getByText("Yes, it is open in New York now.")).toBeVisible();
+  await page.getByRole("combobox", { name: "Reply from" }).selectOptions("ntwrk-friends");
+  await button("Approve").click();
+  await expect.element(page.getByRole("status").getByText("Approved")).toBeVisible();
+  expect(calls).toEqual([`triage:${NETWORK}:mention-1:${hash("7")}:nubs-operator:x-second`]);
+
+  await row(/Not interested/u).click();
+  const stop = button("Never contact again");
+  await bound(stop, 'spec/engine/index.md, "Story: Attribute replies and honor opt-outs"', "suppress");
+  await stop.click();
+  const ask = page.getByRole("dialog", { name: "Never contact them again?" });
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  expect(calls).toHaveLength(1);
+  await stop.click();
+  await ask.getByRole("button", { name: "Never contact again" }).click();
+  await expect.element(page.getByText("Contact stopped")).toBeVisible();
+  expect(calls[1]).toBe(`dismiss:${NETWORK}:mention-2:${hash("8")}:nubs-operator:true`);
+
+  await go("Settings");
+  const list = page.getByRole("list", { name: "Do not contact", exact: true });
+  await expect.poll(() => list.getByRole("listitem").elements().length).toBe(2);
+  expect(defaultText()).not.toContain(hash("0"));
 });
 
 // spec/app/index.md, "Story: Browse the workspace"
-it("renders the Meta & CUA tab with 6 CUA skills, isolated Chrome profiles, triage approve/STOP, and 1-tap handoff builder", async () => {
-  const fixtures = makeFixtureData();
-  const state = {
-    bootstrap: fixtures.bootstrap,
-    details: { ...fixtures.details },
-    calls: [] as string[],
-  };
-  const noopMutation = (productId: string): Promise<ConsoleMutationResponse> =>
-    Promise.resolve({
-      ok: true,
-      action: "noop",
-      productId,
-      detail: state.details["the-network-nyc-pilot"],
-      portfolio: state.bootstrap.portfolio,
-      lockdown: state.bootstrap.lockdown,
-    });
+it("stops one project or every project and resumes", async () => {
+  const { calls } = openPilot();
+  await row(/When an agent runs the intro/u).click();
+  await button("Stop").click();
+  await page.getByRole("combobox", { name: "Reason" }).selectOptions("Safety check");
+  await button("Pause The Network Nyc Pilot").click();
+  const bar = page.getByRole("status", { name: "Sending is stopped" });
+  await expect.element(bar).toMatchTextContent("The Network Nyc Pilot is paused.");
+  await expect.element(button("Approve")).toBeDisabled();
+  await userEvent.keyboard("a");
+  expect(calls).toEqual([`pause:${NETWORK}:Safety check`]);
+  await bar.getByRole("button", { name: "Resume The Network Nyc Pilot" }).click();
+  await expect.element(button("Approve")).toBeEnabled();
+  await expect.element(bar).not.toBeInTheDocument();
 
-  const client: ConsoleClient = {
-    loadBootstrap: () => Promise.resolve(state.bootstrap),
-    loadProduct: (productId) => Promise.resolve(productId === "alpha-enterprise-binary-test"
-      ? state.details["alpha-enterprise-binary-test"]
-      : state.details["the-network-nyc-pilot"]),
-    loadConnections: () => Promise.resolve({
-      connections: state.bootstrap.connections,
-      suppressions: state.bootstrap.suppressions,
-    }),
-    approveDraft: (productId) => noopMutation(productId),
-    rejectDraft: (productId) => noopMutation(productId),
-    pauseProduct: (productId) => noopMutation(productId),
-    resumeProduct: (productId) => noopMutation(productId),
-    lockdownWorkspace: () => noopMutation("the-network-nyc-pilot"),
-    unlockWorkspace: () => noopMutation("the-network-nyc-pilot"),
-    approveMetaTriage: (productId, triageId, input) => {
-      state.calls.push(`meta-approve:${triageId}:${input.draftFingerprint}:${String(input.createAction)}`);
-      const current = state.details["the-network-nyc-pilot"];
-      const prevMeta = current.metaCua!;
-      const updated: ProductDetail = {
-        ...current,
-        metaCua: {
-          ...prevMeta,
-          triageCounts: {
-            ...prevMeta.triageCounts,
-            pendingApproval: prevMeta.triageCounts.pendingApproval - 1,
-            approved: prevMeta.triageCounts.approved + 1,
-          },
-          triageItems: prevMeta.triageItems.map((item) =>
-            item.id === triageId
-              ? { ...item, status: "approved", approvedBy: input.reviewer, actionId: "meta-reply-101" }
-              : item,
-          ),
-        },
-      };
-      state.details["the-network-nyc-pilot"] = updated;
-      return Promise.resolve({
-        ok: true,
-        action: "triage-approve",
-        productId,
-        triageId,
-        autoSend: false,
-        createdActionId: "meta-reply-101",
-        detail: updated,
-        portfolio: state.bootstrap.portfolio,
-        lockdown: state.bootstrap.lockdown,
-      });
-    },
-    dismissMetaTriage: (productId, triageId, input) => {
-      state.calls.push(`meta-dismiss:${triageId}:${input.draftFingerprint}:${String(input.suppressAuthor)}`);
-      const current = state.details["the-network-nyc-pilot"];
-      const prevMeta = current.metaCua!;
-      const updated: ProductDetail = {
-        ...current,
-        suppressions: [
-          ...current.suppressions,
-          { key: "9".repeat(64), at: 1797700710000, reason: input.reason ?? "stop", personalOnly: false },
-        ],
-        metaCua: {
-          ...prevMeta,
-          triageCounts: {
-            ...prevMeta.triageCounts,
-            pendingApproval: prevMeta.triageCounts.pendingApproval - 1,
-            dismissed: prevMeta.triageCounts.dismissed + 1,
-          },
-          triageItems: prevMeta.triageItems.map((item) =>
-            item.id === triageId ? { ...item, status: "dismissed", dismissedBy: input.reviewer } : item,
-          ),
-        },
-      };
-      state.details["the-network-nyc-pilot"] = updated;
-      return Promise.resolve({
-        ok: true,
-        action: "triage-dismiss",
-        productId,
-        triageId,
-        autoSend: false,
-        suppressed: Boolean(input.suppressAuthor),
-        detail: updated,
-        portfolio: state.bootstrap.portfolio,
-        lockdown: state.bootstrap.lockdown,
-      });
-    },
-    generateMetaHandoffLink: (productId, input) => {
-      state.calls.push(`meta-handoff:${input.door}:${input.city}:${input.platform}`);
-      return Promise.resolve({
-        ok: true,
-        autoSend: false,
-        productId,
-        link: {
-          door: input.door,
-          domain: "slop.date",
-          city: input.city,
-          platform: input.platform,
-          campaignId: `${productId}-${input.door}-${input.city}`,
-          webUrl: `https://slop.date/join?utm_source=${input.platform}&city=${input.city}&door=${input.door}`,
-          smsNumber: "+18087881821",
-          smsUrl: `sms:+18087881821?body=Hey%20${input.city}`,
-          prefillText: "Hey! Coming from instagram in SF for love — 18+ ready to join.",
-          zeroPiiVerified: true,
-          linkDigest: "4".repeat(64),
-        },
-      });
-    },
-  };
+  await go("Results");
+  await button("Stop").click();
+  await button("Stop every project").click();
+  await expect.element(bar).toMatchTextContent("Every project is stopped.");
+  await expect.element(button("Stop")).not.toBeInTheDocument();
+  await go("Inbox");
+  await expect.element(button("Approve")).toBeDisabled();
+  await bar.getByRole("button", { name: "Resume every project" }).click();
+  await expect.element(button("Stop")).toBeVisible();
+  expect(calls.slice(1)).toEqual([`resume:${NETWORK}`, "lock:nubs-operator:Safety check", "unlock:nubs-operator"]);
+});
 
-  const container = document.body.appendChild(document.createElement("div"));
-  const root = createRoot(container);
-  mounted.push({ container, root });
-  root.render(
-    <OperatorConsole
-      initialBootstrap={state.bootstrap}
-      initialProduct={state.details["the-network-nyc-pilot"]}
-      client={client}
-    />,
-  );
+// spec/app/index.md, "Story: Browse the workspace"
+it("keeps the open project when a switch fails and carries nothing into the next one", async () => {
+  const { calls } = openPilot();
+  await go("Results");
+  // spec/engine/index.md, "Story: Measure acquisition"
+  const demand = page.getByRole("region", { name: "Where demand is waiting" });
+  await bound(demand, 'spec/engine/index.md, "Story: Measure acquisition"', "supplyDemandCellReportable");
+  await expect.element(demand).toMatchTextContent("New York, FriendshipWaiting11Active24");
+  await expect.element(demand.getByText(/San Francisco/u)).not.toBeInTheDocument();
+  // spec/engine/index.md, "Story: Coordinate parallel agents"
+  const parallel = 'spec/engine/index.md, "Story: Coordinate parallel agents"';
+  await bound(page.getByRole("region", { name: "Plan" }), parallel, "assignable");
+  await expect.element(page.getByText("Next: Film the pilot")).toBeVisible();
+  const projects = page.getByRole("navigation", { name: "Projects" });
+  await bound(projects, parallel, "portfolioPriority");
+  expect(projects.element().querySelectorAll('[data-quint="agendaPriority"]').length).toBe(2);
+  await bound(projects.getByRole("button", { name: /^The Network Nyc Pilot/u }), 'spec/app/index.md, "Story: Browse the workspace"', "open");
 
-  const metaTab = page.getByRole("button", { name: /Meta & CUA \(2 pending\)/u });
-  await expect.element(metaTab).toHaveAttribute("data-story", 'spec/app/index.md, "Story: Browse the workspace"');
-  await expect.element(metaTab).toHaveAttribute("data-quint", "open");
-  await metaTab.click();
+  await page.getByRole("combobox", { name: "Door" }).selectOptions("love");
+  await page.getByRole("combobox", { name: "City" }).selectOptions("sf");
+  await page.getByRole("combobox", { name: "Platform" }).selectOptions("instagram");
+  const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+  await button("Make link").click();
+  await button("Copy web link").click();
+  expect(calls).toEqual([`link:${NETWORK}:love:sf:instagram`]);
+  expect(copy.mock.lastCall?.[0]).toBe("https://slop.date/join?utm_source=instagram&city=sf&door=love");
+  await page.getByRole("combobox", { name: "City" }).selectOptions("nyc");
+  await expect.element(button("Copy text link")).not.toBeInTheDocument();
+  await button("Make link").click();
 
-  await expect.element(page.getByText("Pending Triage")).toBeVisible();
-  await expect.element(page.getByText("6 CUA Skills")).toBeVisible();
-  await expect.element(page.getByText("Isolated Chrome Profile · 0 Auto-Sends")).toBeVisible();
-  await expect.element(page.getByRole("heading", { name: "Partiful" })).toBeVisible();
-  await expect.element(page.getByText("cua-the-network-nyc-pilot-x-a1b2c3d4e5f6")).toBeVisible();
+  await projects.getByRole("button", { name: /Missing Project/u }).click();
+  await expect.element(page.getByRole("alert")).toMatchTextContent("No missing-project in this ledger.");
+  await expect.element(demand).toBeVisible();
+  await expect.element(button("Copy web link")).toBeVisible();
+  await button("Dismiss").click();
+  await projects.getByRole("button", { name: "Alpha Enterprise" }).click();
+  await expect.element(page.getByRole("main", { name: "Alpha Enterprise" })).toBeVisible();
+  await expect.element(page.getByRole("combobox", { name: "Door" })).toHaveValue("ntwrk");
+  await expect.element(button("Copy web link")).not.toBeInTheDocument();
+  await expect.element(page.getByText("Next: Film the pilot")).not.toBeInTheDocument();
+  await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+  await go("Inbox");
+  await expect.element(page.getByText("Nothing to review.")).toBeVisible();
+});
 
-  const cohorts = page.getByRole("region", { name: "Supply-Deficit Cohorts", exact: true });
-  await expect.element(cohorts).toHaveAttribute("data-story", 'spec/engine/index.md, "Story: Measure acquisition"');
-  await expect.element(cohorts).toHaveAttribute("data-quint", "supplyDemandCellReportable");
-  await expect.element(cohorts.getByText("24 active · 11 waiting · 8 open", { exact: true })).toBeVisible();
-  const approveTriage = page.getByRole("button", { name: "Approve to Queue" });
-  await expect.element(approveTriage).toHaveAttribute("data-story", 'spec/engine/index.md, "Story: Review an action before release"');
-  await expect.element(approveTriage).toHaveAttribute("data-quint", "approve");
-  await approveTriage.click();
-  await expect.element(page.getByText(/Approved triage triage-nyc-x-1/u)).toBeVisible();
-  expect(state.calls[0]).toBe(`meta-approve:triage-nyc-x-1:${"e".repeat(64)}:true`);
+// spec/app/index.md, "Story: Browse the workspace"
+it("records the chosen reviewer and folds settings away", async () => {
+  const { calls } = openPilot();
+  await go("Settings");
+  await page.getByRole("combobox", { name: "Approve as" }).selectOptions("local-console-operator");
+  await expect.element(page.getByRole("list", { name: "Used by this project" })).toMatchTextContent("XConnectedYouTubeNot set up");
+  await expect.element(page.getByText("Slack")).not.toBeInTheDocument();
+  await page.getByText("Not used by this project").click();
+  await expect.element(page.getByText("Slack")).toBeVisible();
+  await expect.element(page.getByText("Asked to stop")).toBeVisible();
+  await expect.element(page.getByText(hash("a"))).not.toBeInTheDocument();
+  await go("Inbox");
+  await row(/No swipe decks/u).click();
+  await expect.element(page.getByText("as local-console-operator")).toBeVisible();
+  await userEvent.keyboard("a");
+  await expect.poll(() => calls).toEqual([`approve:${NETWORK}:x-video:${hash("9")}:local-console-operator`]);
+});
 
-  const stopTriage = page.getByRole("button", { name: "Dismiss + STOP" });
-  await expect.element(stopTriage).toHaveAttribute("data-story", 'spec/engine/index.md, "Story: Attribute replies and honor opt-outs"');
-  await expect.element(stopTriage).toHaveAttribute("data-quint", "suppress");
-  await stopTriage.click();
-  await expect.element(page.getByText(/Dismissed triage-nyc-rd-2 and added author to global STOP/u)).toBeVisible();
-  expect(state.calls[1]).toBe(`meta-dismiss:triage-nyc-rd-2:${"7".repeat(64)}:true`);
-  await expect.element(page.getByRole("button", { name: /STOP \(2\)/u })).toBeVisible();
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
+it("reads the pipeline again after a decision", async () => {
+  const { bootstrap, details } = pilot();
+  const { client } = ledgerClient({ bootstrap, details });
+  let revision = 1;
+  const view = () => prospectingOf(NETWORK, {
+    revision: `r${String(revision)}`,
+    people: [{ contactId: "ana", name: "Ana Ruiz", company: "Fleet One", segment: "fleet", role: "buyer", title: "COO" }],
+  });
+  const update = vi.fn<NonNullable<typeof client.updateProspecting>>(() => Promise.resolve(view()));
+  show({
+    initialBootstrap: bootstrap, initialProduct: details[NETWORK], initialProspects: { view: view(), social: [] },
+    client: { ...client, updateProspecting: update, loadProspecting: () => Promise.resolve(view()) },
+  });
+  revision = 2;
+  await row(/No swipe decks/u).click();
+  await button("Approve").click();
+  await button("New").click();
+  await page.getByRole("menuitem", { name: "Follow-up" }).click();
+  await page.getByLabelText("Next action").fill("Call the fleet office");
+  await button("Save follow-up").click();
+  await expect.poll(() => update.mock.calls[0]?.[1]).toMatchObject({ op: "followup", contactId: "ana", revision: "r2", reviewer: "nubs-operator" });
+});
 
-  await page.getByLabelText("Handoff door").selectOptions("love");
-  await page.getByLabelText("Handoff city").selectOptions("sf");
-  await page.getByLabelText("Handoff platform").selectOptions("instagram");
-  await page.getByRole("button", { name: "Generate 1-Tap Link" }).click();
-  await expect.element(page.getByText("https://slop.date/join?utm_source=instagram&city=sf&door=love")).toBeVisible();
-  expect(state.calls[2]).toBe("meta-handoff:love:sf:instagram");
-  await page.getByRole("button", { name: /alpha-enterprise-binary-test/u }).click();
-  await expect.element(page.getByLabelText("Handoff door")).toHaveValue("ntwrk");
-  await expect.element(page.getByText("https://slop.date/join?utm_source=instagram&city=sf&door=love")).not.toBeInTheDocument();
-  await expect.element(page.getByText("cua-the-network-nyc-pilot-x-a1b2c3d4e5f6")).not.toBeInTheDocument();
+// spec/app/index.md, "Story: Browse the workspace"
+it("reads one message at a time on a phone", async () => {
+  await page.viewport(390, 844);
+  const { calls } = openPilot();
+  await expect.element(button("Approve")).not.toBeInTheDocument();
+  await row(/No swipe decks/u).click();
+  await title("No swipe decks");
+  await expect.element(row(/No swipe decks/u)).not.toBeInTheDocument();
+  await button("Back").click();
+  await expect.element(row(/No swipe decks/u)).toBeVisible();
+  await row(/No swipe decks/u).click();
+  await button("Approve").click();
+  await expect.poll(() => calls).toEqual([`approve:${NETWORK}:x-video:${hash("9")}:nubs-operator`]);
+  for (const view of ["Inbox", "People", "Results", "Accounts", "Settings"]) {
+    await go(view);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+  }
+  await button(/^The Network Nyc Pilot/u).click();
+  await page.getByRole("navigation", { name: "Projects" }).getByRole("button", { name: "Alpha Enterprise" }).click();
+  await expect.element(page.getByRole("main", { name: "Alpha Enterprise" })).toBeVisible();
+  await expect.element(page.getByRole("navigation", { name: "Projects" })).not.toBeInTheDocument();
+});
+
+// spec/app/index.md, "Story: Browse the workspace"
+it("offers no rehearsal feature on a live, mismatched or empty ledger", async () => {
+  const { bootstrap, details } = rehearsal();
+  const alpha = details["alpha-phone"];
+  if (!alpha.gojiberry) throw new Error("Missing snapshot");
+  const { client } = ledgerClient({ bootstrap, details });
+  const live = { ...bootstrap, mode: mode(false) };
+  const cases: OperatorConsoleProps[] = [
+    { initialBootstrap: live, initialProduct: { ...alpha, mode: mode(false) }, client },
+    { initialBootstrap: bootstrap, initialProduct: { ...alpha, gojiberry: { ...alpha.gojiberry, productId: "other" } }, client },
+    { initialBootstrap: bootstrapOf([]), initialProduct: null, client },
+  ];
+  for (const props of cases) {
+    const { simulated } = props.initialBootstrap.mode;
+    show({ ...props, initialPlaybooks: playbooks, client: { ...client, loadProspecting: (id) => Promise.resolve(prospectingOf(id, { simulated })) } });
+    await expect.element(page.getByText(simulated ? "Simulation" : "Live", { exact: true })).toBeVisible();
+    await button("Stop").click();
+    await expect.element(button("Stop every project")).toBeEnabled();
+    expect(button(/^Pause/u).elements().length).toBe(props.initialProduct ? 1 : 0);
+    await button("Cancel").click();
+    if (props.initialProduct) {
+      await expect.element(button("Approve")).not.toBeInTheDocument();
+      await go("People");
+      await expect.element(page.getByRole("region", { name: "Prospecting pipeline" })).toBeVisible();
+      await expect.element(button("In progress")).not.toBeInTheDocument();
+      await go("Results");
+      await expect.element(page.getByText("Nothing sent yet.")).toBeVisible();
+      await expect.element(page.getByRole("region", { name: "Campaigns" })).not.toBeInTheDocument();
+      await go("Accounts");
+      await expect.element(button("Add account")).not.toBeInTheDocument();
+      await expect.element(button("Check domains")).not.toBeInTheDocument();
+      await go("Settings");
+      await expect.element(button("Check again")).toBeVisible();
+      await expect.element(button("Copy command")).not.toBeInTheDocument();
+      await expect.element(button("Export all projects")).not.toBeInTheDocument();
+    } else {
+      await expect.element(page.getByRole("heading", { name: "No projects yet" })).toBeVisible();
+      await expect.element(page.getByRole("navigation", { name: "Views" })).not.toBeInTheDocument();
+    }
+    for (const { container, root } of mounted.splice(0)) {
+      root.unmount();
+      container.remove();
+    }
+  }
 });

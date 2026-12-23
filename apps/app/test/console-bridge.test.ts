@@ -9,6 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { defaultEngineMainPath, resolveConsoleDbPath, sharedNodeCompileCacheDir, startConsoleBridgeServer, type ConsoleHttpServer } from "../server/console-bridge.ts";
+import { readWaitingCounts } from "../server/ledger-reader.ts";
 import { createHttpConsoleClient } from "../src/console/client.ts";
 import { type ConsoleBootstrap, type ConsoleMutationResponse, type ProductDetail } from "../src/console/types.ts";
 
@@ -215,7 +216,9 @@ describe("Local ledger API bridge", () => {
     const data = (await response.json()) as ConsoleBootstrap;
     expect(data.enabled).toBe(true);
     expect(data.mode.simulated).toBe(true);
-    expect(data.portfolio.rows.map((row) => row.product).sort()).toEqual(["pilot-alpha", "pilot-beta"]);
+    const waiting = ({ rows }: ConsoleBootstrap["portfolio"]) =>
+      Object.fromEntries(rows.map((row) => [row.product, row.waiting]));
+    expect(waiting(data.portfolio)).toEqual({ "pilot-alpha": 2, "pilot-beta": 0 });
     expect(data.connections.providerReads).toBe(0);
     expect(data.connections.providers.map(({ provider }) => provider).sort()).toEqual([
       "apollo", "bluesky", "discord", "email", "eventbrite", "facebook", "instagram", "instantly", "linkedin", "luma",
@@ -302,6 +305,7 @@ describe("Local ledger API bridge", () => {
     expect(approvedRes.status).toBe(200);
     const approvedData = (await approvedRes.json()) as ConsoleMutationResponse;
     expect(approvedData.detail.drafts.find((item) => item.id === "draft-approve-me")?.phase).toBe("Approved");
+    expect(approvedData.portfolio.rows.find((row) => row.product === "pilot-alpha")?.waiting).toBe(1);
 
     const staleReject = await fetch(`${server.origin}/api/console/products/pilot-alpha/drafts/draft-reject-me/reject`, {
       method: "POST",
@@ -362,6 +366,33 @@ describe("Local ledger API bridge", () => {
     });
     expect(unknownSend.status).toBe(404);
   }, 90_000);
+
+  // spec/app/index.md, "Story: Browse the workspace"
+  it("counts what a person can decide now, leaving rehearsal approvals out of a live ledger", () => {
+    const path = join(tempDir, "waiting.sqlite");
+    const db = new DatabaseSync(path);
+    try {
+      db.exec("CREATE TABLE documents (scope TEXT, collection TEXT, key TEXT, version INTEGER, data TEXT)");
+      const add = db.prepare("INSERT INTO documents VALUES ('alpha', ?, ?, 1, ?)");
+      const rows: [string, object][] = [
+        ["action", { state: { phase: "Draft" } }],
+        ["action", { state: { phase: "Draft" }, erased: true }],
+        ["action", { state: { phase: "Approved" } }],
+        ["meta-triage", { status: "pending_approval" }],
+        ["meta-triage", { status: "dismissed" }],
+        ["gojiberry-warm-touch", { status: "staged" }],
+        ["gojiberry-warm-touch", { status: "completed" }],
+        ["gojiberry-content", { status: "pending_approval" }],
+        ["gojiberry-content", { status: "skipped" }],
+        ["contact", { status: "pending_approval" }],
+      ];
+      rows.forEach(([collection, data], index) => add.run(collection, String(index), JSON.stringify(data)));
+    } finally {
+      db.close();
+    }
+    expect(readWaitingCounts(path, true).get("alpha")).toBe(4);
+    expect(readWaitingCounts(path, false).get("alpha")).toBe(2);
+  });
 
   // spec/engine/index.md, "Story: Run a local prospecting pipeline"
   it("refuses a missing named project ledger even when another database is available", () => {

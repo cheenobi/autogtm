@@ -26,26 +26,32 @@ module t {
   import { recordTransition, reserve } from "../src/dispatch.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { fingerprint } from "../src/ledger.vibe";
-  import { label } from "../src/html-kit.vibe";
   import { renderBuyers, type BuyerQueue } from "../src/product-pages.vibe";
   import { buyers as demoBuyers } from "../src/demo-workspace.vibe";
-  import { bound, cells, prototypePage, viewPage } from "./page-view.vibe";
+  import { bound, prototypePage, viewPage } from "./page-view.vibe";
 
   export function register(__metaUrl: string) {
     // spec/engine/index.md, "Review progress across shortlisted employers"
     async function showsBuyers(html: string, report: BuyerQueue) {
-      const rows = report.groups.flatMap(group => group.buyers?.map(buyer => [String(group.position), buyer.contactId, label(buyer.step), buyer.next])
-        ?? [[String(group.position), "Buyers withheld", "Held", "agenda"]]);
+      const rows = report.groups.flatMap(group => group.buyers?.map(buyer => ({ who: buyer.contactId, employer: `Employer ${group.position}`,
+        step: buyer.step, next: buyer.next })) ?? [{ who: `Employer ${group.position}`, employer: "", step: "held", next: "agenda" }]);
+      const words: Record<string, string> = { "response-review": "Reply waiting", held: "On hold", "draft-review": "Draft to review",
+        "fit-review": "Check fit", confirmed: "Sent, no reply yet" };
+      const needs = Object.keys(words).filter(step => rows.some(row => row.step === step));
       await viewPage(html, async page => {
         const main = page.getByRole("main", { name: "Buyers", exact: true }).and(bound(page, "Qualify contacts", "buyerQueueProgress"));
         expect(await main.isVisible()).toBe(true);
-        const employers = main.getByRole("region", { name: "Employers", exact: true }).and(bound(page, "Qualify contacts", "buyerQueueCommand"));
-        expect(await employers.isVisible()).toBe(true);
-        expect(await Promise.all([1, 2, 3, 4].map(column => cells(page, "Employers", column))))
-          .toEqual([0, 1, 2, 3].map(column => rows.map(row => row[column])));
-        const limits = main.getByRole("group", { name: "Boundaries", exact: true }).and(bound(page, "Qualify contacts", "matchAllowed"));
-        for (const name of ["0 match credits", "No outreach permission"]) expect(await limits.getByRole("img", { name, exact: true }).isVisible()).toBe(true);
-        expect(await main.getByRole("img", { name: report.guidance, exact: true }).isVisible()).toBe(true);
+        const groups = main.getByRole("region", { name: "Buyers by need", exact: true }).getByRole("listitem");
+        expect(await groups.locator("> :first-child").allInnerTexts()).toEqual(needs.map(step => words[step]));
+        expect(await groups.evaluateAll(items => items.map(item => [...item.querySelectorAll("p")].map(row => row.textContent.trim()))))
+          .toEqual(needs.map(step => rows.filter(row => row.step === step).map(row => [row.who, row.employer].join(" ").trim())));
+        expect(await main.getByText(report.guidance, { exact: true }).isVisible()).toBe(true);
+        const commands = page.locator("details").and(bound(page, "Qualify contacts", "buyerQueueCommand"));
+        expect(await commands.getByRole("row").count()).toBe(0);
+        await commands.locator("summary").click();
+        const listed = await commands.locator("tbody tr").evaluateAll(items => items.map(item => [...item.querySelectorAll("td")].map(cell => cell.textContent)));
+        expect(listed).toHaveLength(rows.length);
+        expect(listed).toEqual(expect.arrayContaining(rows.map(row => [row.who, row.next])));
       });
     }
 

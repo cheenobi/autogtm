@@ -33,6 +33,7 @@ export interface PortfolioRow {
   locked: boolean;
   priority: number;
   pending: number;
+  waiting: number;
   safety: number;
   receipts: number;
   next: { group: string; summary: string; reason: string } | null;
@@ -616,16 +617,10 @@ export const prospectSocialInput = S.Union([
 export type ProspectSegment = typeof prospectSegment.Type;
 export type ProspectCompany = typeof prospectCompany.Type;
 export type ProspectPerson = typeof prospectPerson.Type;
-export type ProspectBuyer = typeof prospectBuyer.Type;
 export type ProspectWave = typeof prospectWave.Type;
 export type ProspectSignal = typeof prospectSignal.Type;
 export type ProspectFollowup = typeof prospectFollowup.Type;
-export type ProspectSocial = typeof prospectSocial.Type;
-export type ProspectMailbox = typeof prospectMailbox.Type;
-export type ProspectGmail = typeof prospectGmail.Type;
-export type ProspectNativeMail = typeof prospectNativeMail.Type;
 export type ProspectThread = typeof prospectThread.Type;
-export type ProspectReceipt = typeof prospectReceipt.Type;
 export type ProspectingView = typeof prospectingView.Type;
 export type ProspectingInput = typeof prospectingInput.Type;
 export type ProspectSocialItem = typeof prospectSocialItem.Type;
@@ -664,7 +659,6 @@ export interface ConsoleClient {
     reviewer: string,
     reason?: string,
   ): Promise<ConsoleMutationResponse>;
-  loadAccounts?(projectId?: string): Promise<AccountRosterResponse>;
   upsertAccount?(input: UpsertAccountRosterInput): Promise<AccountRosterResponse & { entry: AccountRosterEntry }>;
   loadDomains?(options?: { refresh?: boolean }): Promise<DomainsAuditResponse>;
   checkDomain?(domain: string): Promise<DomainCheckResponse>;

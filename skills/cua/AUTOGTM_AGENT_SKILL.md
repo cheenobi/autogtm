@@ -4,7 +4,7 @@ Use these tools only for local rehearsals with synthetic data. For real projects
 
 ## 1. Connect to AutoGTM Local MCP Server
 
-Start the stdio JSON-RPC server with the same private, disposable database selected in the [HQ rehearsal](../../README.md#rehearse-a-multi-project-pipeline-in-hq). Supply the actual absolute path as a client argument. The tools have access to every project on that ledger.
+Start the stdio JSON-RPC server with the same private, disposable database selected in the [console rehearsal](../../README.md#rehearse-a-multi-project-pipeline). Supply the actual absolute path as a client argument. The tools have access to every project on that ledger.
 
 ```bash
 pnpm -s gtm --db "$HQ_DB" mcp
@@ -18,7 +18,7 @@ These 12 MCP tools operate on simulation data.
 - `gtm_pixel_events` — `<3s` instant-scanner & Proofpoint/Mimecast bot filter + `>=3x` repeat high-intent alerts
 - `gtm_approval_queue` — unified SHA-256 approval/skip queue across drafts, warm touches, and content items
 - `gtm_next_action` — pull the single next ready, non-fenced CUA packet
-- `gtm_record_outcome` — persist staged/paused/human-completed/replied/stopped/bounced outcomes back into SQLite and the HQ rehearsal
+- `gtm_record_outcome` — persist staged/paused/human-completed/replied/stopped/bounced outcomes back into SQLite and the console rehearsal
 - `gtm_accounts` — list, seed, upsert, or remove zero-password Accounts & Chrome Profile bindings (`vaultRef` only; strictly rejects passwords/secrets)
 - `gtm_verify_email` — verify email syntax, disposable/role risk, and live DNS MX records (use `checkMx: false` offline) or audit a sending domain's MX/SPF/DMARC/DKIM grade (`A+` to `F`) with copy-paste DNS fixes
 - `gtm_research_account` — build & persist a Claygent-style local Account Research Dossier from SQLite signals/waves/leads + 1-sweep Freefall/Skydive/Crawl4AI checklist

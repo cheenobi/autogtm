@@ -39,46 +39,89 @@ async function choose(page: Page, name: string, value: string, quint?: string) {
   await field.selectOption(value);
 }
 
-async function socialQueue(page: Page) {
-  await press(page, "Load social queue", "prospectSocialReady");
-  await page.getByText("No social suggestions yet.", { exact: true }).waitFor();
+async function visit(page: Page, name: "People" | "Inbox") {
+  await page.getByRole("navigation", { name: "Views" }).getByRole("button", { name }).click();
+  return page.getByRole("region", { name: name === "People" ? "Prospecting pipeline" : "Inbox", exact: true });
 }
 
-it("reviews a segment, holds a company and assigns a next step in the standalone prototype", async () => {
+async function tab(page: Page, name: string) {
+  await page.getByRole("navigation", { name: "People" }).getByRole("button", { name, exact: true }).click();
+}
+
+async function open(page: Page, name: RegExp) {
+  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("button", { name }).click();
+}
+
+const narrow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+
+it("reviews an audience, holds a company and assigns a next step in the standalone prototype", async () => {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 840 } });
     await page.goto(new URL("../../../prototype/prospecting.html", import.meta.url).href);
+    const shows = async (text: string) => { expect(await page.getByText(text, { exact: true }).isVisible()).toBe(true); };
+    const audience = async (word: string) => { expect(await page.getByRole("status", { name: `Fleet teams: ${word}` }).isVisible()).toBe(true); };
+    await audience("To review");
     await press(page, "Approve Fleet teams");
-    expect(await page.getByText("Fleet teams is approved").isVisible()).toBe(true);
-    await press(page, "Focus Fleet teams");
-    expect(await page.getByText("Outside focus").isVisible()).toBe(true);
-    await choose(page, "Company decision", "relationship");
-    expect(await page.getByText("Existing relationship. Check with the account owner.").isVisible()).toBe(true);
-    await choose(page, "Company decision", "excluded");
-    expect(await page.getByText("Company excluded from research.").isVisible()).toBe(true);
-    await choose(page, "Company decision", "prospect");
-    await press(page, "Disable Fleet teams");
-    expect(await page.getByText("Segment disabled.").isVisible()).toBe(true);
+    await press(page, "Focus on Fleet teams");
+    await audience("Focused");
+    await shows("Outside focus");
+    for (const [decision, warning] of [["relationship", "Existing relationship. Check with the account owner."],
+      ["excluded", "Company excluded from research."]]) {
+      await tab(page, "Companies");
+      await press(page, "Review Northfield Transit");
+      await choose(page, "Decision", decision);
+      await press(page, "Save company");
+      await shows(warning);
+      await tab(page, "Buyers");
+      expect(await page.getByText("Ready", { exact: true }).count()).toBe(0);
+    }
+    await tab(page, "Companies");
+    await press(page, "Review Northfield Transit");
+    await choose(page, "Decision", "prospect");
+    await press(page, "Save company");
+    await tab(page, "Buyers");
+    await shows("Ready");
+    await shows("After Rowan");
+    await tab(page, "Audiences");
+    await press(page, "Turn off Fleet teams");
+    await audience("Off");
     await press(page, "Edit Fleet teams");
     await fill(page, { Roles: "buyer,,manager" });
-    await press(page, "Save segment");
-    expect(await page.getByText("Fleet teams is disabled").isVisible()).toBe(true);
-    await fill(page, { Roles: "buyer, manager", Pitch: revisedPitch });
-    await press(page, "Save segment");
-    expect(await page.getByText(revisedPitch).isVisible()).toBe(true);
-    expect(await page.getByText("Fleet teams is proposed").isVisible()).toBe(true);
-    await socialQueue(page);
-    const inbox = page.getByRole("region", { name: "Inbox and follow-ups" });
-    for (const text of ["2 unanswered · 1 uncertain · 1 for review", "fleet-mail · email", "workshop-team · LinkedIn",
-      "Sam Reed · Hill Works", "Receipt queued. Check Sent and reconcile the outcome.", "Overdue"]) {
-      expect(await inbox.getByText(text, { exact: true }).isVisible()).toBe(true);
-    }
+    await press(page, "Save for review");
+    expect(await page.getByRole("form", { name: "Edit audience" }).isVisible()).toBe(true);
+    await fill(page, { Roles: "buyer, manager", "Your pitch": revisedPitch });
+    await press(page, "Save for review");
+    await shows(revisedPitch);
+    await audience("To review");
+    const inbox = await visit(page, "Inbox");
+    await open(page, /^Rowan Day/u);
+    await shows("Waiting for audience approval.");
+    expect(await inbox.getByRole("button", { name: "Mark reviewed" }).count()).toBe(0);
+    await inbox.getByRole("button", { name: "Back" }).click();
+    await visit(page, "People");
+    await press(page, "Approve Fleet teams");
+    await visit(page, "Inbox");
+    await open(page, /^Rowan Day/u);
+    await press(page, "Mark reviewed", "prospectSocialReady");
+    expect(await inbox.getByText("Reviewed", { exact: true }).count()).toBe(0);
+    await (await bound(page.getByRole("checkbox", { name: "I verified this source, profile and target" }), "prospectSocialReady")).check();
+    await press(page, "Mark reviewed", "prospectSocialReady");
+    expect(await inbox.getByRole("article").getByText("Reviewed", { exact: true }).isVisible()).toBe(true);
+    await inbox.getByRole("button", { name: "Back" }).click();
+    await open(page, /^Drew Lane.*May have sent/u);
+    await shows("Check the receipt. Do not send it again.");
+    await inbox.getByRole("button", { name: "Back" }).click();
+    await open(page, /^Sam Reed.*Overdue/u);
+    await press(page, "Edit");
     await fill(page, { Owner: "office", "Due date": "2027-06-25", "Next action": "Review notes" });
     await press(page, "Save follow-up");
-    expect(await page.getByText("Saved for office · 2027-06-25 · Review notes").isVisible()).toBe(true);
-    expect(await inbox.getByText("Scheduled", { exact: true }).isVisible()).toBe(true);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await shows("office, due Jun 25");
+    await press(page, "Mark done");
+    expect(await narrow(page)).toBe(true);
+    await inbox.getByRole("button", { name: "Back" }).click();
+    expect(await inbox.getByRole("button", { name: /^Sam Reed.*Done/u }).isVisible()).toBe(true);
+    expect(await narrow(page)).toBe(true);
   } finally {
     await browser.close();
   }
@@ -101,7 +144,7 @@ function seedLedger(path: string, env: NodeJS.ProcessEnv) {
       const caps = { dailyCap: 4, warmupDay: 10, risk: 0, linkFree: true, suspended: false };
       run("account", { ...caps, id: "fleet-mail", channel: "email", sender: "desk@pilot.example.com", postalAddress: "1 Demo Plaza" });
       run("account", { ...caps, id: "fleet-x", channel: "x", sender: "fleetdesk" });
-      const person = { role: "buyer", title: "Operations director", segment: "fleet", timeZone: "UTC", minor: false,
+      const person = { role: "buyer", title: "Operations director", segment: "fleet-teams", timeZone: "UTC", minor: false,
         banned: false, fit: { audience: true, market: true, stage: true, size: true } };
       run("contact", { ...person, id: "rowan", name: "Rowan Day", company: "Northfield Transit", basis: "research",
         profiles: { email: "rowan@northfield.example", x: "rowandemo" }, sources: ["https://northfield.example/team"] });
@@ -158,63 +201,59 @@ async function withConsole(run: (url: string) => Promise<void>) {
   }
 }
 
-async function decide(page: Page, label: string, expected: string) {
-  await press(page, label + " Fleet teams");
-  await page.getByRole("status", { name: "Fleet teams is " + expected }).waitFor();
-}
+const audience = (page: Page, word: string) => page.getByRole("status", { name: `Fleet teams: ${word}` });
 
 async function reviewSocial(page: Page) {
   const quint = "prospectSocialReady";
-  await press(page, "Social");
-  await socialQueue(page);
-  await press(page, "New suggestion", quint);
+  const inbox = await visit(page, "Inbox");
+  await inbox.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Suggestion", exact: true }).click();
   await choose(page, "Contact", "rowan", quint);
   await choose(page, "Interaction", "comment", quint);
   await fill(page, { "Campaign ID": "fleet-pilot", "Reason for this interaction": "Public checklist discussion.",
     "Post URL without tracking parameters": "https://x.com/rowandemo/status/12345",
     "Observed in the last 24 hours (UTC)": "2026-06-18T13:00",
-    "Suggested comment · up to 280 characters, no links": "Do you check tires before or after the walkaround?" }, quint);
+    "Suggested comment, no links": "Do you check tires before or after the walkaround?" }, quint);
   await press(page, "Save suggestion", quint);
-  await page.getByText("proposed · held", { exact: true }).waitFor();
+  await open(page, /^Rowan Day.*On hold/u);
+  await page.getByRole("article", { name: "Rowan Day, X" }).waitFor();
   expect(await page.getByRole("button", { name: "Mark reviewed" }).count()).toBe(0);
-  await press(page, "Edit suggestion", quint);
-  await fill(page, { "Suggested comment · up to 280 characters, no links": "How do you handle a shift change?" }, quint);
+  await press(page, "Edit", quint);
+  await fill(page, { "Suggested comment, no links": "How do you handle a shift change?" }, quint);
   await press(page, "Save changes", quint);
-  await page.getByText("How do you handle a shift change?", { exact: true }).waitFor();
-  await press(page, "Skip suggestion", quint);
-  await page.getByText("Saved locally as skipped.").waitFor();
+  await open(page, /^Rowan Day.*How do you handle a shift change\?/u);
+  await press(page, "Skip", quint);
+  await inbox.getByRole("button", { name: "Done", exact: true }).click();
+  await inbox.getByRole("button", { name: /^Rowan Day.*Skipped/u }).waitFor();
 }
 
 async function reviewCompanies(page: Page) {
-  await press(page, "Companies");
+  await tab(page, "Companies");
   await press(page, "Add company");
-  await fill(page, { "Company name": "Northfield Transit", Domain: "northfield.example", "Value (0–100)": "90",
-    "Urgency (0–100)": "72", Evidence: "Confirmed project." });
-  await choose(page, "Segment", "fleet");
-  await choose(page, "Company decision", "prospect");
+  await fill(page, { "Company name": "Northfield Transit", Website: "northfield.example", Value: "90", Urgency: "72", Evidence: "Confirmed project." });
+  await choose(page, "Audience", "fleet-teams");
+  await choose(page, "Decision", "prospect");
   await press(page, "Save company");
-  await page.getByText("northfield.example · fleet · prospect").waitFor();
+  await page.getByRole("img", { name: "Value 90 of 100" }).waitFor();
   await press(page, "Add signal");
   await choose(page, "Company", "northfield.example");
-  await choose(page, "Signal type", "hiring");
-  await fill(page, { Source: "https://northfield.example/careers", "Observed on": "2026-06-14", Evidence: "Open depot roles." });
+  await choose(page, "Signal", "hiring");
+  await fill(page, { Source: "https://northfield.example/careers", "Seen on": "2026-06-14", "What happened": "Open depot roles." });
   await press(page, "Save signal");
-  await page.getByText("2026-06-14 · hiring · Current").waitFor();
-  await press(page, "People");
+  await page.getByText("Hiring, Jun 14. Open depot roles.", { exact: true }).waitFor();
+  await tab(page, "Buyers");
   await press(page, "Review Rowan Day");
-  await choose(page, "Company", "northfield.example");
   await choose(page, "Buying role", "buyer");
   await fill(page, { Evidence: "The team page lists Rowan as operations director." });
   await press(page, "Save role");
-  await page.getByText("northfield.example · fleet · Score", { exact: false }).waitFor();
-  expect(await page.getByText("buyer · northfield.example · The team page lists Rowan as operations director.").isVisible()).toBe(true);
+  await page.getByRole("list", { name: "Outreach order" }).getByRole("listitem").filter({ hasText: "Rowan Day" }).filter({ hasText: "1" }).waitFor();
   await reviewSocial(page);
-  await press(page, "Companies");
+  await visit(page, "People");
+  await tab(page, "Companies");
   await press(page, "Review Northfield Transit");
-  await choose(page, "Company decision", "relationship");
+  await choose(page, "Decision", "relationship");
   await press(page, "Save company");
-  await page.getByText("northfield.example · fleet · relationship").waitFor();
-  expect(await page.getByText("Existing relationship. Check with the account owner.").isVisible()).toBe(true);
+  await page.getByText("Existing relationship. Check with the account owner.", { exact: true }).waitFor();
 }
 
 it("persists console decisions and refuses an operator who submits a stale revision", async () => {
@@ -229,46 +268,51 @@ it("persists console decisions and refuses an operator who submits a stale revis
       const client = createHttpConsoleClient(origin);
       if (!client.loadProspecting || !client.updateProspecting) throw new Error("Missing prospect bridge");
       const baseline = await client.loadProduct(product);
-      await press(page, "Prospecting");
-      await press(page, "Add segment");
-      await fill(page, { "Segment ID": "fleet", "Segment name": "Fleet teams", Problem: "Missing vehicle inspections.",
-        Roles: "Operations director, Fleet manager", Pitch: "Shared vehicle inspection log.",
-        Ask: "Show us a shift handover?", Evidence: "Dispatch workshop notes." });
-      await press(page, "Save segment");
-      await decide(page, "Approve", "approved");
+      const people = await visit(page, "People");
+      await tab(page, "Audiences");
+      await press(page, "New audience");
+      await fill(page, { Who: "Fleet teams", "Their problem": "Missing vehicle inspections.", Roles: "Operations director, Fleet manager",
+        "Your pitch": "Shared vehicle inspection log.", "Your ask": "Show us a shift handover?", Evidence: "Dispatch workshop notes." });
+      await press(page, "Save for review");
+      await audience(page, "To review").waitFor();
+      await press(page, "Approve Fleet teams");
+      await page.getByRole("button", { name: "Focus on Fleet teams" }).waitFor();
       const snapshot = await client.loadProspecting(product);
-      expect(snapshot.segments).toMatchObject([{ id: "fleet", status: "approved", active: true }]);
-      await client.updateProspecting(product, { op: "decide", revision: snapshot.revision, reviewer: "another-operator", id: "fleet", status: "focused" });
-      await press(page, "Disable Fleet teams");
-      await page.getByRole("region", { name: "Prospecting pipeline" }).getByRole("alert").waitFor();
+      expect(snapshot.segments).toMatchObject([{ id: "fleet-teams", status: "approved", active: true }]);
+      await client.updateProspecting(product, { op: "decide", revision: snapshot.revision, reviewer: "another-operator", id: "fleet-teams", status: "focused" });
+      await press(page, "Turn off Fleet teams");
+      await people.getByRole("alert").waitFor();
       expect((await client.loadProspecting(product)).segments[0].status).toBe("focused");
       await page.reload();
-      await press(page, "Prospecting");
-      await page.getByRole("status", { name: "Fleet teams is focused" }).waitFor();
-      await decide(page, "Disable", "disabled");
+      await visit(page, "People");
+      await tab(page, "Audiences");
+      await audience(page, "Focused").waitFor();
+      await press(page, "Turn off Fleet teams");
+      await audience(page, "Off").waitFor();
       await press(page, "Edit Fleet teams");
-      await fill(page, { Pitch: revisedPitch });
-      await press(page, "Save segment");
-      await page.getByRole("status", { name: "Fleet teams is proposed" }).waitFor();
+      await fill(page, { "Your pitch": revisedPitch });
+      await press(page, "Save for review");
+      await audience(page, "To review").waitFor();
       expect((await client.loadProspecting(product)).segments[0]).toMatchObject({ active: false, pitch: revisedPitch });
-      await decide(page, "Focus", "focused");
+      await press(page, "Approve Fleet teams");
+      await press(page, "Focus on Fleet teams");
+      await audience(page, "Focused").waitFor();
       await reviewCompanies(page);
-      await press(page, "Follow-ups");
-      const inbox = page.getByRole("region", { name: "Inbox and follow-ups" });
-      await inbox.getByText("1 unanswered · 1 uncertain · 0 for review").waitFor();
-      expect(await inbox.getByText("fleet-mail", { exact: true }).isVisible()).toBe(true);
-      expect(await inbox.getByText("email · checklist-drew · Reserved").isVisible()).toBe(true);
-      expect(await inbox.getByText("email · checklist-sam · 2026-06-18 13:30 UTC").isVisible()).toBe(true);
-      await press(page, "Schedule follow-up for Sam Reed");
-      expect(await page.getByRole("combobox", { name: "Contact" }).inputValue()).toBe("sam");
+      const inbox = await visit(page, "Inbox");
+      expect(await inbox.getByRole("button", { name: /^Drew Lane.*May have sent/u }).isVisible()).toBe(true);
+      await open(page, /^Sam Reed/u);
+      await press(page, "Schedule follow-up");
       await fill(page, { Owner: "office", "Due date": "2026-06-17", "Next action": "Review notes" });
       await press(page, "Save follow-up");
-      await page.getByText("Review notes", { exact: true }).waitFor();
-      expect(await inbox.getByText("office · 2026-06-17 · Overdue").isVisible()).toBe(true);
-      await press(page, "Edit follow-up for Sam Reed");
-      await choose(page, "Follow-up status", "done");
-      await press(page, "Save follow-up");
-      await page.getByText("office · 2026-06-17 · done").waitFor();
+      await inbox.getByRole("button", { name: /^Sam Reed.*Review notes.*Overdue/u }).waitFor();
+      expect(await inbox.getByText("office, due Jun 17", { exact: true }).isVisible()).toBe(true);
+      await press(page, "Mark done");
+      await page.getByRole("button", { name: "Reopen", exact: true }).waitFor();
+      await page.setViewportSize({ width: 390, height: 840 });
+      for (const view of ["Inbox", "People"] as const) {
+        await visit(page, view);
+        expect(await narrow(page)).toBe(true);
+      }
       const result = await client.loadProspecting(product);
       expect(result.companies).toMatchObject([{ status: "relationship", value: 90, urgency: 72 }]);
       expect(result.signals).toMatchObject([{ kind: "hiring", current: true }]);

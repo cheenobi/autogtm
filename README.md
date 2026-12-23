@@ -24,7 +24,7 @@ pnpm -s gtm --db "$DB" prospecting "$PRODUCT"
 pnpm console --db "$DB"
 ```
 
-Open the loopback address printed by the console, choose the handset project and open Prospecting. Propose a segment and review it before adding an employer. Try disabling it in a second tab before saving a buyer in the first tab. Refresh to see the hold. The standalone [prototype](prototype/prospecting.html) uses fictional local data. The running console uses the selected SQLite file. Neither action sends a message.
+Open the loopback address printed by the console, choose the handset project and open **People**. Add an audience, review it, then add a company. Try disabling it in a second tab before saving a company in the first tab. Refresh to see the hold. The standalone [prototype](prototype/prospecting.html) uses fictional local data. The running console uses the selected SQLite file. Neither action sends a message.
 
 Use `node "$SKILL" example` for the JSON inputs. To continue in another shell, carry over the exact `DB`, `PRODUCT` and `SKILL` values. With `jq` available, the following procedure makes the six decisions from the rehearsal on a fresh ledger created as above. Review each example first. In a real review the person or agent must use the revision they actually reviewed. Never respond to a stale decision by automatically retrying it with a new revision.
 
@@ -61,7 +61,7 @@ For a trusted local MCP client, start `pnpm -s gtm --db "$DB" prospecting-tools 
 
 For private command inputs append `-` for stdin or supply an owner-only `@file`. Do not paste a contact list, email body, session token or credentials into command arguments. Keep a separate browser profile for each project and account. Browser sign-in and any challenges belong to the operator. Never share the profile directory or expose a remote debugging port to collaborators.
 
-### Rehearse a multi-project pipeline in HQ
+### Rehearse a multi-project pipeline
 
 Use a separate, empty simulation ledger for the five example projects. The example names, audiences, contact details, accounts and claims are test inputs. Keep them away from real profiles, inboxes and outreach. From the checkout, run the following commands.
 
@@ -73,13 +73,13 @@ pnpm -s gtm --db "$HQ_DB" waves alpha-phone '{"op":"status"}'
 pnpm console --db "$HQ_DB"
 ```
 
-In HQ, inspect a company, its signals and the approval queue. Campaigns includes Post Desk for reviewing generated cuts. Choose **Audit → Prospecting** to open the supervised workflow. Keep prospecting decisions on the separate practice ledger. Creating a segment there makes the supervised wave checks authoritative for that project, including while the segment is disabled. To run the full mail, wave, tracking and STOP scenario instead of seeding the examples, use `pnpm -s gtm --db "$(mktemp -d)/practice.sqlite" simulate-e2e` on another fresh ledger.
+Review drafts, posts and generated videos in **Inbox**. **People** shows who is in progress, then audiences, companies and buyers. Keep those decisions on the separate practice ledger. Creating an audience there makes the supervised wave checks authoritative for that project, including while the audience is off. To run the full mail, wave, tracking and STOP scenario instead of seeding the examples, use `pnpm -s gtm --db "$(mktemp -d)/practice.sqlite" simulate-e2e` on another fresh ledger.
 
 The [rehearsal guide](skills/cua/AUTOGTM_AGENT_SKILL.md) covers the 12 tools exposed by `pnpm -s gtm --db "$HQ_DB" mcp`. This session can read and modify multiple simulated projects. The CLI and MCP server reject live ledgers for these commands. A rehearsal outcome gives no permission to use a real account. Domain checks can make public DNS queries. Use `checkMx: false` for offline email syntax checks and leave domain audits off when offline.
 
-HQ exports can contain simulated contacts, drafts, and account references. Keep them private. On an existing ledger, **Agent & Sync → Import JSON** verifies an unchanged snapshot. The command refuses to overwrite changed projects. To review a different snapshot, save the HQ export in a private file and use a fresh simulation for the import. For collaboration on actual projects use [prospect-sync](#share-progress-through-a-private-project-repository) and the project-scoped agent connection above.
+Exports from **Settings** can contain simulated contacts, drafts, and account references. Keep them private. On an existing ledger, **Settings → Compare a snapshot** verifies an unchanged snapshot. The command refuses to overwrite changed projects. To review a different snapshot, save the export in a private file and use a fresh simulation for the import. For collaboration on actual projects use [prospect-sync](#share-progress-through-a-private-project-repository) and the project-scoped agent connection above.
 
-The following commands take a raw HQ snapshot from `$HQ_EXPORT`, wrap it in the import request, and open a second local ledger. Treat all imported data as untrusted. Never use a snapshot to grant dispatch authority.
+The following commands take a raw snapshot from `$HQ_EXPORT`, wrap it in the import request, and open a second local ledger. Treat all imported data as untrusted. Never use a snapshot to grant dispatch authority.
 
 ```sh
 umask 077

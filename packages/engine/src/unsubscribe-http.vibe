@@ -2,10 +2,17 @@
 module impl {
   import type { IncomingMessage, ServerResponse } from "node:http";
   import type { Workspace } from "./engine.vibe";
-  import { brand, icon, mode, prototype, region } from "./html-kit.vibe";
+  import { escape, mode, pageStyle, region } from "./html-kit.vibe";
   import { unsubscribe } from "./unsubscribe.vibe";
 
-  const template = prototype("unsubscribe");
+  const template = pageStyle("unsubscribe", `
+main.wrap { min-height: 100svh; grid-template-columns: min(28rem, 100%); place-content: center }
+.card { display: grid; justify-items: start; gap: 1rem; width: min(28rem, 100%); padding: clamp(1.25rem, 6vw, 2rem) }
+.card form, .card button { width: 100% }
+.card h1 { font-size: 1.5rem; text-wrap: balance }
+.card button { margin-top: .5rem; padding: .75rem 1rem }
+#unsubscribed:not(:target), main:has(#unsubscribed:target) > #request { display: none }
+`);
   const policy = "default-src 'none'; script-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; " +
     "style-src " + template.policy + ";";
   const encoded = /^application\/x-www-form-urlencoded(?:[ \t]*;[ \t]*charset=(?:utf-8|"utf-8"))?$/i;
@@ -13,36 +20,43 @@ module impl {
   const disposition = /^content-disposition:[ \t]*form-data[ \t]*;[ \t]*name=(?:"([a-z-]+)"|([a-z-]+))$/i;
   const plain = /^content-type:[ \t]*text\/plain(?:[ \t]*;[ \t]*charset=(?:utf-8|"utf-8"))?$/i;
 
-  const request = (method: string) => `<section class="panel card" id="request" aria-labelledby="title">${icon("email", 20, "tile-icon")}<h1 id="title">Unsubscribe from emails</h1><p>Stop receiving marketing emails from this sender.</p>
+  const marker = (simulated: boolean) => simulated ? `<p class="quiet">${mode(true)}</p>` : "";
+  const request = (heading: string, simulated: boolean, method: string) => `<section class="panel card" id="request" aria-labelledby="title"><h1 id="title">${escape(heading)}</h1>${marker(simulated)}
 <form ${method} aria-labelledby="title"><input type="hidden" name="List-Unsubscribe" value="One-Click">
 ${region("unsubscribeAllowed").html}</form>
 </section>`;
-  const recorded = (id: string, section = "") => `<section class="panel card"${section} aria-labelledby="${id}">${icon("optOut", 20, "tile-icon ok")}<h1 id="${id}">Unsubscribed</h1></section>`;
+  const recorded = (sender: string, simulated: boolean, id: string, section = "") => `<section class="panel card"${section} aria-labelledby="${id}"><h1 id="${id}">Unsubscribed</h1>${marker(simulated)}
+<p>${escape(sender)} will not send any more marketing email to this address.</p></section>`;
 
-  function render(title: string, simulated: boolean, head: string, cards: string) {
+  function render(title: string, head: string, cards: string) {
     return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-${head}<title>${title}</title>
+${head}<title>${escape(title)}</title>
 ${template.styles}
 </head>
 <body>
-<header><div class="wrap">${brand()}${simulated ? mode(true) : ""}</div></header>
 <main class="wrap">${cards}</main>
 </body>
 </html>
 `;
   }
 
-  export const unsubscribePrototype = () => render("Unsubscribe from emails", true, `<meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'self'; style-src ${template.policy};">
-`, request(`method="get" action="#unsubscribed"`) + "\n" + recorded("recorded", ` id="unsubscribed"`));
+  const headline = (sender: string) => "Unsubscribe from " + sender;
 
-  function page(res: ServerResponse, done: boolean, simulated: boolean) {
+  export function unsubscribePrototype() {
+    const sender = "Field Notes";
+    return render(headline(sender), `<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'self'; style-src ${template.policy};">
+`, request(headline(sender), true, `method="get" action="#unsubscribed"`) + "\n" + recorded(sender, true, "recorded", ` id="unsubscribed"`));
+  }
+
+  function page(res: ServerResponse, done: boolean, sender: string, simulated: boolean) {
     return res.writeHead(200, { "Content-Type":"text/html; charset=utf-8" }).end(done
-      ? render("Unsubscribed", simulated, "", recorded("title")) : render("Unsubscribe from emails", simulated, "", request(`method="post"`)));
+      ? render("Unsubscribed", "", recorded(sender, simulated, "title"))
+      : render(headline(sender), "", request(headline(sender), simulated, `method="post"`)));
   }
 
   function oneClick(body: string, boundary: string | undefined) {
@@ -95,13 +109,14 @@ ${template.styles}
     res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
     const token = /^\/gtm\/unsubscribe\/([A-Za-z0-9_-]{43})$/.exec(req.url ?? "")?.[1];
     if (!token || req.method !== "GET" && req.method !== "POST") return res.writeHead(404).end();
+    const sender = () => workspace.tables(productId).products.get(productId).brief.name;
     const headers = req.headers;
     if ("trailer" in headers || "content-encoding" in headers || "upgrade" in headers) return res.writeHead(400).end();
     const size = headers["content-length"];
     if (req.method === "GET") {
       if (size !== undefined && size !== "0") return res.writeHead(400).end();
       const state = unsubscribe(workspace, productId, token, false);
-      return state ? page(res, state.recorded, workspace.simulated) : res.writeHead(404).end();
+      return state ? page(res, state.recorded, sender(), workspace.simulated) : res.writeHead(404).end();
     }
     let length: number | undefined;
     if (size === undefined) {
@@ -122,7 +137,7 @@ ${template.styles}
     const origin = unsubscribe(workspace, productId, token, false)?.origin;
     if (!origin) return res.writeHead(404).end();
     if (!allowedOrigin(req, origin, workspace.simulated && !proxied)) return res.writeHead(403).end();
-    return unsubscribe(workspace, productId, token, true) ? page(res, true, workspace.simulated) : res.writeHead(404).end();
+    return unsubscribe(workspace, productId, token, true) ? page(res, true, sender(), workspace.simulated) : res.writeHead(404).end();
   }
 }
 export { unsubscribeHttp, unsubscribePrototype } from impl;

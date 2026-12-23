@@ -54,11 +54,11 @@ Apply these six checks on every surface. The extended guides describe rehearsal 
 
 ## Astra Viral Video Studio (`skills/cua/astra-viral-studio.md`)
 
-Zero-SaaS viral production and Post Desk staging playbook codifying the `weights.sol` loop: live cultural trigger within 72h → 0–3s comedic cold open → local HyperFrames / `launch-videos` Remotion + `ffmpeg` + `Qwen3-TTS`/`Kokoro`/`Pocket` + `whisper.cpp` captions → frame-by-frame visual QA → Post Desk Main Post + First Reply split → loopback CUA staging (`agent-browser` / `chrome-devtools-mcp` / `freefall`) stopping strictly before `Post`/`Reply` → T+24h/72h analytics + `bounced_60s_reason` feedback loop.
+Zero-SaaS viral production and staging playbook codifying the `weights.sol` loop: live cultural trigger within 72h → 0–3s comedic cold open → local HyperFrames / `launch-videos` Remotion + `ffmpeg` + `Qwen3-TTS`/`Kokoro`/`Pocket` + `whisper.cpp` captions → frame-by-frame visual QA → Main Post + First Reply split → loopback CUA staging (`agent-browser` / `chrome-devtools-mcp` / `freefall`) stopping strictly before `Post`/`Reply` → T+24h/72h analytics + `bounced_60s_reason` feedback loop.
 
 ## Master Agent-CUA Loop (`skills/cua/AUTOGTM_AGENT_SKILL.md`)
 
-Use the [HQ rehearsal](../../README.md#rehearse-a-multi-project-pipeline-in-hq) with an isolated simulation ledger. Keep all example actions inside the local emulator. If no emulator is available, stop at the packet.
+Use the [console rehearsal](../../README.md#rehearse-a-multi-project-pipeline) with an isolated simulation ledger. Keep all example actions inside the local emulator. If no emulator is available, stop at the packet.
 
 1. Call `gtm_next_action` to receive one ready, non-fenced CUA packet (`actionId`, `platform`, `target`, `exactCopy`, `copySha256`, `browserProfileId`, `skillPath`, `stopBeforeButton`, `safetyGates`).
 2. Follow `skillPath` inside the isolated per-product Chrome profile and **STOP RIGHT BEFORE `stopBeforeButton`** (`Send` / `Post` / `Publish` / `Follow`) — zero autonomous sends.

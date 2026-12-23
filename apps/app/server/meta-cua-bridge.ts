@@ -6,6 +6,7 @@ import {
   type MetaDoor,
   type MetaHandoffLinkResponse,
   type MetaTriageMutationResponse,
+  type PortfolioSummary,
 } from "../src/console/types.ts";
 import { ID_PATTERN, SHA256_PATTERN, isRecord, optStr, readWorkspaceMeta } from "./ledger-reader.ts";
 import {
@@ -30,6 +31,7 @@ export interface MetaBridgeContext {
   dbArgs: (simulated: boolean) => string[];
   runEngine: (args: readonly string[]) => Promise<unknown>;
   enqueueMutation: <T>(work: () => Promise<T>) => Promise<T>;
+  getPortfolio: (simulated: boolean) => Promise<PortfolioSummary>;
   buildMutationResult: (action: string, productId: string) => Promise<ConsoleMutationResponse>;
   sendJson: (res: ServerResponse, status: number, payload: unknown) => void;
   makeError: MetaBridgeErrorFactory;

@@ -1482,8 +1482,8 @@ unregistered send. The usual one-message release and recovery checks apply, a ch
 outstanding approvals, and the URL and signing material stay out of reports, with quoted links masked in
 replies.
 
-The first-party collector accepts the exact path without query or fragment. GET shows a confirmation page
-before opt-out and the receipt after, without changing state; behind a trusted proxy the form may send its
+The first-party collector accepts the exact path without query or fragment. GET shows a page naming the
+product before opt-out and a confirmation after, without changing state; behind a trusted proxy the form may send its
 first-party origin as referrer, never the token. Only an exact one-click POST of a single field, URL-encoded
 or multipart, for a submitted message suppresses its recipient; cross-site submissions, extra fields and
 oversized bodies are rejected, with no redirect, measurement, tracking grant, cookie or login. Opt-outs keep
@@ -2956,6 +2956,7 @@ campaign and route, with an owner-only review file, 1 to 10 distinct employer po
 people in total, at least one per position and none repeated across employers. Each employer and its buyers
 are rechecked together under the single-employer selection rule; a held group shows only its position and
 hold, order is preserved, and valid groups show only opaque local contact IDs, review steps and command names.
+The buyers page groups them by what they need, most urgent first.
 
 Progress is checked on the exact product, buyer, destination, route and campaign, and outstanding receipts,
 restrictions and replies always point to the agenda, even for held groups. An exact outstanding attempt is

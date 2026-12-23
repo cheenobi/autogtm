@@ -16,7 +16,7 @@ import { type MetaBridgeContext } from "./meta-cua-bridge.ts";
 
 const LABEL_PATTERN = /^[^\p{Cc}]{1,320}$/u;
 type SimulationContext = Pick<MetaBridgeContext,
-  "dbPath" | "sendJson" | "makeError" | "runEngine" | "buildMutationResult"> & {
+  "dbPath" | "sendJson" | "makeError" | "runEngine" | "getPortfolio" | "buildMutationResult"> & {
     productIds: readonly string[];
     enqueueMutation: <T>(productId: string | undefined, work: () => Promise<T>) => Promise<T>;
   };
@@ -29,6 +29,7 @@ export function simulationContext(ctx: MetaBridgeContext): SimulationContext | n
     productIds,
     sendJson: ctx.sendJson,
     makeError: ctx.makeError,
+    getPortfolio: ctx.getPortfolio,
     buildMutationResult: ctx.buildMutationResult,
     runEngine: (args) => ctx.runEngine([...ctx.dbArgs(true), ...args]),
     enqueueMutation: (productId, work) => ctx.enqueueMutation(() => {
@@ -239,7 +240,6 @@ export async function handleGojiberryPostRoute(
         JSON.stringify({ op: "import", snapshot }),
       ]);
       const doc = isRecord(rawImport) ? rawImport : {};
-      const portfolio = await ctx.runEngine(["portfolio"]);
       return {
         ok: true as const,
         armed: false as const,
@@ -248,7 +248,7 @@ export async function handleGojiberryPostRoute(
         projectsTotal: num(doc.projectsTotal),
         projectsCreated: num(doc.projectsCreated),
         signalsImported: num(doc.signalsImported),
-        portfolio,
+        portfolio: await ctx.getPortfolio(true),
       };
     });
     ctx.sendJson(res, 200, result);

@@ -1,8 +1,8 @@
 # CUA Skill: Astra Viral Video Studio (`weights.sol` Zero-SaaS Loop)
 
-Plan a local video and rehearse its main post and first reply. Use fictional inputs in the HQ simulation. Treat examples, historical results and draft copy as unverified until checked against the current product manifest, brief and approved evidence.
+Plan a local video and rehearse its main post and first reply. Use fictional inputs in the console simulation. Treat examples, historical results and draft copy as unverified until checked against the current product manifest, brief and approved evidence.
 
-**Invariants:** `armed: false` · `autoSend: false` · `liveSends: 0` · The HQ and MCP rehearsal ends before any provider upload, post or reply. Never use simulation outputs in a signed-in account. Live staging requires separate authorization and the approved project workflow.
+**Invariants:** `armed: false` · `autoSend: false` · `liveSends: 0` · The console and MCP rehearsal ends before any provider upload, post or reply. Never use simulation outputs in a signed-in account. Live staging requires separate authorization and the approved project workflow.
 
 ---
 
@@ -34,22 +34,22 @@ Never rely on paid cloud video generators or stock-footage slop (`MoneyPrinterTu
 ### Local Assets, Voice & Captions
 - **Visual minting:** If permitted, use a local image tool with a **4:3 `2x2` analog contact-sheet prompt** (4 style-locked frames per call) + Three.js props + Playwright DPR=2 UI capture.
 - **Local TTS & SFX:** `Qwen3-TTS` (`VoiceDesign` / MLX), `Kokoro` (`kokoro-onnx`), or `Pocket TTS` (use only authorized voices) mastered via `ffmpeg` (`48kHz` stereo AAC, `-16` to `-14 LUFS`, `yuv420p`, `30fps`, `<= 15.5 MiB` / `16252928` bytes).
-- **Sound-off captions & bundle:** Generate word-level `.srt` via local `whisper.cpp` / `faster-whisper`, burn a `soundOffCaptionedPath` variant, export a crisp `posterPath` PNG, and supply the files to `video-generate` (`studio`, `aspect`, `firstReplyText`, `soundOffCaptionedPath`, `srtPath`, `posterPath`). The receipt registers the main MP4 and records companion paths. Keep those files in private storage. Independently verify the files and rights before use. The muted Post Desk preview shows a post excerpt and filenames. It does not play the captioned variant or load subtitle tracks.
+- **Sound-off captions & bundle:** Generate word-level `.srt` via local `whisper.cpp` / `faster-whisper`, burn a `soundOffCaptionedPath` variant, export a crisp `posterPath` PNG, and supply the files to `video-generate` (`studio`, `aspect`, `firstReplyText`, `soundOffCaptionedPath`, `srtPath`, `posterPath`). The receipt registers the main MP4 and records companion paths. Keep those files in private storage. Independently verify the files and rights before use. The Inbox plays the main MP4 and names the caption files under Details. It does not play the captioned variant or load subtitle tracks.
 
 ---
 
 ## 4. Mandatory Frame-by-Frame Visual & Audio QA Gate
 
-Before registering or handing a cut to the HQ Post Desk:
+Before registering or handing a cut to the console Inbox:
 1. Render a contact filmstrip or per-scene stills (`check --strict` / Remotion `renderStill`) and inspect **every distinct scene** with vision (`imageView`) — confirm zero overlapping text, zero clipped UI controls, zero emojis, and zero AI-slop HUD clutter.
 2. Run local ASR (`whisper.cpp` / `faster-whisper`) to verify spoken intelligibility and caption timing.
 3. Verify the final MP4 is a regular non-symlink file `<= 15.5 MiB`, with intact AAC audio and registered SHA-256 digest (`VideoScript` -> `VideoVoiceRender` -> `VideoQa`).
 
 ---
 
-## 5. Post Desk: Main Post + First Reply Split
+## 5. Inbox: Main Post + First Reply Split
 
-Prepare two distinct copy blocks for the HQ Console **Post Desk (Viral Cuts)** view:
+Prepare two distinct copy blocks for the console **Inbox**:
 
 - **Main Post:** 3–5 ultra-short deadpan lowercase lines, zero emojis, zero hashtags, self-deprecating kicker, bare domain (or linkless for algorithmic feed reach).
 - **First Reply:** Technical proof receipt, GitHub/APK/Luma/UTM link, honest known-limitations note (e.g. issue link), reviewed separately from the main post. Never repurpose an incoming message as an outbound reply.

@@ -29,6 +29,7 @@ module impl {
     const guidance = S.decodeUnknownSync(S.Record(S.String, S.Struct({ group: S.String, summary: S.String, blocked: S.Boolean })))(
       JSON.parse(readFileSync(new URL("../data/operations/agenda.json", metaUrl), "utf8")));
 
+    const queueRow = (reason: string, ...channels: string[]) => ({ reason, group: guidance[reason].group as Group, summary: guidance[reason].summary, channels });
     const dashboard = {
       progress: { total: 3, open: 3, achieved: 0, lost: 0, incompleteHistory: 0, stages: [
         { stage: "research", current: 0, reached: 3, eligible: 3 }, { stage: "intro", current: 1, reached: 2, eligible: 3 },
@@ -88,8 +89,13 @@ module impl {
         { label: "From stall to story", channel: "youtube", views: 2640, completionBps: 4930, watchSeconds: 30960 },
         { label: "Meet Field Notes", channel: "meta-ads", views: 1420, completionBps: null, watchSeconds: null },
       ],
-      operations: { locked: false, paused: false, pending: 12, safety: 1, receipts: 2, publishing: 3, stop: 1, hold: 3, review: 2, descriptive: 1 },
-      alerts: ["Reconcile boost-042 before retrying this account."],
+      operations: { locked: false, paused: false, pending: 12, safety: 1, receipts: 2,
+        queue: [queueRow("payment-unverified"), queueRow("reply", "email"), queueRow("post-due", "linkedin")] },
+      experiments: [
+        { decision: "stop", channel: "email", campaign: "spring-pilot", reason: "variant opt-out above ceiling" },
+        { decision: "hold", channel: "email", campaign: "venue-walks", reason: "Wait for the last UTC day to finish" },
+      ],
+      alerts: ["Check whether boost-042 already ran before you retry it. Nothing has confirmed it yet."],
       accounts: [
         { id: "notes-mail", channel: "email", status: "ready" }, { id: "notes-social", channel: "linkedin", status: "ready" },
         { id: "search", channel: "google-ads", status: "ready" }, { id: "paid-social", channel: "meta-ads", status: "ready" },
@@ -193,6 +199,7 @@ module impl {
       { position: 3, status: "held" },
     ] };
     const drafts: CampaignPreview = {
+      simulated: dashboard.simulated,
       preview: "5d1b0c7e9a4f3b2c8e6d0a1f7c9b3e5d2a4c6e8f0b1d3f5a7c9e1b3d5f7a9c0e",
       pacing: { productUsed: 12, productCap: 50, accountUsed: 8, accountCap: 25, requested: 3, warmupDay: 9 },
       eligible: [{ contactId: "mira", name: "Mira Demo", company: "Fictional Market", score: 92 },

@@ -41,6 +41,7 @@ import {
   readActionFingerprint,
   readProductLedgerRecords,
   readRegisteredMediaAsset,
+  readWaitingCounts,
   readWorkspaceMeta,
   resolveVerifiedMediaFile,
   str,
@@ -285,7 +286,7 @@ function createEngineRunner(engineMainPath: string): EngineRunner {
   };
 }
 
-function parsePortfolioRow(raw: unknown): PortfolioRow | null {
+function parsePortfolioRow(raw: unknown, waiting: ReadonlyMap<string, number>): PortfolioRow | null {
   if (!isRecord(raw)) return null;
   const nextRaw = isRecord(raw.next) ? raw.next : null;
   const tasksRaw = isRecord(raw.tasks) ? raw.tasks : {};
@@ -299,6 +300,7 @@ function parsePortfolioRow(raw: unknown): PortfolioRow | null {
     locked: bool(raw.locked),
     priority: num(raw.priority, 9),
     pending: num(raw.pending),
+    waiting: waiting.get(str(raw.product)) ?? 0,
     safety: num(raw.safety),
     receipts: num(raw.receipts),
     next: nextRaw
@@ -329,11 +331,11 @@ function parsePortfolioRow(raw: unknown): PortfolioRow | null {
   };
 }
 
-function parsePortfolio(raw: unknown): PortfolioSummary {
+function parsePortfolio(raw: unknown, waiting: ReadonlyMap<string, number>): PortfolioSummary {
   const doc = isRecord(raw) ? raw : {};
   const counts = isRecord(doc.counts) ? doc.counts : {};
   const rows = Array.isArray(doc.rows)
-    ? doc.rows.map(parsePortfolioRow).filter((item): item is PortfolioRow => item !== null)
+    ? doc.rows.map((row) => parsePortfolioRow(row, waiting)).filter((item): item is PortfolioRow => item !== null)
     : [];
   return {
     asOf: str(doc.asOf),
@@ -953,8 +955,10 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
   const dbArgs = (simulated: boolean): string[] =>
     simulated ? ["--db", dbPath] : ["--live", "--db", dbPath];
 
-  const getPortfolio = async (simulated: boolean): Promise<PortfolioSummary> =>
-    parsePortfolio(await runEngine([...dbArgs(simulated), "portfolio"]));
+  const getPortfolio = async (simulated: boolean): Promise<PortfolioSummary> => {
+    const raw = await runEngine([...dbArgs(simulated), "portfolio"]);
+    return parsePortfolio(raw, readWaitingCounts(dbPath, simulated));
+  };
 
   const getConnectionsOnly = async (): Promise<ConnectionsReport> =>
     parseConnections(await runEngine(["connections"]));
@@ -1017,6 +1021,7 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
     dbArgs,
     runEngine,
     enqueueMutation,
+    getPortfolio,
     buildMutationResult,
     sendJson,
     makeError: (status, message) => new ConsoleBridgeError(status, message),
