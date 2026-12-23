@@ -261,12 +261,14 @@ module t {
     expect(ready()).toEqual(["alex"]);
   });
 
-  test("erasure before enrollment retains only the employer digest needed to pace a later campaign", () => {
-    const { run, enable, add, approve, claim, reconcile, ready, tables } = setup(["email"],false);
+  function erasedEmployer(host:string, channel = "email") {
+    const { run, enable, add, approve, claim, reconcile, ready, tables } = setup(["email","sales"],false);
+    if (channel === "sales") run("account",{...account,id:"sales-account",sender:"sales@field.example",channel});
     run("contact",{ id:"prior",name:"Previous contact",company:company.name,segment:segment.id,role:"buyer",
-      profiles:{ email:"prior@west.example" },sources:["https://west.example/team"],timeZone:"UTC",basis:"business",
+      profiles:{ [channel]:"prior@"+host },sources:["https://west.example/team"],timeZone:"UTC",basis:"business",
       permission:"Reviewed business route",minor:false,banned:false,fit:{ audience:true,market:true,stage:true,size:true } });
-    run("draft",{ ...mail("prior"),campaign:"before",body:"Earlier offer.\n\n1 Studio Lane\nReply STOP to opt out." });
+    run("draft",{ ...mail("prior"),channel,accountId:channel === "sales" ? "sales-account" : account.id,
+      campaign:"before",body:"Earlier offer.\n\n1 Studio Lane\nReply STOP to opt out." });
     expect(tables.actions.get("invite").packet.prospectHash).toBeUndefined();
     approve("invite");
     claim("invite");
@@ -275,11 +277,24 @@ module t {
     const packet = tables.actions.get("invite").packet;
     expect(packet.target).toEqual("withheld");
     expect(packet.prospectEmployer).toMatch(/^[a-f0-9]{64}$/u);
+    expect(JSON.stringify(packet)).not.toContain(host);
     enable();
     add("alex","buyer");
     expect(ready()).toEqual([]);
     run("advance",{ milliseconds:interval });
     expect(ready()).toEqual(["alex"]);
+  }
+
+  test("erasure before enrollment retains only the employer digest needed to pace a later campaign", () => {
+    erasedEmployer("west.example");
+  });
+
+  test("a later parent company inherits the wait after erasure of a regional mailbox", () => {
+    erasedEmployer("desk.eu.west.example");
+  });
+
+  test("a sales-only route preserves the employer wait without a default email address", () => {
+    erasedEmployer("eu.west.example","sales");
   });
 
   export const loaded = true;

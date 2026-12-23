@@ -308,7 +308,7 @@ module impl {
     const tables = workspace.tables(productId);
     const action = tables.actions.get(key);
     const account = connected(tables,action.packet.accountId,productId,true);
-    requireThat(!account.browser, "Import replies for a browser mail account with inbox-import");
+    requireThat(!account.browser, "Import replies for a browser mail account with inbox-import, then attest the complete thread with browser-read");
     const saved = thread(tables,key);
     const skipped: MailReview[] = [];
     try {

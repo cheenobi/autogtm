@@ -1,9 +1,9 @@
 // spec/engine/index.md, "Story: Run a local prospecting pipeline"
 // spec/engine/index.md, "Review an audience before working on its companies"
 import { prospectDecision, prospectRecent } from "../gen/engine.ts";
-import { employerSiteStopped, excluded, excludesEmployer, publicEmployerPage, restrictedEmployerSite } from "./contacts.vibe";
-import { requireThat } from "./ledger.vibe";
-import type { Tables, Contact } from "./records.vibe";
+import { employerSiteStopped, excluded, excludesEmployer, personalMail, postal, publicEmployerPage, restrictedEmployerSite } from "./contacts.vibe";
+import { fingerprint, requireThat } from "./ledger.vibe";
+import type { Action, Tables, Contact } from "./records.vibe";
 
 const day = 86_400_000;
 const host = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/u;
@@ -76,4 +76,18 @@ export function contactCompany(tables: Tables, contact: Contact) {
   const domain = employer ?? (email && !shared.test(email.toLowerCase()) ? email : undefined);
   const matches = domain ? names.filter(row => excludesEmployer(domain, row.domain)) : names;
   return matches.length === 1 ? matches[0].domain : domain && normalize(domain);
+}
+
+// spec/engine/index.md, "Rank each company once and preserve the first pass"
+export function erasedEmployerHistory(packet: Action["packet"], employer?: string) {
+  const keys = new Set<string>();
+  if (packet.prospectEmployer) keys.add(packet.prospectEmployer);
+  const target = postal.has(packet.channel) ? packet.target.split("@")[1] : undefined;
+  for (const domain of [employer, target]) {
+    if (!domain || personalMail.test(domain)) continue;
+    const parts = normalize(domain).split(".");
+    for (let i = 0; i < parts.length - 1; i++) keys.add(fingerprint(parts.slice(i).join(".")));
+  }
+  const [prospectEmployer, ...prospectEmployerAliases] = keys;
+  return prospectEmployer ? { prospectEmployer, ...(prospectEmployerAliases.length ? { prospectEmployerAliases } : {}) } : {};
 }

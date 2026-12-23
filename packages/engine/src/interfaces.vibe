@@ -22,8 +22,8 @@ const publication = new Map([
 
 const operatorCommands = new Map([
   ["events", ["event-watch"]],
-  ["research", ["company-scout", "event-watch", "market-map", "signal-watch"]],
-  ["crm", ["prospect-import", "contact-review", "inbox-import", "agenda"]],
+  ["research", ["company-scout", "event-watch", "market-map", "signal-watch", "apollo-companies", "apollo-search", "apollo-match"]],
+  ["crm", ["prospect-import", "contact-review", "inbox-import", "agenda", "prospecting", "prospecting-tools", "prospect-social", "prospect-sync"]],
   ["instagram", ["continue-reel"]],
   ["chatgpt", ["assistant-offer", "assistant-offers", "assistant-withdraw"]],
 ]);
@@ -47,7 +47,7 @@ function route(channel: string) {
   const commands = readOnly ? ["research"] : paid ? ["distribution", "action", "reconcile",
     ...(channel.endsWith("-ads") ? ["ad-results", "paid-close", "allocation", "economics"] : ["paid-close"])] :
     channel === "creators" || channel === "partners" ? ["plan", "action", "contact-review", "attest", "field-proof"] :
-    channel === "email" ? ["campaign-preview", "mail-verify", "mail-draft", "mail-send", "mail-poll"] :
+    channel === "email" ? ["campaign-preview", "mail-verify", "mail-draft", "mail-send", "mail-poll", "instantly"] :
       linked ? [channel === "linkedin" ? "member-share" : "deliver",
         ...(channel === "linkedin" ? [] : ["social-metrics"]), ...(nativeComments ? ["community-pull", "community-release"] : ["social-triage"])] :
         channel === "chatgpt" ? ["chat-review", "tools", "tools-http"] :
@@ -75,9 +75,12 @@ export function interfaces(channel?: string) {
       { route:"Audience", commands:["launch-kit", "market-map", "prospect-import", "contact-review", "attest"], sharing:"Use the returned crmSelection for campaign and segment. Review fit, employer, audience and outreach permission separately." },
       { route:"Agent work", commands:["work", "cycle"], sharing:"An authorized CLI worker can share its assignment and evidence externally. Confirm the selected provider and budget first." },
       { route:"Assistant", commands:["tools", "tools-http", "chat-review", "assistant-offer", "assistant-offers", "assistant-withdraw"], sharing:"A connected client can receive approved material. Reviews return advice. A local offer permits private drafts only. Approval and release stay with the operator." },
-      { route:"Apollo", commands:["apollo-search", "apollo-match"], sharing:"A live search shares filters. An approved enrichment can consume credits. A match grants no outreach authority." },
+      // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+      { route:"Prospecting", commands:["prospecting", "prospecting-tools", "prospect-social", "prospect-sync"], sharing:"Read the selected project over local stdio. Agent changes and social rehearsals use simulation. Export reviewed progress to a read-only observer." },
+      { route:"Apollo", commands:["apollo-companies", "apollo-search", "apollo-match"], sharing:"A live search shares filters. Approved company pages and enrichment can consume credits. A match grants no outreach authority." },
+      { route:"Instantly", commands:["instantly"], sharing:"Read replies for one organization, sender and campaign. Review message headers and withdrawals locally. No sending or enrollment." },
       { route:"Gmail", commands:["mail-verify", "mail-draft", "mail-send", "mail-poll"], sharing:"Local MIME stays on disk. Provider drafts upload content. Only a separate release can send. Sent verification cannot establish inbox delivery." },
-      { route:"Direct replies", commands:["inbox-import", "status", "agenda"], sharing:"Review a private owner export against one manual conversation. Credit needs a confirmed receipt. Use mail-poll for native Gmail threads." },
+      { route:"Direct replies", commands:["inbox-import", "status", "agenda"], sharing:"Review an owner export against one manual conversation. Credit needs a confirmed receipt. Record browser Gmail coverage with browser-read. Use mail-poll for Gmail API threads." },
       { route:"Instagram Reel", commands:["social-metrics", "continue-reel"], sharing:"Check processing first. Only the owner can continue the same original upload. Never retry an attempted publication." },
       { route:"Field evidence", commands:["field-proof"], sharing:"Local evidence and follow-up checks only. Operator testimony cannot activate a placement or authorize payment." },
       { route:"Acquisition cost", commands:["economics"], sharing:"Compare settled ad results with a reviewed cost target locally. This cannot authorize spending or establish profit." },

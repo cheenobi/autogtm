@@ -81,6 +81,10 @@ export function prospectHistory(tables: Tables, contacts: Map<string, Contact>, 
     const domain = person && contactCompany(tables, person);
     if (domain) firms.add(employer(domain));
     if (packet.prospectEmployer) firms.add(known.get(packet.prospectEmployer) ?? packet.prospectEmployer);
+    for (const alias of packet.prospectEmployerAliases ?? []) {
+      const match = known.get(alias);
+      if (match) firms.add(match);
+    }
     const host = packet.target.split("@")[1];
     if (host && !personalMail.test(host)) firms.add(employer(host));
     if (responses.has(packet.id) || tables.optouts.find(packet.id)) {
