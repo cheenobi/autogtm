@@ -1,7 +1,7 @@
 // spec/engine/gigs.md, "Story: Find a gig once and score it"
 module impl {
   import { createHash } from "node:crypto";
-  import { criterionPoints, lowProfit, netHourly, platformFee } from "../gen/engine__gigs.ts";
+  import { criterionPoints, lowProfit, netHourly, platformFee, sameGig } from "../gen/engine__gigs.ts";
   import { employerKey } from "./opening-store.vibe";
   import type { Gig, GigStore, Platform, Profit, RedFlag, Score, Service, Settings } from "./gig-store.vibe";
 
@@ -10,7 +10,7 @@ module impl {
     "looking have has had was were it its my me").split(" "));
 
   export function words(text: string) {
-    return new Set([...text.toLowerCase().matchAll(/[a-z0-9][a-z0-9+#.-]*/gu)].map(m => m[0].replace(/[.-]+$/u, ""))
+    return new Set([...text.normalize("NFKC").toLowerCase().matchAll(/[\p{L}\p{N}][\p{L}\p{M}\p{N}+#.-]*/gu)].map(m => m[0].replace(/[.-]+$/u, ""))
       .filter(w => w.length > 1 && !stop.has(w)));
   }
 
@@ -24,22 +24,42 @@ module impl {
     return url ? /~0[0-9a-f]{10,}/iu.exec(url)?.[0].toLowerCase() : undefined;
   }
 
+  const currency = "(?:usd|eur|gbp|cad|aud)\\b";
+  const figure = "(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*(k|thousand|mm?|million|bn|billion)(?!\\p{L})|(?=" + currency + ")|(?![\\d,]*(?:\\.\\d+)?\\p{L}))" +
+    "(?:\\s*" + currency + ")?";
+  const written = new RegExp("\\$\\s?" + figure + "(?:\\s*(?:-|to|–|—)\\s*\\$?\\s?" + figure + ")?" +
+    "\\s*(\\/\\s*h(?:(?:ou)?rs?)?\\b|(?:per|an)\\s+h(?:(?:ou)?r)?\\b(?!-)|hourly\\b)?", "iu");
+  const scales: Readonly<Record<string, number>> = { k: 1e3, t: 1e3, m: 1e6, b: 1e9 };
+  const most = 9_000_000_000_000;
+
   export function parseBudget(value: number | string | undefined): { cents?: number; type?: "fixed" | "hourly" } {
     if (value === undefined) return {};
     if (typeof value === "number") return { cents: Math.round(value * 100), type: "fixed" };
-    const m = /\$\s?(\d[\d,]*(?:\.\d+)?)(?:\s*(?:-|to|–)\s*\$?\s?\d[\d,]*(?:\.\d+)?)?\s*(\/\s*h(?:ou)?r\b|per hour|an hour|hourly)?/iu.exec(value);
+    const m = written.exec(value);
     if (!m) return {};
-    return { cents: Math.round(Number(m[1].replace(/,/gu, "")) * 100), type: m[2] ? "hourly" : "fixed" };
+    const [low, high] = [m[1], m[3] ?? ""].map(part => Number(part.replace(/,/gu, "")));
+    const unit = m[2] ?? (low < high ? m[4] : undefined);
+    const cents = Math.round(low * (unit ? scales[unit[0].toLowerCase()] : 1) * 100);
+    return cents > most ? {} : { cents, type: m[5] || /^\s*hourly\b/iu.test(value) ? "hourly" : "fixed" };
+  }
+
+  function titleWords(title: string) {
+    return [...words(title)].join(" ") || title.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ").trim();
   }
 
   export function gigFingerprint(platform: string, externalId: string | undefined, canonical: string | undefined, title: string, client?: string) {
     const key = externalId ? `${platform}|id|${externalId.toLowerCase()}` : canonical ? `${platform}|url|${canonical}` :
-      `${platform}|text|${[...words(title)].join(" ")}|${employerKey(client ?? "")}`;
+      `${platform}|text|${titleWords(title)}|${employerKey(client ?? "")}`;
     return createHash("sha256").update(key).digest("hex");
   }
 
   export function titleKey(title: string, client?: string) {
-    return client ? [...words(title)].join(" ") + "|" + employerKey(client) : undefined;
+    return client ? titleWords(title) + "|" + employerKey(client) : undefined;
+  }
+
+  // spec/engine/gigs.md, "A gig is the same gig by link, fingerprint, or title and client"
+  export function isSameGig(row: Gig, canonical: string | undefined, fingerprint: string, key: string | undefined) {
+    return sameGig(!!canonical && row.canonical === canonical, row.fingerprint === fingerprint, !!key && titleKey(row.title, row.client) === key);
   }
 
   const contraTiers: readonly (readonly [number, number])[] = [[0, 1500], [50000, 2900]];
@@ -63,7 +83,8 @@ module impl {
     return s.serviceThresholds[service.id] ?? s.thresholds[service.category];
   }
 
-  export function gigProfit(g: Pick<Gig, "platform" | "budgetCents" | "budgetType" | "hours" | "costsCents">, s: Settings, service?: Service): Profit {
+  export function gigProfit(g: Pick<Gig, "platform" | "budgetCents" | "budgetType" | "hours" | "costsCents">, s: Settings, service?: Service,
+    catalogPackage = false): Profit {
     const threshold = thresholdFor(s, service);
     const base = { low: false, feeIsEstimate: feeModel(g.platform, s).estimate, ...(threshold !== undefined ? { thresholdCents: threshold } : {}) };
     if (g.budgetCents === undefined) return base;
@@ -73,7 +94,7 @@ module impl {
     const netCents = g.budgetCents - feeCents - (hourly ? 0 : g.costsCents);
     const rate = netHourly(netCents, hours);
     return { ...base, priceCents: g.budgetCents, feeCents, netCents, ...(hours > 0 ? { hours, netHourlyCents: rate } : {}),
-      low: lowProfit(false, hours, netCents, threshold ?? 0) };
+      low: lowProfit(catalogPackage, hours, netCents, threshold ?? 0) };
   }
 
   type Share = { shareBps?: number; reason: string };
@@ -201,4 +222,4 @@ module impl {
   }
 }
 
-export { day, feeFor, feeModel, gigFingerprint, gigProfit, parseBudget, platformOf, scoreGig, scoreInputs, thresholdFor, titleKey, upworkId, words, type ScoreInputs } from impl;
+export { day, feeFor, feeModel, gigFingerprint, gigProfit, isSameGig, parseBudget, platformOf, scoreGig, scoreInputs, thresholdFor, titleKey, upworkId, words, type ScoreInputs } from impl;

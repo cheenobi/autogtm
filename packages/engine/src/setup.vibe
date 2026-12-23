@@ -693,7 +693,7 @@ function answer(w: Workspace, productId: string, questionId: string, value: Valu
     const prior = saved.find(item.id);
     const next = cleared ? { status: "skipped" as const, at } : { status: "answered" as const, value: kept, at };
     saved.put(item, record(prior, next), at, cleared ? "setup answer cleared" : "setup answer saved");
-    if (!cleared) after?.(item.id, kept, at);
+    after?.(item.id, cleared ? null : kept, at);
     const filled = cleared ? [] : carry(saved, item.id, kept, at);
     return { ...view(w, productId, store(w, productId), item), carried: filled };
   });
