@@ -13,7 +13,7 @@ module impl {
   import { parse, requireThat } from "./ledger.vibe";
   import { startMailEmulator } from "./mail.vibe";
   import { pixelEventsCommand } from "./pixel-intent.vibe";
-  import { approvalQueueCommand, exportSharedState, importSharedState, seedV2Projects } from "./project-sync.vibe";
+  import { approvalQueueCommand, exportSharedState, importSharedState, loadV2SeedFixture, seedV2Projects } from "./project-sync.vibe";
   import { enrichCompany, listEnrichedLeads } from "./waterfall-enrich.vibe";
 
   const opt = S.optionalKey;
@@ -32,11 +32,12 @@ module impl {
     contactId: string;
     subject: string;
     bodyLine: string;
+    sourceUrl: string;
     destination: string;
     mailOrigin: string;
     draftDir: string;
   }) {
-    const { workspace, productId, actionId, contactId, subject, bodyLine, destination, mailOrigin, draftDir } = params;
+    const { workspace, productId, actionId, contactId, subject, bodyLine, sourceUrl, destination, mailOrigin, draftDir } = params;
     const issued = analyticsCommand(workspace, productId, {
       operation: "issue",
       campaign: "alpha-enterprise-wave",
@@ -55,7 +56,7 @@ module impl {
       kind: "message",
       contactId,
       campaign: "alpha-enterprise-wave",
-      source: "https://alphacompute.ai/enterprise",
+      source: sourceUrl,
       subject,
       body: `${bodyLine}\n${destination}\n548 Market St, San Francisco, CA 94104\nReply STOP to opt out.`,
       tracking: issued.tracking,
@@ -191,38 +192,20 @@ module impl {
     };
   }
 
-  async function prepareSignalsAndCommittee(workspace: Workspace, startTime: number) {
+  async function prepareSignalsAndCommittee(
+    workspace: Workspace,
+    startTime: number,
+    e2eFixture: ReturnType<typeof loadV2SeedFixture>["e2e"],
+  ) {
     workspace.store.transaction(() => {
-      ingestSignalsInTx(workspace, "alpha-phone", [
-        {
-          id: "ap-sig-otis-ic",
-          kind: "social_post",
-          company: "Otis Worldwide",
-          companyDomain: "otis.com",
-          personName: "Jordan Lee",
-          personTitle: "Junior Software Developer",
-          email: "jordan.lee@otis.com",
-          vertical: "Field Service",
-          summary: "Commenting on general Android SDK release notes",
-          keywords: ["android"],
-          observedAt: startTime - 5 * day,
-          relevanceHint: 50,
-        },
-        {
-          id: "ap-sig-boost-excl",
-          kind: "funding_event",
-          company: "Suffolk BOOST",
-          companyDomain: "suffolkboost.example",
-          personName: "Program Lead",
-          personTitle: "Director of Accelerator",
-          email: "lead@suffolkboost.example",
-          vertical: "SAFE Accelerator",
-          summary: "Suffolk BOOST SAFE accelerator application cycle",
-          keywords: ["construction"],
-          observedAt: startTime - day,
-          relevanceHint: 90,
-        },
-      ]);
+      ingestSignalsInTx(
+        workspace,
+        "alpha-phone",
+        e2eFixture.extraSignals.map(({ observedAgoHours, ...rest }) => ({
+          ...rest,
+          observedAt: startTime - observedAgoHours * 3_600_000,
+        })),
+      );
     });
 
     const rankedAlpha = listSignals(workspace, "alpha-phone", { includeExcluded: true });
@@ -234,37 +217,7 @@ module impl {
     requireThat(exclSig && exclSig.excluded && exclSig.compositeScore === 0,
       "Expected brief-excluded Suffolk BOOST signal to score 0");
 
-    const wrenchEnriched = await enrichCompany(workspace, "alpha-phone", {
-      op: "company",
-      company: "Wrench Group",
-      companyDomain: "wrenchgroup.com",
-      segment: "field-service-ops",
-      employeeRange: "201-1000",
-      foundedYear: 2016,
-      activelyHiring: true,
-      geography: "US - Southeast",
-      syncContacts: true,
-      contacts: [
-        {
-          id: "wrench-devon-head",
-          name: "Devon Brooks",
-          title: "Head of Service Digital",
-          email: "dbrooks@wrenchgroup.com",
-          linkedin: "https://www.linkedin.com/in/devon-brooks-wrench",
-          sourceUrl: "https://wrenchgroup.com",
-          waveTier: 1,
-        },
-        {
-          id: "wrench-rachel-coo",
-          name: "Rachel Alvarez",
-          title: "COO",
-          email: "ralvarez@wrenchgroup.com",
-          linkedin: "https://www.linkedin.com/in/rachel-alvarez-wrench",
-          sourceUrl: "https://wrenchgroup.com",
-          waveTier: 2,
-        },
-      ],
-    });
+    const wrenchEnriched = await enrichCompany(workspace, "alpha-phone", e2eFixture.wrenchEnrich);
     const otisEnriched = listEnrichedLeads(workspace, "alpha-phone", { companyDomain: "otis.com" });
     const dprEnriched = listEnrichedLeads(workspace, "alpha-phone", { companyDomain: "dpr.com" });
     requireThat(wrenchEnriched.leads.some(l => l.waveTier === 1) && wrenchEnriched.leads.some(l => l.waveTier === 2),
@@ -298,8 +251,9 @@ module impl {
     let collector: Awaited<ReturnType<typeof startCollector>> | undefined;
     try {
       const startTime = workspace.now();
+      const seedFixture = loadV2SeedFixture();
       const seeded = await seedV2Projects(workspace);
-      const { vpSig, icSig, exclSig } = await prepareSignalsAndCommittee(workspace, startTime);
+      const { vpSig, icSig, exclSig } = await prepareSignalsAndCommittee(workspace, startTime, seedFixture.e2e);
 
       const planned = planCompanyWaves(workspace, "alpha-phone", {
         waveWindowDays: 7,
@@ -377,7 +331,8 @@ module impl {
             contactId: "otis-elena-vp",
             subject: "Alpha Enterprise Edition pilot for Otis field Android fleet",
             bodyLine: "Hi Elena — sharing our 60-day Alpha Enterprise launcher APK pilot brief for managed Android field fleets (on-device agent + approval cards).",
-            destination: "https://alphacompute.ai/enterprise-pilot",
+            sourceUrl: seedFixture.e2e.sourceUrl,
+            destination: seedFixture.e2e.pilotDestinationUrl,
             mailOrigin: mailService.origin,
             draftDir: tempDir,
           });
@@ -396,7 +351,8 @@ module impl {
             contactId: "dpr-marcus-dir",
             subject: "Alpha Enterprise Edition vendor pilot for DPR Mobility",
             bodyLine: "Hi Marcus — sharing our commercial vendor pilot overview for Alpha Enterprise Edition on managed rugged Android devices.",
-            destination: "https://alphacompute.ai/enterprise-pilot",
+            sourceUrl: seedFixture.e2e.sourceUrl,
+            destination: seedFixture.e2e.pilotDestinationUrl,
             mailOrigin: mailService.origin,
             draftDir: tempDir,
           });
