@@ -251,6 +251,8 @@ module t {
     expect(visited).toHaveLength(2);
     expect(result.signals.map(s => s.fullname)).toEqual(["t3_post1", "t3_post3"]);
     expect(result.signals[0].matchedTerms).toEqual(["founder", "meetup"]);
+    const tagged = await scanSubredditSignals({ subreddit: "nyc", limit: 10, maxPages: 4, terms: ["founder_meetup", "founder_lunch"] }, transport);
+    expect(tagged.signals).toMatchObject([{ fullname: "t3_post1", matchedTerms: ["founder_meetup"] }]);
   });
 
   // spec/engine/index.md, "Story: Publish social posts"

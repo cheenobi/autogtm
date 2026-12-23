@@ -10,6 +10,7 @@ module t {
   import { afterEach, expect, it } from "vitest";
   import { startOutreachEmulator } from "../../emulators/.shared/emulators/gtm/api/outreach-emulator.vibe";
   import { Workspace } from "../src/engine.vibe";
+  import { fingerprint } from "../src/ledger.vibe";
   import { buildPartifulHandoff, eventsBridgeCommand, validateEventUrl, type EventsHttpTransport } from "../src/events-bridge.vibe";
 
   const envBackup = new Map<string, string | undefined>();
@@ -46,6 +47,12 @@ module t {
     });
     return { dir, w };
   }
+
+  const person = (id: string, profiles: Record<string, string>) => ({
+    id, name: "Alex Rivera", company: "Example Studio", segment: "founders", role: "customer", profiles,
+    sources: ["https://example.com/signup"], timeZone: "America/New_York", basis: "consent", permission: "Event signup form",
+    minor: false, banned: false, fit: { audience: true, market: true, stage: true, size: true },
+  });
 
   // spec/engine/index.md, "Review upcoming events from one public calendar"
   it("discovers NYC IRL events from Luma API/public calendar and Eventbrite API while filtering online and excluded entries", async () => {
@@ -136,6 +143,87 @@ module t {
       expect(await eventsBridgeCommand(w, "nyc-app", { ...detail, snapshot: { events: [] } }))
         .toMatchObject({ source: "snapshot", simulated: true, events: [] });
 
+      const entry = (slug: string, city: string, changes: object = {}) => ({
+        name: "Founder " + slug, url: slug, start_at: "2025-11-01T18:00:00Z", geo_address_json: { city }, ...changes,
+      });
+      const search = async (entries: object[], changes: object = {}, page: object = {}) => {
+        const found = await eventsBridgeCommand(w, "nyc-app", { op: "discover", provider: "luma", snapshot: { entries, ...page }, ...changes });
+        if (found.op !== "discover") throw new Error("Expected discover result");
+        return { ...found, slugs: found.events.map(item => item.url.replace("https://lu.ma/", "")) };
+      };
+      const past = Array.from({ length: 150 }, (_, index) => entry("past-" + index, "New York", { start_at: "2025-01-02T18:00:00Z" }));
+      const dated = await search([...past,
+        entry("weekly", "New York", { start_at: "2025-10-09T08:53:19Z" }), entry("weekly", "New York", { start_at: "2025-10-16T08:53:19Z" }),
+        entry("now", "New York", { start_at: "2025-10-09T10:53:20+02:00" }), entry("yesterday", "New York", { start_at: "2025-10-08" }),
+        entry("today", "New York", { start_at: "2025-10-09" }),
+      ], { limit: 3 });
+      expect(dated.slugs).toEqual(["today", "now", "weekly"]);
+      expect(dated).toMatchObject({ totalMatched: 3, truncated: false });
+
+      const many = Array.from({ length: 150 }, (_, index) => entry("open-" + index, "Miami"));
+      const tail = { terms: ["trail_running"] };
+      const trail = entry("trail", "Miami", { name: "Trail Running Miami" });
+      const deep = await search([...many, trail], tail);
+      expect(deep).toMatchObject({ scanned: 151, slugs: ["trail"], truncated: false, events: [{ matchedTerms: ["trail_running"] }] });
+      expect(await search([entry("track", "Miami", { name: "Running Trail Miami" })], tail)).toMatchObject({ slugs: [] });
+      expect(await search([trail], tail, { has_more: true })).toMatchObject({ truncated: true });
+      const tickets = many.map((item, index) => ({ ...item, url: "https://www.eventbrite.com/e/open-" + index }));
+      const paged = { op: "discover", provider: "eventbrite", terms: ["open-149"] };
+      expect(await eventsBridgeCommand(w, "nyc-app", { ...paged, snapshot: { events: tickets, pagination: { has_more_items: false } } }))
+        .toMatchObject({ totalMatched: 1, truncated: false });
+      expect(await eventsBridgeCommand(w, "nyc-app", { ...paged, snapshot: { events: tickets, pagination: { has_more_items: true } } }))
+        .toMatchObject({ totalMatched: 1, truncated: true });
+
+      const cities = [entry("sunnyvale", "Sunnyvale"), entry("albany", "Albany", { geo_address_json: { city: "Albany", full_address: "1 State St, Albany, New York" } }),
+        entry("germany", "Germany"), entry("dallas", "Dallas"), entry("la-jolla", "La Jolla"), entry("sf", "San Francisco"),
+        entry("la", "Los Angeles"), entry("queens", "Queens"), entry("nyc", "New York"),
+        entry("address", "", { geo_address_json: { full_address: "123 Crosby St, New York, NY" } }),
+        entry("upstate", "", { geo_address_json: { full_address: "1 State St, Albany, NY" } }),
+        entry("astoria", "", { geo_address_json: { city: "Astoria", full_address: "25-19 24th Ave, Astoria, Queens, NY 11102" } }),
+        entry("lic", "", { geo_address_json: { city: "Long Island City", address: "22-25 Jackson Ave, Long Island City, NY 11101" } }),
+        entry("hollywood", "", { geo_address_json: { city: "Hollywood", full_address: "6801 Hollywood Blvd, Los Angeles, CA 90028" } }),
+        entry("bushwick", "Bushwick, Brooklyn"), entry("state", "", { geo_address_json: { city_state: "New York, New York" } }),
+        entry("buffalo", "", { geo_address_json: { city_state: "Buffalo, New York", full_address: "1 Main St, Buffalo, New York 14202" } }),
+        entry("beach", "Manhattan Beach"), entry("kansas", "Manhattan, Kansas"),
+        entry("mineola", "", { geo_address_json: { city: "Mineola", full_address: "1 Old Country Rd, Mineola, NY 11501" } }),
+        entry("london", "", { geo_address_json: { city: "London", full_address: "25 Queens Road, London" } }),
+        entry("south", "", { geo_address_json: { city: "South San Francisco", full_address: "1 Grand Ave, South San Francisco, CA 94080" } }),
+      ];
+      const inNewYork = ["address", "astoria", "bushwick", "lic", "nyc", "queens", "state"];
+      for (const [city, slugs] of [["NYC", inNewYork], ["ny", inNewYork], ["New York, NY", inNewYork], ["SF", ["sf"]],
+        ["San Francisco", ["sf"]], ["LA", ["hollywood", "la"]], ["Dallas", ["dallas"]], ["Albany", ["albany", "upstate"]], ["Dall", []]] as const) {
+        expect((await search(cities, { city })).slugs, city).toEqual(slugs);
+      }
+
+      const history = (index: number) => entry("history-" + index, "Miami", { start_at: "2025-01-02T18:00:00Z" });
+      const reads: string[] = [];
+      const paging = (last: number): EventsHttpTransport => async req => {
+        const url = new URL(req.url);
+        const eventbrite = url.hostname === "www.eventbriteapi.com";
+        const cursor = url.searchParams.get(eventbrite ? "continuation" : "pagination_cursor");
+        reads.push(req.url);
+        const page = cursor === null ? 1 : Number(cursor.replace("page/", ""));
+        const row = page === last ? entry("upcoming", "Miami") : history(page);
+        const next = "page/" + String(page + 1);
+        return { status: 200, headers: {}, body: JSON.stringify(eventbrite
+          ? { events: [{ ...row, url: "https://www.eventbrite.com/e/" + row.url }], pagination: { has_more_items: page < last, continuation: next } }
+          : { entries: [row], has_more: page < last, ...(page < last ? { next_cursor: next } : {}) }) };
+      };
+      for (const [source, address, cursor] of [
+        [{ provider: "luma" }, "https://public-api.luma.com/v1/calendar/list-events", "?pagination_cursor="],
+        [calendar, "https://api.lu.ma/calendar/get-items?calendar_api_id=cal-nyc", "&pagination_cursor="],
+        [{ provider: "eventbrite", organizationId: "org-nyc" },
+          "https://www.eventbriteapi.com/v3/organizations/org-nyc/events/?expand=venue&status=live", "&continuation="],
+      ] as const) {
+        reads.length = 0;
+        const found = await eventsBridgeCommand(w, "nyc-app", { op: "discover", ...source }, paging(3));
+        expect(found).toMatchObject({ scanned: 3, totalMatched: 1, truncated: false, events: [{ title: "Founder upcoming" }] });
+        expect(reads).toEqual([address, address + cursor + "page%2F2", address + cursor + "page%2F3"]);
+      }
+      reads.length = 0;
+      expect(await eventsBridgeCommand(w, "nyc-app", calendar, paging(100))).toMatchObject({ events: [], scanned: 20, truncated: true });
+      expect(reads).toHaveLength(20);
+
       // spec/engine/index.md, "Story: Advance an opportunity"
       const list = { op: "list", city: "NYC" };
       expect(await eventsBridgeCommand(w, "nyc-app", list)).toMatchObject({ count: 0 });
@@ -149,6 +237,30 @@ module t {
       expect(await eventsBridgeCommand(w, "nyc-app", list)).toMatchObject({
         count: 1, events: [{ externalId: "eb-9001", opportunityId: first.opportunitiesCreated[0] }],
       });
+
+      const { externalId, ...plain } = event;
+      expect(externalId).toBe("eb-9001");
+      const spelled = await eventsBridgeCommand(w, "nyc-app", { op: "import", events: [
+        { ...plain, url: event.url.replace("www.", "") }, { ...plain, url: event.url.replace(".com", ".co.uk") },
+        ...["lu.ma/abc", "luma.com/abc", "www.luma.com/abc/", "lu.ma/ABC"].map(link => ({ ...plain, provider: "luma", url: "https://" + link })),
+      ] });
+      if (spelled.op !== "import") throw new Error("Expected imported events");
+      expect(spelled.opportunitiesCreated).toHaveLength(3);
+      expect(new Set(spelled.events.map(item => item.id)).size).toBe(4);
+      expect(spelled.events[0].id).toBe(first.events[0].id);
+
+      const saved = spelled.events[2];
+      const stored = w.store.collection("nyc-app", "irl-event", S.Record(S.String, S.Json));
+      const legacy = "irl-luma-" + fingerprint(["luma", "https://luma.com/legacy"]).slice(0, 16);
+      w.store.transaction(() => stored.put(legacy, { ...stored.get(saved.id), id: legacy, url: "https://luma.com/legacy", opportunityId: "opp-" + legacy }, w.now(), "older import"));
+      expect(await eventsBridgeCommand(w, "nyc-app", { op: "import", events: [{ ...plain, provider: "luma", url: "https://lu.ma/legacy" }] }))
+        .toMatchObject({ opportunitiesCreated: [], events: [{ id: legacy, url: "https://lu.ma/legacy", opportunityId: "opp-" + legacy }] });
+
+      w.run("nyc-app", "contact", person("host", { url: "https://luma.com/stopped" }));
+      w.run("nyc-app", "forget", { id: "host" });
+      await expect(eventsBridgeCommand(w, "nyc-app", { op: "import", events: [{ ...plain, provider: "luma", url: "https://lu.ma/stopped" }] }))
+        .rejects.toThrow(/suppressed/);
+      expect((await search([entry("stopped", "New York"), entry("allowed", "New York")])).slugs).toEqual(["allowed"]);
     } finally {
       await service.close();
       w.close();
@@ -213,7 +325,22 @@ module t {
       const listed = await eventsBridgeCommand(w, "nyc-app", { op: "list", city: "NYC" });
       if (listed.op !== "list") throw new Error("Expected list");
       expect(listed.count).toBe(1);
-      expect(listed.totals).toMatchObject({ rsvps: 2, checkedIn: 1, attended: 1, metLeads: 6, attributedCents: 250000 });
+      expect(listed.totals).toMatchObject({ rsvps: 2, checkedIn: 1, attended: 1, metLeads: 6, attributedCents: 250000, attributionRecords: 2 });
+      expect(await eventsBridgeCommand(w, "nyc-app", { op: "list", provider: "eventbrite" }))
+        .toMatchObject({ count: 0, totals: { rsvps: 0, attributionRecords: 0 } });
+
+      for (const name of ["sam", "riley"]) w.run("nyc-app", "contact", person(name, { email: name + "@example.test" }));
+      for (const [step, [contactId, status, rsvpCount, checkedInCount, attendedCount]] of ([
+        ["sam", "rsvp_confirmed", 3, 1, 1], ["sam", "checked_in", 3, 2, 1], ["sam", "attended", 3, 2, 2], ["sam", "rsvp_interested", 3, 2, 2],
+        ["riley", "rsvp_confirmed", 4, 2, 2], ["riley", "cancelled", 3, 2, 2], ["riley", "rsvp_confirmed", 4, 2, 2],
+        ["riley", "checked_in", 4, 3, 2], ["riley", "no_show", 4, 2, 2],
+      ] as const).entries()) {
+        expect(await eventsBridgeCommand(w, "nyc-app", {
+          op: "attribute", eventId: partiful.event.id, campaign: "nyc-irl-q4", status, contactId, evidence: contactId + " " + status + " " + step, reviewer: "nubs",
+        }), contactId + " " + status).toMatchObject({ event: { rsvpCount, checkedInCount, attendedCount } });
+      }
+      expect(await eventsBridgeCommand(w, "nyc-app", { op: "list", provider: "partiful" }))
+        .toMatchObject({ totals: { rsvps: 4, checkedIn: 2, attended: 2, attributionRecords: 11 } });
 
       // spec/engine/index.md, "Suppression follows the recipient across products and channels"
       w.run("nyc-app", "contact", {
