@@ -2,7 +2,7 @@
 // spec/engine/index.md, "A video passes safety lint before voice and QA before publishing"
 module t {
   import { execFile } from "node:child_process";
-  import { lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+  import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { promisify } from "node:util";
@@ -22,10 +22,10 @@ module t {
     return buf;
   }
 
-  function createWorkspace() {
+  function createWorkspace(simulated = true) {
     const dir = mkdtempSync(join(tmpdir(), "autogtm-vidgen-"));
-    const w = new Workspace(join(dir, "sim.sqlite"), true);
-    w.startClock(1_760_000_000_000);
+    const w = new Workspace(join(dir, "sim.sqlite"), simulated);
+    if (simulated) w.startClock(1_760_000_000_000);
     w.create({
       brief: {
         id: "vid-prod",
@@ -256,6 +256,57 @@ module t {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 60_000);
+
+  // spec/engine/index.md, "Story: Produce videos"
+  it("registers a rehearsed asset in the live ledger from the same media folder and leaves nothing behind when registration is refused", async () => {
+    const rehearsal = createWorkspace();
+    const live = createWorkspace(false);
+    const mediaDir = join(rehearsal.dir, "private-media");
+    const exportPath = join(rehearsal.dir, "source.mp4");
+    writeFileSync(exportPath, fakeMp4(512));
+    const tools = { ffmpeg: "/usr/bin/ffmpeg", ffprobe: "/usr/bin/ffprobe" };
+    const runner: VideoExecRunner = async (program, args) => {
+      if (!program.endsWith("ffprobe")) writeFileSync(args[args.length - 1], fakeMp4(444));
+      return { stderr: "", stdout: JSON.stringify({ streams: [
+        { codec_type: "video", codec_name: "h264", width: 720, height: 1280, avg_frame_rate: "30/1", duration: "4.0" },
+        { codec_type: "audio", codec_name: "aac", sample_rate: "48000", channels: 2, duration: "4.0" },
+      ], format: { duration: "4.0" } }) };
+    };
+    const generate = (w: Workspace, id: string) => generateVideoAsset(w, "vid-prod",
+      { id, description: "Launch reel", studio: "export", exportPath, mediaDir }, { runner, tools });
+    try {
+      const { privatePath, sha256 } = await generate(rehearsal.w, "reel-1");
+      const promoted = await generate(live.w, "reel-1");
+      expect(promoted).toMatchObject({ privatePath, sha256 });
+      expect(live.w.tables("vid-prod").media.get("reel-1").digest).toBe(sha256);
+      await expect(generate(live.w, "reel-1")).rejects.toThrow(/already exists in workspace/);
+      const kept = readdirSync(mediaDir);
+      expect(kept).toHaveLength(1);
+
+      for (const _ of ["first", "retry"]) await expect(generate(rehearsal.w, "reel-2")).rejects.toThrow(/original asset ID/);
+      expect(readdirSync(mediaDir)).toEqual(kept);
+
+      const other = createWorkspace();
+      try {
+        const leftover = join(mediaDir, "reel-3-" + sha256.slice(0, 12) + ".mp4");
+        writeFileSync(leftover, readFileSync(privatePath), { mode: 0o600 });
+        await expect(generate(rehearsal.w, "reel-3")).rejects.toThrow(/original asset ID/);
+        expect(readdirSync(mediaDir)).toContain("reel-3-" + sha256.slice(0, 12) + ".mp4");
+        writeFileSync(leftover, "different bytes");
+        await expect(generate(other.w, "reel-3")).rejects.toThrow(/digest verification/);
+        expect(readFileSync(leftover, "utf8")).toBe("different bytes");
+        expect(other.w.tables("vid-prod").media.list()).toEqual([]);
+      } finally {
+        other.w.close();
+        rmSync(other.dir, { recursive: true, force: true });
+      }
+    } finally {
+      for (const { w, dir } of [rehearsal, live]) {
+        w.close();
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
 
   // spec/engine/index.md, "Story: Produce videos"
   it("tolerates extra ffprobe top-level and stream metadata keys such as programs: [] from Linux ffprobe", async () => {

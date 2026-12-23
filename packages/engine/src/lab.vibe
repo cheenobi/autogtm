@@ -126,7 +126,8 @@ module impl {
     const target = data.get("target") ?? "";
     const comment = targetFor(site, state, kind, target);
     const prior = kind === "edit" || kind === "archive" ? activeVersion(state.entries, target) : undefined;
-    check(!prior || (data.get("version") === prior.id && (kind !== "edit" || data.get("body")?.trim() !== prior.body)));
+    const written = data.get("body")?.replaceAll("\r\n", "\n").trim();
+    check(!prior || (data.get("version") === prior.id && (kind !== "edit" || written !== prior.body)));
     const payment = paid(site, kind);
     const title = site.section === "Mail" || (["youtube", "pinterest"].includes(site.id) && kind === "post");
     const subjectKey = site.section === "Mail" ? "subjectbox" : "subject";
@@ -135,7 +136,7 @@ module impl {
       ...(payment || kind === "message" || kind === "send" ? ["scenario"] : [])];
     check(!asset || data.get("asset") === asset.hash);
     check(fields.length === data.size && fields.every(name => data.has(name)));
-    const body = kind === "match" ? "Match one fictional business profile" : data.get("body")?.replaceAll("\r\n", "\n").trim();
+    const body = kind === "match" ? "Match one fictional business profile" : written;
     const subject = data.get(subjectKey)?.trim();
     const amount = data.get("amount");
     const amountCents = Number(amount);
