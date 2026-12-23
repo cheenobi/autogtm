@@ -7,6 +7,8 @@ module impl {
   import { reviewBrief, revisionHash, verifyReferences } from "./revisions.vibe";
   import { forgetCommunity } from "./conversations.vibe";
   import { inboxImport, forgetInbox } from "./inbox-import.vibe";
+  import { contactCompany, sourceActive } from "./prospecting-gates.vibe";
+  import { forgetProspectSocial } from "./prospect-social.vibe";
   import { socialTriage, forgetSocialTriage } from "./social-triage.vibe";
   import { forgetAnalytics } from "./analytics.vibe";
   import { forgetPixelEvents } from "./pixel-intent.vibe";
@@ -173,17 +175,18 @@ module impl {
     }
 
     // spec/engine/index.md, "Story: Research markets"
-    async research(productId: string, value: unknown) {
+    async research(productId: string, value: unknown, eligible = () => true) {
       const tables = this.tables(productId);
       const input = parse(S.Union([S.Struct({ intent:S.Literal("public-read"), urls: S.mutable(S.Array(researchUrl)).check(S.isMinLength(1), S.isMaxLength(20)) }),
         S.Struct({ url: researchUrl, html: S.NonEmptyString.check(S.isMaxLength(2_000_000)) })]), value);
       const { unchanged, uninterrupted } = tables.researchCheckpoint();
       const { version } = tables.products.get(productId);
-      const permitted = () => researchPermitted("urls" in input, "intent" in input && input.intent === "public-read",
+      // spec/engine/index.md, "Review an audience before working on its companies"
+      const urls = "urls" in input ? input.urls : [input.url];
+      requireThat(urls.every(validResearchUrl), "Expected public HTTPS research URLs");
+      const permitted = () => eligible() && urls.every(url => sourceActive(tables, productId, url)) && researchPermitted("urls" in input, "intent" in input && input.intent === "public-read",
         active(tables, productId), tables.products.get(productId).version === version && uninterrupted());
       requireThat(permitted(), "Research paused or missing public read intent");
-      requireThat(("urls" in input ? input.urls : [input.url]).every(validResearchUrl),
-        "Expected public HTTPS research URLs");
       const origin = "urls" in input ? "page" : "document";
       const observations = await inspectSources("urls" in input ? input.urls.map(url => ({ url, permitted, now: () => this.now() })) : [input],
         this.researchBrowser);
@@ -325,6 +328,11 @@ module impl {
             block(tables, contact.profiles, at, "erased");
             forgetCommunity(this,productId,contactId,at);
             forgetSocialTriage(this,productId,contactId,at);
+            // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+            const employer = contactCompany(tables, contact);
+            forgetProspectSocial(this, productId, contactId, at);
+            if (tables.prospectBuyers.find(contactId)) tables.prospectBuyers.erase(contactId, at);
+            if (tables.prospectFollowups.find(contactId)) tables.prospectFollowups.erase(contactId, at);
             forgetInbox(this,productId,related,at);
             // spec/engine/index.md, "Review distinct editorial coverage and republication"
             forgetCoverage(this, productId, related, at);
@@ -348,11 +356,13 @@ module impl {
               forgetUnsubscribe(tables, packet, at);
               if (tables.mail.find(packet.id)) tables.mail.erase(packet.id, at);
               const erased = "withheld-" + fingerprint(contactId);
+              const prospectEmployer = packet.prospectEmployer ?? (employer && fingerprint(employer));
               tables.actions.put(packet.id, { state:action.state, fingerprint:action.fingerprint, created:action.created, erased:true,
                 ...(action.reservedAt ? { reservedAt:action.reservedAt } : {}), ...(action.verifiedAt ? { verifiedAt:action.verifiedAt } : {}),
                 ...(action.receipt ? { receiptHash:fingerprint(action.receipt) } : {}),
                 packet:{ id:packet.id, accountId:packet.accountId, productId, accountHash:packet.accountHash, campaign:packet.campaign,
                   ...(packet.kind === "reply" && packet.parent ? {parent:packet.parent} : {}),
+                  ...(prospectEmployer ? { prospectEmployer } : {}),
                   channel:packet.channel, kind:packet.kind, sender:"withheld", body:"withheld", source:"withheld", contactId:erased, target:"withheld" }
               }, at, "erased contact copy");
               for (const outcome of tables.results.list().filter(row => row.actionId === packet.id)) {

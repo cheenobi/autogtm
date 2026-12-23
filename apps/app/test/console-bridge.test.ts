@@ -1,27 +1,34 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { get } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  defaultEngineMainPath,
-  sharedNodeCompileCacheDir,
-  startConsoleBridgeServer,
-  type ConsoleHttpServer,
-} from "../server/console-bridge.ts";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { defaultEngineMainPath, resolveConsoleDbPath, sharedNodeCompileCacheDir, startConsoleBridgeServer, type ConsoleHttpServer } from "../server/console-bridge.ts";
+import { createHttpConsoleClient } from "../src/console/client.ts";
 import { type ConsoleBootstrap, type ConsoleMutationResponse, type ProductDetail } from "../src/console/types.ts";
 
-function seedFixtureLedger(dbPath: string, videoFile: string, cacheDir: string): void {
+function seedLedger(dbPath: string, cacheDir: string, script: string, ...args: string[]): void {
   const registerUrl = pathToFileURL(createRequire(import.meta.url).resolve("vibelang/register")).href;
-  const engineSrcDir = dirname(defaultEngineMainPath());
-  const engineUrl = pathToFileURL(join(engineSrcDir, "engine.vibe")).href;
-  const assetsUrl = pathToFileURL(join(engineSrcDir, "assets.vibe")).href;
-  const script = `
-    const { Workspace } = await import(${JSON.stringify(engineUrl)});
-    const { registerAsset } = await import(${JSON.stringify(assetsUrl)});
+  const engineUrl = pathToFileURL(join(dirname(defaultEngineMainPath()), "engine.vibe")).href;
+  const source = `
+    const engine = ${JSON.stringify(engineUrl)};
+    const { Workspace } = await import(engine);
+    ${script}
+  `;
+  execFileSync(process.execPath, ["--import", registerUrl, "--input-type=module", "-e", source, dbPath, ...args], {
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    env: { ...process.env, NODE_COMPILE_CACHE: cacheDir },
+  });
+}
+
+function seedFixtureLedger(dbPath: string, videoFile: string, cacheDir: string): void {
+  seedLedger(dbPath, cacheDir, `
+    const { registerAsset } = await import(new URL("assets.vibe", engine));
     const [dbPath, videoFile] = process.argv.slice(1);
     const workspace = new Workspace(dbPath, true);
     try {
@@ -141,15 +148,16 @@ function seedFixtureLedger(dbPath: string, videoFile: string, cacheDir: string):
         fit: { audience: true, market: true, stage: true, size: true },
       });
       workspace.run("pilot-alpha", "stop", { contactId: "stop-contact-1", reason: "Replied STOP" });
+      workspace.run("pilot-alpha", "contact", {
+        id: "producer", name: "Sample Producer", company: "Orbit", segment: "video-testers",
+        role: "creator", title: "Producer", profiles: { x: "orbitproducer", email: "producer@orbit.example" },
+        sources: ["https://orbit.example/about"], timeZone: "UTC", basis: "research", minor: false, banned: false,
+        fit: { audience: true, market: true, stage: true, size: true },
+      });
     } finally {
       workspace.close();
     }
-  `;
-  execFileSync(process.execPath, ["--import", registerUrl, "--input-type=module", "-e", script, dbPath, videoFile], {
-    encoding: "utf8",
-    maxBuffer: 16 * 1024 * 1024,
-    env: { ...process.env, NODE_COMPILE_CACHE: cacheDir },
-  });
+  `, videoFile);
 }
 
 function makeMinimalMp4(tag: string): Buffer {
@@ -199,7 +207,7 @@ describe("Local ledger API bridge", () => {
   });
 
   // spec/app/index.md, "Story: Browse the workspace"
-  it("serves bootstrap portfolio, all 18 connections with zero provider reads, and global STOP suppressions", async () => {
+  it("serves bootstrap portfolio, all 19 connections with zero provider reads, and global STOP suppressions", async () => {
     if (!server) throw new Error("Server failed to start");
     const response = await fetch(`${server.origin}/api/console/bootstrap`);
     expect(response.status).toBe(200);
@@ -209,7 +217,7 @@ describe("Local ledger API bridge", () => {
     expect(data.portfolio.rows.map((row) => row.product).sort()).toEqual(["pilot-alpha", "pilot-beta"]);
     expect(data.connections.providerReads).toBe(0);
     expect(data.connections.providers.map(({ provider }) => provider).sort()).toEqual([
-      "apollo", "bluesky", "discord", "email", "eventbrite", "facebook", "instagram", "linkedin", "luma",
+      "apollo", "bluesky", "discord", "email", "eventbrite", "facebook", "instagram", "instantly", "linkedin", "luma",
       "mastodon", "pinterest", "reddit", "slack", "telegram", "threads", "tiktok", "x", "youtube",
     ]);
     expect(data.suppressions.length).toBeGreaterThanOrEqual(1);
@@ -352,5 +360,173 @@ describe("Local ledger API bridge", () => {
       body: JSON.stringify({}),
     });
     expect(unknownSend.status).toBe(404);
-  }, 120_000);
+  }, 90_000);
+
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  it("refuses a missing named project ledger even when another database is available", () => {
+    vi.stubEnv("AUTOGTM_DB", dbPath);
+    onTestFinished(() => { vi.unstubAllEnvs(); });
+    expect(resolveConsoleDbPath()).toBe(dbPath);
+    expect(() => resolveConsoleDbPath(join(tempDir, "missing.sqlite"))).toThrow();
+  });
+
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  it("saves a reviewed segment in one product, refuses stale decisions and keeps other projects independent", async () => {
+    if (!server) throw new Error("Server failed to start");
+    const client = createHttpConsoleClient(server.origin);
+    if (!client.loadProspecting || !client.updateProspecting || !client.loadProspectSocial || !client.updateProspectSocial) {
+      throw new Error("Missing prospecting client");
+    }
+    const product = "pilot-alpha";
+    const prior = await client.loadProspecting(product);
+    expect(prior).toMatchObject({
+      productId: product, simulated: true, observer: false,
+      inbox: { review: 0, unanswered: 0, uncertain: 0, threads: [], receipts: [] },
+      nativeMail: { clear: true, uncertain: 0, uncredited: 0, gmail: [] },
+    });
+    const id = "video-testers", reviewer = "qa-reviewer";
+    const segment = {
+      op: "segment" as const, revision: prior.revision, reviewer, id, name: "Short video testers",
+      problem: "Confusing onboarding", roles: ["Producer"], pitch: "Test one cut before launch",
+      ask: "Review our sample", evidence: "Pilot interviews",
+    };
+    const injection = await fetch(server.origin + "/api/console/products/" + product + "/prospecting", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...segment, productId: "pilot-beta", intent: "send" }),
+    });
+    expect(injection.status).toBe(400);
+    const proposal = await client.updateProspecting(product, segment);
+    expect(proposal.segments).toContainEqual(expect.objectContaining({ id, status: "proposed", active: false }));
+    const focused = await client.updateProspecting(product, {
+      op: "decide", revision: proposal.revision, reviewer, id, status: "focused",
+    });
+    expect(focused.revision).not.toBe(proposal.revision);
+    await expect(client.updateProspecting(product, {
+      op: "decide", revision: proposal.revision, reviewer, id, status: "disabled",
+    })).rejects.toThrow();
+    const reopened = await client.loadProspecting(product);
+    expect(reopened.segments).toContainEqual(expect.objectContaining({ id, status: "focused", active: true }));
+    expect(reopened.revision).toBe(focused.revision);
+    await expect(client.updateProspecting("pilot-beta", { ...segment, revision: reopened.revision })).rejects.toThrow();
+    const other = await client.loadProspecting("pilot-beta");
+    expect(other.segments).toHaveLength(0);
+    expect(other.revision).not.toBe(reopened.revision);
+    expect(await client.loadProspectSocial(product)).toMatchObject({ productId: product, simulated: true, items: [] });
+    const domain = "orbit.example", contactId = "producer";
+    const company = await client.updateProspecting(product, {
+      op: "company", revision: reopened.revision, reviewer, domain, name: "Orbit", segment: id,
+      status: "prospect", value: 70, urgency: 80, evidence: "Pilot event",
+    });
+    const people = await client.updateProspecting(product, {
+      op: "buyer", revision: company.revision, reviewer, domain, contactId, authority: "champion", evidence: "Pilot organizer",
+    });
+    expect(people.buyers).toMatchObject([{ contactId, domain, authority: "champion", evidence: "Pilot organizer" }]);
+    expect(people.wave).toContainEqual(expect.objectContaining({ contactId, domain, ready: false }));
+    const item = await client.updateProspectSocial(product, {
+      op: "propose", contactId, accountId: "x-main", campaign: "video-launch", kind: "follow",
+      reason: "Review their public production notes", observedAt: people.asOf,
+    });
+    expect(item).toMatchObject({ contactId, held: true, status: "proposed" });
+    const { key, digest, profile, target } = item;
+    await expect(client.updateProspectSocial(product, {
+      op: "review", key, digest, reviewer, profile, target, sourceCurrent: true,
+    })).rejects.toThrow();
+    const skipped = await client.updateProspectSocial(product, { op: "skip", key, digest, reviewer });
+    expect(skipped.status).toBe("skipped");
+    expect((await client.loadProspectSocial(product)).items).toEqual([skipped]);
+    const refreshed = await client.loadProspecting(product);
+    expect(refreshed.social).toMatchObject({ skipped: 1, reviewed: 0, recorded: 0 });
+    const due = new Date(refreshed.asOf).toISOString().slice(0, 10);
+    const step = { op: "followup" as const, contactId, reviewer, owner: "sales", due, next: "Review their production schedule" };
+    const assigned = await client.updateProspecting(product, { ...step, revision: refreshed.revision, status: "open" });
+    expect(assigned.followups).toMatchObject([{ contactId, owner: step.owner, due, next: step.next, status: "open" }]);
+    expect(assigned.next).toContain(due);
+    const closed = await client.updateProspecting(product, { ...step, revision: assigned.revision, status: "done" });
+    expect(closed.followups).toMatchObject([{ contactId, status: "done" }]);
+    expect(closed.next).not.toContain(due);
+    expect(closed.inbox).toEqual(refreshed.inbox);
+    expect((await client.loadProspecting(product)).followups).toEqual(closed.followups);
+  }, 90_000);
+
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  // spec/engine/index.md, "Reconcile a mailbox within its project"
+  it("keeps human replies, mismatched opt-outs and pending receipts distinct in a simulated inbox", async () => {
+    const inboxDb = join(tempDir, "inbox.sqlite");
+    seedLedger(inboxDb, sharedNodeCompileCacheDir(), `
+      const { reserve } = await import(new URL("dispatch.vibe", engine));
+      const w = new Workspace(process.argv[1], true);
+      try {
+        const product = "mail-test", reviewer = "qa-reviewer", source = "https://studio.example/notes";
+        const run = (command, input) => w.run(product, command, input);
+        w.startClock(Date.parse("2026-01-05T12:00:00Z"));
+        w.create({ brief: { id: product, name: "Studio", url: "https://studio.example/",
+          description: "Review pilot messages", audience: "Operators", markets: ["West"],
+          goals: ["Review results"], channels: ["email"] } });
+        run("account", { id: "mail", channel: "email", sender: "team@studio.example",
+          postalAddress: "1 Studio Lane", dailyCap: 10, warmupDay: 10, risk: 0, suspended: false, linkFree: false });
+        const tables = w.tables(product);
+        for (const id of ["answered", "pending"]) {
+          const email = "buyer@" + id + ".example";
+          run("contact", { id, name: "Operator " + id, company: id, segment: "Operators", role: "buyer",
+            profiles: { email }, sources: [source], basis: "consent", permission: "Pilot request",
+            minor: false, banned: false, timeZone: "UTC", fit: { audience: true, market: true, stage: true, size: true } });
+          run("draft", { id, accountId: "mail", channel: "email", kind: "message", contactId: id,
+            campaign: "pilot", source, subject: "Invitation " + id, body: "Pilot request. 1 Studio Lane. Reply STOP to opt out." });
+          const { fingerprint } = tables.actions.get(id);
+          run("approve", { id, reviewer, fingerprint });
+          w.store.transaction(() => reserve(tables, product, id, w.now(), fingerprint));
+          if (id === "answered") run("reconcile", { id, outcome: "confirmed", evidence: "pilot-receipt", reviewer });
+        }
+        run("reply", { id: "human", actionId: "answered", from: "buyer@answered.example", body: "Can we meet next week?" });
+        run("reply", { id: "safety", actionId: "answered", from: "unknown@other.example", body: "STOP" });
+      } finally { w.close(); }
+    `);
+    const local = await startConsoleBridgeServer({ dbPath: inboxDb, mediaDir, port: 0 });
+    onTestFinished(() => local.close());
+    const client = createHttpConsoleClient(local.origin);
+    if (!client.loadProspecting) throw new Error("Missing prospecting client");
+    const view = await client.loadProspecting("mail-test");
+    expect(view.inbox).toMatchObject({
+      review: 1, unanswered: 1, uncertain: 1,
+      threads: [{ actionId: "answered", accountId: "mail", contactId: "answered", channel: "email",
+        at: Date.parse("2026-01-05T12:00:00Z") }],
+      receipts: [{ actionId: "pending", accountId: "mail", channel: "email", phase: "Reserved" }],
+    });
+    expect(view.inbox.threads[0]?.type).toBeTypeOf("string");
+    expect(view.inbox.threads[0]?.next).toBeTypeOf("string");
+    expect(view.nativeMail).toMatchObject({ clear: false, uncredited: 1 });
+    expect(view.next).toMatch(/reconcile/i);
+    expect(JSON.stringify(view.inbox)).not.toMatch(/@|Can we meet/);
+  }, 90_000);
+
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  it("limits the bridge to local review requests for a known product", async () => {
+    if (!server) throw new Error("Server failed to start");
+    const { origin } = server;
+    const base = origin + "/api/console/products/pilot-alpha/";
+    const post = async (path: string, op: string, headers: Record<string, string> = {}) => {
+      const response = await fetch(base + path, {
+        method: "POST", headers: { "Content-Type": "application/json", Origin: origin, ...headers },
+        body: JSON.stringify({ op }),
+      });
+      return response.status;
+    };
+    const wrongHost = await new Promise((resolve, reject) => {
+      get(base + "prospecting", { headers: { Host: "localhost.example" } }, response => {
+        response.resume();
+        resolve(response.statusCode);
+      }).on("error", reject);
+    });
+    expect(wrongHost).toBe(403);
+    expect((await fetch(origin + "/api/console/products/unknown/prospecting")).status).toBe(404);
+    expect((await fetch(base + "prospecting", { headers: { Origin: "http://localhost:7" } })).status).toBe(403);
+    expect((await fetch(base + "prospecting?product=pilot-beta")).status).toBe(404);
+    expect((await fetch(base + "prospecting/send")).status).toBe(404);
+    expect(await post("prospecting/send", "send")).toBe(404);
+    expect(await post("prospecting", "deliver")).toBe(400);
+    expect(await post("prospecting", "segment", { Origin: "http://127.0.0.1:7" })).toBe(403);
+    expect(await post("prospecting", "segment", { "Content-Type": "application/jsonp" })).toBe(415);
+    expect(await post("prospecting", "x".repeat(70 * 1024))).toBe(413);
+    for (const op of ["rehearse", "record", "recover", "abandon"]) expect(await post("prospect-social", op)).toBe(400);
+  });
 });

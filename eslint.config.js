@@ -36,7 +36,6 @@ export default [
     files: ["packages/engine/**/*.{ts,vibe}", "packages/emulators/**/*.mjs"],
     settings: {
       "boundaries/elements": [
-        { type: "gtm-emulators", pattern: ["packages/emulators/openings"] },
         ...project.settings["boundaries/elements"],
         { type: "shared-qa", pattern: ["packages/emulators/.shared/qa", "packages/emulators/.shared/src"] },
         { type: "gtm-emulators", pattern: ["packages/emulators/.shared/emulators/gtm", "packages/emulators/.shared/emulators/data"] },

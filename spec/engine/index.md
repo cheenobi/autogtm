@@ -6967,3 +6967,98 @@ Check lawJobRehearsalIsPrivate(simulated of boolean, builtIn of boolean, freshBo
       not(jobRehearsal(simulated, builtIn, freshBoards, matched, previewOnly, researchOnly, activity plus 1)) and
       not(jobRehearsal(false, builtIn, freshBoards, matched, previewOnly, researchOnly, activity))).
 ```
+
+## Story: Run a local prospecting pipeline
+
+> As a project operator, I want my local agents and dashboard to work from one reviewed list of
+> markets, organizations and people so I can explain the next step and avoid contacting anyone twice.
+
+### Review an audience before working on its companies
+
+A new or edited segment starts as a proposal. Approval applies to the current brief and pitch.
+If any current segment has focus, only focused segments are active. Disabling a segment, setting an
+organization aside or marking an existing relationship takes it out of new prospecting. A signal
+can affect priority for thirty UTC calendar days starting with its observation day.
+
+```rules
+Check prospectDecision(briefCurrent of boolean, reviewed of boolean, focused of boolean, selected of boolean) when
+  briefCurrent and reviewed and (not(focused) or selected).
+Check prospectRecent(age of integer) when age is at least 0 and age is less than 30.
+Check lawProspectFocusNarrows(briefCurrent of boolean, reviewed of boolean) when
+  not(prospectDecision(briefCurrent, reviewed, true, false)).
+```
+
+### Rank each company once and preserve the first pass
+
+For a product with prospecting segments, use the same reviewed message and ask for its segment.
+Use fit, organization value, urgency, buying role and a recent signal to rank candidates. Scores
+are ordering points. Each eligible company contributes at most its highest ranked person. A prior
+initial message to the person, pending mail or a reply at the company holds new outreach. Wait at
+least 48 hours between colleagues. Keep existing consent, routing, safety and longer cooldown rules.
+Exhausting the list opens a research decision. It never resets contact history or schedules another
+cold pass. A verified conversation can still receive a separately reviewed reply.
+
+```rules
+Compute prospectRank(fit of integer, value of integer, urgency of integer, authority of string, signal of boolean) returning integer using
+  fit times 3 plus value times 2 plus urgency plus
+  (if (authority is "buyer") 160 else if (authority is "approver") 140 else
+    if (authority is "champion" or authority is "contributor") 100 else 40) plus
+  (if (signal) 40 else 0).
+Check prospectFirst(active of boolean, qualified of boolean, touched of boolean, pending of boolean, replied of boolean, elapsed of integer, first of boolean) when
+  active and qualified and not(touched) and not(pending) and not(replied) and elapsed is at least 172800000 and first.
+Check lawProspectCannotRepeat(elapsed of integer, first of boolean) when
+  not(prospectFirst(true, true, true, false, false, elapsed, first)).
+Check lawProspectEmployerWait(elapsed of integer, pending of boolean, replied of boolean) when
+  prospectFirst(true, true, false, pending, replied, elapsed, true) implies
+    (not(pending) and not(replied) and elapsed is at least 172800000).
+```
+
+### Keep paid discovery and social review separate from delivery
+
+Reserve a company search page only for an active, reviewed segment with a current preview,
+room in the credit budget and no duplicate charge. Check the employer again before looking up a
+person. Review a social suggestion only for an active project, the correct identity and a current,
+eligible, unique interaction. Rehearse on a synthetic account. A real interaction needs separate
+human evidence and cannot be inferred from a rehearsal.
+
+```rules
+Check prospectPage(approved of boolean, fresh of boolean, room of boolean, used of boolean) when
+  approved and fresh and room and not(used).
+Check prospectSocialReady(active of boolean, sameAccount of boolean, eligible of boolean, fresh of boolean, duplicate of boolean) when
+  active and sameAccount and eligible and fresh and not(duplicate).
+Check lawProspectGuards(room of boolean, eligible of boolean) when
+  not(prospectPage(true, true, room, true)) and not(prospectSocialReady(true, false, eligible, true, false)).
+```
+
+### Reconcile a mailbox within its project
+
+A complete Instantly reading must match the selected organization, sender and campaign. Link a
+reply only to its reviewed delivery. Preserve unmatched and incomplete observations for review.
+Each connected mailbox needs a successful, complete scan in the last 24 hours and no unresolved
+messages before another wave. Check outstanding Gmail threads as well as Instantly accounts.
+Hold uncertain attempts and uncredited replies for review. Retire a scan when releasing its account
+only if it is resolved. A verified but unattributed withdrawal can block a route without assigning
+response credit. A next step has a named owner and a date. Completing a task cannot fabricate
+a delivered answer.
+
+```rules
+Check instantReplyScoped(workspaceMatches of boolean, accountMatches of boolean, campaignMatches of boolean, complete of boolean) when
+  workspaceMatches and accountMatches and campaignMatches and complete.
+Check lawProspectNoPartialInbox(workspaceMatches of boolean, accountMatches of boolean, campaignMatches of boolean) when
+  not(instantReplyScoped(workspaceMatches, accountMatches, campaignMatches, false)).
+```
+
+### Share progress without delegating dispatch
+
+The local prospecting MCP session is pinned to one product. Live sessions read progress and
+simulation sessions can also change local reviews. Share only a redacted checkpoint through the
+project's private Git repository. A second ledger can observe a non-conflicting sequence for
+the same product and mode. Receiving a checkpoint never grants permission to send.
+
+```rules
+Check prospectTool(simulated of boolean, reading of boolean) when simulated or reading.
+Check prospectSyncNext(sameProject of boolean, sameMode of boolean, baseCurrent of boolean, sequential of boolean, conflict of boolean) when
+  sameProject and sameMode and baseCurrent and sequential and not(conflict).
+Check lawProspectScope(baseCurrent of boolean, sequential of boolean) when
+  not(prospectTool(false, false)) and not(prospectSyncNext(false, true, baseCurrent, sequential, false)).
+```

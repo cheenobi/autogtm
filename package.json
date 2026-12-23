@@ -12,6 +12,7 @@
     "dev:cf": "ALCHEMY_FAST_DISTILLED=1 alchemy dev",
     "studio": "spec studio --open",
     "cli": "node apps/cli/src/main.ts",
+    "console": "node apps/app/server/console.ts",
     "gtm": "node --import vibelang/register packages/engine/src/main.vibe",
     "qa:sync": "node packages/emulators/shared.mjs",
     "qa:full": "spec gen && node packages/emulators/offline.mjs --full",

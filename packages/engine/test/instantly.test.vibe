@@ -1,0 +1,270 @@
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
+// spec/engine/index.md, "Reconcile a mailbox within its project"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/index.md, "Count an owner export only on the confirmed conversation"
+module t {
+  import { mkdtempSync, rmSync } from "node:fs";
+  import { tmpdir } from "node:os";
+  import { join } from "node:path";
+  import { Schema as S } from "effect";
+  import { createEmulatorControlClient } from "vibestack/emulate";
+  import { expect, onTestFinished, test, vi } from "vitest";
+  import { startInstantlyEmulator } from "../../emulators/.shared/emulators/gtm/api/instantly-emulator.vibe";
+  import { isSuppressed } from "../src/contacts.vibe";
+  import { draftMail } from "../src/correspondence.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import { fingerprint } from "../src/ledger.vibe";
+  import { instantly, instantlySummary } from "../src/instantly.vibe";
+  import { instantlyClear } from "../src/instantly-state.vibe";
+  import { amount, id } from "../src/records.vibe";
+
+  const product = "field-notes";
+  const sender = "studio@field-notes.example";
+  const scope = { accountId:"studio", campaignId:"10000000-0000-4000-8000-000000000001",
+    organizationId:"20000000-0000-4000-8000-000000000001", permitted:true, simulated:true };
+  const scan = { ...scope, op:"scan", limit:1 };
+  const reviewer = "desk";
+  const sentAt = Date.parse("2026-01-01T11:00:00Z");
+  const preview = S.decodeUnknownSync(S.Struct({ preview:id }));
+  const targets = S.decodeUnknownSync(S.Struct({ items:S.Array(S.Struct({
+    selection:S.Struct({ productId:id, actionId:id, campaign:id, channel:id, accountHash:id, fingerprint:id, receiptHash:S.NullOr(id) }),
+    reservedAt:amount,
+  })) }));
+
+  async function rehearsal() {
+    const server = await startInstantlyEmulator();
+    onTestFinished(server.close);
+    vi.stubEnv("INSTANTLY_API_KEY","must-not-reach-the-emulator");
+    vi.stubEnv("INSTANTLY_BASE_URL",server.origin);
+    const folder = mkdtempSync(join(tmpdir(),"instant-replies-"));
+    const db = join(folder,"messages.sqlite");
+    const w = new Workspace(db,true);
+    onTestFinished(() => {
+      w.close();
+      rmSync(folder,{recursive:true,force:true});
+      vi.unstubAllEnvs();
+    });
+    w.startClock(sentAt);
+    const brief = { id:product, name:"Field Notes", url:"https://field-notes.example/", description:"Workshop planning",
+      audience:"Studios", markets:["Brooklyn"], goals:["Pilot workshop"], channels:["email"] };
+    const postalAddress = "100 Example Plaza";
+    w.create({ brief, account:{ id:scope.accountId, sender, channel:"email", dailyCap:4, warmupDay:4, risk:0,
+      linkFree:true, suspended:false, postalAddress } });
+    w.create({ brief:{...brief,id:"other",name:"Other",url:"https://other.example/"} });
+    const run = (command:string,input:unknown = {}) => w.run(product,command,input);
+    const poll = (input:unknown = scan) => instantly(w,product,input);
+    const tables = w.tables(product);
+    async function invitation(contactId:string, company:string, domain:string, suffix:number) {
+      const email = contactId + "@" + domain;
+      run("contact",{ id:contactId, name:contactId + " Demo", company, segment:"Studios", role:"buyer", profiles:{email},
+        sources:["https://" + domain + "/team"], timeZone:"UTC", basis:"consent", scope:{ channel:"email" },
+        permission:"Asked for a workshop program", minor:false, banned:false, fit:{audience:true,market:true,stage:true,size:false} });
+      const actionId = "invitation-" + contactId;
+      run("draft",{ id:actionId, accountId:scope.accountId, channel:"email", campaign:scope.campaignId,
+        kind:"message", contactId, source:"https://field-notes.example/workshop", subject:"Studio workshop",
+        body:"The workshop guide you requested.\n" + postalAddress + "\nReply STOP to opt out." });
+      const chosen = { id:actionId, fingerprint:tables.actions.get(actionId).fingerprint };
+      run("approve",{ ...chosen, reviewer });
+      await draftMail(w,product,{ ...chosen, destination:"file", path:join(folder,contactId + ".eml") });
+      const inReplyTo = "<" + actionId + "@field-notes.example>";
+      run("reconcile",{ id:actionId, reviewer, outcome:"confirmed", evidence:inReplyTo });
+      const card = targets(run("inbox-import")).items.find(item => item.selection.actionId === actionId);
+      if (!card) throw new Error("Missing confirmed manual delivery");
+      return { ...scope, op:"review", selection:card.selection, sentAt:card.reservedAt, observedAt:sentAt + 2 * 86_400_000,
+        threadId:"40000000-0000-4000-8000-00000000000" + suffix,
+        parents:[{ id:"30000000-0000-4000-8000-00000000000" + suffix, inReplyTo }] };
+    }
+    const advance = () => run("advance",{ milliseconds:2 * 86_400_000 });
+    return { w, run, poll, tables, advance, invitation, db, server, control:createEmulatorControlClient(server.origin) };
+  }
+
+  test("scans two provider pages and reviews each exact conversation once, including an opt-out on a paused project", async () => {
+    const { w, run, poll, tables, advance, invitation, db, control } = await rehearsal();
+    const positive = await invitation("avery","Orbit Tools","orbit.example",2);
+    const stop = await invitation("devin","Pine Labs","pine.example",1);
+    advance();
+    expect(instantlyClear(tables,w.now())).toBe(true);
+    await expect(poll(positive)).rejects.toThrow("Scan this mailbox");
+    const scanned = await poll();
+    expect(scanned).toMatchObject({ simulated:true, outbound:false, checkedAt:positive.observedAt, messages:2,
+      status:"review", pending:2, safety:1, items:[
+        { id:positive.parents[0].id, threadId:positive.threadId, type:"positive", reviewed:false },
+        { id:stop.parents[0].id, threadId:stop.threadId, type:"stop", reviewed:false },
+      ] });
+    expect(await control.state()).toMatchObject({ pages:2 });
+    expect(instantlyClear(tables,w.now())).toBe(false);
+    expect(instantlySummary(w,"other")).toEqual([]);
+    const before = w.store.verify();
+    const prop = await poll(positive);
+    expect(prop).toMatchObject({ committed:false, providerVerified:false, outbound:false, summary:{events:[{decision:"match"}]} });
+    await expect(poll({ ...positive, parents:stop.parents, threadId:stop.threadId })).rejects.toThrow("one exact sender");
+    await expect(poll({ ...positive, selection:{...positive.selection,productId:"other"} })).rejects.toThrow("manual delivery");
+    expect(w.store.verify()).toEqual(before);
+    expect(tables.replies.list()).toEqual([]);
+    const approval = { ...positive, ...preview(prop), reviewer };
+    expect(await poll(approval)).toMatchObject({ committed:true, replay:false });
+    const committed = w.store.verify();
+    expect(await poll(approval)).toMatchObject({ committed:true, replay:true });
+    expect(w.store.verify()).toEqual(committed);
+    expect(tables.replies.list()).toMatchObject([{actionId:positive.selection.actionId,type:"positive",human:true}]);
+    expect(instantlySummary(w,product)).toMatchObject([{pending:1,safety:1}]);
+    const prior = preview(await poll(stop));
+    run("pause",{reason:"Owner review"});
+    await expect(poll({...stop,...prior,reviewer})).rejects.toThrow("Refresh the preview");
+    expect(isSuppressed(tables,{email:"devin@pine.example"})).toBe(false);
+    const noParent = { ...stop, parents:[{id:stop.parents[0].id}] };
+    const hold = await poll(noParent);
+    expect(hold).toMatchObject({summary:{events:[{decision:"suppress",type:"stop"}]}});
+    expect(await poll({...noParent,...preview(hold),reviewer})).toMatchObject({committed:true});
+    expect(isSuppressed(tables,{email:"devin@pine.example"})).toBe(true);
+    expect(tables.actions.list()).toHaveLength(2);
+    expect(await poll()).toMatchObject({status:"clear",messages:2,pending:0,safety:0});
+    expect(instantlyClear(tables,w.now())).toBe(true);
+    expect(JSON.stringify([scanned,prop,hold,tables.instantlyInbox.list(),instantlySummary(w,product)])).not.toMatch(
+      /@|schedule a demo|unsubscribe me|must-not-reach|rehearsal-instantly/u);
+    const peer = new Workspace(db,true);
+    try {
+      expect(instantlySummary(peer,product)).toMatchObject([{status:"clear",pending:0}]);
+      expect(peer.tables(product).replies.list()).toHaveLength(2);
+      peer.run(product,"advance",{milliseconds:86_400_000});
+      expect(instantlyClear(peer.tables(product),peer.now())).toBe(false);
+      expect(instantlySummary(peer,product)).toMatchObject([{status:"review",pending:0}]);
+    } finally { peer.close(); }
+  });
+
+  test("keeps a failed second page on hold until a complete rescan, without losing earlier unreviewed messages", async () => {
+    const { w, poll, advance, tables, server } = await rehearsal();
+    advance();
+    await poll();
+    const lastReadAt = w.now();
+    for (const mode of ["malformed","fallback","throttle"]) {
+      advance();
+      const result = await fetch(server.origin + "/__control/second-page",{
+        method:"POST", headers:{ "content-type":"application/json" }, body:JSON.stringify({mode}),
+      });
+      expect(result.status).toBe(200);
+      await expect(poll()).rejects.toThrow(mode === "throttle" ? /429/u : /coverage incomplete/u);
+      expect(instantlySummary(w,product)).toMatchObject([{
+        status:"failed", checkedAt:w.now(), lastReadAt, pending:2, safety:1, messages:2,
+      }]);
+      expect(instantlyClear(tables,w.now())).toBe(false);
+      expect(tables.replies.list()).toEqual([]);
+    }
+    expect(await poll()).toMatchObject({status:"review",lastReadAt:w.now(),messages:2,pending:2,safety:1});
+  });
+
+  test("holds a vanished thread on commit, preserves missing stops and isolates an empty campaign", async () => {
+    const { w, poll, advance, invitation, tables, control } = await rehearsal();
+    const proposal = await invitation("avery","Orbit Tools","orbit.example",2);
+    advance();
+    await poll();
+    const approved = { ...proposal, ...preview(await poll(proposal)), reviewer };
+    const none = { path:"/api/v2/emails", status:200, body:{items:[]} };
+    await control.armFault(none);
+    await expect(poll(approved)).rejects.toThrow("thread changed");
+    expect(tables.replies.list()).toEqual([]);
+    expect(instantlySummary(w,product)).toMatchObject([{status:"failed",pending:2,safety:1}]);
+    await expect(poll(approved)).rejects.toThrow("Scan this mailbox");
+    await control.armFault(none);
+    expect(await poll()).toMatchObject({status:"review",messages:2,pending:2,safety:1,items:[]});
+    expect(await poll({...scan,campaignId:scope.organizationId})).toMatchObject({status:"clear",messages:0});
+    expect(instantlySummary(w,product)).toHaveLength(2);
+    expect(instantlyClear(tables,w.now())).toBe(false);
+    await poll();
+    await expect(poll(approved)).rejects.toThrow("Refresh the preview");
+    expect(tables.replies.list()).toEqual([]);
+  });
+
+  test("honors an unmatched opt-out across linked routes during pause only after exact private review, without credit", async () => {
+    const { w, run, tables, advance, poll } = await rehearsal();
+    const from = "devin@pine.example";
+    const instagram = "@pine_devin";
+    run("contact",{id:"devin",name:"Devin",company:"Pine",segment:"Studios",role:"buyer",profiles:{email:from,instagram},
+      sources:["https://pine.example/team"],timeZone:"UTC",basis:"research",minor:false,banned:false,
+      fit:{audience:true,market:true,stage:true,size:false}});
+    advance();
+    await poll();
+    const stop = {...scope,op:"suppress",id:"30000000-0000-4000-8000-000000000001",threadId:"40000000-0000-4000-8000-000000000001",
+      observedAt:w.now(),from,proof:fingerprint("private opt-out evidence")};
+    await expect(poll({...stop,from:"someone@pine.example"})).rejects.toThrow("safety signal");
+    await expect(poll({...stop,id:"30000000-0000-4000-8000-000000000002",threadId:"40000000-0000-4000-8000-000000000002",
+      from:"avery@orbit.example"})).rejects.toThrow("safety signal");
+    const before = preview(await poll(stop));
+    run("pause",{reason:"Review account safety"});
+    await expect(poll({...stop,...before,reviewer})).rejects.toThrow("Refresh the suppression");
+    expect(isSuppressed(tables,{email:from})).toBe(false);
+    const approved = {...stop,...preview(await poll(stop)),reviewer};
+    expect(await poll(approved)).toMatchObject({committed:true,suppressed:true,outbound:false,credited:false,replay:false});
+    const audit = w.store.verify();
+    expect(await poll(approved)).toMatchObject({committed:true,replay:true});
+    expect(w.store.verify()).toEqual(audit);
+    expect(isSuppressed(tables,{email:from})).toBe(true);
+    expect(isSuppressed(w.tables("other"),{instagram})).toBe(true);
+    expect(tables.actions.list()).toEqual([]);
+    expect(tables.replies.list()).toEqual([]);
+    expect(tables.permissions.list()).toEqual([]);
+    expect(await poll()).toMatchObject({pending:1,safety:0});
+    expect(tables.instantlyInbox.list()[0].entries.some(item => item.suppression?.proof === stop.proof)).toBe(true);
+    expect(JSON.stringify(tables.instantlyInbox.list())).not.toContain(from);
+  });
+
+  test("rejects wrong account, mode, organization, permissions, non-loopback rehearsal and challenged sender", async () => {
+    const { w, run, poll, advance, control, tables } = await rehearsal();
+    advance();
+    for (const patch of [{permitted:false},{simulated:false},{accountId:"absent"},{limit:101},{op:"send"}]) {
+      await expect(poll({...scan,...patch})).rejects.toThrow();
+    }
+    await expect(instantly(w,"other",scan)).rejects.toThrow();
+    expect(await control.state()).toMatchObject({pages:0});
+    await expect(poll({...scan,organizationId:scope.campaignId})).rejects.toThrow("coverage incomplete");
+    expect(instantlySummary(w,product)).toMatchObject([{status:"failed",lastReadAt:null,messages:0}]);
+    vi.stubEnv("INSTANTLY_BASE_URL","https://example.org");
+    await expect(poll()).rejects.toThrow("loopback");
+    expect(instantlyClear(tables,w.now())).toBe(false);
+    vi.stubEnv("INSTANTLY_BASE_URL",undefined);
+    expect(await poll()).toMatchObject({messages:2,pending:2,safety:1});
+    expect(instantlySummary(w,product)).toHaveLength(1);
+    await expect(poll({...scan,organizationId:scope.campaignId})).rejects.toThrow("original sender");
+    run("challenge",{id:scope.accountId,evidence:"Identity check"});
+    await expect(poll()).rejects.toThrow("healthy email account");
+  });
+
+  // spec/engine/index.md, "One canonical sender belongs to a single account and product"
+  test("releases only a freshly checked account and retires all its clean scans atomically", async () => {
+    const { w, tables, run, poll, advance, control } = await rehearsal();
+    const release = () => run("account-release",{id:scope.accountId});
+    const empty = {...scan,campaignId:scope.organizationId};
+    await control.armFault({path:"/api/v2/emails",status:429});
+    await expect(poll(empty)).rejects.toThrow("429");
+    expect(release).toThrow("Instantly inbox");
+    expect(await poll(empty)).toMatchObject({status:"clear",messages:0});
+    advance();
+    expect(release).toThrow("Instantly inbox");
+    const reading = poll(empty);
+    expect(instantlyClear(tables,w.now())).toBe(false);
+    expect(release).toThrow("Instantly inbox");
+    await reading;
+    await poll();
+    expect(release).toThrow("Instantly inbox");
+    expect(instantlySummary(w,product)).toHaveLength(2);
+    expect(tables.accounts.get(scope.accountId).sender).toBe(sender);
+    const additional = "empty";
+    const reassign = (sender:string) => run("account",{id:additional,sender,channel:"email",dailyCap:4,warmupDay:4,
+      risk:0,linkFree:true,suspended:false,postalAddress:"100 Example Plaza"});
+    reassign("unused@field-notes.example");
+    await poll({...scan,accountId:additional});
+    await poll({...empty,accountId:additional});
+    expect(instantlySummary(w,product)).toHaveLength(4);
+    expect(run("account-release",{id:additional})).toMatchObject({id:additional});
+    advance();
+    expect(instantlySummary(w,product)).toHaveLength(2);
+    expect(instantlySummary(w,product).every(item => item.accountId === scope.accountId)).toBe(true);
+    expect(() => reassign(sender)).toThrow("Sender already belongs");
+    reassign("replacement@field-notes.example");
+    expect(await poll({...scan,accountId:additional})).toMatchObject({status:"clear",messages:0});
+    expect(instantlyClear(tables,w.now())).toBe(false);
+  });
+  export const loaded = true;
+}
+import { loaded } from t;
+void loaded;

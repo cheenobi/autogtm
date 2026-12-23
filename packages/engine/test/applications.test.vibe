@@ -6,7 +6,7 @@ module t {
   import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { describe, expect, it, onTestFinished } from "vitest";
-  import { listenFixture } from "../../emulators/.shared/emulators/data/fixture-server.vibe";
+  import { startOutreachEmulator } from "../../emulators/.shared/emulators/gtm/api/outreach-emulator.vibe";
   import { agenda } from "../src/agenda.vibe";
   import { answersCommand } from "../src/answers.vibe";
   import { applications, applyCommand, setDailyLimit } from "../src/applications.vibe";
@@ -496,7 +496,9 @@ module t {
     const csv = exported.op === "export" ? exported.csv : "";
     expect(csv).toContain("'=Archive Ltd,Archivist,");
     const cli = fileURLToPath(new URL("../src/main.vibe", testUrl));
-    const gtm = (...args: string[]) => promisify(execFile)(process.execPath, ["--import", vibelangRegister, cli, "--db", db, "apply", product, ...args]);
+    const gtm = (...args: string[]) => promisify(execFile)(process.execPath,
+      ["--import", vibelangRegister, cli, "--db", db, "apply", product, ...args],
+      { env: { NODE_COMPILE_CACHE: join(folder, "modules") } });
     const out = join(folder, "tracker.csv");
     const { stdout } = await gtm("{\"op\":\"export\"}", "--out", out);
     expect(JSON.parse(stdout)).toEqual({ op: "export", rows: 1, output: out, bytes: Buffer.byteLength(csv) });
@@ -691,11 +693,7 @@ module t {
     expect(await call({ op: "reopen", id: "dead" })).toMatchObject({ stage: "Queued" });
     expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "dead", stage: "Ready" }] });
     expect(row("dead").failures).toBe(0);
-    const remotive = JSON.parse(readFileSync(new URL("../../emulators/openings/fixtures/remotive.json", testUrl), "utf8")) as { "job-count": number; jobs: { title: string }[] };
-    let feed = remotive;
-    const server = await listenFixture((req, res) => {
-      res.writeHead(req.url?.startsWith("/remotive/api/remote-jobs") ? 200 : 404, { "content-type": "application/json" }).end(JSON.stringify(feed));
-    });
+    const server = await startOutreachEmulator();
     const previous = process.env.OPENINGS_BASE_URL;
     process.env.OPENINGS_BASE_URL = server.origin;
     onTestFinished(async () => {
@@ -710,7 +708,7 @@ module t {
     const gone = added.find(id => row(id).role === "Visual Designer") ?? "";
     const kept = added.find(id => row(id).role === "Product Designer") ?? "";
     expect(row(gone).state.stage).toBe("Ready");
-    feed = { ...remotive, "job-count": 1, jobs: remotive.jobs.filter(item => item.title !== "Visual Designer") };
+    server.retireRemotive(2002);
     advance(60000);
     expect(await call({ op: "tick" })).toMatchObject({ ran: true, closed: [gone], run: { worked: [] } });
     expect(row(gone)).toMatchObject({ reason: "The board no longer lists this posting", state: { stage: "Closed" } });

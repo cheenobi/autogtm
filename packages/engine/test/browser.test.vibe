@@ -265,7 +265,7 @@ module t {
       const registry = S.decodeUnknownSync(S.Struct({ entries: S.Array(S.Struct({ service: S.String })) }))(
         JSON.parse(readFileSync(join(install, "emulators/manifest.json"), "utf8")));
       expect(registry.entries.map(row => row.service).sort()).toEqual([
-        "apollo", "boards", "community", "mail", "marketing", "page-reels", "pinterest", "professional", "social", "thenetwork", "threads", "websites",
+        "apollo", "boards", "community", "engagement", "instantly", "mail", "marketing", "outreach", "page-reels", "pinterest", "professional", "social", "thenetwork", "threads", "websites",
       ]);
       expect(existsSync(join(install, "emulators/thenetwork/services/gmail-web.ts"))).toBe(true);
       expect(existsSync(join(install, "emulators/platform"))).toBe(false);

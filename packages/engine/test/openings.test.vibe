@@ -4,7 +4,7 @@ module t {
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { afterAll, beforeAll, describe, expect, it } from "vitest";
-  import { startOpeningsEmulator } from "../../emulators/openings/emulator.vibe";
+  import { startOutreachEmulator } from "../../emulators/.shared/emulators/gtm/api/outreach-emulator.vibe";
   import { parsePay } from "../src/answers.vibe";
   import { applications } from "../src/applications.vibe";
   import { Workspace } from "../src/engine.vibe";
@@ -13,16 +13,16 @@ module t {
   import { boardNames, manualListing, openingsCommand, readOpenings, type OpeningSource } from "../src/openings.vibe";
 
   export function register() {
-    let service: Awaited<ReturnType<typeof startOpeningsEmulator>>;
+    let service: Awaited<ReturnType<typeof startOutreachEmulator>>;
     let transport: { origin: string };
 
     beforeAll(async () => {
-      service = await startOpeningsEmulator();
+      service = await startOutreachEmulator();
       transport = { origin: service.origin };
     });
 
     afterAll(async () => {
-      await service.stop();
+      await service.close();
     });
 
     const at = Date.parse("2026-12-17T12:00:00Z");

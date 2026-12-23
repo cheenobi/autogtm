@@ -36,7 +36,8 @@ module impl {
     "Simulated by default. --live uses its own ledger. Private inputs go in an owner-only @file or on stdin (-).",
     "",
     "  Start     demo  demo-launch  demo-job  demo-motions  demo-video  twins  launch-kit  launch-run",
-    "            create  projects  simulate-e2e  mcp",
+    "            create",
+    "  Simulation only     projects  simulate-e2e  mcp",
     "  Setup     agent-skill  auth-status  connections  channels  interfaces  plan-tools  plan-tools-http",
     "            policy  policy-examples  portfolio  verify-email  check-domain",
     "  Targets   plays  qualify  target-test  examples  board  jobs  social-examples",
@@ -45,6 +46,7 @@ module impl {
     "",
     "With PRODUCT",
     "  Owner     setup  answers",
+    "  Prospects prospecting  prospecting-tools  apollo-companies  prospect-social  instantly  prospect-sync",
     "  Plan      record-plan  audiences  plan  replan  cycle  agenda  outcomes  experiment  allocation",
     "            paid-close  economics  growth",
     "  Research  research  research-history  research-review  discovery  market-map  market-run",
@@ -76,9 +78,9 @@ module impl {
     "            reply  measure  attribute  performance  performance-history  history  campaign-health",
     "            campaign-signal  campaign-links  landing-review  placement-review  assisted-sales",
     "            funnel  coverage  agent-usage  dashboard",
-    "  Agents    tools  tools-http  mcp  assistant-offer  assistant-offers  assistant-withdraw",
-    "  Pipeline  signals  enrich  waves  pixel-events  approval-queue  next-action  record-outcome",
-    "            accounts  research-account",
+    "  Agents    tools  tools-http  assistant-offer  assistant-offers  assistant-withdraw",
+    "  Simulation only     signals  enrich  waves  pixel-events  approval-queue  next-action  record-outcome",
+    "                      accounts  research-account",
     "  Safety    stop  forget  lockdown  unlock  pause  resume  limits  lease  account  account-release",
     "            challenge  resolve  advance  audit  status",
     "",
@@ -226,105 +228,33 @@ module impl {
 
   // spec/engine/index.md, "Story: Coordinate parallel agents"
   // spec/engine/index.md, "Story: Rehearse the plan offline"
-  async function gojiberryRootCommand(
-    command: "projects" | "simulate-e2e" | "mcp" | "next-action" | "record-outcome" | "accounts",
-    first: string | undefined,
-    second: string | undefined,
-    db: string | undefined,
-    out: string | undefined,
-    live: boolean,
-  ) {
-    const file = ledgerFile(db, live);
-    if (command === "accounts") {
-      requireThat(existsSync(file), "No ledger at " + resolve(file) + ". Check --db or seed with projects");
-      const firstIsProduct = first !== undefined && S.is(id)(first);
-      const rawPayload = firstIsProduct
-        ? (second === undefined ? { op: "list" } : json(second))
-        : (first === undefined ? { op: "list" } : json(first));
-      const payload = firstIsProduct && rawPayload && typeof rawPayload === "object" && !Array.isArray(rawPayload)
-        ? { projectId: first, ...rawPayload }
-        : rawPayload;
-      const w = new Workspace(file, !live);
-      try {
-        const { accountsCommand } = await import("./account-roster.vibe");
-        const result = accountsCommand(w, payload);
-        return out ? save(output(out, ".json"), JSON.stringify(result, null, 2)) : result;
-      } finally { w.close(); }
-    }
-    if (command === "next-action" || command === "record-outcome") {
-      requireThat(existsSync(file), "No ledger at " + resolve(file) + ". Check --db or seed with projects");
-      const firstIsProduct = first !== undefined && S.is(id)(first);
-      const rawPayload = firstIsProduct
-        ? (second === undefined ? {} : json(second))
-        : (first === undefined ? {} : json(first));
-      const payload = firstIsProduct && rawPayload && typeof rawPayload === "object" && !Array.isArray(rawPayload)
-        ? { projectId: first, ...rawPayload }
-        : rawPayload;
-      const w = new Workspace(file, !live);
-      try {
-        const { nextActionCommand, recordOutcomeCommand } = await import("./cua-next-action.vibe");
-        const result = command === "next-action" ? nextActionCommand(w, payload) : recordOutcomeCommand(w, payload);
-        return out ? save(output(out, ".json"), JSON.stringify(result, null, 2)) : result;
-      } finally { w.close(); }
-    }
-    requireThat(second === undefined, "Pass at most one JSON object or @file for " + command);
-    if (command === "simulate-e2e") {
-      requireThat(!live, "simulate-e2e runs only in simulation mode (never --live)");
-      const w = new Workspace(file, true);
-      try {
-        const { runGojiberryE2E } = await import("./simulate-e2e.vibe");
-        const result = await runGojiberryE2E(w, first === undefined ? {} : json(first));
-        return out ? save(output(out, ".json"), JSON.stringify(result, null, 2)) : result;
-      } finally { w.close(); }
-    }
-    if (command === "mcp") {
-      requireThat(!out && first === undefined, "Start the MCP server without positional JSON or --out");
-      const w = new Workspace(file, !live);
-      try {
-        const { serveGojiberryMcp } = await import("./gojiberry-mcp.vibe");
-        await serveGojiberryMcp(w, process.stdin, process.stdout);
-        return undefined;
-      } finally { w.close(); }
-    }
-    const payload = first === undefined ? { op: "list" } : json(first);
-    const w = new Workspace(file, !live);
+  // spec/engine/index.md, "Story: Freeze and isolate products"
+  const rehearsalTools = {
+    projects: "gtm_projects", "simulate-e2e": "gtm_simulate_e2e", accounts: "gtm_accounts",
+    "next-action": "gtm_next_action", "record-outcome": "gtm_record_outcome",
+    signals: "gtm_signals", enrich: "gtm_enrich", waves: "gtm_waves", "pixel-events": "gtm_pixel_events",
+    "approval-queue": "gtm_approval_queue", "research-account": "gtm_research_account",
+  } as const;
+
+  async function rehearsalCommand(command: keyof typeof rehearsalTools | "mcp", first: string | undefined,
+    second: string | undefined, db: string | undefined, out: string | undefined) {
+    const file = ledgerFile(db, false);
+    const global = command === "projects" || command === "simulate-e2e" || command === "mcp";
+    const optionalProduct = command === "accounts" || command === "next-action" || command === "record-outcome";
+    const product = global || (optionalProduct && !S.is(id)(first)) ? undefined : productOf(command, first);
+    requireThat(product || second === undefined, "Pass at most one JSON object or @file for " + command);
+    requireThat(command !== "mcp" || (!out && first === undefined), "Start MCP without positional JSON or --out");
+    const raw = product ? second : first;
+    const payload = raw === undefined ? {} : parse(S.Record(S.String, S.Unknown), json(raw));
+    const creates = command === "simulate-e2e" || command === "projects" && (payload.op === "seed-v2" || payload.op === "import");
+    requireThat(creates || command === "mcp" || existsSync(file), "No ledger at " + resolve(file) + ". Check --db or seed with projects");
+    const { runRehearsalTool, serveGojiberryMcp } = await import("./gojiberry-mcp.vibe");
+    const w = new Workspace(file, true);
     try {
-      const { projectsCommand } = await import("./project-sync.vibe");
-      const result = await projectsCommand(w, payload);
+      if (command === "mcp") return await serveGojiberryMcp(w);
+      const result = await runRehearsalTool(w, rehearsalTools[command], payload, product);
       return out ? save(output(out, ".json"), JSON.stringify(result, null, 2)) : result;
     } finally { w.close(); }
-  }
-
-  // spec/engine/index.md, "Story: Research markets"
-  // spec/engine/index.md, "Story: Prepare campaign drafts"
-  async function gojiberryProductCommand(
-    command: "signals" | "enrich" | "waves" | "pixel-events" | "approval-queue" | "research-account",
-    w: Workspace,
-    key: string,
-    value: unknown,
-    out?: string,
-  ) {
-    let result: unknown;
-    if (command === "signals") {
-      const { signalsCommand } = await import("./gojiberry-signals.vibe");
-      result = signalsCommand(w, key, value);
-    } else if (command === "enrich") {
-      const { enrichCommand } = await import("./waterfall-enrich.vibe");
-      result = await enrichCommand(w, key, value);
-    } else if (command === "waves") {
-      const { wavesCommand } = await import("./company-waves.vibe");
-      result = wavesCommand(w, key, value);
-    } else if (command === "pixel-events") {
-      const { pixelEventsCommand } = await import("./pixel-intent.vibe");
-      result = pixelEventsCommand(w, key, value);
-    } else if (command === "research-account") {
-      const { researchAccountCommand } = await import("./account-research.vibe");
-      result = researchAccountCommand(w, key, value);
-    } else {
-      const { approvalQueueCommand } = await import("./project-sync.vibe");
-      result = approvalQueueCommand(w, key, value);
-    }
-    return out ? save(output(out, ".json"), JSON.stringify(result, null, 2)) : result;
   }
 
   // spec/engine/index.md, "Story: Qualify contacts"
@@ -349,6 +279,30 @@ module impl {
     return out ? save(output(out, ".json"), JSON.stringify(result, null, 2)) : result;
   }
 
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  async function prospectCommand(command:string, first:string|undefined, second:string|undefined,
+    db:string|undefined, out:string|undefined, live:boolean|undefined) {
+    const file = ledgerFile(db, live);
+    const key = productOf(command, first);
+    const tools = command === "prospecting-tools";
+    const privateFile = second?.startsWith("@") && second.length > 1 ? second.slice(1) : undefined;
+    requireThat(existsSync(file) && out === undefined && (second === undefined || !tools && (second === "-" || privateFile)),
+      "Select one existing ledger and project. Use an owner-only @file or stdin for a local command, without --out");
+    const { privateJson } = await import("./private-input.vibe");
+    const value = privateFile ? privateJson(privateFile, 1048576, "Supply a private JSON file of up to 1 MiB") :
+      second === "-" ? json(second) : {};
+    const workspace = new Workspace(file, !live, undefined, "review");
+    try {
+      workspace.tables(key);
+      if (tools) return await (await import("./prospecting-tools.vibe")).serveProspecting(workspace, key);
+      if (command === "prospect-sync") return (await import("./prospect-sync.vibe")).prospectSync(workspace, key, value);
+      if (command === "prospect-social") return await (await import("./prospect-social.vibe")).prospectSocial(workspace, key, value);
+      if (command === "instantly") return await (await import("./instantly.vibe")).instantly(workspace, key, value);
+      if (command === "apollo-companies") return await (await import("./apollo-companies.vibe")).apolloCompanies(workspace, key, value);
+      return (await import("./prospecting.vibe")).prospecting(workspace, key, value);
+    } finally { workspace.close(); }
+  }
+
   async function execute(args: string[]) {
     const { values, positionals } = parseArgs({ args, allowPositionals:true, options:{
       live:{type:"boolean"}, db:{type:"string"}, out:{type:"string"}, help:{type:"boolean", short:"h"},
@@ -357,11 +311,18 @@ module impl {
     const { out, live, db } = values;
     if (!command || values.help || command === "help") return help;
     requireThat(positionals.length <= 3, "Too many arguments. Pass one JSON object or @file.");
+    if (command === "mcp" || Object.hasOwn(rehearsalTools, command)) {
+      requireThat(!live, command + " runs only in simulation mode (never --live)");
+      return rehearsalCommand(command as keyof typeof rehearsalTools | "mcp", first, second, db, out);
+    }
     switch (command) {
-      case "projects": case "simulate-e2e": case "mcp": case "next-action": case "record-outcome": case "accounts":
-        return gojiberryRootCommand(command, first, second, db, out, !!live);
       case "verify-email": case "check-domain":
         return deliverabilityCliCommand(command, first, second, out);
+      // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+      case "prospecting": case "prospecting-tools": case "apollo-companies":
+      case "prospect-social": case "instantly": case "prospect-sync": {
+        return prospectCommand(command, first, second, db, out, live);
+      }
       // spec/engine/index.md, "Story: Coordinate parallel agents"
       // spec/engine/index.md, "Offline commands open no ledger and grant nothing"
       case "plan-tools": case "plan-tools-http": {
@@ -1254,8 +1215,6 @@ module impl {
           try { return await browser.lookup(action.packet); }
           finally { await browser.close(); }
         }
-        case "signals": case "enrich": case "waves": case "pixel-events": case "approval-queue": case "research-account":
-          return await gojiberryProductCommand(command, w, key, value, out);
         case "deliver": return await deliver(w, key, value);
         default: return w.run(key, command, value);
       }

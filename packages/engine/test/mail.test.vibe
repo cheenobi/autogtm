@@ -12,6 +12,8 @@ module t {
   import { Workspace } from "../src/engine.vibe";
   import { fingerprint } from "../src/ledger.vibe";
   import { submission } from "../src/mail-mime.vibe";
+  import { inboxClear, nativeMailStatus } from "../src/native-mail-status.vibe";
+  import { prospectSync } from "../src/prospect-sync.vibe";
   import {
     createGmailDraft, readGmailReplies, saveMailDraft, startMailEmulator, verifyGmailSender, type MailThread,
   } from "../src/mail.vibe";
@@ -306,6 +308,56 @@ module t {
     const poll = () => pollMail(workspace, product, { id: proposal.id }, service);
     return { ...fixture, confirmed, service, sent, thread, record, poll };
   }
+
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  // spec/engine/index.md, "Reconcile a mailbox within its project"
+  // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+  test("keeps native Gmail coverage on hold for unseen, failed, stale and ambiguous reads until the exact reply verifies", async () => {
+    const { workspace, tables, thread, run, sent, service, poll } = await inbox();
+    const status = () => nativeMailStatus(tables,workspace.now());
+    const handoff = () => prospectSync(workspace,product,{op:"export",reviewer:"tester",base:prospectSync(workspace,product).digest});
+    expect(status()).toMatchObject({clear:false,gmail:[{accountId:"studio",actionId:"invite",status:"unknown",lastReadAt:null}]});
+    expect(handoff()).toMatchObject({snapshot:{summary:{needsReply:true,needsReceipt:false}}});
+    await poll();
+    const lastReadAt = status().gmail[0].lastReadAt;
+    expect(status()).toMatchObject({clear:true,gmail:[{status:"clear",pending:0}]});
+    expect(handoff()).toMatchObject({snapshot:{summary:{needsReply:false}}});
+    sent.labelIds = ["DRAFT"];
+    await expect(poll()).rejects.toThrow();
+    expect(status()).toMatchObject({clear:false,gmail:[{status:"failed",lastReadAt}]});
+    expect(inboxClear(tables,workspace.now())).toBe(false);
+    sent.labelIds = ["SENT"];
+    await poll();
+    expect(inboxClear(tables,workspace.now())).toBe(true);
+    run("advance",{milliseconds:day});
+    expect(status()).toMatchObject({clear:false,gmail:[{status:"stale"}]});
+    service.messages.push(incoming(thread,"orphan","Private meeting details",{
+      "In-Reply-To":"<missing@market.example>",References:thread.messageId+" <missing@market.example>",
+    }));
+    await poll();
+    expect(status()).toMatchObject({clear:false,gmail:[{status:"review",pending:1}]});
+    expect(handoff()).toMatchObject({snapshot:{summary:{needsReply:true,needsReceipt:false}}});
+    expect(JSON.stringify([status(),tables.gmailReads.list()])).not.toMatch(/@|Private meeting details|orphan/u);
+    service.messages.push(incoming(thread,"missing","Can we talk?"));
+    await poll();
+    expect(status()).toMatchObject({clear:true,gmail:[{status:"clear",pending:0}]});
+    run("forget",{id:proposal.contactId});
+    expect(status().gmail).toEqual([]);
+  });
+
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  // spec/engine/index.md, "Reconcile a mailbox within its project"
+  test("an uncertain manual delivery holds a new wave and flags the next handoff without inventing a Gmail thread", () => {
+    const { workspace, tables, claim, run } = setup();
+    claim();
+    const reconcile = (outcome:string) => run("reconcile",{id:"invite",outcome,evidence:"Verified in sent history",reviewer:"Owner"});
+    reconcile("uncertain");
+    expect(nativeMailStatus(tables,workspace.now())).toEqual({clear:false,uncertain:1,uncredited:0,gmail:[]});
+    const share = prospectSync(workspace,product,{op:"export",reviewer:"tester",base:null});
+    expect(share).toMatchObject({next:"reconcile",snapshot:{summary:{needsReceipt:true}}});
+    reconcile("confirmed");
+    expect(inboxClear(tables,workspace.now())).toBe(true);
+  });
 
   // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
   // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"

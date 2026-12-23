@@ -67,7 +67,8 @@ module impl {
       row.fingerprint === fingerprint(packet),"No recoverable social receipt or an active execution still holds it");
     function account() {
       const linked = tables.accounts.get(packet.accountId);
-      requireThat(!!local === workspace.simulated && linked.providerId && identity(linked) === packet.accountHash &&
+      // spec/engine/index.md, "Share progress without delegating dispatch"
+      requireThat(!tables.prospectObserver() && !!local === workspace.simulated && linked.providerId && identity(linked) === packet.accountHash &&
         mayRecover(linked.productId === productId,!linked.takeover && !linked.suspended,true),"Select a healthy connected service");
       return linked.providerId;
     }

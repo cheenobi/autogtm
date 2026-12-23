@@ -66,13 +66,12 @@ module impl {
     // spec/engine/index.md, "Offline commands open no ledger and grant nothing"
     function operatorSkill() {
       const content = resource("operator.json", S.Struct({
-        description: S.NonEmptyString.check(S.isPattern(/^[^\r\n]+$/u)),
         intro: S.NonEmptyString,
         sections: S.NonEmptyArray(S.Struct({ title: S.NonEmptyString, paragraphs: S.NonEmptyArray(S.NonEmptyString) })),
       }));
       const headings = content.sections.map(section => ["## " + section.title, ...section.paragraphs].join("\n\n"));
-      return ["---\nname: autogtm\ndescription: " + content.description + "\n---", "# AutoGTM operator",
-        content.intro, ...headings].join("\n\n");
+      const guide = readFileSync(new URL("../../../.agents/skills/autogtm/SKILL.md", baseUrl), "utf8").trimEnd();
+      return [guide, "## Engine command reference", content.intro, ...headings].join("\n\n");
     }
 
     const catalog = S.Record(S.NonEmptyString, skillSchema);

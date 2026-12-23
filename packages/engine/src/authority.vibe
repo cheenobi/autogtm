@@ -5,6 +5,7 @@ module impl {
   import { Schema as S } from "effect";
   import { deviceRelease, handsetBound, handsetClock, handsetDay, handsetFree, mayOwn, operational, placementDevice, senderReleasable, sessionReady } from "../gen/engine.ts";
   import { day, senderKeys } from "./contacts.vibe";
+  import { instantCoverage } from "./instantly-state.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import { mailbox } from "./mail-mime.vibe";
   import { accountInput, amount, id, inventoryKey, type Tables } from "./records.vibe";
@@ -24,14 +25,16 @@ module impl {
     } finally { closeSync(fd); }
   }
 
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
   export function active(tables: Tables, productId: string) {
-    return operational(tables.control.find("lockdown")?.locked ?? false, tables.products.get(productId).paused, true);
+    return operational(tables.control.find("lockdown")?.locked ?? false, tables.products.get(productId).paused, !tables.prospectObserver());
   }
 
   const ownership = (channel: string, sender: string, providerId?: string) =>
     [...senderKeys(channel, sender), ...(providerId ? [channel + ":provider:" + providerId] : [])];
 
   export function enroll(tables: Tables, productId: string, value: unknown, at: number) {
+    requireThat(!tables.prospectObserver(), "Use the designated dispatch ledger to enroll a sender");
     const input = parse(accountInput, value);
     requireThat(tables.products.get(productId).brief.channels.includes(input.channel), "Channel not selected in plan");
     const previous = tables.accounts.find(input.id);
@@ -76,12 +79,17 @@ module impl {
   }
 
   // spec/engine/index.md, "One canonical sender belongs to a single account and product"
+  // spec/engine/index.md, "Reconcile a mailbox within its project"
   export function releaseAccount(tables: Tables, productId: string, value: unknown, at: number) {
     const { id: accountId } = parse(S.Struct({ id }), value);
     const account = tables.accounts.get(accountId);
     const actions = tables.actions.list().filter(row => row.packet.accountId === accountId).length;
     requireThat(account.channel === "email" && senderReleasable(account.productId === productId, actions, account.takeover),
       "Release only an email account that has no drafts or sends and is not on hold");
+    const scans = tables.instantlyInbox.list().filter(row => row.accountId === accountId);
+    requireThat(scans.every(row => instantCoverage(row,at).status === "clear"),
+      "Refresh the Instantly inbox and resolve all outstanding replies before releasing this account");
+    for (const row of scans) tables.instantlyInbox.erase(row.scope,at);
     for (const identity of ownership(account.channel, account.sender, account.providerId)) {
       const key = fingerprint(identity);
       const owner = tables.senders.find(key);

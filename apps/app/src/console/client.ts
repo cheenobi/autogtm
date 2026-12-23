@@ -1,3 +1,4 @@
+import { Schema as S } from "effect";
 import {
   type AccountSummary,
   type AssetGate,
@@ -21,6 +22,9 @@ import {
   type ProviderConnection,
   type ProviderSetting,
   type SuppressionEntry,
+  prospectingView,
+  prospectSocialItem,
+  prospectSocialQueue,
 } from "./types.ts";
 import {
   decodeAccountRosterEntry,
@@ -520,7 +524,17 @@ async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
   return raw;
 }
 
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
+function projection<T extends { productId: string }>(schema: S.Decoder<T>, productId: string, raw: unknown) {
+  const decoded = S.decodeUnknownOption(schema)(raw);
+  if (decoded._tag !== "Some" || decoded.value.productId !== productId) {
+    throw new Error("Unexpected prospecting response. Check the selected project and refresh.");
+  }
+  return decoded.value;
+}
+
 export function createHttpConsoleClient(baseUrl = ""): ConsoleClient {
+  const product = (productId: string) => `/api/console/products/${encodeURIComponent(productId)}`;
   const post = (path: string, body: Record<string, unknown>) =>
     fetchJson(baseUrl + path, {
       method: "POST",
@@ -533,7 +547,20 @@ export function createHttpConsoleClient(baseUrl = ""): ConsoleClient {
       return decodeBootstrap(await fetchJson(`${baseUrl}/api/console/bootstrap`));
     },
     async loadProduct(productId) {
-      return decodeProductDetail(await fetchJson(`${baseUrl}/api/console/products/${encodeURIComponent(productId)}`));
+      return decodeProductDetail(await fetchJson(baseUrl + product(productId)));
+    },
+    async loadProspecting(productId) {
+      return projection(prospectingView, productId, await fetchJson(baseUrl + product(productId) + "/prospecting"));
+    },
+    async updateProspecting(productId, input) {
+      return projection(prospectingView, productId, await post(product(productId) + "/prospecting", input));
+    },
+    async loadProspectSocial(productId) {
+      return projection(prospectSocialQueue, productId, await fetchJson(baseUrl + product(productId) + "/prospect-social"));
+    },
+    async updateProspectSocial(productId, input) {
+      const result = await post(product(productId) + "/prospect-social", input);
+      return projection(S.Struct({ productId: S.String, item: prospectSocialItem }), productId, result).item;
     },
     async loadConnections() {
       const raw = await fetchJson(`${baseUrl}/api/console/connections`);

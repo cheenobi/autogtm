@@ -8,6 +8,7 @@ module impl {
   import { day, employerSiteStopped, excluded, links } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
+  import { areaActive, companyVisible, prospectingEnabled, sourceActive } from "./prospecting-gates.vibe";
   import { id, label, type Tables } from "./records.vibe";
   import * as research from "./research.vibe";
   import { crmSelection } from "./targets.vibe";
@@ -281,8 +282,10 @@ module impl {
     return [url.href, url.origin + "/"].some(link => employerSiteStopped(tables, link));
   }
 
+  // spec/engine/index.md, "Review an audience before working on its companies"
   function collect(rows: Listing[], tables: Tables, product: Product, source: URL, filter: Filters) {
     const own = key(new URL(product.brief.url).hostname);
+    const scoped = prospectingEnabled(tables);
     type Group = { blocked: boolean; name: string; entries: { item: Listing; target: URL }[] };
     const groups = new Map<string, Group>();
     for (const item of rows) {
@@ -297,6 +300,7 @@ module impl {
         || personal.test(evidence.normalize("NFKC"));
       const conflict = group.name !== fold(item.name) || negative.test(fold(item.excerpt));
       const withheld = filter.excludes(evidence) || filter.excludes(target.hostname)
+        || (scoped && !companyVisible(tables, product.brief.id, filter.selection.segment, item.name, host))
         || excluded(tables, product.brief.id, { name: item.name, company: item.name, domain: target.hostname, profiles: {} });
       group.blocked ||= scoutHold(withheld, suppressed(tables, target), unsafe, conflict);
       group.entries.push({ item, target });
@@ -394,11 +398,11 @@ module impl {
   }
 
   export async function inspectDirectory<T>(w: Workspace, tables: Tables, product: Product, input: DirectoryInput, url: URL,
-    report: (page: Awaited<ReturnType<typeof inspect>>, capturedAt: number | null) => T) {
+    report: (page: Awaited<ReturnType<typeof inspect>>, capturedAt: number | null) => T, eligible = () => true) {
     const productId = product.brief.id;
     requireThat(input.url === url.href, "Use the exact reviewed directory URL");
     const { uninterrupted } = tables.researchCheckpoint();
-    const permitted = () => scoutSource("html" in input, "intent" in input, !active(tables, productId),
+    const permitted = () => eligible() && scoutSource("html" in input, "intent" in input, !active(tables, productId),
       tables.products.get(productId).version === product.version && uninterrupted(), suppressed(tables, url)
         || excluded(tables, productId, { name: url.hostname, company: url.hostname, domain: url.hostname, profiles: {} }));
     requireThat(permitted(), "Directory research paused, excluded or brief changed");
@@ -416,6 +420,8 @@ module impl {
     });
   }
 
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  // spec/engine/index.md, "Review an audience before working on its companies"
   export async function companyScout(w: Workspace, productId: string, value: unknown) {
     const parsed = S.decodeUnknownOption(command, { onExcessProperty: "error" })(value);
     requireThat(parsed._tag === "Some", "Supply one directory URL, a segment, goal, markets, titles and either HTML or public-read intent");
@@ -425,12 +431,17 @@ module impl {
     const filter = filters(input, product);
     const url = direct(input.url, false);
     requireThat(url && url.href === input.url, "Use a direct public HTTPS directory URL without credentials, parameters or fragments");
+    const { segment } = filter.selection;
+    const revision = tables.prospectSegments.find(segment)?.revision;
+    const eligible = () => !prospectingEnabled(tables) || (areaActive(tables, productId, segment) &&
+      tables.prospectSegments.get(segment).revision === revision && sourceActive(tables, productId, url.href));
+    requireThat(eligible(), "Choose an active prospecting segment and available directory");
     return inspectDirectory(w, tables, product, input, url, page => {
       const rows = [...page.cards, ...organizations(page.structured)];
       requireThat(page.text || rows.length, "No public directory content");
       requireThat(rows.length <= 500, "Use a directory with at most 500 listings");
       return report(w, tables, product, url, filter, rows);
-    });
+    }, eligible);
   }
 
 }

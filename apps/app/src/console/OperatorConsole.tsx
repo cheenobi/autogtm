@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { ApprovalQueuePanel } from "./ApprovalQueuePanel.tsx";
-import { CleanHqConsole } from "./CleanHqConsole.tsx";
+import { CleanHqConsole, type HqProduct } from "./CleanHqConsole.tsx";
 import { ConnectionsDrawer } from "./ConnectionsDrawer.tsx";
 import { compactPath, formatTimestamp } from "./format.ts";
 import { GojiberryPipelinePanel } from "./GojiberryPipelinePanel.tsx";
 import { MetaCuaPanel } from "./MetaCuaPanel.tsx";
 import { OverviewTasksPanel } from "./OverviewTasksPanel.tsx";
+import { ProspectingPanel } from "./ProspectingPanel.tsx";
 import {
   type ConsoleBootstrap,
   type ConsoleClient,
@@ -19,6 +20,8 @@ import {
   type MetaTriageItem,
   type PortfolioSummary,
   type ProductDetail,
+  type ProspectingInput,
+  type ProspectingView,
   type SyncedFounderMeeting,
 } from "./types.ts";
 import { VideoScreeningPanel } from "./VideoScreeningPanel.tsx";
@@ -31,7 +34,36 @@ const SAFETY_REASONS = [
   "Rehearsal safety check",
 ] as const;
 
-type ConsoleTab = "pipeline" | "approvals" | "video" | "overview" | "meta";
+type ConsoleTab = "pipeline" | "approvals" | "video" | "overview" | "meta" | "prospecting";
+
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
+function useProspecting(client: ConsoleClient, setBusyKey: (value: string | null) => void) {
+  const [view, setView] = useState<ProspectingView | null>(null);
+  const [error, setError] = useState("");
+  const sync = async (detail: ProductDetail, input?: ProspectingInput) => {
+    setBusyKey("prospecting");
+    setError("");
+    try {
+      const result = await (input ? client.updateProspecting?.(detail.productId, input) : client.loadProspecting?.(detail.productId));
+      if (!result || result.productId !== detail.productId || result.simulated !== detail.mode.simulated) {
+        throw new Error("Check the selected project and ledger mode.");
+      }
+      setView(result);
+    } catch (reason) {
+      if (!input) setView(null);
+      setError(reason instanceof Error ? reason.message : "The local pipeline was unavailable.");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+  const socialBusy = (saving: boolean) => setBusyKey(saving ? "prospect-social" : null);
+  return { client, view, error, sync, socialBusy };
+}
+
+function rehearsalProduct(bootstrap: ConsoleBootstrap, detail: ProductDetail | null): HqProduct | null {
+  if (!bootstrap.mode.simulated || !detail?.mode.simulated || detail.gojiberry?.productId !== detail.productId) return null;
+  return { ...detail, gojiberry: detail.gojiberry };
+}
 
 function fallbackMetaSnapshot(productId: string): MetaCuaSnapshot {
   return {
@@ -92,7 +124,7 @@ interface ConsoleHeaderProps {
   onToggleLockdown: () => void;
   onOpenDrawer: () => void;
   onRefresh: () => void;
-  onOpenCleanHq: () => void;
+  onOpenCleanHq?: () => void;
   onShowDemo?: () => void;
 }
 
@@ -215,13 +247,18 @@ function ConsoleHeader({
             >
               Refresh
             </button>
-            <button
-              type="button"
-              onClick={onOpenCleanHq}
-              className="rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
-            >
-              Clean HQ
-            </button>
+            {onOpenCleanHq ? (
+              <button
+                type="button"
+                data-story='spec/app/index.md, "Story: Browse the workspace"'
+                data-quint="open"
+                disabled={busyKey !== null}
+                onClick={onOpenCleanHq}
+                className="rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
+              >
+                Clean HQ
+              </button>
+            ) : null}
             {onShowDemo ? (
               <button
                 type="button"
@@ -338,6 +375,8 @@ function PortfolioSwitcher({
 
 function ConsoleViewTabs({
   detail,
+  gojiberry,
+  prospecting,
   activeTab,
   pendingDraftCount,
   pendingTriageCount,
@@ -357,6 +396,8 @@ function ConsoleViewTabs({
   onSkipGojiberryItem,
 }: {
   detail: ProductDetail;
+  gojiberry: ProductDetail["gojiberry"];
+  prospecting: ReturnType<typeof useProspecting>;
   activeTab: ConsoleTab;
   pendingDraftCount: number;
   pendingTriageCount: number;
@@ -381,8 +422,6 @@ function ConsoleViewTabs({
   onApproveGojiberryItem: (item: GojiberryApprovalItem) => void;
   onSkipGojiberryItem: (item: GojiberryApprovalItem) => void;
 }) {
-  const gojiberry = detail.gojiberry;
-  const gojiberrySignalCount = gojiberry?.signals.length ?? 0;
   return (
     <div className="space-y-4">
       <nav
@@ -390,17 +429,21 @@ function ConsoleViewTabs({
         className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3"
       >
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onTabChange("pipeline")}
-            className={
-              activeTab === "pipeline"
-                ? "rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm"
-                : "rounded-md border border-border bg-card px-4 py-2 text-xs font-medium text-foreground hover:bg-accent"
-            }
-          >
-            GTM Pipeline ({gojiberrySignalCount} signals)
-          </button>
+          {gojiberry ? (
+            <button
+              type="button"
+              data-story='spec/app/index.md, "Story: Browse the workspace"'
+              data-quint="open"
+              onClick={() => onTabChange("pipeline")}
+              className={
+                activeTab === "pipeline"
+                  ? "rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm"
+                  : "rounded-md border border-border bg-card px-4 py-2 text-xs font-medium text-foreground hover:bg-accent"
+              }
+            >
+              GTM Pipeline ({gojiberry.signals.length} signals)
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => onTabChange("approvals")}
@@ -433,6 +476,21 @@ function ConsoleViewTabs({
             }
           >
             Overview &amp; Tasks ({detail.tasks.length})
+          </button>
+          <button
+            type="button"
+            data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"'
+            data-quint="prospectDecision"
+            aria-pressed={activeTab === "prospecting"}
+            disabled={busyKey !== null}
+            onClick={() => { onTabChange("prospecting"); void prospecting.sync(detail); }}
+            className={
+              activeTab === "prospecting"
+                ? "rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm"
+                : "rounded-md border border-border bg-card px-4 py-2 text-xs font-medium text-foreground hover:bg-accent"
+            }
+          >
+            Prospecting
           </button>
           <button
             type="button"
@@ -500,6 +558,20 @@ function ConsoleViewTabs({
 
       {activeTab === "overview" ? <OverviewTasksPanel detail={detail} /> : null}
 
+      {activeTab === "prospecting" ? (
+        <ProspectingPanel
+          key={detail.productId}
+          detail={detail}
+          client={prospecting.client}
+          reviewer={reviewer}
+          view={prospecting.view?.productId === detail.productId ? prospecting.view : null}
+          error={prospecting.error}
+          busy={busyKey !== null}
+          onSocialBusy={prospecting.socialBusy}
+          onSync={(input) => void prospecting.sync(detail, input)}
+        />
+      ) : null}
+
       {activeTab === "meta" ? (
         <MetaCuaPanel
           key={detail.productId}
@@ -564,6 +636,7 @@ function createMetaCuaHandlers({
   safetyReason,
   isPaused,
   isLocked,
+  refreshProspecting,
   client,
   setBusyKey,
   setNotice,
@@ -574,6 +647,7 @@ function createMetaCuaHandlers({
   safetyReason: string;
   isPaused: boolean;
   isLocked: boolean;
+  refreshProspecting?: (detail: ProductDetail) => Promise<void>;
   client: ConsoleClient;
   setBusyKey: (value: string | null) => void;
   setNotice: (value: { tone: "ok" | "error"; text: string } | null) => void;
@@ -726,6 +800,7 @@ function createMetaCuaHandlers({
         ? await client.resumeProduct(activeProductId, safetyReason)
         : await client.pauseProduct(activeProductId, safetyReason);
       applyMutationResult(result, isPaused ? `Resumed ${activeProductId}` : `Paused ${activeProductId} in ledger`);
+      await refreshProspecting?.(result.detail);
     } catch (error) {
       setNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to change product pause state" });
     } finally {
@@ -739,9 +814,10 @@ function createMetaCuaHandlers({
     setNotice(null);
     try {
       const result = isLocked
-        ? await client.unlockWorkspace(safetyReason, reviewer)
-        : await client.lockdownWorkspace(safetyReason, reviewer);
+        ? await client.unlockWorkspace(safetyReason, reviewer, activeProductId ?? undefined)
+        : await client.lockdownWorkspace(safetyReason, reviewer, activeProductId ?? undefined);
       applyMutationResult(result, isLocked ? "Workspace lockdown lifted" : "Global workspace lockdown engaged");
+      await refreshProspecting?.(result.detail);
     } catch (error) {
       setNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to update workspace lockdown" });
     } finally {
@@ -772,20 +848,15 @@ export function OperatorConsole({
   client,
   onShowDemo,
 }: OperatorConsoleProps) {
+  const [bootstrap, setBootstrap] = useState(initialBootstrap);
+  const [detail, setDetail] = useState(initialProduct);
+  const activeProductId = detail?.productId ?? null;
+  const rehearsal = rehearsalProduct(bootstrap, detail);
   const [viewMode, setViewMode] = useState<"hq" | "classic">(
-    defaultView ?? (initialProduct?.gojiberry?.hasData ? "hq" : "classic"),
-  );
-  const [bootstrap, setBootstrap] = useState<ConsoleBootstrap>(initialBootstrap);
-  const [detail, setDetail] = useState<ProductDetail | null>(initialProduct);
-  const [activeProductId, setActiveProductId] = useState<string | null>(
-    initialProduct?.productId ?? initialBootstrap.defaultProductId,
+    defaultView ?? (rehearsal?.gojiberry.hasData ? "hq" : "classic"),
   );
   const [activeTab, setActiveTab] = useState<ConsoleTab>(
-    initialProduct?.gojiberry?.hasData
-      ? "pipeline"
-      : (initialProduct?.drafts.length ?? 0) > 0
-        ? "approvals"
-        : "overview",
+    rehearsal?.gojiberry.hasData ? "pipeline" : initialProduct?.drafts.length ? "approvals" : "overview",
   );
   const [selectedDraftId, setSelectedDraftId] = useState<string | null>(
     initialProduct?.drafts[0]?.id ?? null,
@@ -795,6 +866,7 @@ export function OperatorConsole({
   const [safetyReason, setSafetyReason] = useState<string>(SAFETY_REASONS[0]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const prospecting = useProspecting(client, setBusyKey);
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
   const isLocked = Boolean(bootstrap.lockdown?.locked);
@@ -807,16 +879,23 @@ export function OperatorConsole({
     provider.checks.some((check) => check.state === "configured"),
   ).length;
 
+  const loadDetail = async (productId: string, ledger: ConsoleBootstrap) => {
+    const next = await client.loadProduct(productId);
+    if (next.productId !== productId || next.mode.simulated !== ledger.mode.simulated) {
+      throw new Error("Check the selected project and ledger mode.");
+    }
+    return next;
+  };
+
   const selectProduct = async (productId: string) => {
-    const previousProductId = activeProductId;
-    setActiveProductId(productId);
     setBusyKey(`product:${productId}`);
     setNotice(null);
     try {
-      const nextDetail = await client.loadProduct(productId);
+      const nextDetail = await loadDetail(productId, bootstrap);
       setDetail(nextDetail);
       setSelectedDraftId(nextDetail.drafts[0]?.id ?? null);
       setHighlightedAssetId(null);
+      if (activeTab === "prospecting") await prospecting.sync(nextDetail);
       if (
         (nextDetail.drafts.length === 0 && activeTab === "approvals") ||
         (nextDetail.assets.length === 0 && activeTab === "video")
@@ -824,7 +903,6 @@ export function OperatorConsole({
         setActiveTab("overview");
       }
     } catch (error) {
-      setActiveProductId(previousProductId);
       setNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to load product" });
     } finally {
       setBusyKey(null);
@@ -836,13 +914,11 @@ export function OperatorConsole({
     setNotice(null);
     try {
       const nextBootstrap = await client.loadBootstrap();
-      setBootstrap(nextBootstrap);
       const targetId = activeProductId ?? nextBootstrap.defaultProductId;
-      if (targetId) {
-        const nextDetail = await client.loadProduct(targetId);
-        setActiveProductId(targetId);
-        setDetail(nextDetail);
-      }
+      const nextDetail = targetId ? await loadDetail(targetId, nextBootstrap) : null;
+      setBootstrap(nextBootstrap);
+      setDetail(nextDetail);
+      if (nextDetail && activeTab === "prospecting") await prospecting.sync(nextDetail);
       setNotice({ tone: "ok", text: "Ledger refreshed from SQLite" });
     } catch (error) {
       setNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to refresh ledger" });
@@ -871,6 +947,9 @@ export function OperatorConsole({
     result: { detail: ProductDetail; portfolio: PortfolioSummary; lockdown: ConsoleBootstrap["lockdown"] },
     message: string,
   ) => {
+    if (result.detail.productId !== activeProductId || result.detail.mode.simulated !== bootstrap.mode.simulated) {
+      throw new Error("The ledger changed. Refresh before continuing.");
+    }
     setDetail(result.detail);
     setBootstrap((prev) => ({
       ...prev,
@@ -897,18 +976,18 @@ export function OperatorConsole({
     safetyReason,
     isPaused,
     isLocked,
+    refreshProspecting: activeTab === "prospecting" ? prospecting.sync : undefined,
     client,
     setBusyKey,
     setNotice,
     applyMutationResult,
   });
 
-  if (viewMode === "hq") {
+  if (viewMode === "hq" && rehearsal) {
     return (
       <CleanHqConsole
         bootstrap={bootstrap}
-        detail={detail}
-        activeProductId={activeProductId}
+        detail={rehearsal}
         playbooks={initialPlaybooks ?? null}
         initialDomains={initialDomains ?? null}
         initialMeetings={initialMeetings ?? null}
@@ -920,7 +999,9 @@ export function OperatorConsole({
         onRefresh={() => void refreshAll()}
         onApproveGojiberryItem={(item) => void handleApproveGojiberryItem(item)}
         onSkipGojiberryItem={(item) => void handleSkipGojiberryItem(item)}
-        onUpdatePortfolio={(portfolio) => setBootstrap((prev) => ({ ...prev, portfolio }))}
+        onUpdateAccounts={(accountRoster) => setDetail({
+          ...rehearsal, gojiberry: { ...rehearsal.gojiberry, accountRoster },
+        })}
         onDismissNotice={() => setNotice(null)}
         onSetNotice={setNotice}
         onSetBusyKey={setBusyKey}
@@ -947,7 +1028,7 @@ export function OperatorConsole({
         onToggleLockdown={() => void handleToggleLockdown()}
         onOpenDrawer={() => setDrawerOpen(true)}
         onRefresh={() => void refreshAll()}
-        onOpenCleanHq={() => setViewMode("hq")}
+        onOpenCleanHq={rehearsal ? () => setViewMode("hq") : undefined}
         onShowDemo={onShowDemo}
       />
 
@@ -972,7 +1053,9 @@ export function OperatorConsole({
         {detail ? (
           <ConsoleViewTabs
             detail={detail}
-            activeTab={activeTab}
+            gojiberry={rehearsal?.gojiberry}
+            prospecting={prospecting}
+            activeTab={activeTab === "pipeline" && !rehearsal ? "overview" : activeTab}
             pendingDraftCount={pendingDraftCount}
             pendingTriageCount={pendingTriageCount}
             reviewer={reviewer}

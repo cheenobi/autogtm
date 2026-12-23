@@ -29,13 +29,15 @@ receiptPattern: ^(?:https://(?:www\.)?partiful\.com/e/[A-Za-z0-9_-]{4,64}|partif
 
 ## Safe Navigation, Event & Host Update Workflow
 
+Stay within the owner's instructions for `packet.productId`. Submit only the exact approved action after the operator confirms the preview. A draft or rehearsal ends before live submission.
+
 1. **Strict supervised-only norm:** Partiful has NO public write API. Every host update, event creation, or RSVP review is strictly supervised with the human operator watching.
 2. **Verify isolated Chrome profile & host identity:** On `browser` surface, attach ONLY the product's isolated Chrome profile (`browserProfile.profileId`, `--user-data-dir=<profileDir>`, `singleAccountRequired: true`), confirm exactly 1 signed-in Partiful profile matching `packet.sender`, and confirm the page URL matches the exact verified `https://partiful.com/e/<slug>`. Never share profiles across products.
 3. **Check safety gates first:** Partiful authenticates via SMS/phone verification codes — IMMEDIATELY pause (`paused_login`) whenever a phone-number or SMS OTP screen appears. Never enter OTP codes automatically.
 4. **Owned-event update / public comment workflow:**
    - Navigate to the verified `packet.targetUrl` (`https://partiful.com/e/<slug>`).
    - Attach ONLY verified regular local flyer/cover media from `packet.media` if present (no symlinks, `<= 16252928` bytes, exact SHA-256).
-   - Paste `packet.approvedCopy.body` verbatim matching `packet.contentSha256` (e.g., owned event description or approved event-page update carrying a clean 1-tap `ntwrk.party/join` or `friends.help/join` handoff link).
+   - Paste `packet.approvedCopy.body` verbatim matching `packet.contentSha256`. Use only the exact project destination in the approved copy. Never append a link or invitation.
    - Confirm event timing, venue, 18+ adult notice, and visibility with the human operator.
    - Submit ONCE.
 5. **Strict Guest-List Privacy Fence:**
@@ -51,7 +53,7 @@ receiptPattern: ^(?:https://(?:www\.)?partiful\.com/e/[A-Za-z0-9_-]{4,64}|partif
 
 ## AI Disclosure & Non-Spam Norms
 
-- Clearly state when an owned gathering is hosted with The Network (adults 18+ only) and provide transparent opt-in 1-tap handoff links (`ntwrk.party/join`, `friends.help/join`, `slop.date/join`, `peon.biz/join`).
+- Identify the actual host and disclose AI assistance in approved event copy. Keep gatherings adults only (18+) and any further contact opt-in.
 - Never hijack third-party event comment walls with promotional spam.
 - Never scrape or construct shadow profiles of Partiful guests.
 - Honor every `STOP` or removal request immediately.
@@ -69,4 +71,4 @@ receiptPattern: ^(?:https://(?:www\.)?partiful\.com/e/[A-Za-z0-9_-]{4,64}|partif
 
 - **Verified event URL:** `https://partiful.com/e/<slug>`.
 - **Specific action receipt:** `partiful:event:<slug>`, `partiful:rsvp:<slug>:<id>`, `partiful:comment:<slug>:<id>`, or `partiful:blast:<slug>:<id>`.
-- Record atomically via `pnpm gtm cua-runner PRODUCT '{"op":"outcome","state":"completed",...}'` (and log IRL attendance via `events-bridge` `op: "attribute"`).
+- Record the verified action via `pnpm gtm cua-runner PRODUCT '{"op":"outcome","state":"completed",...}'`. An event update or RSVP alone cannot establish attendance.

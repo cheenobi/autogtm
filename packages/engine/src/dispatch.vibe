@@ -16,6 +16,8 @@ module impl {
   import { nonSubmission, reviewCancellation, type CancellationReview } from "./paid-guard.vibe";
   import { validateAction } from "./browser-surfaces.vibe";
   import { checkPermission, checkRecipient, counted, day, fitBinding, isSuppressed, links, requireOwnBrand, targetFor } from "./contacts.vibe";
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  import { prospectBinding, socialCapacity } from "./prospect-wave.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import { confirmation, draft, id, label, text, type Action, type Tables, type communityBinding } from "./records.vibe";
 
@@ -158,7 +160,7 @@ module impl {
     }
     const opportunityHash = opportunityBinding(tables,productId,input,at);
     const packet = { ...input, briefHash:revisionHash(tables.products.get(productId).brief,tables.products.get(productId).revision), ...(opportunityHash ? { opportunityHash } : {}), ...(community ? {community} : {}), target, productId, sender: account.sender, accountHash:identity(account),
-      ...binding, ...(asset ? { assetHash: asset.digest } : {}) };
+      ...binding, ...prospectBinding(tables, productId, input, at), ...(asset ? { assetHash: asset.digest } : {}) };
     checkOriginal(tables, packet);
     checkTracking(tables, packet, at);
     const issue = validateAction(packet);
@@ -286,11 +288,13 @@ module impl {
   export function recheckSend(tables: Tables, productId: string, row: Action, at: number) {
     const { account, product } = requireCurrent(tables, productId, row, at, row.fingerprint);
     const used = usedToday(tables, at, row.packet.id);
-    const sent = used.filter(item => item.packet.accountId === account.id).length;
+    const social = socialCapacity(tables, at, account.id);
+    const sent = used.filter(item => item.packet.accountId === account.id).length + social.onAccount;
+    requireThat(!social.pending, "Reconcile the outstanding social interaction first");
     requireThat(!account.takeover && account.risk <= 24 && account.warmupDay > 0, "Unhealthy account");
     requireThat(sent < account.dailyCap, "Daily account cap reached");
     requireThat(outreachSendable(contactSafetyEligible(false, false, false, product.paused),
-      used.filter(item => item.packet.contactId || item.packet.community).length, product.limits.sends), "Daily outreach cap reached");
+      used.filter(item => item.packet.contactId || item.packet.community).length + social.total, product.limits.sends), "Daily outreach cap reached");
     checkRecipient(tables, row, at, sent, account.dailyCap, tables.mode.get("clock").simulated);
   }
 
@@ -306,15 +310,17 @@ module impl {
     requireDistinctPageReel(tables,row,all);
     const used = usedToday(tables, at);
     const onAccount = used.filter(item => item.packet.accountId === account.id);
-    requireThat(!onAccount.some(reserved), "Reconcile the outstanding account claim first");
+    const social = socialCapacity(tables, at, account.id);
+    const sent = onAccount.length + social.onAccount;
+    requireThat(!onAccount.some(reserved) && !social.pending, "Reconcile the outstanding account claim first");
     const healthy = !account.takeover && account.risk <= 24 && account.warmupDay > 0;
     requireThat(publishable(row.state.phase === "Approved", !!row.reviewedBy, healthy, packet.dueAt ?? 0, at, product.paused),
       "Unapproved, pending schedule or unhealthy account");
-    requireThat(onAccount.length < account.dailyCap, "Daily account cap reached");
+    requireThat(sent < account.dailyCap, "Daily account cap reached");
     if (packet.contactId || packet.community) {
-      requireThat(outreachSendable(contactSafetyEligible(false, false, false, product.paused), used.filter(item => item.packet.contactId || item.packet.community).length, product.limits.sends),
+      requireThat(outreachSendable(contactSafetyEligible(false, false, false, product.paused), used.filter(item => item.packet.contactId || item.packet.community).length + social.total, product.limits.sends),
         "Daily outreach cap reached");
-      if (packet.contactId) checkRecipient(tables, row, at, onAccount.length, account.dailyCap, tables.mode.get("clock").simulated);
+      if (packet.contactId) checkRecipient(tables, row, at, sent, account.dailyCap, tables.mode.get("clock").simulated);
     }
     if (packet.amountCents) checkSpend(tables, row, all, at);
     checkAsset(tables, packet);

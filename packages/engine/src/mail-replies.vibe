@@ -3,9 +3,9 @@ module impl {
   import { Schema as S } from "effect";
   import { canonical } from "./contacts.vibe";
   import { classifyReply } from "./inbound.vibe";
-  import { fingerprint, requireThat, sha256Hex as digest } from "./ledger.vibe";
+  import { fingerprint, requireThat } from "./ledger.vibe";
   import { mailbox, messageId, oneClick, providerId, type MailThread } from "./mail-mime.vibe";
-  import { label, replyInput } from "./records.vibe";
+  import { label, mailReview, mailSignal as signal, replyInput } from "./records.vibe";
 
   const fields = S.Array(S.Struct({ name: S.NonEmptyString, value: S.String }));
   const envelope = { id: providerId, threadId: providerId, labelIds: S.optionalKey(S.Array(S.String)) };
@@ -17,11 +17,7 @@ module impl {
     parts: S.optionalKey(S.Array(S.Unknown)),
   });
   export const fullMessage = S.Struct({ ...envelope, payload: S.Struct({ ...part.fields, headers: fields }) });
-  const signal = S.Literals(["stop", "report", "bounce", "decline", "minor"]);
-  export const mailReview = S.Struct({
-    id: digest, actionDigest: digest,
-    reason: S.Union([signal, S.Literals(["unresolved-parent", "invalid-ancestry", "ambiguous-envelope", "unreadable"])]),
-  });
+  export { mailReview };
   export type MailReview = typeof mailReview.Type;
 
   const relevant = new Set([
