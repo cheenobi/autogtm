@@ -639,7 +639,7 @@ module impl {
   const declined = new RegExp("(?:" + [
     /(?:mov|proceed|go|continu)(?:e|ing)? (?:forward |ahead |on )?with (?:other|another|(?:a )?different|(?:a )?more [\w-]+|(?:a )?(?:better|stronger))(?: [\w-]+){0,2} (?:candidate|applicant)/,
     /(?:decided|chosen|chose|elected|opted) to (?:(?:move forward|proceed) with|pursue) (?:other|another|a different|candidates)/,
-    /(?:(?<!\bdo |\bdoes )\bnot|\bcannot|\bunable|\b(?:won|can|aren)'t)(?: be able| able| going)?(?: to)?(?: be)? (?:mov(?:e|ing) (?:you |your \w+ )?forward|(?:proceed|progress)(?:ing)?(?: with)?(?: you\b| your (?:application|candidacy)| any further| further| at this|$))(?! with (?:(?:every|each|all)\b|(?:any )?(?:candidates|applicants|applications|anyone|those) (?:who|that|whose|without|requiring|outside|submitted|received)\b))/,
+    /(?:(?<!\bdo |\bdoes )\bnot|\bcannot|\bunable|\b(?:won|can|aren)'t)(?: be able| able| going)?(?: to)?(?: be)? (?:mov(?:e|ing) (?:you |your \w+ )?forward|(?:proceed|progress)(?:ing)?(?: with)?(?: you\b| your (?:application|candidacy)| any further| further| at this|$))(?! with (?:(?:every(?:one|body)?|each|all|most|many)\b|(?:any )?(?:candidates|applicants|applications|anyone|those) (?:who|that|whose|without|requiring|outside|submitted|received)\b))/,
     /no longer (?:being |under )?consider(?:ed|ation)/,
     /(?:position|role|job|vacancy) has (?:now |already |since )?been filled/,
     /\b(?:you|application|candidacy) (?:was|were|are|is|has|have)(?: not|n't)(?: been)? selected/,
@@ -649,7 +649,13 @@ module impl {
     /\b(?:may|might)(?: (?:also|be|not|sometimes|ultimately|therefore))* $/,
     /\b(?:when|once|as soon as)\b[^,;:]*$/,
     /\b(?:whether(?: or not)?|(?:candidates|applicants|applications|those|anyone)(?: who| whose| that)?)(?: (?:we|you|your|the|team|are|is|were|was|have|has|been|will|be))* $/,
+    /(?:^|[,;:–—-]|\b(?:or|and))\s*otherwise,? (?:we|i|you|your|the|our)\b(?:(?! (?:have|has|regret|unfortunately)\b|'ve\b)[^;:])*$/,
+    /\b(?:please (?!note|know|be advised|understand|do not|don't)|(?:must|need to|required to)\b)[^;:]*\bor (?:else,? )?(?:we|i|your application|your candidacy)\b(?:(?! (?:have|has|regret|unfortunately)\b|'ve\b)[^,;:])*$/,
+    /\bfail(?:ure|ing) to\b[^;:]*$/,
   ].map(({ source }) => source).join("|"), "iu");
+  const lacking = /\bwithout (?:this|that|it|these|those|an?|your|the|all|any)\b(?:(?! (?:doubt|experience|background|degree|skills?|qualifications?|expertise|certifications?|years|match|fit)\b)[^,;:])*,? (?:we|i|the team|our team|your application)\b[^,;:]*$/iu;
+  const inability = /^(?:cannot|can't|unable|(?:not|won't) (?:be )?able)\b/iu;
+  const afterFilling = /\bafter (?:the|this|that|our|each|any)(?: (?!(?:the|this|that|our|a)\b)[\w-]+){0,2} $/iu;
   const mailClasses = [
     ["rejection", /(not|won't) (be )?(moving|move) forward|decided to (move forward|pursue) (with )?other|unfortunately|no longer (being )?considered|position has been filled|not selected/iu],
     ["interview", /(schedule|set up|book) (a|an|some)? ?(time|call|chat|interview)|interview|next steps?|availability|phone screen|meet with/iu],
@@ -661,7 +667,8 @@ module impl {
     // spec/engine/applications.md, "Only the site's confirmation makes it submitted, and the other side's word is a further step"
     const turnedDown = text.replaceAll("\u2019", "'").split(/[.!?]|\n\s*\n/u).map(sentence => sentence.replace(/\s+/gu, " ")).some(sentence => {
       const at = sentence.search(declined);
-      return at >= 0 && !supposed.test(sentence.slice(0, at));
+      const before = sentence.slice(0, at), refusal = sentence.slice(at);
+      return at >= 0 && !supposed.test(before) && !(inability.test(refusal) && lacking.test(before)) && !(/ has [\w ]*been filled/iu.test(refusal) && afterFilling.test(before));
     });
     if (turnedDown) return "rejection";
     return receipt.test(text) ? "confirmation" : mailClasses.find(([, pattern]) => pattern.test(text))?.[0] ?? "other";
@@ -683,6 +690,10 @@ module impl {
     "[Aa]pplication|[Ii]nterview|[Rr]ole|[Pp]osition|[Oo]pportunit\\w*)\\b)";
   const workFor = "(?:applying|[Aa]ppli(?:ed|cations?)|[Rr]oles?|[Pp]osition|[Ii]nterview|interest|[Oo]pportunit\\w+|[Cc]areers?|[Jj]obs?|work|working|behalf|team|offer)\\s(?:for|of|in|on|about)\\s";
 
+  const commonWord = /^(?:a|am|an|as|at|be|by|do|go|he|hi|i|if|in|is|it|me|my|no|of|oh|ok|on|or|so|to|up|us|we)$/iu;
+  const teamName = "(?:\\W+(?:Recruit|Career|Talent|Hiring|Team|People)\\w*)+";
+  const farewell = "(?:[Tt]hanks|[Tt]hank you|[Bb]est|[Rr]egards|[Ss]incerely|[Cc]heers|[Ww]armly)[,.!]?\\s+";
+
   const signed = "\\p{Lu}[\\p{L}.'&]*";
 
   function withoutFooter(raw: string): string {
@@ -702,12 +713,23 @@ module impl {
     const name = alone(bare);
     const raw = social ? withoutFooter(said) : said;
     if (!new RegExp(name, "u").test(raw)) return undefined;
+    const common = commonWord.test(bare);
+    if (/\p{Ll}/u.test(bare)) {
+      const clearly = ["\\b[Yy]our " + name + " (?:[Aa]pplication|[Cc]andidacy|[Ii]nterview)\\b", "\\bThe " + name + teamName, "^\\W*(?:The )?" + name + teamName + "\\W*$",
+        farewell + "(?:The )?" + name + teamName, ...(common ? [] : ["\\bthe " + name + " (?:team|recruit\\w*|talent|hiring|careers?)\\b", name + " (?:Recruit\\w*|Talent|Hiring|Careers?|People) ?(?:Team|Acquisition|Department)?"])];
+      if (clearly.some(pattern => new RegExp(pattern, "mu").test(raw))) return "named";
+    }
+    const ordinary = common && bare !== bare.toUpperCase() && ![...raw.matchAll(new RegExp(name, "gu"))].some(({ index }) => {
+      const after = raw.slice(index + bare.length);
+      return /^(?:'s| (?:has|have|is|was|does|did|cannot|could|decided|chose|received|reviewed|appreciates|thanks|regrets|team)\b)/u.test(after) && !/^(?:he|i|it|me|my|us|we)$/iu.test(bare) ||
+        !(/(?:^|[\n.!?;:•*>"“(–—-])\s*$/u.test(raw.slice(0, index)) || /^ (?:the|your|our|a|an|this|my|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day)\b/iu.test(after));
+    });
     const ownName = [name + speaks, "\\b" + workFor + "(?:the )?" + name, "^\\W*(?:(?:The|Your) )?" + name + legalForm + "?" + department + "*" + (social ? "(?<=\\w{2})" : "") + "\\W*$",
       ...(social ? [] : ["^\\W*" + signed + "(?:[ ,|·–—-]+" + signed + "){0,7} *[,|·–—-] *" + name + legalForm + "?[^\\S\\n]*(?:$|[|·])"])];
     return new RegExp("^\\W*(?:The )?" + name + legalForm + "?(?:\\W*(?:<|$)|" + department + ")", "u").test(from) ||
       new RegExp("^\\W*" + name + legalForm + "?\\s*[|:–—-]", "u").test(subject) ||
       new RegExp("\\b(?:to|at|from|with|by|join|joining|interest\\s+in)\\s" + (/\p{Ll}/u.test(bare) ? "" : "(?:the )?") + name, "u").test(raw) ||
-      (!/\p{Ll}/u.test(bare) && ownName.some(pattern => new RegExp(pattern, "mu").test(raw))) ? "named" : "unsure";
+      (!/\p{Ll}/u.test(bare) && ownName.some(pattern => new RegExp(pattern, "mu").test(raw))) ? "named" : ordinary ? undefined : "unsure";
   }
 
   const applicationSystem = /greenhouse|lever\.co|ashbyhq|workday|myworkday|icims|smartrecruiters|workable|jobvite|bamboohr|breezy|taleo|rippling|gem\.com|talent|recruit|careers|jobs|hiring|noreply|no-reply/iu;
@@ -743,10 +765,11 @@ module impl {
         const naming = namesEmployer(row.employer, item, text);
         const flags = [naming === "named", roleNamed,
           !!address && item.to?.toLowerCase() === address.toLowerCase(), row.state.sent > 0 || row.state.stage === "Uncertain"] as const;
-        return { row, naming, flags, score: mailScore(...flags) };
+        return { row, naming, roleNamed, flags, score: mailScore(...flags) };
       }).sort((a, b) => b.score - a.score || b.row.updated - a.row.updated);
-      const someEmployerNamed = scored.some(candidate => candidate.naming !== undefined);
-      const best = scored.find(candidate => mailMatchesAmong(...candidate.flags, someEmployerNamed));
+      const onlyRole = scored.filter(candidate => candidate.roleNamed).length === 1;
+      const best = scored.find(candidate => mailMatchesAmong(...candidate.flags,
+        scored.some(other => other.naming !== undefined && !(onlyRole && candidate.roleNamed && other === candidate))));
       if (!best) return { kind, matched: null, score: scored.at(0)?.score ?? 0 };
       return { kind, matched: best.row.id, score: best.score, stage: reply(store, best.row, kind, at, "arrived by mail").state.stage };
     });

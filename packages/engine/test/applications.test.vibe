@@ -455,7 +455,11 @@ module t {
         "We will not be able to move forward with your application, but will write if another role opens.",
         "We are not moving forward with your application and will contact you if another role opens.",
         "We may write again, but we are not able to move forward with your application.",
-        "We cannot move forward with every applicant, and we will not be moving forward with your application."]) {
+        "We cannot move forward with every applicant, and we will not be moving forward with your application.",
+        "We wish we could say otherwise, but we will not be moving forward with your application.", "Without further delay, we have decided to move forward with other candidates.",
+        "Without the required experience, we cannot move forward with your application.", "After careful review the position has been filled.",
+        "Please note that we are unable to move forward with your application.", "Please do not reply to this email. We are unable to move forward with your application.",
+        "Please thank the recruiter or the team as we are not moving forward with your application."]) {
         expect(await call({ op: "mail", messages: [{ from, subject, body: thanks + body }] }))
           .toEqual({ op: "mail", messages: [{ kind: "rejection", matched: "a", score: 6, stage: "ByOwner" }] });
       }
@@ -473,7 +477,16 @@ module t {
         "Assuming you are not selected this time, please apply again.",
         "Due to the high volume of applications, we are not able to move forward with every applicant.",
         "Due to the high volume of applications, we are unable to move forward with all candidates.",
-        "Due to the high volume of applications, we may not be able to move forward with your application right away, but we review each one."]) {
+        "Due to the high volume of applications, we may not be able to move forward with your application right away, but we review each one.",
+        "Please complete the assessment within 5 days, otherwise we cannot proceed with your application.",
+        "Please complete the form below by Friday, otherwise we will not be able to move forward with your application.",
+        "Please complete the assessment within 5 days, or we will not be able to move forward with your application.",
+        "Please complete your profile. Otherwise, we will not be able to proceed with your application.",
+        "Please verify your email address. Without this, we cannot proceed with your application.",
+        "Please note that without a portfolio we cannot move forward with your application.",
+        "Failure to complete the assessment means we will not be able to move forward with your application.",
+        "Due to the high volume, we cannot move forward with everyone.", "Due to the high volume, we cannot move forward with everybody who applies.",
+        "After the role has been filled we will email all applicants."]) {
         expect(await call({ op: "mail", messages: [{ from, subject, body: thanks + body }] }))
           .toEqual({ op: "mail", messages: [{ kind: "confirmation", matched: "a", score: 6, stage: "Confirmed" }] });
       }
@@ -503,6 +516,21 @@ module t {
       expect(await mail("Ro Recruiting <no-reply@greenhouse.example>", "We received your application for the Product Designer role."))
         .toMatchObject({ messages: [{ kind: "confirmation", matched: "ro" }] });
       expect(["acme", "hp", "on", "ro"].map(id => row(id).outcome)).toEqual(["confirmation", "rejection", "confirmation", "confirmation"]);
+      for (const [id, employer] of [["ro", "Ro"], ["on", "On"]]) for (const body of [`Your ${employer} application is under review for Product Designer.`,
+        `We have received your application for the Product Designer role. Thanks, ${employer} Talent Acquisition`,
+        `We have received your application for Product Designer. Best, The ${employer} Team`, `We have received your application.\n\nThanks,\n${employer} Recruiting Team`]) {
+        expect(await mail("no-reply@greenhouse.example", "Thank you for applying. " + body)).toMatchObject({ messages: [{ kind: "confirmation", matched: id }] });
+      }
+      await job("writer", "Lattice Studio", "Writer");
+      await job("go", "Go", "Brand Strategist");
+      await call({ op: "report", id: "writer" });
+      await call({ op: "report", id: "go" });
+      expect(await mail("no-reply@greenhouse.example", "We have received your application for Writer. On Monday we will review it. Go to our site for news."))
+        .toMatchObject({ messages: [{ kind: "confirmation", matched: "writer" }] });
+      expect(await mail("no-reply@greenhouse.example", "We have received your application for Brand Strategist. Go is excited to read it."))
+        .toMatchObject({ messages: [{ kind: "confirmation", matched: "go" }] });
+      expect(await mail("no-reply@greenhouse.example", "We have received your application for Writer. Go is excited to read it."))
+        .toMatchObject({ messages: [{ kind: "confirmation", matched: null }] });
       expect(await mail("no-reply@greenhouse.example", "We would like to schedule an interview.\n\nJane Doe\nSenior Recruiter, HP")).toMatchObject({ messages: [{ kind: "interview", matched: "hp" }] });
       await job("x", "X Corp", "Software Engineer");
       await call({ op: "report", id: "x" });

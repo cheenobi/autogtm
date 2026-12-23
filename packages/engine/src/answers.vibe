@@ -224,14 +224,26 @@ module impl {
   const OPEN_ENDED = /\b(why|explain|describe|elaborate|what type|what kind|specify|tell us)\b|^(which|what|list|how)\b/u;
   const AFFILIATE = "(?:subsidiar|affiliat|division|branch|office|location|brand|predecessor|parent|sister|related)\\w*";
   const AFTER_PLACE = "(?:\\d+|a|affiliates?|ago|also|an|and|any|are|as|at|before|but|can|could|current|currently|did|directly|do|during|either|ever|for|formerly|from|full|group|has|have|how|if|" +
-    "in|including|indirectly|is|its|last|now|on|or|our|over|part|past|please|presently|previously|prior|recently|select|since|subsidiaries|team|then|this|through|to|today|under|until|" +
+    "in|including|indirectly|is|its|last|namely|now|on|optional|or|our|over|part|past|please|presently|previously|prior|recently|required|select|since|subsidiaries|team|then|this|through|to|today|under|until|" +
     "was|were|what|when|whether|while|will|with|within|would|yes|you|your)";
-  const WORKED_HERE = new RegExp("\\b(?:worked|employed|interned|intern|employee|contractor|(?<=\\b(?:did|do) you (?:(?:ever|previously|currently|formerly|already|still|also|now) ){0,2})work)" +
+  const WORKED = "\\b(?:worked|employed|interned|intern|employee|contractor|(?<=\\b(?:did|do) you (?:(?:ever|previously|currently|formerly|already|still|also|now) ){0,2})work)";
+  const WORKED_AS = "(?: (?!(?:share|discuss|speak|please)\\b)(?!(?:for|by|with|at)\\b(?! (?:or|and|any (?:time|point)|some (?:time|point)|one time)\\b))\\w+){0,6}?";
+  const MEMBER_OF = "(?<=\\b(?:employee|contractor|intern|part|member|consultant|freelancer) )of";
+  const WORKED_HERE = new RegExp(WORKED +
     "(?: here\\b(?! in\\b(?! (?:the past|any)\\b))" +
-    "|(?: (?!(?:share|discuss|speak|please)\\b)(?!(?:for|by|with|at)\\b(?! (?:or|and|any (?:time|point)|some (?:time|point)|one time)\\b))\\w+){0,6}?" +
-    " (?:(?:for|by|with|at)(?: (?:(?:any|one|part|some)|an? " + AFFILIATE + ") of)?|(?<=\\b(?:employee|contractor|intern|part|member|consultant|freelancer) )of)" +
+    "|" + WORKED_AS +
+    " (?:(?:for|by|with|at)(?: (?:(?:any|one|part|some)|an? " + AFFILIATE + ") of)?|" + MEMBER_OF + ")" +
     " (?:us\\b(?! (?:based|compan|employer|firm|citizen|government|military))|(?:this|our|the) (?:company|organi[sz]ation|studio|firm|agency|employer)\\b(?= s " + AFFILIATE +
     "| " + AFTER_PLACE + "\\b|$)(?!(?: \\w+){0,3} (?:level|side|setting|environment|world)\\b)))", "u");
+  const GROUP_PLACE = "(?:(?:parent|sister|holding) compan|affiliat|subsidiar|brand|business|branch|bank|campus|clinic|college|cent(?:er|re)|department|district|division|facilit|factor|family|" +
+    "franchise|group|hospital|hotel|librar|location|network|office|organi[sz]ation|plant|practice|restaurant|school|shop|site|store|team|universit|warehouse)\\w*";
+  const WORKED_FOR_OURS = new RegExp(WORKED + WORKED_AS + " (?:" + [
+    "(?:for|by|at|" + MEMBER_OF + ")(?: (?!(?:years?|months?|weeks?|total|minimum|period|length|while|time)\\b)\\w+){0,5}? (?:ours?|(?<!\\b(?:may|can|could|should|would|will|do|did|if|when|where|how) )we|" +
+      "(?:by|from|like|to|with) us(?! (?:based|compan|employer|firm|client|citizen|government|military))|following|listed|(?:below|above)(?=$)|this(?! (?:very )?(?:time|point|moment|reason|long|much|many|past|last|year|quarter|month|week|day|morning|summer|one)\\b))",
+    "(?:for|by|at)(?: (?:an?|any|one|another|the|other))*(?: \\w+ (?:or|and))? (?:subsidiar|affiliat|predecessor|competitor|sister compan|parent compan)\\w*(?! of (?:an?|any|another)\\b)",
+    "(?:for|by|at) the(?: \\w+)? " + GROUP_PLACE + "(?= " + AFTER_PLACE + "\\b|$)(?!(?: \\w+){0,3} (?:level|side|setting|environment|world)\\b)",
+    "(?:with|in|on)(?: (?:any|one|part|some) of)? (?:our|this)(?: \\w+)? " + GROUP_PLACE + "(?= " + AFTER_PLACE + "\\b|$)",
+  ].join("|") + ")\\b|\\b(?:former|previous|past|current|returning)(?: or (?:former|previous|past|current))? (?:employee|contractor|intern)(?: or (?:employee|contractor|intern))*$", "u");
   const OF_ANOTHER = /\b(?:by|with|to|from|know|about|contact|every|each|another|other|through|via)(?: (?:an?|the|any|our|one|current|former|existing|fellow))* $/u;
   const ONCE_HIRED = new RegExp("(?:" + [
     / (?:if|should|unless|upon|before|assuming|event|provided|being|get|getting|become|becoming|(?<! used? to )be)(?: (?:that|you|i|we|the|an?|as|to|am|are|were|re|is|become|be|get|being|getting|hired|and|or|selected|accepted|offered|employed|applicant|candidate|successfully|ever|eventually|subsequently|full|part|time|directly))*/,
@@ -246,22 +258,32 @@ module impl {
   const REPORTS = new RegExp(REPORTED + ADVERBS, "u");
   const ASKED_HERE = new RegExp("(?:^(?! as an? )|(?: have| had| did| do| were| are| was) (?:you|i)|(?:^| that) (?:i|you)" + HAVE + "| has the (?:applicant|candidate)|" + REPORTED + ")" + ADVERBS, "u");
   const YOU_DID = / (?:i|you)(?: (?:have|had|ever|first|last|previously))* $/u;
-  const HAVE_YOU = / (?:have|had|did|were) (?:i|you)(?: (?:ever|first|last|previously|been))* $/u;
+  const HAVE_YOU = / (?:have|had|did|were) (?:i|you)(?: (?:ever|first|last|previously|been|become|get))* $/u;
   const AHEAD = /\b(?:will|would|can|could|should|may|might|must|willing|able|agree|consent|like|want|wish|interested|understand|acknowledge|open|comfortable|plan|hope|expect|as an?)\b/u;
   const BEHIND = /\b(?:have|has|had|ve|did|was|were|been|ever|previous\w*|former\w*|past|prior|current\w*|already)\b/u;
-  const ELSEWHERE = /\b(?:applied|apply|interviewed)\b|\bor (?:(?:for|with|by|at|an?|any|one|of|our|its|their|other|direct) )*(?:competitors?|clients?|customers?|similar|other compan\w+|another)\b|\bwhen (?:were|did|have) you\b/u;
+  const ELSEWHERE = /\b(?:applied|apply|interviewed)\b|\bor (?:(?:for|with|by|at|an?|any|one|of|our|its|their|other|direct) )*(?:competitors?|clients?|customers?|similar|other compan\w+|another)\b|\bnamely (?:.* )?(?:competitors?|clients?|customers?|products?|similar|another)\b|\bwhen (?:were|did|have) you\b/u;
   const OTHER_PEOPLE = /\b(relatives?|family|friends?|spouse|partner|anyone|someone|related to|household)\b/u;
 
   const SUFFIX = /\b(?:inc|llc|ltd|corp|corporation|co|gmbh|plc)\b\.?/giu;
+  const US_COUNTRY = new RegExp("\\bUS\\b(?!(?<=\\b(?i:for|by|with|at|of)\\s+US)[*\\s]*(?:$|[?!.;:]|[–—]|-\\s|[(\\[]\\s*(?i:required|optional|yes)\\b|(?i:,?\\s*(?:(?:or|and)\\s+(?:for|with|by|at|any|one|its|our)|as|at|before|currently|" +
+    "directly|during|either|ever|if|in(?!-)|including|now|on|please|previously|since|through|under|via|within|full|part)\\b)))", "gu");
+  const plainly = (s: string) => s.normalize("NFKC").replace(/\bU\.\s?S\.(?:\s?A\.)?/gu, " US ").replace(SUFFIX, " ");
+
+  function nameOf(employer: string): string | undefined {
+    const words = norm(plainly(employer));
+    return words ? "(?<![\\p{L}\\p{N}])" + words.replaceAll(" ", "[^\\p{L}\\p{N}]+") + "(?![\\p{L}\\p{N}])" : undefined;
+  }
 
   // spec/engine/applications.md, "Negated or reversed wording is inverted or asked, never answered as written"
   function pastWork(question: string, employer?: string): { stated: boolean; words: string } | undefined {
-    const name = employer ? norm(employer.replace(SUFFIX, " ")) : "";
-    const about = question.normalize("NFKC").replace(/\bUS\b|\bU\.S\.(?:A\.)?/gu, " ").replace(SUFFIX, " ").replaceAll("/", " or ").split(/[?!;\n]+|\.(?=\s|$)/u).flatMap(part => {
-      const plain = " " + norm(part) + " ";
-      const sentence = (name ? plain.replaceAll(" " + name + " ", " our company ") : plain)
+    const name = employer ? nameOf(employer) : undefined;
+    const asked = plainly(question);
+    const named = name ? asked.replace(new RegExp(name + "(?=\\s*[,(\\[])", "giu"), " our company namely ").replace(new RegExp(name, "giu"), " our company ") : asked;
+    const about = named.replace(US_COUNTRY, " ").replaceAll("/", " or ").split(/[?!;\n]+|\.(?=\s|$)/u).flatMap(part => {
+      const sentence = (" " + norm(part) + " ")
         .replace(/ (?:(?:our|this|the) )+our company(?= )/gu, " our company").replace(/ our company (?:company|group|holdings)(?= )/gu, " our company").trim();
-      const hit = WORKED_HERE.exec(sentence);
+      const here = WORKED_HERE.exec(sentence);
+      const hit = here ?? WORKED_FOR_OURS.exec(sentence);
       if (!hit) return [];
       const head = (" " + sentence.slice(0, hit.index)).replace(/ *$/u, " ");
       const words = head + hit[0];
@@ -269,7 +291,7 @@ module impl {
       if (others) return [{ stated: false, words }];
       const did = (/^(?:work|intern)ed\b/u.test(hit[0]) && YOU_DID.test(head)) || HAVE_YOU.test(head);
       if ((OPEN_ENDED.test(head.trim()) && !REPORTS.test(head) && !did) || (/^(?:employee|contractor|intern)\b/u.test(hit[0]) && OF_ANOTHER.test(head))) return [];
-      if (ASKED_HERE.test(head)) return [{ stated: !ELSEWHERE.test(sentence), words }];
+      if (ASKED_HERE.test(head)) return [{ stated: !!here && !ELSEWHERE.test(sentence), words }];
       if (ONCE_HIRED.test(head)) return SINCE_HIRED.test(head) || did ? [{ stated: false, words }] : [];
       return AHEAD.test(head) && !BEHIND.test(head) ? [] : [{ stated: false, words }];
     });
@@ -292,6 +314,14 @@ module impl {
     }
     if (topic === "previously_employed") recognized = recognized && !!past?.stated && !OTHER_PEOPLE.test(plain);
     return { recognized, negated: negations > 0 };
+  }
+
+  // spec/engine/applications.md, "Negated or reversed wording is inverted or asked, never answered as written"
+  function namesPastEmployer(question: string, profile: OwnerProfile): boolean {
+    return (profile.pastEmployers ?? []).some(past => {
+      const name = nameOf(past);
+      return !!name && norm(plainly(past)).length >= 3 && new RegExp(name, "iu").test(plainly(question));
+    });
   }
 
   const act = (s: string): Resolution["action"] => s === "fill" ? "fill" : s === "suggest" ? "suggest" : "ask";
@@ -318,6 +348,7 @@ module impl {
       if (raw === undefined) return { why: "the owner's records do not hold " + row.answer.slice(1) };
       const topic = topicOf(row);
       const plain = yesNo(raw);
+      if (row.key === "previously_employed" && plain === false && namesPastEmployer(question, book.profile)) return { why: "the question also names an employer the owner worked for" };
       if (!topic || plain === undefined || (bps === 10000 && !row.key)) return { value: raw };
       const { recognized, negated } = wording(topic, asked?.sentence ?? question, ctx.employer);
       const worded = wordedAnswer(recognized, negated, plain);
@@ -580,22 +611,27 @@ module impl {
 
   type Contact = Exclude<keyof OwnerProfile, "pastEmployers" | "resumes" | "payFloors" | "agreements" | "workAuthorized" | "needsSponsorship" | "usCitizen" | "over18" | "willingToRelocate" | "smsConsent" | "payStrategy" | "coverLetter" | "resume" | "citizen" | "autoAgree" | "eeoDecline" | "avoidEmployers" | "searchProfiles" | "eligibility" | "workCountries"> | "fullName" | "location";
 
-  const DETAIL = new Set(("a account address addresses all an and any applicable applicant are area at available behance below best blog business candidate cell cellular city code " +
+  const DETAIL = new Set(("a account address addresses all an and any applicable applicant are area at attachment available behance below best blog business candidate cell cellular city code " +
     "company complete confirm contact country current currently day daytime details digit dribbble e email employer enter etc evening example examples field for full github handle here home " +
     "i id if in include including info information is kindly landline latest link linked linkedin links list mail main me mobile most my name new no number numbers of on online or organization " +
-    "other page paste personal phone please portfolio portfolios preferred primary professional profile profiles provide public re reach recent repeat required optional s sample samples " +
-    "share site sites social submit tel telephone the to url urls us valid verify web website websites what who with work you your by call reached see view find").split(" "));
+    "other page paste pdf personal phone please portfolio portfolios preferred primary professional profile profiles provide public re reach recent relevant repeat required optional s sample samples " +
+    "share site sites social submission submit tel telephone the to updated url urls us valid verify web website websites what whatsapp who with work you your by call reached see view find").split(" "));
   const NAMES_DETAIL = /\b(?:e ?mail|phone|mobile|cell|telephone|linked ?in|portfolio|website|web site|personal site|examples of your work|employer|company|organization)\b/u;
   const OTHER_LABEL = /\b(?:country|city|code|area|name|id)\b/u;
   const CONTACT = /\b(e ?mail|phone|mobile|cell|telephone|linked ?in|portfolio|website|web site|personal site|examples of your work|current (company|employer))\b/u;
   const COMPANY = /^(?:(?:a|and|any|applicable|are|at|company|confirm|current|currently|employer|enter|field|for|full|if|is|most|my|name|of|optional|or|organization|please|primary|provide|recent|required|share|the|what|who|with|work|you|your)(?: |$))+$/u;
+
+  const ART = "design|creative|ux|ui|art|graphic|visual|brand|branding|motion|digital|interactive|interaction|web|illustration|photography|video|animation|research|writing";
+  const PORTFOLIO_KIND = new RegExp("\\b(?:product design|" + ART + ") (?=(?:(?:product|" + ART + ") )*portfolio)", "gu");
 
   function asksDetail(question: string): string {
     const label = question.replace(/^\s*q?\d+(?:\.\d+)*\s*[.):-]\s*/iu, "");
     const read = (words: string) => {
       const head = norm(words.split(/[([:;?.!]|\s[-–—]\s|,?\s+(?:e\.g|i\.e)\b/iu).find(part => norm(part)) ?? "")
         .replace(/^(?:please |kindly )*(?:(?:add|attach|upload|drop|copy and paste|paste|insert|type(?! of\b)|leave)(?: us)?|(?:show|send|give) us)\b(?! me\b)/u, " ")
-        .replace(/\b(?:where )?we can\b|\bwhere (?:can we|you can be)\b/gu, " ").replace(/\b(?:(?:product )?design|creative|ux|ui|art) (?=(?:(?:product|design|creative|ux|ui|art) )*portfolio)/gu, "")
+        .replace(/\b(?:where )?we can\b|\bwhere (?:can we|you can be)\b/gu, " ").replace(PORTFOLIO_KIND, "")
+        .replace(/\bcase stud(?:y|ies)\b(?=.*\bportfolio\b)|\bdesign (?=work\b.*\bportfolio\b)|(?<=\bportfolio\b.*)\b(?:case stud(?:y|ies)|design (?=work\b)|showcasing(?= your work\b))/gu, " ")
+        .replace(/\bfor (?:interview )?(?:scheduling|updates|correspondence)$/u, " ")
         .replace(/\s+/gu, " ").trim();
       return head.split(" ").every(word => DETAIL.has(word)) ? head : "";
     };
