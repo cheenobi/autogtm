@@ -25,7 +25,7 @@ module impl {
   import { forgetUnsubscribe, registerList } from "./unsubscribe.vibe";
   import { campaignHealth, campaignOutcome, campaignOutcomeClaim, queuePressure } from "./spending.vibe";
   import { active, enroll, releaseAccount, invalidateDevice, lease, operator } from "./authority.vibe";
-  import { addContact, block, canonical, isSuppressed, linkedKeys, receive, reviewContact, sameRecipient, sourceUrl, stopContact } from "./contacts.vibe";
+  import { addContact, block, canonical, isSuppressed, receive, reviewContact, sameRecipient, sourceUrl, stopContact } from "./contacts.vibe";
   import { approve, propose, reserved, settle } from "./dispatch.vibe";
   import { enrichment } from "./enrichment.vibe";
   import { fingerprint, Ledger, parse, requireThat } from "./ledger.vibe";

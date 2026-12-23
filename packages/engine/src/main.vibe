@@ -931,6 +931,12 @@ module impl {
     }
   }
 
+  // spec/engine/index.md, "Keep account profiles without their secrets"
+  async function rosterCommand(w: Workspace, key: string, value: unknown) {
+    const people = Array.isArray(value) || S.is(S.Struct({ contacts: S.Unknown }))(value);
+    return people ? roster(w, key, value) : (await import("./account-profiles.vibe")).accountProfiles(w, key, value);
+  }
+
   function addProject(w: Workspace, file: string, project: [unknown, unknown]) {
     const empty = w.store.collection("workspace", "product", S.Unknown).list().length === 0;
     const made = w.create(...project);
@@ -1146,10 +1152,7 @@ module impl {
         }
         case "schedule": return schedule(w,key);
         case "run-due": return await runDue(w,key,value);
-        case "roster": case "accounts": {
-          const imports = Array.isArray(value) || S.is(S.Struct({ contacts: S.Unknown }))(value);
-          return imports ? roster(w,key,value) : (await import("./account-profiles.vibe")).accountProfiles(w,key,value);
-        }
+        case "roster": case "accounts": return await rosterCommand(w,key,value);
         case "pixel-events": return (await import("./pixel-intent.vibe")).pixelEventsCommand(w,key,value);
         // spec/engine/index.md, "Story: Research markets"
         case "search-performance": {
