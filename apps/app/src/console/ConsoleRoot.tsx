@@ -3,13 +3,14 @@ import { useState } from "react";
 import { type Machine } from "../../gen/app.effect.vibe";
 import { App } from "../App.tsx";
 import { OperatorConsole } from "./OperatorConsole.tsx";
-import { type ConsoleBootstrap, type ConsoleClient, type ProductDetail } from "./types.ts";
+import { type ConsoleBootstrap, type ConsoleClient, type HqPlaybooksSnapshot, type ProductDetail } from "./types.ts";
 
 export interface ConsoleRootProps {
   runtime: ManagedRuntime.ManagedRuntime<Machine, unknown>;
   client: ConsoleClient;
   initialBootstrap: ConsoleBootstrap | null;
   initialProduct: ProductDetail | null;
+  initialPlaybooks?: HqPlaybooksSnapshot | null;
   bootError: string | null;
 }
 
@@ -18,6 +19,7 @@ export function ConsoleRoot({
   client,
   initialBootstrap,
   initialProduct,
+  initialPlaybooks,
   bootError,
 }: ConsoleRootProps) {
   const [showDemo, setShowDemo] = useState(initialBootstrap === null);
@@ -50,6 +52,8 @@ export function ConsoleRoot({
     <OperatorConsole
       initialBootstrap={initialBootstrap}
       initialProduct={initialProduct}
+      initialPlaybooks={initialPlaybooks}
+      defaultView="hq"
       client={client}
       onShowDemo={() => setShowDemo(true)}
     />

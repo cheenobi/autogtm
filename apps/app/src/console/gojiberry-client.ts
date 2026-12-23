@@ -1,4 +1,8 @@
 import {
+  type AccountRosterEntry,
+  type AccountRosterOwner,
+  type AccountRosterResponse,
+  type AccountRosterStatus,
   type GojiberryApprovalItem,
   type GojiberryApprovalKind,
   type GojiberryCompanyWave,
@@ -12,6 +16,7 @@ import {
   type GojiberryWarmTouch,
   type GojiberryWaveSlot,
   type GojiberryWowTracker,
+  type HqPlaybooksSnapshot,
 } from "./gojiberry-types.ts";
 
 function isRec(value: unknown): value is Record<string, unknown> {
@@ -100,6 +105,8 @@ function decodeSignals(raw: unknown): GojiberrySignalItem[] {
     xHandle: optStr(item.xHandle),
     vertical: optStr(item.vertical),
     summary: str(item.summary),
+    sourceUrl: optStr(item.sourceUrl),
+    keywords: strList(item.keywords),
     employeeRange: optStr(item.employeeRange),
     foundedYear: optNum(item.foundedYear),
     activelyHiring: optBool(item.activelyHiring),
@@ -292,12 +299,123 @@ function decodeCuaActions(raw: unknown): GojiberryCuaAction[] {
     stopBeforeButton: str(item.stopBeforeButton, "Send"),
     status: str(item.status, "issued"),
     screenshotPath: optStr(item.screenshotPath),
+    screenshotUrl: optStr(item.screenshotUrl),
     replyText: optStr(item.replyText),
     notes: optStr(item.notes),
     reviewer: optStr(item.reviewer),
     issuedAt: num(item.issuedAt),
     recordedAt: optNum(item.recordedAt),
   }));
+}
+
+function decodeRosterOwner(value: unknown): AccountRosterOwner {
+  return value === "shaw" ? "shaw" : "nubs";
+}
+
+function decodeRosterStatus(value: unknown): AccountRosterStatus {
+  if (value === "ready" || value === "warm") return value;
+  return "needs_login";
+}
+
+export function decodeAccountRosterEntry(raw: unknown): AccountRosterEntry | null {
+  if (!isRec(raw)) return null;
+  const id = str(raw.id);
+  const projectId = str(raw.projectId);
+  if (!id || !projectId) return null;
+  const loginStatus = decodeRosterStatus(raw.loginStatus ?? raw.status);
+  return {
+    id,
+    projectId,
+    platform: str(raw.platform, "gmail"),
+    label: str(raw.label, id),
+    handleOrEmail: str(raw.handleOrEmail),
+    chromeProfile: str(raw.chromeProfile),
+    owner: decodeRosterOwner(raw.owner),
+    loginStatus,
+    status: loginStatus,
+    vaultRef: str(raw.vaultRef),
+    notes: optStr(raw.notes),
+    updatedAt: num(raw.updatedAt),
+  };
+}
+
+export function decodeAccountRosterList(raw: unknown): AccountRosterEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map(decodeAccountRosterEntry).filter((item): item is AccountRosterEntry => item !== null);
+}
+
+export function decodeAccountRosterResponse(raw: unknown): AccountRosterResponse {
+  const doc = isRec(raw) ? raw : {};
+  return {
+    ok: true,
+    armed: false,
+    autoSend: false,
+    liveSends: 0,
+    zeroPasswordsVerified: true,
+    projectId: optStr(doc.projectId),
+    accounts: decodeAccountRosterList(doc.accounts),
+  };
+}
+
+export function decodeHqPlaybooksSnapshot(raw: unknown): HqPlaybooksSnapshot {
+  const doc = isRec(raw) ? raw : {};
+  const agentPrompts = Array.isArray(doc.agentPrompts)
+    ? doc.agentPrompts.filter(isRec).map((item) => ({
+        id: str(item.id),
+        client: str(item.client),
+        command: str(item.command, "pnpm gtm mcp"),
+        prompt: str(item.prompt),
+      }))
+    : [];
+  const ng = isRec(doc.networkGuerrilla) ? doc.networkGuerrilla : {};
+  const clubs = isRec(ng.irlClubs) ? ng.irlClubs : {};
+  const rawProjects = isRec(doc.projectPlaybooks) ? doc.projectPlaybooks : {};
+  const projectPlaybooks: HqPlaybooksSnapshot["projectPlaybooks"] = {};
+  for (const [key, value] of Object.entries(rawProjects)) {
+    if (!isRec(value)) continue;
+    projectPlaybooks[key] = {
+      headline: str(value.headline),
+      northStar: str(value.northStar),
+      campaigns: Array.isArray(value.campaigns)
+        ? value.campaigns.filter(isRec).map((c) => ({
+            id: str(c.id),
+            name: str(c.name),
+            status: str(c.status, "Ready"),
+            channel: str(c.channel),
+            summary: str(c.summary),
+          }))
+        : [],
+      bullets: strList(value.bullets),
+    };
+  }
+  return {
+    agentPrompts,
+    networkGuerrilla: {
+      northStar: str(ng.northStar),
+      venues: Array.isArray(ng.venues)
+        ? ng.venues.filter(isRec).map((v) => ({
+            name: str(v.name),
+            location: str(v.location),
+            angle: str(v.angle),
+          }))
+        : [],
+      plays: Array.isArray(ng.plays)
+        ? ng.plays.filter(isRec).map((p) => ({
+            id: str(p.id),
+            title: str(p.title),
+            cadence: str(p.cadence),
+            summary: str(p.summary),
+          }))
+        : [],
+      irlClubs: {
+        title: str(clubs.title),
+        communities: strList(clubs.communities),
+        feedbackLoop: str(clubs.feedbackLoop),
+      },
+      stickers: strList(ng.stickers),
+    },
+    projectPlaybooks,
+  };
 }
 
 export function decodeGojiberrySnapshot(raw: unknown): GojiberrySnapshot | undefined {
@@ -327,5 +445,6 @@ export function decodeGojiberrySnapshot(raw: unknown): GojiberrySnapshot | undef
     wow: decodeWow(raw.wow),
     approvalQueue: decodeApprovalQueue(raw.approvalQueue),
     cuaActions: decodeCuaActions(raw.cuaActions),
+    accountRoster: decodeAccountRosterList(raw.accountRoster),
   };
 }

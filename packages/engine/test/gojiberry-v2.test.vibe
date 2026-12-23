@@ -276,7 +276,7 @@ module t {
       if ("op" in seeded && seeded.op === "seed-v2") {
         expect(seeded.armed).toBe(false);
         expect(seeded.sends).toBe(0);
-        expect(seeded.seededProjects).toEqual(["alpha-phone", "the-network-vip", "slop-tech", "meat-proxy"]);
+        expect(seeded.seededProjects).toEqual(["alpha-phone", "the-network-vip", "slop-tech", "meat-proxy", "slop-cash"]);
       }
 
       const queue = approvalQueueCommand(w, "alpha-phone", { op: "list" });
@@ -304,7 +304,7 @@ module t {
       const imported = await projectsCommand(second, { op: "import", snapshot: exported });
       expect("op" in imported && imported.op === "import").toBe(true);
       if ("op" in imported && imported.op === "import") {
-        expect(imported.projectsTotal).toBe(4);
+        expect(imported.projectsTotal).toBe(5);
         expect(imported.armed).toBe(false);
         expect(imported.sends).toBe(0);
       }
@@ -349,7 +349,7 @@ module t {
 
         const list = await request("tools/list") as { result: { tools: Array<{ name: string }> } };
         expect(list.result.tools.map(tool => tool.name)).toEqual([...GOJIBERRY_MCP_TOOLS]);
-        expect(list.result.tools).toHaveLength(9);
+        expect(list.result.tools).toHaveLength(10);
 
         const e2eReply = await request("tools/call", { name: "gtm_simulate_e2e", arguments: {} });
         const e2eData = JSON.parse(decodeText(e2eReply).result.content[0].text) as Record<string, unknown>;
@@ -360,7 +360,7 @@ module t {
           autoSend: false,
           liveSends: 0,
           sends: 0,
-          projectsSeeded: ["alpha-phone", "the-network-vip", "slop-tech", "meat-proxy"],
+          projectsSeeded: ["alpha-phone", "the-network-vip", "slop-tech", "meat-proxy", "slop-cash"],
           pixelFilterProof: {
             filteredInstantScanners: 1,
             filteredBotAgents: 1,
@@ -417,11 +417,54 @@ module t {
           ["gtm_waves", { productId: "alpha-phone", op: "status" }],
           ["gtm_pixel_events", { productId: "alpha-phone", op: "list" }],
           ["gtm_approval_queue", { productId: "alpha-phone", op: "list" }],
+          ["gtm_accounts", { op: "list", projectId: "alpha-phone" }],
         ] as const) {
           const callRes = await request("tools/call", { name, arguments: args });
           const parsed = JSON.parse(decodeText(callRes).result.content[0].text) as Record<string, unknown>;
           expect(parsed).toBeTruthy();
         }
+
+        const accUpsertRes = await request("tools/call", {
+          name: "gtm_accounts",
+          arguments: {
+            op: "upsert",
+            projectId: "slop-cash",
+            platform: "telegram",
+            label: "Slop.cash Security Alerts",
+            handleOrEmail: "@slop_cash_sec",
+            chromeProfile: "Slop.cash · Security Alerts",
+            owner: "shaw",
+            loginStatus: "warm",
+            vaultRef: "1Password · GTM Vault / Slop.cash Telegram",
+          },
+        });
+        const accUpsertData = JSON.parse(decodeText(accUpsertRes).result.content[0].text) as {
+          op: string;
+          liveSends: number;
+          zeroPasswordsVerified: boolean;
+          entry: { id: string; loginStatus: string };
+        };
+        expect(accUpsertData.op).toBe("upsert");
+        expect(accUpsertData.liveSends).toBe(0);
+        expect(accUpsertData.zeroPasswordsVerified).toBe(true);
+        expect(accUpsertData.entry.loginStatus).toBe("warm");
+
+        const rejectedSecret = await request("tools/call", {
+          name: "gtm_accounts",
+          arguments: {
+            op: "upsert",
+            projectId: "alpha-phone",
+            platform: "gmail",
+            label: "Bad Entry",
+            handleOrEmail: "bad@alphacompute.ai",
+            chromeProfile: "Alpha Phone · Bad",
+            owner: "nubs",
+            vaultRef: "1Password · GTM Vault / Bad",
+            password: "never-store-plaintext",
+          },
+        }) as { result: { isError?: boolean; content: Array<{ text: string }> } };
+        expect(rejectedSecret.result.isError).toBe(true);
+        expect(rejectedSecret.result.content[0]?.text).toMatch(/password|secret|forbidden/iu);
       } finally {
         input.end();
         await serving;

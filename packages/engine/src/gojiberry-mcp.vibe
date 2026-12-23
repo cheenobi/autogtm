@@ -3,6 +3,7 @@ module impl {
   import { once } from "node:events";
   import type { Readable, Writable } from "node:stream";
   import { Schema as S } from "effect";
+  import { accountsCommand } from "./account-roster.vibe";
   import { wavesCommand } from "./company-waves.vibe";
   import { nextActionCommand, recordOutcomeCommand } from "./cua-next-action.vibe";
   import type { Workspace } from "./engine.vibe";
@@ -48,6 +49,7 @@ module impl {
     "gtm_simulate_e2e",
     "gtm_next_action",
     "gtm_record_outcome",
+    "gtm_accounts",
   ] as const;
 
   const toolNameSchema = S.Literals(GOJIBERRY_MCP_TOOLS);
@@ -268,6 +270,29 @@ module impl {
         additionalProperties: false,
       },
     },
+    {
+      name: "gtm_accounts",
+      description: "List, seed, upsert, or remove per-project Accounts & Chrome Profile bindings (platform, handleOrEmail, chromeProfile, owner, loginStatus, vaultRef). Strictly rejects passwords and raw secrets (0 live sends).",
+      annotations: safeAnnotations,
+      inputSchema: {
+        type: "object",
+        properties: {
+          op: { type: "string", enum: ["list", "seed", "upsert", "remove"] },
+          projectId: { type: "string" },
+          id: { type: "string" },
+          platform: { type: "string" },
+          label: { type: "string" },
+          handleOrEmail: { type: "string" },
+          chromeProfile: { type: "string" },
+          owner: { type: "string", enum: ["nubs", "shaw"] },
+          loginStatus: { type: "string", enum: ["ready", "needs_login", "warm"] },
+          status: { type: "string", enum: ["ready", "needs_login", "warm"] },
+          vaultRef: { type: "string" },
+          notes: { type: ["string", "null"] },
+        },
+        additionalProperties: false,
+      },
+    },
   ];
 
   async function executeTool(workspace: Workspace, name: (typeof GOJIBERRY_MCP_TOOLS)[number], args: Record<string, unknown>) {
@@ -282,6 +307,9 @@ module impl {
     }
     if (name === "gtm_record_outcome") {
       return recordOutcomeCommand(workspace, args);
+    }
+    if (name === "gtm_accounts") {
+      return accountsCommand(workspace, args);
     }
     const { productId: rawProductId, ...rest } = args;
     const productId = parse(id, rawProductId);

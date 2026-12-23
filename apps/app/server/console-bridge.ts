@@ -48,6 +48,7 @@ import {
 
 const execFileAsync = promisify(execFile);
 const MAX_BODY_BYTES = 64 * 1024;
+const MAX_IMPORT_BODY_BYTES = 2 * 1024 * 1024;
 const LOOPBACK_ORIGIN = /^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d{1,5})?$/u;
 const LOOPBACK_HOST = /^(?:127\.0\.0\.1|localhost)(?::\d{1,5})?$/u;
 const LABEL_PATTERN = /^[^\p{Cc}]{1,320}$/u;
@@ -377,7 +378,7 @@ function validateFingerprint(value: unknown): string {
   return value;
 }
 
-function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+function readJsonBody(req: IncomingMessage, maxBytes = MAX_BODY_BYTES): Promise<Record<string, unknown>> {
   return new Promise((resolveBody, rejectBody) => {
     const chunks: Buffer[] = [];
     let total = 0;
@@ -386,7 +387,7 @@ function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
       if (settled) return;
       const buf = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk;
       total += buf.length;
-      if (total > MAX_BODY_BYTES) {
+      if (total > maxBytes) {
         settled = true;
         rejectBody(new ConsoleBridgeError(413, "Request payload too large"));
         return;
@@ -766,6 +767,7 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
     req: IncomingMessage,
     res: ServerResponse,
     pathname: string,
+    searchParams: URLSearchParams,
   ): Promise<boolean> => {
     if (
       await handleStaticGetRoute(dbPath, mediaDir, req, res, pathname, {
@@ -779,7 +781,7 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
     if (await handleMetaGetRoute(metaContext, pathname, res)) {
       return true;
     }
-    if (await handleGojiberryGetRoute(metaContext, pathname, res)) {
+    if (await handleGojiberryGetRoute(metaContext, pathname, res, searchParams, req)) {
       return true;
     }
     const productMatch = /^\/api\/console\/products\/([^/]+)$/u.exec(pathname);
@@ -797,7 +799,8 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
     res: ServerResponse,
     pathname: string,
   ): Promise<boolean> => {
-    const body = await readJsonBody(req);
+    const maxBytes = pathname === "/api/console/gojiberry/import" ? MAX_IMPORT_BODY_BYTES : MAX_BODY_BYTES;
+    const body = await readJsonBody(req, maxBytes);
     const approveMatch = /^\/api\/console\/products\/([^/]+)\/drafts\/([^/]+)\/approve$/u.exec(pathname);
     if (approveMatch) {
       const productId = decodeSegment(approveMatch[1], "product ID");
@@ -874,7 +877,7 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
     try {
       checkLoopbackHeaders(req, method === "POST");
       if (method === "GET" || method === "HEAD") {
-        return await handleGet(req, res, parsedUrl.pathname);
+        return await handleGet(req, res, parsedUrl.pathname, parsedUrl.searchParams);
       }
       if (method === "POST") {
         return await handlePost(req, res, parsedUrl.pathname);

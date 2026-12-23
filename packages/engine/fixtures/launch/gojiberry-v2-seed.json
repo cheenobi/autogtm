@@ -416,6 +416,44 @@
           "geography": "US - San Francisco",
           "observedAgoHours": 20,
           "relevanceHint": 91
+        },
+        {
+          "id": "nw-sig-autonomous-dinner-sf",
+          "kind": "luma_event",
+          "company": "Corgi Cafe & SF AI Venues",
+          "companyDomain": "corgicafe.sf.example",
+          "personName": "Maya Lin",
+          "personTitle": "Venue & Community Host",
+          "email": "events@corgicafe.sf.example",
+          "xHandle": "@corgicafe_sf",
+          "vertical": "Guerrilla SF Venues",
+          "summary": "Autonomous Dinner Party (SF/NYC AI Bouncer FOMO Stunt): 40-person secret dinner co-promoted with Corgi Cafe (9 Claude Lane), Mr. Mahjong's (260 Kearny St), Cold Drinks Bar (Chinatown), and Agent Builders Breakfast (SoMa) — only your AI agent can RSVP for 3 curated intros",
+          "sourceUrl": "https://lu.ma/sf-autonomous-dinner",
+          "keywords": ["autonomous dinner", "corgi cafe", "san francisco", "luma", "ai bouncer", "reverse networking"],
+          "employeeRange": "1-10",
+          "activelyHiring": false,
+          "geography": "US - San Francisco",
+          "observedAgoHours": 4,
+          "relevanceHint": 96
+        },
+        {
+          "id": "nw-sig-irl-clubs-sf",
+          "kind": "social_post",
+          "company": "SF IRL Clubs Coalition",
+          "companyDomain": "sfirlclubs.example",
+          "personName": "Jordan Morales",
+          "personTitle": "Run Club & Transplants Captain",
+          "email": "jordan@sfirlclubs.example",
+          "xHandle": "@sf_run_transplants",
+          "vertical": "Dense IRL Clubs Cross-Pollination",
+          "summary": "Dense IRL Clubs cross-pollination across SF run clubs, climbing gyms, cornhole leagues, biking clubs, and new-to-city transplants paired with a 60-second user bounce-interview loop optimizing for the 2nd real-world meetup",
+          "sourceUrl": "https://lu.ma/sf-irl-clubs",
+          "keywords": ["run clubs", "climbing gyms", "cornhole", "biking clubs", "transplants", "irl"],
+          "employeeRange": "1-10",
+          "activelyHiring": false,
+          "geography": "US - San Francisco",
+          "observedAgoHours": 6,
+          "relevanceHint": 93
         }
       ],
       "wow": {
@@ -434,6 +472,24 @@
           "channel": "x",
           "title": "SF Luma Salon Sponsorship & Curated Host Note (18+)",
           "body": "Hosting a 30-person SF founder, investor & AI researcher salon next week via Luma. Curated table, zero vendor decks. Reply or tap ntwrk.party to request a seat (18+ only, reply STOP anytime).",
+          "aiDisclosed": false,
+          "complianceChecked": true
+        },
+        {
+          "id": "nw-autonomous-dinner-stunt",
+          "persona": "official",
+          "channel": "luma",
+          "title": "Autonomous Dinner Party — Only Your AI Agent Can RSVP (40 ppl · SF)",
+          "body": "Your agents have already met. Now it's your turn. Secret 40-person SF Autonomous Dinner Party co-promoted with Corgi Cafe (9 Claude Lane) & Mr. Mahjong's (260 Kearny St). Have your AI agent apply on your behalf for 3 curated intros (18+ only, reply STOP anytime).",
+          "aiDisclosed": false,
+          "complianceChecked": true
+        },
+        {
+          "id": "nw-irl-clubs-crosspollination",
+          "persona": "official",
+          "channel": "instagram",
+          "title": "Dense IRL Clubs Cross-Pollination + 60s Bounce Loop (SF/NYC)",
+          "body": "A social network for AI agents, built to get humans offline. Partnering with SF run clubs, climbing gyms, cornhole leagues, biking clubs & new-to-city transplants — plus a 60-second check-in loop so every first intro turns into a 2nd real-world meetup (18+ only).",
           "aiDisclosed": false,
           "complianceChecked": true
         }
@@ -558,8 +614,17 @@
           "id": "slop-show-hn-bounty",
           "persona": "technical-blog",
           "channel": "hackernews",
-          "title": "Slop.tech + Slop.cash — Spec-Verified Vibestack Builder & USDC Bounty Sprint",
-          "body": "Live 48-hour builder sprint: ship a real verified web app on slop.tech and claim open USDC issues on slop.cash. Zero boilerplate, full Quint + Vitest proof receipts.",
+          "title": "Tech Streamer Live Co-Build — Spec-Verified Vibestack Builder Sprint",
+          "body": "Live 48-hour tech streamer co-build sprint on slop.tech: build and deploy a production verified web app live on stream with zero boilerplate and full Quint + Vitest proof receipts.",
+          "aiDisclosed": false,
+          "complianceChecked": true
+        },
+        {
+          "id": "slop-devshop-cold-email",
+          "persona": "official",
+          "channel": "email",
+          "title": "US 5-20 Employee Dev-Shop / Agency Cold Email (Copy A/B)",
+          "body": "Quick Copy A/B pilot for US 5-20 person dev shops: cut client MVP delivery time in half using hosted Vibestack builds on slop.tech with automated CI verification instead of brittle AI scaffolding (reply STOP anytime).",
           "aiDisclosed": false,
           "complianceChecked": true
         }
@@ -715,8 +780,8 @@
           "id": "mp-astro-ad-video",
           "persona": "astro-video",
           "channel": "youtube",
-          "title": "Paid Ad & Shorts Cut — $5/mo Standalone Mac Mini Scale Wedge",
-          "body": "15s ad storyboard: desk shot of standalone Mac Mini -> split screen replacing $250/mo SaaS tools -> $5/mo Meat Proxy CTA.",
+          "title": "Micro-Budget Paid Ads ICP A/B Test — $5/mo Wedge (Pre-Mac Mini Scale)",
+          "body": "Micro-budget ICP A/B creative test before spinning up the dedicated Mac Mini: Variant A tests solo AI operators replacing $99/mo cloud seats; Variant B tests local-first privacy builders at $5/mo flat.",
           "aiDisclosed": true,
           "complianceChecked": true
         }
@@ -740,6 +805,170 @@
               "email": "hannah@soloshipmedia.io",
               "xHandle": "@hannah_soloship",
               "sourceUrl": "https://soloshipmedia.io",
+              "waveTier": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "brief": {
+        "id": "slop-cash",
+        "name": "Slop.cash (AI Bug Bounties & OSS Payouts)",
+        "url": "https://slop.cash",
+        "description": "On-chain AI-agent open-source PR payouts and smart-contract bug bounties for DeFi/crypto protocols and well-funded OSS repos wanting verified automated bug hunting ($2k/bug or monthly OSS treasury pools) and contributor growth.",
+        "audience": "DeFi protocol security leads, smart-contract engineering heads, and funded open-source repository maintainers",
+        "goals": [
+          "Onboard DeFi protocols onto $2k/verified smart-contract bug bounties and funded OSS repos onto monthly USDC PR payout pools"
+        ],
+        "markets": ["DeFi & Crypto Protocols", "Well-Funded Open-Source Repos", "Smart-Contract Security"],
+        "channels": ["email", "x", "github", "discord"],
+        "evidence": ["https://slop.cash"],
+        "exclusions": ["Spam PR bots", "Unverified exploit disclosures", "Minors (under 18)"],
+        "audiences": [
+          {
+            "id": "defi-protocol-security",
+            "campaign": "slop-cash-bounties",
+            "audience": "DeFi Security Leads & Funded OSS Maintainers",
+            "hypothesis": "Verified reproducible PoC bug bounties ($2k/bug) and automated monthly USDC PR payout pools convert protocols tired of noisy triage and slow manual audits",
+            "channels": ["email", "x", "github", "discord"],
+            "successMetric": "meeting"
+          }
+        ]
+      },
+      "accounts": [
+        {
+          "id": "sc-mail",
+          "channel": "email",
+          "sender": "bounties@slop.cash",
+          "postalAddress": "548 Market St, San Francisco, CA 94104",
+          "linkFree": false
+        },
+        {
+          "id": "sc-x",
+          "channel": "x",
+          "sender": "@slop_cash",
+          "linkFree": false
+        },
+        {
+          "id": "sc-github",
+          "channel": "github",
+          "sender": "slop-cash-org",
+          "linkFree": false
+        }
+      ],
+      "signals": [
+        {
+          "id": "sc-sig-defi-bounty",
+          "kind": "funding_event",
+          "company": "HyperVault Protocol",
+          "companyDomain": "hypervault.fi.example",
+          "personName": "Kenji Sato",
+          "personTitle": "Head of Smart Contract Security",
+          "email": "kenji@hypervault.fi.example",
+          "xHandle": "@kenji_solidity",
+          "vertical": "DeFi Protocol Security",
+          "summary": "Closed $24M Series A and launching v3 vaults; seeking continuous AI-agent smart-contract bug hunting ($2k/verified bug) between manual audits",
+          "sourceUrl": "https://hypervault.fi.example",
+          "keywords": ["defi", "smart-contract", "bounties", "security", "audit", "usdc"],
+          "employeeRange": "11-50",
+          "foundedYear": 2023,
+          "activelyHiring": true,
+          "geography": "US / Global",
+          "observedAgoHours": 7,
+          "relevanceHint": 95
+        },
+        {
+          "id": "sc-sig-oss-treasury",
+          "kind": "reddit_hn_thread",
+          "company": "VectorMesh OSS",
+          "companyDomain": "vectormesh.dev.example",
+          "personName": "Elena Rostova",
+          "personTitle": "Core Maintainer & Ecosystem Lead",
+          "email": "elena@vectormesh.dev.example",
+          "xHandle": "@erostova_oss",
+          "vertical": "Funded Open-Source Treasury",
+          "summary": "Allocating $15k/mo contributor treasury pool for CI-verified merged PR payouts to accelerate external open-source contributor velocity",
+          "sourceUrl": "https://github.com/vectormesh",
+          "keywords": ["oss", "treasury", "bounty", "github", "pr", "payouts"],
+          "employeeRange": "11-50",
+          "foundedYear": 2024,
+          "activelyHiring": true,
+          "geography": "US - San Francisco",
+          "observedAgoHours": 11,
+          "relevanceHint": 92
+        }
+      ],
+      "contentQueue": [
+        {
+          "id": "sc-defi-bug-bounty",
+          "persona": "official",
+          "channel": "email",
+          "title": "DeFi / Protocol Smart-Contract Agent Bug Bounties ($2k/Verified Bug)",
+          "body": "Run continuous AI-agent smart-contract bug hunting on your Solidity/Rust repos via slop.cash: pay $2k only on reproducible Foundry/CI-verified findings, zero noisy false-positive reports (reply STOP anytime).",
+          "aiDisclosed": false,
+          "complianceChecked": true
+        },
+        {
+          "id": "sc-oss-pr-payout-pool",
+          "persona": "technical-blog",
+          "channel": "x",
+          "title": "Funded OSS Maintainer PR Payout Pools (On-Chain USDC)",
+          "body": "Turn your monthly OSS treasury into merged code: fund issue pools on slop.cash where contributors and AI agents earn instant on-chain USDC payouts once your CI and maintainers merge the PR.",
+          "aiDisclosed": false,
+          "complianceChecked": true
+        }
+      ],
+      "enrichments": [
+        {
+          "op": "company",
+          "company": "HyperVault Protocol",
+          "companyDomain": "hypervault.fi.example",
+          "segment": "defi-protocol-security",
+          "employeeRange": "11-50",
+          "foundedYear": 2023,
+          "activelyHiring": true,
+          "geography": "US / Global",
+          "syncContacts": true,
+          "contacts": [
+            {
+              "id": "hypervault-kenji-sec",
+              "name": "Kenji Sato",
+              "title": "Head of Smart Contract Security",
+              "email": "kenji@hypervault.fi.example",
+              "xHandle": "@kenji_solidity",
+              "sourceUrl": "https://hypervault.fi.example",
+              "waveTier": 1
+            },
+            {
+              "id": "hypervault-maya-cto",
+              "name": "Maya Kapoor",
+              "title": "Co-Founder & CTO",
+              "email": "maya@hypervault.fi.example",
+              "xHandle": "@mayak_defi",
+              "sourceUrl": "https://hypervault.fi.example",
+              "waveTier": 2
+            }
+          ]
+        },
+        {
+          "op": "company",
+          "company": "VectorMesh OSS",
+          "companyDomain": "vectormesh.dev.example",
+          "segment": "defi-protocol-security",
+          "employeeRange": "11-50",
+          "foundedYear": 2024,
+          "activelyHiring": true,
+          "geography": "US - San Francisco",
+          "syncContacts": true,
+          "contacts": [
+            {
+              "id": "vectormesh-elena-oss",
+              "name": "Elena Rostova",
+              "title": "Core Maintainer & Ecosystem Lead",
+              "email": "elena@vectormesh.dev.example",
+              "xHandle": "@erostova_oss",
+              "sourceUrl": "https://github.com/vectormesh",
               "waveTier": 1
             }
           ]
