@@ -16,7 +16,7 @@ module impl {
   import { mailbox } from "./mail-mime.vibe";
   import { recordMailVerification } from "./mail-send.vibe";
   import type { MailReview } from "./mail-replies.vibe";
-  import { gmailBinding } from "./native-mail-status.vibe";
+  import { gmailBinding, openReview } from "./native-mail-status.vibe";
   import { browserProfile, createBrowserDraft, findBrowserSent, sendBrowserDraft, signInBrowserMail, verifyBrowserSender, type BrowserMail } from "./mail-browser.vibe";
   import { startGmailWebEmulator } from "./gmail-web-emulator.vibe";
   import { id, label, type Tables } from "./records.vibe";
@@ -291,7 +291,8 @@ module impl {
     if (!mail || gmailBinding(mail) !== binding) return;
     const last = tables.gmailReads.find(saved.fingerprint);
     const prior = last?.binding === binding ? last : undefined;
-    const pending = tables.mailReviews.list().some(item => item.actionDigest === saved.fingerprint);
+    const { contactId } = tables.actions.get(saved.actionId).packet;
+    const pending = tables.mailReviews.list().some(item => item.actionDigest === saved.fingerprint && openReview(tables,item,contactId));
     const lastReadAt = failed || pending ? prior?.lastReadAt ?? null : at;
     if (prior && failed === prior.failed && (
       (at === prior.checkedAt && lastReadAt === prior.lastReadAt) ||
@@ -322,11 +323,8 @@ module impl {
         requireThat(targetFor(contact, packet.channel) === saved.target, "Mail recipient changed during poll");
         requireThat(connected(tables,packet.accountId,productId,true).sender === account.sender, "Mailbox changed during poll");
         const pending = tables.mailReviews;
-        const replies = receipt.replies.map(message => {
-          const row = receive(tables, message, at, "gmail");
-          if (pending.find(message.id)) pending.erase(message.id, at);
-          return row;
-        });
+        const replies = receipt.replies.map(message => receive(tables, message, at, "gmail"));
+        for (const row of pending.list()) if (tables.replies.find(row.id)) pending.erase(row.id, at);
         let stopped = false;
         for (const entry of skipped) {
           if (tables.replies.find(entry.id)) continue;

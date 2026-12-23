@@ -2,6 +2,7 @@ interface ReplyInput {
   text: string;
   channel: string;
   subject?: string;
+  sentSubject?: string;
   from?: string;
   headers?: Record<string, string>;
 }
@@ -20,13 +21,14 @@ function normalize(text: string): string {
 // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
 function stripHistory(text: string): string {
   return text
+    .replace(/\bon (?:(?!\bon |\n\n).){1,320}?\bwrote: *\n(?=\s*>)/gs, "\n")
+    .replace(/^ *>[^\n]*/gm, "")
     .replace(/\bon (?:(?!\bon |\n\n).){1,320}?\bwrote:.*/s, "")
     .replace(/^ *begin forwarded message:.*/ms, "")
     .replace(/^ *-{2,} *(?:original message|forwarded message) *-{2,}.*$/ms, "")
     .replace(/^ *from: [^\n]+\n *(?:sent|date): [^\n]+\n *to: .*/ms, "")
     .replace(/^ *_{8,} *\n *from: [^\n]+\n *(?:sent|date): .*/ms, "")
     .replace(/^ *-- *\n.*|(?:^| )-{3,} *(?:sent by|unsubscribe|reply stop|powered by)\b.*/ms, "")
-    .replace(/^ *>[^\n]*/gm, "")
     .replace(/\bsent by [^.\n]{1,80}\bai assistant\b[^.\n]*\.?/g, "")
     .replace(/^ *unsubscribe: *\[link withheld\] *$/gm, "")
     .replace(/\bunsubscribe(?: instantly)?: *https?:\/\/\S+(?: or reply stop)?/g, "")
@@ -40,38 +42,71 @@ function authoredText(text: string): string {
     .replace(/\s+/g, " ").trim();
 }
 
+function addedSubject(subject: string, sent: string): string {
+  const echo = authoredText(normalize(sent)).replace(/^(?:(?:re|fwd?|aw|wg|sv|antw|tr|rv)(?:\[\d+\])?: *)+/, "");
+  if (!echo || !subject.endsWith(echo)) return subject;
+  const added = subject.slice(0, -echo.length).trim();
+  return !added || /[:\]]$/.test(added) ? added : subject;
+}
+
 const age = /(?:[1-9]|1[0-7]|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen)/;
-const measurement = / *(?:%|[:/]\d|(?:mins?|minutes?|blocks?|miles?|ft|feet|km|hours?|hrs?|days?|weeks?|months?|pm|am|dollars?|bucks?|percent|years? (?:away|into))\b)/;
+const measurement = / *(?:%|[:/]\d|(?:mins?|minutes?|blocks?|miles?|ft|feet|km|hours?|hrs?|days?|weeks?|months?|pm|am|dollars?|bucks?|percent|years? (?:away|into|in(?! age))|people|employees|staff|leads|customers|clients|of (?:the|our|my|us|these|those|many|\d+)|to \d+)\b)/;
 const statedAge = new RegExp(
   String.raw`\b(?:i(?:'m|m| am)|aged? *[:=]?) *(?:(?:just|still|only|currently) )?${age.source}\b(?!${measurement.source})`,
 );
 const ageWithUnit = new RegExp(String.raw`\b${age.source}[ -]?(?:y[./]?o|(?:years?|yrs?)[ -]?old)\b`);
+const nearAge = String.raw`(?:turning|almost|nearly|about to (?:be|turn)) (?:${age.source}|18|eighteen)\b(?!${measurement.source}|[.,]\d)`;
 const birthday = new RegExp(
-  String.raw`\b(?:turning|almost|nearly|about to (?:be|turn)|i turn) (?:${age.source}|18|eighteen)\b(?!${measurement.source})`,
+  String.raw`\bi(?:'m|m| am|'ll(?: be)?| will(?: be)?)? (?:(?:just|only|still|currently|actually|also|now) )?(?:turn (?:${age.source}|18|eighteen)\b(?!${measurement.source})|${nearAge})`,
+);
+const clauseStart = String.raw`(?:^|[^\p{L}\p{N}\s'] *|\b(?:and|but|so|yes|yeah|hi|hey|well) )`;
+const ageAlone = new RegExp(
+  String.raw`${clauseStart}(?:just |only )?${nearAge}(?= *(?:$|[^\p{L}\p{N}\s%+/-]|(?:years?|yrs?)[ -]?old\b|y[./]?o\b|(?:now|rn|here|and|so|but|if|or|next|this|in|on|soon|today|tomorrow|though|tho|btw|lol|haha|old)\b))`, "u",
+);
+const birthYear = new RegExp(
+  String.raw`(?:(?:${clauseStart}(?:was )?|\bi(?: was|'m| am|m) (?:[a-z]+ )?)born (?:in |on )?|\b(?:dob: ?|birth year: ?|naci en ))(?:\d\d?[-/]\d\d?[-/])?(\d{4})\b`, "u",
+);
+const venture = "(?:company|business|firm|studio|startup|agency|team|product|app|shop|store|brand|site|website|organization|nonprofit|platform|project|venue|gallery|club|restaurant)";
+const ventureAge = new RegExp(
+  String.raw`\b(?:my|our|the|this) (?:[a-z]+ )?${venture} (?:is|was|turned) (?:(?:just|only|about|almost|nearly|over|now) )?(?:\d\d?|[a-z]+)[ -](?:years?|yrs?)[ -]old\b|` +
+  String.raw`\b(?:we're|we are|it's|it is|at|for|run|own) an? (?:\d\d?|[a-z]+)[ -]year[ -]old (?:[a-z]+ )?${venture}\b|` +
+  String.raw`\b${venture},? (?:was )?born (?:in |on )?\d{4}\b`, "g",
 );
 const youthSignals = [
   statedAge, ageWithUnit, birthday,
   /^(?:(?:i'm|im|i am) )?1[0-7]\/?[fm]\b/,
-  /\b(?:(?:i'm|im|i am) (?:still |only |just )?a minor|under[ -]?(?:18|eighteen)|not (?:yet )?(?:18|eighteen)|underage)\b/,
+  /\b(?:(?:i'm|im|i am) (?:still |only |just )?a minor|not (?:yet )?(?:18|eighteen)|underage)\b/,
+  new RegExp(String.raw`\bunder[ -]?(?:18|eighteen)\b(?!${measurement.source}| *teams?\b)`),
   /\b(?:soy menor|tengo (?:[1-9]|1[0-7]) anos)\b/,
   /\b(?:(?:high school|hs) (?:freshman|sophomore|junior|senior|student)|middle school student|(?:high|middle) schooler)\b(?! (?:teacher|coach|counselor))/,
   /\b(?:still|currently|i'm|im|i am|freshman|sophomore|junior|senior) in (?:high|middle) school\b/,
   /\b(?:(?:9|10|11|12)th[ -]grader|in (?:the )?(?:9|10|11|12)th grade)\b/,
 ];
 
-function disclosesMinor(text: string): boolean {
-  const own = text
+function recentBirth(text: string): boolean {
+  const year = new Date().getUTCFullYear();
+  const birth = birthYear.exec(text);
+  return !!birth && Number(birth[1]) <= year && year - Number(birth[1]) <= 18;
+}
+
+function ownAge(text: string): string {
+  return text
     .replace(/\b(?:my|our) (?:child|kid|son|daughter|brother|sister|friend|student) (?:is )?(?:a )?(?:(?:\d\d?|[a-z]+)[ -]?(?:years?[ -]old|y\/?o)|under 18|a minor)\b/g, "")
     .replace(/\b(?:my|our) (?:\d\d?|[a-z]+)[ -]year[ -]old\b/g, "")
-    .replace(/\b(?:not|never) (?:a minor|underage|under 18)\b/g, "");
+    .replace(/\b(?:not|never) (?:a minor|underage|under 18)\b/g, "")
+    .replace(ventureAge, "");
+}
+
+function disclosesMinor(text: string, lines: string[] = []): boolean {
+  const own = ownAge(text);
   if (youthSignals.some(pattern => pattern.test(own))) return true;
-  if (!/\b(?:born|dob|birth year|naci|class of|c\/o)\b/.test(own)) return false;
+  if ([own, ...lines.map(ownAge)].some(part => ageAlone.test(part) || recentBirth(part))) return true;
   const year = new Date().getUTCFullYear();
-  const birth = /\b(?:born (?:in |on )?|dob: ?|birth year: ?|naci en )(?:\d\d?[-/]\d\d?[-/])?(\d{4})\b/.exec(own);
-  if (birth && Number(birth[1]) <= year && year - Number(birth[1]) <= 18) return true;
   const graduation = /\b(?:class of|c\/o) '?(?:20)?(\d\d)\b/.exec(own);
   return !!graduation && 2000 + Number(graduation[1]) > year && !/\b(?:college|university|undergrad|mba|phd|grad)\b/.test(own);
 }
+
+const noticeStart = String.raw`(?<![^\n]{40}[\p{L}\p{N},']\n *)^ *(?:(?:re|fwd?|error|<?[^\s:]+@[^\s:]+): *)*[\d. \-]*`;
 
 function delivery(text: string, daemon: boolean, headers: ReadonlyMap<string, string>): "bounce" | "delay" | undefined {
   const status = headers.get("status") ?? /^status: *(\d\.\d+\.\d+)\b/m.exec(text)?.[1] ?? "";
@@ -86,9 +121,12 @@ function delivery(text: string, daemon: boolean, headers: ReadonlyMap<string, st
   const scan = diagnostic ? diagnostic + "\n" + text : text;
   if (/\b5\d\d[ -]+5\.\d+\.\d+\b/.test(scan) || (framed && /\b(?:5\.\d+\.\d+|55[0-4])\b/.test(scan))) return "bounce";
   if (/\b4\d\d[ -]+4\.\d+\.\d+\b/.test(scan) || (framed && /\b(?:4\.\d+\.\d+|45[0-2])\b/.test(scan))) return "delay";
-  if (/\b(?:undeliverable|undelivered mail|delivery (?:has )?failed|message not delivered|permanent failure)\b|delivery status notification \(failure\)/.test(text)) return "bounce";
-  if (/\b(?:address not found|user unknown|recipient(?: address)? rejected|mailbox unavailable|no such user|unrouteable address)\b/.test(text)) return "bounce";
-  if (/\b(?:delivery incomplete|delivery delayed|mailbox full|over mail(?:box)? quota|temporarily deferred|temporary (?:delivery )?failure|greylisted|transient bounce|soft bounce)\b|delivery status notification \(delay\)/.test(text)) return "delay";
+  const notice = (phrases: string) => new RegExp((framed ? String.raw`\b` : noticeStart) + `(?:${phrases})` + String.raw`\b`, "mu").test(text);
+  if (/\bdelivery status notification \(failure\)/.test(text) ||
+    notice("undeliverable|undelivered mail|delivery (?:has )?failed|message not delivered|permanent failure") ||
+    notice("address not found|user unknown|recipient(?: address)? rejected|mailbox unavailable|no such user|unrouteable address")) return "bounce";
+  if (/\bdelivery status notification \(delay\)/.test(text) ||
+    notice("delivery incomplete|delivery delayed|mailbox full|over mail(?:box)? quota|temporarily deferred|temporary (?:delivery )?failure|greylisted|transient bounce|soft bounce")) return "delay";
   if (framed && /\b(?:mailbox (?:is|temporarily) full|over quota|try again later|rate limit exceeded)\b/.test(text)) return "delay";
   if (daemon || (framed && /\bdoes not exist\b/.test(text))) return "bounce";
 }
@@ -123,14 +161,16 @@ function isReport(text: string): boolean {
   );
 }
 
-const stopCommand = /^(?:s+ ?t+ ?o+ ?p+(?: ?all)?|unsubscribe|cancel|end|quit|revoke|opt ?out|para|parar|alto|baja|cancelar|detener|basta|no mas)$/;
+const stopCommand = /^(?:s+ ?t+ ?o+ ?p+(?: ?all)?|unsubscribe|cancel|end|quit|revoke|opt ?out|para|parar|alto|baja|cancelar|detener|basta|no mas|remove)$/;
+const clauses = /[.,;:!?]+|\b(?:but|however|and|pero)\b/;
 const courtesy = /\b(?:please|pls|plz|right now|now|just|already|thanks|thank you|thx|ty|rn|asap|immediately|for real|por ?favor|gracias|ahora|ya)\b/g;
 const stopPhrases = [
   /\b(?:unsubscribe|opt[ -]?(?:me |us )?out|leave me alone|remove (?:me|us)|take (?:me|us) off|wrong number|i want out)\b/,
+  /\b(?:remove|(?:remove|take|delete) (?:me|us|(?:my|our) (?:name|e-?mail(?: address)?)|this (?:address|e-?mail))|(?:be|get|me|us|name|address|e-?mail) (?:removed|taken|deleted)) (?:from|off)(?: of)?(?: (?:your|the|this|all|any))?(?: (?:mailing|e-?mail|contact|distribution))* (?:lists?|database)\b/,
   /\b(?:stop|quit|cease) (?:texting|messaging|e-?mailing|contacting|calling|writing|bothering|spamming|sending|getting|receiving|reaching out|following up|it|this|already)\b/,
   /\b(?:stop|cease|no more) (?:all |any |further )?(?:contact|communications?|outreach|follow[- ]?ups?)\b/,
   /\b(?:do not|don'?t|never) (?:ever )?(?:contact|e-?mail|message|text|dm|sms|call|write to|reach out|send (?:me|us))\b/,
-  /\b(?:stop|no more|enough|(?:do not|don'?t|no longer) want(?: to (?:get|receive))?)(?: (?:these|your|any|more|all|the|those)){0,3} (?:texts?|messages?|e-?mails?|calls?|notifications?|spam|sms|msgs?)\b/,
+  /\b(?:stop|no more|enough|(?:do not|don'?t|no longer) (?:want(?: to (?:get|receive))?|(?:wish|care|like) to (?:get|receive)))(?: (?:these|your|any|more|all|the|those)){0,3} (?:texts?|messages?|e-?mails?|calls?|notifications?|spam|sms|msgs?)\b/,
   /\b(?:delete|remove|erase|lose|forget|wipe|cancel|close|deactivate) (?:my|this) (?:(?:phone )?number|e?mail|address|account|profile|data|details|info|subscription|contact)\b/,
   /\b(?:never (?:ever )?want to hear from you|(?:do not|don'?t) want to hear from you (?:again|anymore|ever))\b/,
   /\bno me (?:escribas?|escriban|mandes?|manden|envies?|envien|contactes?|contacten|textees?|texteen|llames?|llamen)\b/,
@@ -140,13 +180,20 @@ const stopPhrases = [
   /\b(?:desabonnez[ -]moi|ne me contactez plus|bitte abmelden|nicht mehr kontaktieren|nao me envie mais mensagens)\b/,
 ];
 
+function clauseOf(part: string): string {
+  return part.replace(/[^\p{L}\p{N}' -]/gu, " ").replace(/\s+/g, " ").trim();
+}
+
+function commandsStop(clause: string): boolean {
+  return stopCommand.test(clause.replace(courtesy, "").replace(/[ -]+/g, " ").trim());
+}
+
 function requestsStop(text: string): boolean {
   if (!text) return false;
   if (/^s+[. ]*t+[. ]*o+[. ]*p+[.!]*$/.test(text)) return true;
-  return text.split(/[.,;:!?]+|\b(?:but|however|and|pero)\b/).some(part => {
-    const clause = part.replace(/[^\p{L}\p{N}' -]/gu, " ").replace(/\s+/g, " ").trim();
-    const command = clause.replace(courtesy, "").replace(/[ -]+/g, " ").trim();
-    if (stopCommand.test(command)) return true;
+  return text.split(clauses).some(part => {
+    const clause = clauseOf(part);
+    if (commandsStop(clause)) return true;
     if (/^stop (?:it|this)\b.{0,80}\b(?:love|lol|haha|lmao|amazing|cute|funny)\b/.test(clause)) return false;
     if (/\b(?:do not|don'?t|never|not|can'?t|cannot) (?:want (?:you )?to )?(?:stop|unsubscribe|opt|remove|delete|quit)\b/.test(clause)) return false;
     if (/\b(?:how (?:do|can) i|what does|if i|reply|text|say|type|she said|he said|they said) (?:stop|unsubscribe|opt[ -]?out)\b/.test(clause)) return false;
@@ -159,11 +206,16 @@ function requestsStop(text: string): boolean {
   });
 }
 
-const refusal = /\b(?:(?<!not )not interested|no thanks?(?! (?:needed|necessary))|no thank you|not a (?:good )?fit|wrong (?:person|contact)|hard pass|i'll pass|count me out|not for me|i (?:must )?decline|absolutely not|no gracias|no me interesa|no puedo)\b/;
+const refusal = /\b(?:(?<!not )not interested|no thanks?(?! (?:needed|necessary))|no thank you|not a (?:good )?fit|wrong (?:person|contact)|hard pass|i'll pass(?! (?:along|to|you|your|the|everything|them|these|those|it(?! up)|(?:this|that)(?! (?:time|one|round|year|month|week|up))|on (?:(?:this|that|it) to|(?:this|that|your|the) (?:note|message|e-?mail|info|information|details?|link|word)))\b)|count me out|not for me(?! to\b)|i (?:must )?decline|absolutely not|no gracias|no me interesa|no puedo)\b/;
 const question = /^(?:am|is|are|was|were|do|does|did|can|could|will|would|shall|should|may|might|have|has|had|who|what|why|how|when|where|which|whose|whom)\b/;
 
+const bareNo = /^(?:no+|nope|nah)(?:[ ,.!-]+not (?:now|right now|today|yet))?[ .!]*$/;
+const signOff = /^(?:(?:sent (?:from|via)|get outlook for) .*|(?:(?:many |kind |best |warm )?(?:thanks|thank you|regards|wishes)|best|cheers|sincerely)[ ,.!]*)$/;
+const signedName = /^\p{Lu}[\p{L}.'’-]*(?: \p{Lu}[\p{L}.'’-]*){0,2}$/u;
+const answerWord = /^(?:yes|yeah|maybe|perhaps|wait|later|actually|sorry|interested|sure|ok|okay|but|not|soon|tomorrow|\p{L}+day)\b/u;
+
 function declines(text: string): boolean {
-  if (/^(?:no+|nope|nah)(?:[ ,.!-]+not (?:now|right now|today|yet))?[ .!]*$/.test(text)) return true;
+  if (bareNo.test(text)) return true;
   if (/\bbut\b[^.!?]{0,80}\byes\b/.test(text)) return false;
   return text.replace(/\bno, (?=thank)/g, "no ").split(/(?<=[.!?]) /).some(sentence => {
     if (!sentence.includes("?")) return refusal.test(sentence);
@@ -197,32 +249,40 @@ const positive = [
   /^[👍👌✅🙌💯🔥🥳🎉🤙✔😍🤩🙋❤♥]+[.!]*$/u,
 ];
 
+const greeting = /^(?:hi|hello|hey|dear|good (?:morning|afternoon|evening))(?: [\p{L}.'-]+){0,3}[ ,.!]*$/u;
+
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 export function replySignals(input: ReplyInput) {
   const headers = new Map(Object.entries(input.headers ?? {}).map(([key, value]) => [normalize(key), normalize(value)]));
   const mail = /^(?:email|work_email|gmail_local|gmail|mail|outlook)$/i.test(input.channel.trim());
   const daemon = /\b(?:mailer-daemon|postmaster|mail delivery subsystem)\b/i.test(input.from ?? "");
-  const subject = authoredText(normalize(input.subject ?? ""));
+  const subject = addedSubject(authoredText(normalize(input.subject ?? "")), input.sentSubject ?? "");
   const raw = normalize(input.text);
   const body = mail ? stripHistory(raw) : raw;
   const text = authoredText(body);
-  const minor = disclosesMinor(subject) || disclosesMinor(text);
+  const lines = body.split("\n").map(authoredText).filter(line => line && !line.startsWith(">"));
+  const opening = lines.slice(greeting.test(lines[0] ?? "") ? 1 : 0);
+  const names = new Set(input.text.split("\n").filter(line => signedName.test(line.trim())).map(normalize));
+  const signedNo = bareNo.test(opening[0] ?? "") &&
+    opening.slice(1).every(line => signOff.test(line) || (names.has(line) && !answerWord.test(line)));
+  const minor = disclosesMinor(subject) || disclosesMinor(text, lines);
   function primary(): ReplyKind {
     if (mail || daemon) {
-      const result = delivery(subject + "\n" + (daemon ? raw : body), daemon, headers);
+      const result = delivery(subject + "\n\n" + (daemon ? raw : body), daemon, headers);
       if (result) return result;
       if (headers.get("feedback-type") === "abuse" || /\bfeedback-report\b/.test(headers.get("content-type") ?? "")) return "report";
     }
     if (automaticReply(subject, text, headers)) return "away";
     if (isReport(text) || isReport(subject)) return "report";
-    if (requestsStop(text) || requestsStop(subject) || /^(?:stop|stop ?all)[.!]*\n/.test(body)) return "stop";
+    if (requestsStop(text) || requestsStop(subject) ||
+      opening[0]?.split(clauses).some(part => commandsStop(clauseOf(part)))) return "stop";
     const linkedin = input.channel.trim().toLowerCase() === "linkedin";
     const own = linkedin ? authoredText(stripHistory(raw)).replace(
       /"[^"]*"|(?<!\p{L})'[^'\n]*'(?=\W|$)/gu, (quote:string, index:number, source:string) =>
         /\bi (?:already )?(?:said|wrote|replied)[,:]? $/u.test(source.slice(0,index)) ? quote.slice(1,-1) : " ").trim() : text;
     if (linkedin && declinesInvitation(own)) return "decline";
     if (isAway(subject, text)) return "away";
-    if (declines(own)) return "decline";
+    if (declines(own) || signedNo) return "decline";
     if (objections.some(pattern => pattern.test(text))) return "objection";
     if (/\b(?:maybe|not sure|unsure|perhaps|depends|if|probably|idk|tal vez|quizas|not yet|don'?t|do not|can'?t|actually no|claro que no)\b/.test(text)) return "neutral";
     if (/\b(?:not (?:happy|ready|open|going) to|(?:yeah|yes|ok|sure)[ ,.!]+no)\b/.test(text)) return "neutral";
