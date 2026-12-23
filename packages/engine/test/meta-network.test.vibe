@@ -4,14 +4,14 @@
 // spec/engine/index.md, "Story: Plan a launch"
 module t {
   import { execFile } from "node:child_process";
-  import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+  import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { chromium } from "playwright";
   import { afterEach, describe, expect, it } from "vitest";
-  import { vibelangRegister } from "./cli-paths.vibe";
+  import { shellWords, vibelangRegister } from "./cli-paths.vibe";
   import { isSuppressed } from "../src/contacts.vibe";
   import { cuaHandoffCommand } from "../src/cua-handoff.vibe";
   import { cuaRunnerCommand } from "../src/cua-runner.vibe";
@@ -51,9 +51,9 @@ module t {
       return JSON.parse(readFileSync(briefPath, "utf8"));
     }
 
-    function setupWorkspace(db = ":memory:") {
-      const w = new Workspace(db, true);
-      w.startClock(NOW);
+    function setupWorkspace(db = ":memory:", simulated = true) {
+      const w = new Workspace(db, simulated);
+      if (simulated) w.startClock(NOW);
       w.create(loadLaunchBrief());
       for (const channel of ["x", "instagram", "tiktok", "linkedin", "reddit", "events", "discord", "telegram"]) {
         w.run(PRODUCT, "account", {
@@ -240,6 +240,26 @@ module t {
         }
       });
 
+      // spec/engine/index.md, "Story: Review an action before release"
+      it("prints the plan command of an approved reply for the live ledger that holds it", () => {
+        const db = join(realpathSync(tempDir()), "live.sqlite");
+        const w = setupWorkspace(db, false);
+        try {
+          const ingested = metaNetworkCommand(w, PRODUCT, { op: "triage-ingest", items: [{
+            externalId: "x-mention-live", platform: "x", sourceType: "api", eventKind: "mention", authorRef: "@curious_nyc",
+            text: "Sounds awesome! Where do I join in NYC?", threadUrl: "https://x.com/curious_nyc/status/1900000000000000101",
+            city: "nyc", door: "ntwrk", campaignId: "the-network-v1-ntwrk-nyc-sf", observedAt: w.now(),
+          }] });
+          if (ingested.op !== "triage-ingest") throw new Error("Expected triage-ingest");
+          const approved = metaNetworkCommand(w, PRODUCT, { op: "triage-approve", triageId: ingested.items[0].id,
+            draftFingerprint: ingested.items[0].draftFingerprint!, reviewer: REVIEWER, createAction: true, accountId: "acc-x" });
+          if (approved.op !== "triage-approve") throw new Error("Expected triage-approve");
+          expect(shellWords(approved.cuaRunnerHint ?? "").slice(0, -1)).toEqual(["-s", "gtm", "--live", "--db", db, "cua-runner", PRODUCT]);
+        } finally {
+          w.close();
+        }
+      });
+
       // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
       // spec/engine/index.md, "Story: Review an action before release"
       it("triages inbound mentions/DMs/replies into a human approval queue with STOP, minor, banned, and privacy fences", () => {
@@ -414,6 +434,8 @@ module t {
           expect(approved.item.status).toBe("approved");
           expect(approved.actionId).toBeDefined();
           expect(approved.actionFingerprint).toBeDefined();
+          const planInput = JSON.stringify({ op: "plan", actionId: approved.actionId, fingerprint: approved.actionFingerprint, dryRun: true });
+          expect(shellWords(approved.cuaRunnerHint ?? "")).toEqual(["-s", "gtm", "cua-runner", PRODUCT, planInput]);
 
           const plan = cuaRunnerCommand(w, PRODUCT, {
             op: "plan",

@@ -2,10 +2,11 @@
 // spec/engine/index.md, "Story: Publish social posts"
 // spec/engine/index.md, "Story: Freeze and isolate products"
 module t {
-  import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+  import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { expect, it } from "vitest";
+  import { shellWords } from "./cli-paths.vibe";
   import { registerAsset } from "../src/assets.vibe";
   import { cuaHandoffCommand } from "../src/cua-handoff.vibe";
   import { Workspace } from "../src/engine.vibe";
@@ -20,10 +21,11 @@ module t {
     return buf;
   }
 
-  function setupWorkspace() {
-    const dir = mkdtempSync(join(tmpdir(), "autogtm-cua-"));
-    const w = new Workspace(join(dir, "sim.sqlite"), true);
-    w.startClock(1_760_000_000_000);
+  function setupWorkspace(simulated = true) {
+    const dir = mkdtempSync(join(realpathSync(tmpdir()), "autogtm-cua-"));
+    const db = join(dir, "owner's ledger.sqlite");
+    const w = new Workspace(db, simulated);
+    if (simulated) w.startClock(1_760_000_000_000);
     w.create({
       brief: {
         id: "cua-prod",
@@ -48,7 +50,7 @@ module t {
         suspended: false,
       });
     }
-    return { dir, w };
+    return { dir, db, w };
   }
 
   // spec/engine/index.md, "Story: Review an action before release"
@@ -147,6 +149,30 @@ module t {
       expect(recorded.action.receipt).toBe("https://x.com/nubs/status/1900000000000000001");
       expect(recorded.action.confirmation).toBe("operator");
       expect(w.tables("cua-prod").creative.get("clip-1").stage).toBe("VideoPublished");
+    } finally {
+      w.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // spec/engine/index.md, "Story: Review an action before release"
+  // spec/engine/index.md, "Story: Publish social posts"
+  it.each([[true, []], [false, ["--live"]]])("prints a record command for the ledger that holds the action (simulated %s)", (simulated, mode) => {
+    const { dir, db, w } = setupWorkspace(simulated);
+    try {
+      const { fingerprint: approved } = w.run("cua-prod", "draft", {
+        id: "x-owner", accountId: "acc-x", channel: "x", kind: "post", target: "public", body: "The founders' build log is open.",
+        source: "operator-brief", campaign: "launch-week", review: "Approved by Nubs", rights: "Original copy",
+      }) as { fingerprint: string };
+      w.run("cua-prod", "approve", { id: "x-owner", fingerprint: approved, reviewer: "nubs" });
+      const packet = cuaHandoffCommand(w, "cua-prod", { id: "x-owner", fingerprint: approved });
+      if (packet.op !== "prepare") throw new Error("Expected prepare packet");
+      expect(packet.reserved).toBe(true);
+      const words = shellWords(packet.recordCommandHint);
+      expect(words.slice(0, -1)).toEqual(["-s", "gtm", ...mode, "--db", db, "cua-handoff", "cua-prod"]);
+      expect(JSON.parse(words.at(-1) ?? "")).toEqual({
+        op: "record", id: "x-owner", fingerprint: approved, postUrl: "<LIVE_POST_URL>", reviewer: "<OPERATOR_NAME>",
+      });
     } finally {
       w.close();
       rmSync(dir, { recursive: true, force: true });

@@ -1,7 +1,7 @@
 module t {
   import { createHash } from "node:crypto";
   import { once } from "node:events";
-  import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+  import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
   import { createServer } from "node:http";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
@@ -482,7 +482,8 @@ module t {
       const { html } = view("work");
       const commands = (markup: string) => [...markup.matchAll(/<code[^>]*>(pnpm[^{]*)/gu)].map(([, command]) => command);
       expect(new Set(commands(html))).toEqual(new Set(["pnpm -s gtm apply " + product + " &#39;"]));
-      const actual = new Workspace(join(dir, "live.sqlite"), false);
+      const file = join(realpathSync(dir), "owner's@studio.example.sqlite");
+      const actual = new Workspace(file, false);
       onTestFinished(() => actual.close());
       actual.create({ brief: { id: product, name: "Studio", url: pilotSource, description: "Private launch", audience: "Venues",
         markets: ["North"], goals: ["Pilot"], channels: ["email"] } });
@@ -491,7 +492,7 @@ module t {
       openingEvent(actual, product, "owner", { type: "claim" });
       openingEvent(actual, product, "owner", { type: "reserveForOwner", needsOwnerNow: true, noForm: false });
       const live = readFileSync(dashboard(actual, product, join(dir, "live.html")).output, "utf8");
-      expect(commands(live)).toEqual(["pnpm -s gtm --live apply " + product + " &#39;"]);
+      expect(commands(live)).toEqual(["pnpm -s gtm --live --db &#39;" + file.replace("'", "&#39;\\&#39;&#39;") + "&#39; apply " + product + " &#39;"]);
       for (const markup of [html, prototypeHtml]) {
         expect(markup).toContain(`id="applications" aria-labelledby="applications-title" data-story='spec/engine/applications.md, "Story: Submit only when everything allows it"' data-quint="reachOf"`);
         expect(markup).toContain(`id="gigs" aria-labelledby="gigs-title" data-story='spec/engine/gigs.md, "Story: Count money received"' data-quint="revenueCents"`);

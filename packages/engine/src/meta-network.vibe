@@ -18,6 +18,7 @@ module impl {
   import { GTM_K_ANONYMITY_FLOOR } from "./network-bridge-crypto.vibe";
   import { brandOf } from "./policy.vibe";
   import { looksPrivate } from "./privacy.vibe";
+  import { gtmCommand } from "./project.vibe";
   import { amount, id, label, text, type Tables } from "./records.vibe";
   import { publicUrl } from "./research.vibe";
 
@@ -710,7 +711,7 @@ module impl {
         ...(actionId && actionFingerprint ? {
           actionId,
           actionFingerprint,
-          cuaRunnerHint: "pnpm gtm cua-runner " + productId + " " + JSON.stringify({
+          cuaRunnerHint: gtmCommand(workspace, "cua-runner", productId, {
             op: "plan",
             actionId,
             fingerprint: actionFingerprint,

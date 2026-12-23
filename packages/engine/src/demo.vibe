@@ -33,7 +33,7 @@ module impl {
       const {stop,hold,review,descriptive} = experimentSummary(workspace,productId);
       const applications = applicationBoard(workspace, productId);
       const gigs = gigBoard(workspace, productId);
-      return { ...report, progress: pipeline(workspace, productId), operations: {
+      return { ...report, ledger: workspace.store.db.location(), progress: pipeline(workspace, productId), operations: {
         locked:work.locked, paused:work.paused, pending:work.total, safety:work.groups.safety ?? 0, receipts:work.groups.receipts ?? 0, publishing:work.groups.publishing ?? 0,
         stop,hold,review,descriptive,
       }, ...applications ? { applications } : {}, ...gigs ? { gigs } : {} };

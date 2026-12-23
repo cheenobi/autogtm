@@ -2,10 +2,11 @@
 // spec/engine/index.md, "Story: Publish social posts"
 // spec/engine/index.md, "Story: Freeze and isolate products"
 module t {
-  import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+  import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join, sep } from "node:path";
   import { afterEach, describe, expect, it } from "vitest";
+  import { shellWords } from "./cli-paths.vibe";
   import { registerAsset } from "../src/assets.vibe";
   import { cuaHandoffCommand } from "../src/cua-handoff.vibe";
   import {
@@ -42,10 +43,10 @@ module t {
     return buf;
   }
 
-  function setupWorkspace() {
+  function setupWorkspace(simulated = true) {
     const dir = tempDir();
-    const w = new Workspace(join(dir, "sim.sqlite"), true);
-    w.startClock(BASE_TIME);
+    const w = new Workspace(join(dir, "ledger.sqlite"), simulated);
+    if (simulated) w.startClock(BASE_TIME);
     w.create({
       brief: {
         id: PRODUCT,
@@ -323,6 +324,25 @@ module t {
         if (pfPlan.op !== "plan") throw new Error("Expected plan");
         expect(pfPlan.platform).toBe("partiful");
         expect(pfPlan.targetUrl).toBe("https://partiful.com/e/nycLaunchNight26");
+      } finally {
+        w.close();
+      }
+    });
+
+    // spec/engine/index.md, "Story: Review an action before release"
+    // spec/engine/index.md, "Story: Publish social posts"
+    it.each([[true, []], [false, ["--live"]]])("prints a settle command for the ledger that holds the action (simulated %s)", (simulated, mode) => {
+      const { dir, w } = setupWorkspace(simulated);
+      try {
+        const approved = approvePost(w, { id: "x-owner", channel: "x", body: "Open doors this weekend." });
+        const plan = cuaRunnerCommand(w, PRODUCT, {
+          op: "plan", actionId: "x-owner", fingerprint: approved, observedAccounts: ["network-x"], dryRun: false,
+        });
+        if (plan.op !== "plan") throw new Error("Expected plan");
+        expect(plan.reserved).toBe(true);
+        const words = shellWords(plan.settleCommandHint);
+        expect(words.slice(0, -1)).toEqual(["-s", "gtm", ...mode, "--db", join(realpathSync(dir), "ledger.sqlite"), "cua-runner", PRODUCT]);
+        expect(JSON.parse(words.at(-1) ?? "")).toMatchObject({ op: "outcome", actionId: "x-owner", fingerprint: approved, postUrl: "<LIVE_POST_URL>" });
       } finally {
         w.close();
       }
