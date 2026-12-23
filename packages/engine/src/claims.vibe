@@ -20,11 +20,14 @@ module impl {
     "calls?|sessions?|meetings?|availability|delivery|deliverables)";
   const termEnd = "(?=\\s*(?:[.,;:!?)–—]|$)|\\s+(?:of|per|from|each|every|start(?:s|ing)?|and|or|only|no|is|are|available|agreed|before|until|including|" +
     "within|for(?!\\s+(?:\\d|over\\b|more\\b)))(?!\\p{L}))";
+  const money = "(?:[$€£]\\s?\\d[\\d,.]*k?|\\d[\\d,.]*k?\\s?(?:usd|eur|gbp|€|£))";
+  const priced = "(?:(?:at\\s+)?" + money + "\\s+for\\s|" + few + term + "\\s+(?:of\\s+" + money + "|from\\sthe\\sstart" + termEnd + ")|" +
+    "(?:\\p{L}+ly\\s+(?:package|retainer|plan)s?|package|retainer)\\s+for\\s)";
   const adverb = "(?:(?:\\p{L}+ly|also|already|just|even|then|myself|ourselves)\\s){0,2}";
   const doer = "(?<=(?<!\\p{L}|(?:once|until)\\s)(?:i|we|he|she|they|who|team|studio)(?:'(?:ve|d)|\\s(?:have|has|had))?\\s" + adverb + ")" +
     "(?<!\\s(?:have|has)\\s(?=\\p{L}+[\\s-]+" + few + "(?:" + price + "|" + term + ")" + termEnd + "))";
   const described = "(?<!(?<!\\p{L})(?:an?|the|your|our|my|their|its|no|any|every|each|(?:is|are|was|were)(?:n't)?|be|being|been|gets?|stays?|remains?|comes?|" +
-    "you(?:'ve|\\shave)?|(?:once|until)\\s(?:i|we)\\shave|your\\s\\p{L}+(?:\\shas)?)[\\s-]" + adverb + ")";
+    "you(?:'ve|\\shave)?|(?:once|until)\\s(?:i|we)(?:'ve|\\shave)|your\\s\\p{L}+(?:\\shas)?)[\\s-]" + adverb + ")";
   const amount = "\\d[\\d,.]*(?![\\d,.]|[-–%]|\\s?(?:%|usd|eur|gbp|€|£)|\\s+(?:" + time + "|times|rounds?|revisions?)(?!\\p{L}))";
   const object = "(?=\\s+(?:and\\s+\\p{L}+\\s+)?(?:the(?!\\s+(?:same|next|first|following|right|way|day|moment)(?!\\p{L}))\\s|" +
     "an?(?!\\s+(?:" + time + "|second|bit|little|few)(?!\\p{L}))\\s|(?:our|their|his|her|my|several|many|multiple|dozens|hundreds|(?:two|three|four|five|" +
@@ -61,8 +64,9 @@ module impl {
   const stated = [
     doer + "(?:" + states + "|shot(?!\\s+lists?(?!\\p{L})))", described + states + object, "(?:drew|redrew|rewrote)", opening + trades + bare,
     opening + looks + "(?=\\s+(?!in\\s|on\\s|for\\s|across\\s)[^.,;:!?]*\\s(?:for|across)\\s+" + amount + ")",
-    opening + "fixed(?!\\s+" + few + price + "(?![\\p{L}\\p{N}]|\\s+(?:" + defect + "|limit\\p{L}*)))(?:(?=\\s[^.,;:!?]*\\s(?:(?:in|on|for|across)\\s+" +
-      amount + "|from\\sthe\\s|(?:in|on)\\s\\p{L}+'s\\s))|(?!\\s+" + few + term + "(?!\\s+" + defect + "))(?=:?\\s+(?:[^\\s.,;:!?]+\\s+){0,4}" + defect + "))",
+    opening + "fixed(?!\\s+" + few + price + "(?![\\p{L}\\p{N}]|\\s+(?:" + defect + "|limit\\p{L}*)))(?:(?!\\s+" + priced + ")" +
+      "(?=\\s[^.,;:!?]*\\s(?:(?:in|on|for|across)\\s+" + amount + "|from\\sthe\\s|(?:in|on)\\s\\p{L}+'s\\s))|" +
+      "(?!\\s+" + few + term + "(?!\\s+" + defect + "))(?=:?\\s+(?:[^\\s.,;:!?]+\\s+){0,4}" + defect + "))",
     passive + "(?:" + states + "|reviewed)", "(?<=^(?:the\\s)?" + defect + "\\s(?:is|are)(?:n't)?\\s" + adverb + ")(?:fixed|resolved|solved)",
     "released(?=\\s+on\\s+\\d[\\d,]*\\+?\\s+(?:site|store|shop|app|page|platform)s(?!\\p{L}))", review,
     "(?<!(?<!\\p{L})(?:an?|one|two|three|each|every|per|single|first|final|hero|product|group|wide|screen|up|the|your)\\s)shot" + object,
@@ -136,12 +140,14 @@ module impl {
     const own = product ? new RegExp("(?<![\\p{L}\\p{N}])" + escape(product) + "(?![\\p{L}\\p{N}])", "gu") : undefined;
     const includes = st.services.list().flatMap(row => Object.values(row.packages).flatMap(pack => pack?.includes ?? []))
       .sort((a, b) => b.length - a.length);
+    const at = product ? new RegExp("(?<=(?<![\\p{L}\\p{N}])(?:[Aa]t|[Ff]rom|[Ww]ith)\\s+(?:the\\s+)?)" + escape(product) +
+      "(?![\\p{L}\\p{N}]|\\s+\\d)", "gu") : undefined;
     const catalog = includes.length ? new RegExp("(?<=[:,(]\\s*)(?:" + includes.map(escape).join("|") + ")(?=\\s*(?:[,)]|$))", "gu") : undefined;
     const titles = st.evidence.list().map(row => row.title).filter(title => title.toLowerCase() !== product.toLowerCase());
     const names = titles.length ? new RegExp("(?<![\\p{L}\\p{N}])(?:" + titles.map(escape).join("|") + ")(?![\\p{L}\\p{N}])", "iu") : undefined;
     const library = st.claims.list().flatMap(row => [squash(row.text), squash(stripContact(row.text))]);
     const ownPast = pastWord.test(product);
-    return { own, ownPast, catalog, names, library };
+    return { own, ownPast, at, catalog, names, library };
   }
   export type ClaimContext = ReturnType<typeof claimContext>;
 
@@ -149,7 +155,8 @@ module impl {
   export function needsClaim(unit: string, ctx: ClaimContext, asked = false) {
     const plain = normalize(unit.replace(quoted, " "));
     const more = !!ctx.own && /[\p{L}\p{N}]/u.test(plain.replace(ctx.own, " "));
-    const named = ctx.own && !(ctx.ownPast && more) ? plain.replace(ctx.own, "the studio") : plain;
+    const own = ctx.ownPast && more ? ctx.at : ctx.own;
+    const named = own ? plain.replace(own, "the studio") : plain;
     const work = ctx.catalog ? named.replace(ctx.catalog, " ") : named;
     const opener = offer.exec(work)?.[0].length;
     const open = asked && asks.test(work) && !tells.test(work);

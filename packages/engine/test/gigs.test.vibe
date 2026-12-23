@@ -105,6 +105,9 @@ module t {
     "Would you like a studio who installed the shop?", "Reviewed the video pipeline of a hospital.", "Issues are resolved within 24 hours.",
     "Jane restored 200 photos.", "Our designers customized the storefront for a bank.", "Resolved outages for two banks.", "Fixed bugs in 12 apps.",
     "I can do it fast; fixed 300 bugs last year.", "We've drawn mascots for sports teams.", "The store was upgraded in a week.", "Reviewed code for a bank.",
+    "Fixed $40,000 in invoices for 12 clients.", "Fixed $400 for 40 clients with checkout bugs.", "Fixed payment for 40 shops.", "Fixed npm package for 40 teams.",
+    "Fixed plans for 40 homes.", "Fixed calls from the start screen.", "Fixed weekly package errors for 40 shops.", "I've fixed the bug.",
+    "Once I joined, we've fixed the checkout.",
   ];
   const offers = [
     "Branding, marketing copy and video editing.", "I will be designing the logo first.",
@@ -151,6 +154,9 @@ module t {
     "Fixed monthly subscription.", "Fixed header and sticky footer.", "Fixed-layout EPUB formatting.", "Final files released after payment.",
     "The source code is released to you after final payment.", "I've reviewed the script and it is about 1,200 words.", "I've reviewed the article.",
     "I have reviewed the PDF.", "I've reviewed the repo.", "I've reviewed the API documentation.", "Has your developer installed the theme?",
+    "Fixed $400 for 5 pages.", "Fixed at $400 for 5 pages.", "Fixed 400 USD for 5 pages.", "Fixed payment of $900 in 3 milestones.",
+    "Fixed terms from the start.", "Fixed monthly package for 8 posts.", "Once I have fixed the bug, I'll send the files.",
+    "Once I've fixed the bug, I'll send the files.", "I'll keep you posted until I've fixed the bug.", "Once we’ve reviewed 3 drafts, we'll pick one.",
   ];
 
   // spec/engine/gigs.md, "Story: Find a gig once and score it"
@@ -422,6 +428,12 @@ module t {
     expect(named("I will deliver the Built Right Studio brand kit.\nBuilt Right Studio")).toEqual([]);
     expect(named("Built Right Studio shipped 40 apps.\nI will bring what Built Right Studio has shipped.")).toEqual([
       "Built Right Studio shipped 40 apps.", "I will bring what Built Right Studio has shipped."]);
+    for (const name of ["Big Shot Media", "Hand Drawn Studio", "Built Right Studio", "Reviewed"]) {
+      const { run } = harness(undefined, name);
+      const past = ["Jane from " + name + " shipped 40 apps.", "I will bring the playbook from " + name + " for Airbnb.", "Jane from " + name + " 40 apps last year."];
+      const own = ["Hi, this is Jane from " + name + ".", "At " + name + ", every project starts with a call.", "Why work with the " + name + " team?"];
+      expect(run({ op: "check", text: [...own, ...past].join("\n") }).unsupported.map(u => u.sentence)).toEqual(past);
+    }
     const air = harness(undefined, "Air").run;
     expect(air({ op: "check", text: "I will set it up with Air in a day.\nI will bring the playbook from Airbnb." }).unsupported)
       .toEqual([{ field: "text", sentence: "I will bring the playbook from Airbnb." }]);
