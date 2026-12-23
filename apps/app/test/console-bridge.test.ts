@@ -1,31 +1,15 @@
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { get } from "node:http";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
-import { defaultEngineMainPath, resolveConsoleDbPath, sharedNodeCompileCacheDir, startConsoleBridgeServer, type ConsoleHttpServer } from "../server/console-bridge.ts";
-import { createHttpConsoleClient } from "../src/console/client.ts";
+import { resolveConsoleDbPath, sharedNodeCompileCacheDir, startConsoleBridgeServer, type ConsoleHttpServer } from "../server/console-bridge.ts";
+import { createApi } from "../src/console/api.ts";
 import { type ConsoleBootstrap, type ConsoleMutationResponse, type ProductDetail } from "../src/console/types.ts";
-
-function seedLedger(dbPath: string, cacheDir: string, script: string, ...args: string[]): void {
-  const registerUrl = pathToFileURL(createRequire(import.meta.url).resolve("vibelang/register")).href;
-  const engineUrl = pathToFileURL(join(dirname(defaultEngineMainPath()), "engine.vibe")).href;
-  const source = `
-    const engine = ${JSON.stringify(engineUrl)};
-    const { Workspace } = await import(engine);
-    ${script}
-  `;
-  execFileSync(process.execPath, ["--import", registerUrl, "--input-type=module", "-e", source, dbPath, ...args], {
-    encoding: "utf8",
-    maxBuffer: 16 * 1024 * 1024,
-    env: { ...process.env, NODE_COMPILE_CACHE: cacheDir },
-  });
-}
+import type { PipelineChange } from "../src/console/view.ts";
+import { seedLedger } from "./support/ledger.ts";
 
 function seedFixtureLedger(dbPath: string, videoFile: string, cacheDir: string): void {
   seedLedger(dbPath, cacheDir, `
@@ -372,7 +356,7 @@ describe("Local ledger API bridge", () => {
   });
 
   // spec/engine/index.md, "Story: Freeze and isolate products"
-  it("keeps supervised reviews available on a live ledger while refusing rehearsal data and writes", async () => {
+  it("runs the same console on a live ledger and refuses one whose mode is damaged", async () => {
     vi.stubEnv("AUTOGTM_OPERATOR_KEY_FILE", undefined);
     onTestFinished(() => { vi.unstubAllEnvs(); });
     const livePath = join(tempDir, "supervised.sqlite");
@@ -384,30 +368,24 @@ describe("Local ledger API bridge", () => {
           goals: ["Review results"], channels: ["email"] } });
       } finally { workspace.close(); }
     `);
-    const local = await startConsoleBridgeServer({ dbPath: livePath, port: 0,
-      domainChecker: () => Promise.reject(new Error("Unexpected DNS request")) });
+    const local = await startConsoleBridgeServer({ dbPath: livePath, port: 0, audit: {
+      reachable: () => Promise.reject(new Error("Unexpected DNS request")), check: () => Promise.reject(new Error("Unexpected DNS request")),
+    } });
     onTestFinished(() => local.close());
-    const api = local.origin + "/api/console/";
-    const product = "products/alpha-phone";
-    const detail = await local.bridge.getProductDetail("alpha-phone");
-    expect(detail.mode.simulated).toBe(false);
-    expect(detail.gojiberry).toBeUndefined();
-    expect((await fetch(api + product + "/prospecting")).status).toBe(200);
-    for (const route of ["accounts?projectId=alpha-phone", "domains?refresh=1", "meetings", "playbooks",
-      "gojiberry/export", product + "/gojiberry", product + "/gojiberry/cua/sample/screenshot"]) {
-      expect((await fetch(api + route)).status).toBe(404);
-    }
-    for (const route of ["accounts", "domains/check", "gojiberry/import", product + "/gojiberry/approval/content_item/sample/approve"]) {
-      const result = await fetch(api + route, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
-      });
-      expect(result.status).toBe(404);
-    }
+    const api = createApi(local.origin);
+    expect((await local.bridge.getProductDetail("alpha-phone")).mode.simulated).toBe(false);
+    expect(await api.list()).toMatchObject({ simulated: false, projects: [{ id: "alpha-phone", error: null }] });
+    expect(await api.view("alpha-phone")).toMatchObject({ simulated: false, segments: [] });
+    expect(await api.accounts("alpha-phone")).toEqual({ accounts: [] });
+    expect((await api.domains("alpha-phone")).domains).toEqual([
+      { domain: "pilot.example", checkable: false, note: "A made-up name for practice.", report: null },
+    ]);
+    await expect(api.checkDomain("alpha-phone", "pilot.example")).rejects.toThrow("only this project's own");
     const db = new DatabaseSync(livePath);
     try {
       for (const patch of ["UPDATE documents SET data='{}'", "DELETE FROM documents"]) {
         db.exec(patch + " WHERE scope='workspace' AND collection='mode' AND key='clock'");
-        expect((await fetch(api + "playbooks")).status).toBe(409);
+        expect((await fetch(local.origin + "/api/pipeline")).status).toBe(409);
       }
     } finally { db.close(); }
   }, 90_000);
@@ -415,79 +393,73 @@ describe("Local ledger API bridge", () => {
   // spec/engine/index.md, "Story: Run a local prospecting pipeline"
   it("saves a reviewed segment in one product, refuses stale decisions and keeps other projects independent", async () => {
     if (!server) throw new Error("Server failed to start");
-    const client = createHttpConsoleClient(server.origin);
-    if (!client.loadProspecting || !client.updateProspecting || !client.loadProspectSocial || !client.updateProspectSocial) {
-      throw new Error("Missing prospecting client");
-    }
-    const product = "pilot-alpha";
-    const prior = await client.loadProspecting(product);
+    const api = createApi(server.origin);
+    await api.name("qa-reviewer");
+    const product = "pilot-alpha", id = "video-testers";
+    const change = async (project: string, revision: string, input: PipelineChange) => {
+      const saved = await api.change(project, revision, input);
+      if (!saved) throw new Error("The saved project was not returned");
+      return saved;
+    };
+    const prior = await api.view(product);
     expect(prior).toMatchObject({
       productId: product, simulated: true, observer: false,
       inbox: { review: 0, unanswered: 0, uncertain: 0, threads: [], receipts: [] },
       nativeMail: { clear: true, uncertain: 0, uncredited: 0, gmail: [] },
     });
-    const id = "video-testers", reviewer = "qa-reviewer";
     const segment = {
-      op: "segment" as const, revision: prior.revision, reviewer, id, name: "Short video testers",
-      problem: "Confusing onboarding", roles: ["Producer"], pitch: "Test one cut before launch",
-      ask: "Review our sample", evidence: "Pilot interviews",
+      op: "segment" as const, id, name: "Short video testers", problem: "Confusing onboarding", roles: ["Producer"],
+      pitch: "Test one cut before launch", ask: "Review our sample", evidence: "Pilot interviews",
     };
-    const injection = await fetch(server.origin + "/api/console/products/" + product + "/prospecting", {
+    const injection = await fetch(server.origin + "/api/pipeline/" + product, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...segment, productId: "pilot-beta", intent: "send" }),
+      body: JSON.stringify({ ...segment, revision: prior.revision, productId: "pilot-beta", intent: "send" }),
     });
     expect(injection.status).toBe(400);
-    const proposal = await client.updateProspecting(product, segment);
+    const proposal = await change(product, prior.revision, segment);
     expect(proposal.segments).toContainEqual(expect.objectContaining({ id, status: "proposed", active: false }));
-    const focused = await client.updateProspecting(product, {
-      op: "decide", revision: proposal.revision, reviewer, id, status: "focused",
-    });
+    const focused = await change(product, proposal.revision, { op: "decide", id, status: "focused" });
     expect(focused.revision).not.toBe(proposal.revision);
-    await expect(client.updateProspecting(product, {
-      op: "decide", revision: proposal.revision, reviewer, id, status: "disabled",
-    })).rejects.toThrow();
-    const reopened = await client.loadProspecting(product);
-    expect(reopened.segments).toContainEqual(expect.objectContaining({ id, status: "focused", active: true }));
+    await expect(api.change(product, proposal.revision, { op: "decide", id, status: "disabled" })).rejects.toThrow();
+    const reopened = await api.view(product);
+    expect(reopened.segments).toContainEqual(expect.objectContaining({ id, status: "focused", active: true, }));
     expect(reopened.revision).toBe(focused.revision);
-    await expect(client.updateProspecting("pilot-beta", { ...segment, revision: reopened.revision })).rejects.toThrow();
-    const other = await client.loadProspecting("pilot-beta");
+    await expect(api.change("pilot-beta", reopened.revision, segment)).rejects.toThrow();
+    const other = await api.view("pilot-beta");
     expect(other.segments).toHaveLength(0);
     expect(other.revision).not.toBe(reopened.revision);
-    expect(await client.loadProspectSocial(product)).toMatchObject({ productId: product, simulated: true, items: [] });
+    expect(await api.social(product)).toEqual([]);
     const domain = "orbit.example", contactId = "producer";
-    const company = await client.updateProspecting(product, {
-      op: "company", revision: reopened.revision, reviewer, domain, name: "Orbit", segment: id,
-      status: "prospect", value: 70, urgency: 80, evidence: "Pilot event",
+    const company = await change(product, reopened.revision, {
+      op: "company", domain, name: "Orbit", segment: id, status: "prospect", value: 70, urgency: 80, evidence: "Pilot event",
     });
-    const people = await client.updateProspecting(product, {
-      op: "buyer", revision: company.revision, reviewer, domain, contactId, authority: "champion", evidence: "Pilot organizer",
-    });
+    expect(company.companies).toMatchObject([{ domain, stage: "Found", held: "Choose the buying role of a person already found here" }]);
+    const people = await change(product, company.revision, { op: "buyer", domain, contactId, authority: "champion", evidence: "Pilot organizer" });
     expect(people.buyers).toMatchObject([{ contactId, domain, authority: "champion", evidence: "Pilot organizer" }]);
     expect(people.wave).toContainEqual(expect.objectContaining({ contactId, domain, ready: false }));
-    const item = await client.updateProspectSocial(product, {
+    const item = await api.changeSocial(product, {
       op: "propose", contactId, accountId: "x-main", campaign: "video-launch", kind: "follow",
       reason: "Review their public production notes", observedAt: people.asOf,
     });
     expect(item).toMatchObject({ contactId, held: true, status: "proposed" });
-    const { key, digest, profile, target } = item;
-    await expect(client.updateProspectSocial(product, {
-      op: "review", key, digest, reviewer, profile, target, sourceCurrent: true,
-    })).rejects.toThrow();
-    const skipped = await client.updateProspectSocial(product, { op: "skip", key, digest, reviewer });
+    const { key, digest, profile, target } = item, reviewer = "qa-reviewer";
+    await expect(api.changeSocial(product, { op: "review", key, digest, reviewer, profile, target, sourceCurrent: true })).rejects.toThrow();
+    const skipped = await api.changeSocial(product, { op: "skip", key, digest, reviewer });
     expect(skipped.status).toBe("skipped");
-    expect((await client.loadProspectSocial(product)).items).toEqual([skipped]);
-    const refreshed = await client.loadProspecting(product);
+    expect(await api.social(product)).toEqual([skipped]);
+    const refreshed = await api.view(product);
     expect(refreshed.social).toMatchObject({ skipped: 1, reviewed: 0, recorded: 0 });
     const due = new Date(refreshed.asOf).toISOString().slice(0, 10);
-    const step = { op: "followup" as const, contactId, reviewer, owner: "sales", due, next: "Review their production schedule" };
-    const assigned = await client.updateProspecting(product, { ...step, revision: refreshed.revision, status: "open" });
+    const step = { op: "followup" as const, contactId, owner: "sales", due, next: "Review their production schedule" };
+    const assigned = await change(product, refreshed.revision, { ...step, status: "open" });
     expect(assigned.followups).toMatchObject([{ contactId, owner: step.owner, due, next: step.next, status: "open" }]);
+    expect(assigned.owners).toContain("sales");
     expect(assigned.next).toContain(due);
-    const closed = await client.updateProspecting(product, { ...step, revision: assigned.revision, status: "done" });
+    const closed = await change(product, assigned.revision, { ...step, status: "done" });
     expect(closed.followups).toMatchObject([{ contactId, status: "done" }]);
     expect(closed.next).not.toContain(due);
     expect(closed.inbox).toEqual(refreshed.inbox);
-    expect((await client.loadProspecting(product)).followups).toEqual(closed.followups);
+    expect((await api.view(product)).followups).toEqual(closed.followups);
   }, 90_000);
 
   // spec/engine/index.md, "Story: Run a local prospecting pipeline"
@@ -525,9 +497,7 @@ describe("Local ledger API bridge", () => {
     `);
     const local = await startConsoleBridgeServer({ dbPath: inboxDb, mediaDir, port: 0 });
     onTestFinished(() => local.close());
-    const client = createHttpConsoleClient(local.origin);
-    if (!client.loadProspecting) throw new Error("Missing prospecting client");
-    const view = await client.loadProspecting("mail-test");
+    const view = await createApi(local.origin).view("mail-test");
     expect(view.inbox).toMatchObject({
       review: 1, unanswered: 1, uncertain: 1,
       threads: [{ actionId: "answered", accountId: "mail", contactId: "answered", channel: "email",
@@ -545,30 +515,33 @@ describe("Local ledger API bridge", () => {
   it("limits the bridge to local review requests for a known product", async () => {
     if (!server) throw new Error("Server failed to start");
     const { origin } = server;
-    const base = origin + "/api/console/products/pilot-alpha/";
-    const post = async (path: string, op: string, headers: Record<string, string> = {}) => {
-      const response = await fetch(base + path, {
+    const console = origin + "/api/console/products/pilot-alpha/", pipeline = origin + "/api/pipeline/pilot-alpha";
+    const post = async (url: string, op: string, headers: Record<string, string> = {}) => {
+      const response = await fetch(url, {
         method: "POST", headers: { "Content-Type": "application/json", Origin: origin, ...headers },
         body: JSON.stringify({ op }),
       });
       return response.status;
     };
     const wrongHost = await new Promise((resolve, reject) => {
-      get(base + "prospecting", { headers: { Host: "localhost.example" } }, response => {
+      get(pipeline, { headers: { Host: "localhost.example" } }, response => {
         response.resume();
         resolve(response.statusCode);
       }).on("error", reject);
     });
     expect(wrongHost).toBe(403);
-    expect((await fetch(origin + "/api/console/products/unknown/prospecting")).status).toBe(404);
-    expect((await fetch(base + "prospecting", { headers: { Origin: "http://localhost:7" } })).status).toBe(403);
-    expect((await fetch(base + "prospecting?product=pilot-beta")).status).toBe(404);
-    expect((await fetch(base + "prospecting/send")).status).toBe(404);
-    expect(await post("prospecting/send", "send")).toBe(404);
-    expect(await post("prospecting", "deliver")).toBe(400);
-    expect(await post("prospecting", "segment", { Origin: "http://127.0.0.1:7" })).toBe(403);
-    expect(await post("prospecting", "segment", { "Content-Type": "application/jsonp" })).toBe(415);
-    expect(await post("prospecting", "x".repeat(70 * 1024))).toBe(413);
-    for (const op of ["rehearse", "record", "recover", "abandon"]) expect(await post("prospect-social", op)).toBe(400);
+    expect((await fetch(origin + "/api/pipeline/unknown")).status).toBe(404);
+    expect((await fetch(origin + "/api/pipelines")).status).toBe(404);
+    expect((await fetch(origin + "/api/pipeline/%E0%A4%A")).status).toBe(400);
+    expect((await fetch(pipeline, { headers: { Origin: "http://localhost:7" } })).status).toBe(403);
+    expect((await fetch(pipeline + "/send")).status).toBe(404);
+    expect(await post(pipeline + "/send", "send")).toBe(404);
+    expect(await post(console + "prospect-social/send", "send")).toBe(404);
+    expect(await post(pipeline, "deliver")).toBe(400);
+    expect(await post(pipeline, "segment", { Origin: "http://127.0.0.1:7" })).toBe(403);
+    expect(await post(pipeline, "segment", { "Content-Type": "application/jsonp" })).toBe(415);
+    expect(await post(pipeline, "x".repeat(3 * 1024 * 1024))).toBe(413);
+    expect(await post(console + "prospect-social", "x".repeat(70 * 1024))).toBe(413);
+    for (const op of ["rehearse", "record", "recover", "abandon"]) expect(await post(console + "prospect-social", op)).toBe(400);
   });
 });

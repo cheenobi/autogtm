@@ -4,16 +4,18 @@ import { createServer } from "vite";
 import { resolveConsoleDbPath } from "./console-bridge.ts";
 import { consolePlugin } from "./console-plugin.ts";
 import { readWorkspaceMeta } from "./ledger-reader.ts";
+import { operatorName, saveOperator } from "./operator.ts";
 
 const USAGE = [
-  "AutoGTM Local Operator Web Console (loopback 127.0.0.1 only, 0 external sends)",
+  "AutoGTM operator console, on this computer only. It never sends.",
   "",
-  "Usage: pnpm console [--db PATH] [--port PORT] [--media-dir PATH]",
+  "Usage: pnpm console [--db PATH] [--port PORT] [--media-dir PATH] [--operator NAME]",
   "",
   "Options:",
   "  --db PATH         SQLite ledger path (defaults to AUTOGTM_DB or ~/.autogtm/simulation.sqlite)",
   "  --port PORT       Loopback port on 127.0.0.1 (defaults to AUTOGTM_CONSOLE_PORT or 4173)",
   "  --media-dir PATH  Optional media directory for digest-verified MP4 playback",
+  "  --operator NAME   Your short name on every decision (defaults to AUTOGTM_OPERATOR or the name saved in Setup)",
   "  -h, --help        Show this message",
   "",
 ].join("\n");
@@ -34,6 +36,7 @@ async function run() {
       db: { type: "string" },
       port: { type: "string" },
       "media-dir": { type: "string" },
+      operator: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
     allowPositionals: false,
@@ -50,6 +53,10 @@ async function run() {
 
   process.env.AUTOGTM_CONSOLE = "1";
   process.env.AUTOGTM_DB = dbPath;
+  if (values.operator && !operatorName.test(values.operator)) {
+    throw new Error("Use 2 to 64 lowercase letters, numbers or hyphens for --operator, starting with a letter");
+  }
+  if (values.operator) saveOperator({ dbPath }, values.operator);
   if (values["media-dir"]) process.env.AUTOGTM_MEDIA_DIR = values["media-dir"];
 
   const configFile = fileURLToPath(new URL("../vite.config.ts", import.meta.url));
@@ -70,7 +77,7 @@ async function run() {
   await server.listen();
   const resolvedAddress = server.httpServer?.address();
   const actualPort = typeof resolvedAddress === "object" && resolvedAddress ? resolvedAddress.port : port;
-  const modeBanner = meta.mode.simulated ? "SIMULATION — 0 LIVE SENDS" : "LIVE LEDGER — APPROVALS ONLY";
+  const modeBanner = meta.mode.simulated ? "Practice ledger. Nothing is sent." : "Real ledger. Approvals only. Nothing is sent.";
 
   process.stdout.write(
     [
@@ -79,7 +86,7 @@ async function run() {
       `  Mode:     ${modeBanner}`,
       `  Ledger:   ${dbPath}`,
       `  Products: ${meta.productIds.length} (${meta.productIds.join(", ") || "none"})`,
-      `  Safety:   Loopback 127.0.0.1 only · Local approval/hold controls only · 0 external sends`,
+      "  Safety:   This computer only. A person does the last click on every site.",
       "",
     ].join("\n"),
   );
