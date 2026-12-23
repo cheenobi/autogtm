@@ -2,8 +2,9 @@
 // spec/engine/index.md, "Story: Review an action before release"
 module impl {
   import { Schema as S } from "effect";
-  import { accountRosterEntrySchema, listAccountRoster, seedAccountRoster } from "./account-roster.vibe";
-  import { companyWaveSchema, planCompanyWaves, recordWarmTouch, warmTouchSchema, type WarmTouchRecord } from "./company-waves.vibe";
+  import { active, enroll } from "./authority.vibe";
+  import { accountRosterEntrySchema, assertNoRosterSecrets, listAccountRoster, seedAccountRoster } from "./account-roster.vibe";
+  import { companyWaveSchema, planCompanyWaves, recordWarmTouch, warmFingerprint, warmTouchSchema } from "./company-waves.vibe";
   import { approve, settle } from "./dispatch.vibe";
   import type { Workspace } from "./engine.vibe";
   import { eventsBridgeCommand } from "./events-bridge.vibe";
@@ -11,7 +12,7 @@ module impl {
   import { ingestSignalsInTx, scanLumaSignals, signalInputSchema, signalRecordSchema } from "./gojiberry-signals.vibe";
   import { fingerprint, parse, requireThat, sha256Hex } from "./ledger.vibe";
   import { summarizePixelIntent } from "./pixel-intent.vibe";
-  import { amount, brief, id, label, limits, product as productRecord, text } from "./records.vibe";
+  import { amount, brief, collections, id, label, product as productRecord, text } from "./records.vibe";
   import { companyEnrichRequestSchema, enrichCompany, enrichedLeadSchema } from "./waterfall-enrich.vibe";
 
   const opt = S.optionalKey;
@@ -58,9 +59,13 @@ module impl {
   export type ContentQueueItem = typeof contentItemSchema.Type;
   export type WowTrackerRecord = typeof wowTrackerSchema.Type;
 
+  const simulationLimits = { turns: 50, sends: 0, perTask: 0, daily: 0, monthly: 0, armed: false } as const;
   const safeLimitsSchema = S.Struct({
-    ...limits.fields,
+    turns: amount,
     sends: S.Literal(0),
+    perTask: S.Literal(0),
+    daily: S.Literal(0),
+    monthly: S.Literal(0),
     armed: S.Literal(false),
   });
 
@@ -103,7 +108,7 @@ module impl {
   const seedV2Schema = S.Struct({ op: S.Literal("seed-v2") });
   const exportProjectsSchema = S.Struct({
     op: S.Literal("export"),
-    productIds: opt(S.Array(id).check(S.isMaxLength(20))),
+    productIds: opt(S.Array(id).check(S.isBetweenLength(1, 20))),
   });
   const importProjectsSchema = S.Struct({
     op: S.Literal("import"),
@@ -168,22 +173,6 @@ module impl {
 
   const approvalCommandSchema = S.Union([approvalListSchema, approvalApproveSchema, approvalSkipSchema]);
 
-  const forbiddenSecretKeys = new Set([
-    "cookie", "cookies", "token", "accessToken", "refreshToken", "apiKey", "secret", "password", "authorization", "credentials",
-  ]);
-
-  function assertNoSecretKeys(value: unknown): void {
-    if (!value || typeof value !== "object") return;
-    if (Array.isArray(value)) {
-      for (const item of value) assertNoSecretKeys(item);
-      return;
-    }
-    for (const [key, nested] of Object.entries(value)) {
-      requireThat(!forbiddenSecretKeys.has(key.toLowerCase()), `Refused secret/cookie field "${key}" in shared state`);
-      assertNoSecretKeys(nested);
-    }
-  }
-
   function contentCollection(workspace: Workspace, productId: string) {
     return workspace.store.collection(productId, "gojiberry-content", contentItemSchema);
   }
@@ -211,60 +200,16 @@ module impl {
     input: { id: string; persona: ContentPersona; channel: string; title: string; body: string; aiDisclosed: boolean; complianceChecked: boolean },
     at: number,
   ): ContentQueueItem {
-    const contentFingerprint = fingerprint({
-      productId,
-      id: input.id,
-      persona: input.persona,
-      channel: input.channel,
-      title: input.title,
-      body: input.body,
-      aiDisclosed: input.aiDisclosed,
-    });
+    const { id, persona, channel, title, body, aiDisclosed, complianceChecked } = input;
+    const draft = { productId, id, persona, channel, title, body, aiDisclosed, complianceChecked };
     return {
-      id: input.id,
-      productId,
-      persona: input.persona,
-      channel: input.channel,
-      title: input.title,
-      body: input.body,
-      aiDisclosed: input.aiDisclosed,
-      complianceChecked: input.complianceChecked,
+      ...draft,
       status: "pending_approval",
-      contentFingerprint,
+      contentFingerprint: fingerprint(draft),
       reviewer: null,
       reviewedAt: null,
       createdAt: at,
     };
-  }
-
-  function ensureProductAndAccounts(
-    workspace: Workspace,
-    briefInput: typeof brief.Type,
-    accounts: readonly { id: string; channel: string; sender: string; postalAddress?: string; linkFree: boolean }[],
-  ) {
-    const existing = workspace.store.collection("workspace", "product", productRecord).find(briefInput.id);
-    if (!existing) {
-      workspace.create({
-        brief: briefInput,
-        limits: { turns: 50, sends: 0, perTask: 0, daily: 0, monthly: 0, armed: false },
-      });
-    }
-    const tables = workspace.tables(briefInput.id);
-    for (const acc of accounts) {
-      if (!tables.accounts.find(acc.id)) {
-        workspace.run(briefInput.id, "account", {
-          id: acc.id,
-          channel: acc.channel,
-          sender: acc.sender,
-          dailyCap: 10,
-          warmupDay: 14,
-          risk: 0,
-          linkFree: acc.linkFree,
-          suspended: false,
-          ...(acc.postalAddress ? { postalAddress: acc.postalAddress } : {}),
-        });
-      }
-    }
   }
 
   const seedSignalSchema = S.Struct({
@@ -337,7 +282,6 @@ module impl {
 
   async function seedProjectFromFixture(workspace: Workspace, spec: SeedProjectSpec, now: number) {
     const productId = spec.brief.id;
-    ensureProductAndAccounts(workspace, spec.brief, spec.accounts);
 
     if (spec.irlEvents) {
       const existingEvents = workspace.store.collection(productId, "irl-event", S.Unknown).list();
@@ -412,6 +356,17 @@ module impl {
     requireThat(workspace.simulated, "seed-v2 is allowed only on a simulation ledger (never --live)");
     const now = workspace.now();
     const fixture = loadV2SeedFixture();
+    workspace.store.transaction(() => {
+      const { products, control } = collections(workspace.store, "workspace");
+      requireThat(!products.list().length && !control.find("lockdown")?.locked, "Use a fresh simulation ledger for seed-v2");
+      for (const spec of fixture.projects) {
+        workspace.create({ brief: spec.brief, limits: simulationLimits });
+        const tables = workspace.tables(spec.brief.id);
+        for (const account of spec.accounts) {
+          enroll(tables, spec.brief.id, { ...account, dailyCap: 10, warmupDay: 14, risk: 0, suspended: false }, now);
+        }
+      }
+    });
     for (const spec of fixture.projects) {
       await seedProjectFromFixture(workspace, spec, now);
     }
@@ -427,6 +382,7 @@ module impl {
   }
 
   export function listProjectsSummary(workspace: Workspace) {
+    requireThat(workspace.simulated, "Only list simulation projects");
     const allProducts = workspace.store.collection("workspace", "product", productRecord).list()
       .sort((a, b) => a.brief.id.localeCompare(b.brief.id));
     const projects = allProducts.map(prod => {
@@ -445,9 +401,9 @@ module impl {
         name: prod.brief.name,
         url: prod.brief.url,
         paused: prod.paused,
-        armed: false as const,
+        armed: prod.limits.armed,
         autoSend: false as const,
-        sends: 0 as const,
+        sends: prod.limits.sends,
         signalsCount: signals.filter(s => !s.excluded).length,
         hotSignalsCount: signals.filter(s => !s.excluded && s.tier === "hot").length,
         companiesCount: waves.length,
@@ -469,7 +425,7 @@ module impl {
     return {
       op: "list" as const,
       simulated: workspace.simulated,
-      armed: false as const,
+      armed: projects.some(project => project.armed),
       autoSend: false as const,
       sends: 0 as const,
       count: projects.length,
@@ -478,9 +434,17 @@ module impl {
   }
 
   export function exportSharedState(workspace: Workspace, productIds?: readonly string[]): SharedStateSnapshot {
-    const allProducts = workspace.store.collection("workspace", "product", productRecord).list()
-      .filter(prod => !productIds || productIds.length === 0 || productIds.includes(prod.brief.id))
+    requireThat(workspace.simulated, "Only export simulation projects");
+    const read = () => readSimulationState(workspace, productIds);
+    return workspace.store.db.isTransaction ? read() : workspace.store.snapshot(read);
+  }
+
+  function readSimulationState(workspace: Workspace, productIds?: readonly string[]): SharedStateSnapshot {
+    const products = workspace.store.collection("workspace", "product", productRecord).list();
+    const allProducts = products.filter(prod => !productIds || productIds.includes(prod.brief.id))
       .sort((a, b) => a.brief.id.localeCompare(b.brief.id));
+    requireThat(!productIds || productIds.length > 0 && allProducts.length === productIds.length,
+      "Select distinct, existing simulation projects");
 
     const exportedProjects = allProducts.map(prod => {
       const pid = prod.brief.id;
@@ -500,7 +464,7 @@ module impl {
       return {
         productId: pid,
         brief: prod.brief,
-        limits: { ...prod.limits, sends: 0 as const, armed: false as const },
+        limits: simulationLimits,
         signals,
         enrichments,
         waves,
@@ -519,7 +483,7 @@ module impl {
       };
     });
 
-    const suppressionRows = workspace.store.db.prepare(
+    const suppressionRows = products.length !== allProducts.length ? [] : workspace.store.db.prepare(
       "SELECT key FROM documents WHERE scope='workspace' AND collection='suppression' AND version=1 ORDER BY key",
     ).all() as Array<{ key?: unknown }>;
     const suppressionDigests = suppressionRows
@@ -537,110 +501,116 @@ module impl {
       projects: exportedProjects,
       suppressionDigests,
     };
+    assertNoRosterSecrets(base);
     const snapshotDigest = fingerprint(base);
     return { ...base, snapshotDigest };
   }
 
   export function importSharedState(workspace: Workspace, rawSnapshot: unknown) {
-    assertNoSecretKeys(rawSnapshot);
+    requireThat(workspace.simulated, "Only import into a simulation ledger");
+    assertNoRosterSecrets(rawSnapshot);
     const snapshot = parse(sharedStateExportSchema, rawSnapshot);
     const { snapshotDigest, ...withoutDigest } = snapshot;
-    requireThat(fingerprint(withoutDigest) === snapshotDigest, "Shared state snapshotDigest mismatch");
+    requireThat(snapshot.simulated && fingerprint(withoutDigest) === snapshotDigest,
+      "Shared state simulation mode or snapshotDigest mismatch");
 
-    let projectsCreated = 0;
-    let signalsImported = 0;
-    let enrichmentsImported = 0;
-    let wavesImported = 0;
-    let warmTouchesImported = 0;
-    let contentImported = 0;
-    let suppressionsImported = 0;
-    const now = workspace.now();
-
-    for (const proj of snapshot.projects) {
-      const existing = workspace.store.collection("workspace", "product", productRecord).find(proj.productId);
-      if (!existing) {
-        workspace.create({
-          brief: proj.brief,
-          limits: { ...proj.limits, sends: 0, armed: false },
-        });
-        projectsCreated += 1;
+    return workspace.store.transaction(() => {
+      const { products, control, suppressed } = collections(workspace.store, "workspace");
+      const result = {
+        op: "import" as const,
+        schemaVersion: snapshot.schemaVersion,
+        snapshotDigest,
+        armed: false as const,
+        autoSend: false as const,
+        sends: 0 as const,
+        projectsTotal: snapshot.projects.length,
+        projectsCreated: 0,
+        signalsImported: 0,
+        enrichmentsImported: 0,
+        wavesImported: 0,
+        warmTouchesImported: 0,
+        contentImported: 0,
+        suppressionsImported: 0,
+      };
+      requireThat(snapshot.projects.length && !control.find("lockdown")?.locked, "Expected projects and an unlocked simulation");
+      if (products.list().length) {
+        const current = exportSharedState(workspace, snapshot.projects.map(project => project.productId));
+        requireThat(fingerprint(current.projects) === fingerprint(snapshot.projects) &&
+          fingerprint(current.suppressionDigests) === fingerprint(snapshot.suppressionDigests),
+          "Cannot overwrite existing projects with a stale snapshot. Use a fresh simulation ledger");
+        return result;
       }
-      workspace.store.transaction(() => {
-        const sigCol = workspace.store.collection(proj.productId, "gojiberry-signal", signalRecordSchema);
+
+      const now = workspace.now();
+      for (const proj of snapshot.projects) {
+        const pid = proj.productId;
+        requireThat(proj.brief.id === pid && (!proj.wow || proj.wow.productId === pid) &&
+          [proj.signals, proj.enrichments, proj.waves, proj.warmTouches, proj.contentQueue]
+            .every(rows => rows.every(row => row.productId === pid)) &&
+          (proj.accountRoster ?? []).every(row => row.projectId === pid), "Snapshot project identity mismatch");
+        const { product } = workspace.create({ brief: proj.brief, limits: simulationLimits });
+        products.put(pid, { ...product, paused: true }, now, "imported paused simulation project");
+        result.projectsCreated += 1;
+        const sigCol = workspace.store.collection(pid, "gojiberry-signal", signalRecordSchema);
         for (const sig of proj.signals) {
+          requireThat(!sigCol.find(sig.id), "Duplicate signal");
           sigCol.put(sig.id, sig, now, "shared state signal import");
-          signalsImported += 1;
+          result.signalsImported += 1;
         }
-        const enrCol = workspace.store.collection(proj.productId, "gojiberry-enrichment", enrichedLeadSchema);
+        const enrCol = workspace.store.collection(pid, "gojiberry-enrichment", enrichedLeadSchema);
         for (const lead of proj.enrichments) {
+          requireThat(!enrCol.find(lead.id), "Duplicate enrichment");
           enrCol.put(lead.id, lead, now, "shared state enrichment import");
-          enrichmentsImported += 1;
+          result.enrichmentsImported += 1;
         }
-        const waveCol = workspace.store.collection(proj.productId, "gojiberry-company-wave", companyWaveSchema);
+        const waveCol = workspace.store.collection(pid, "gojiberry-company-wave", companyWaveSchema);
         for (const wave of proj.waves) {
+          requireThat(!waveCol.find(wave.companyDomain) && new Set(wave.slots.map(slot => slot.id)).size === wave.slots.length,
+            "Duplicate wave or slot");
           waveCol.put(wave.companyDomain, wave, now, "shared state wave import");
-          wavesImported += 1;
+          result.wavesImported += 1;
         }
-        const warmCol = workspace.store.collection(proj.productId, "gojiberry-warm-touch", warmTouchSchema);
+        const warmCol = workspace.store.collection(pid, "gojiberry-warm-touch", warmTouchSchema);
         for (const warm of proj.warmTouches) {
-          warmCol.put(warm.id, warm, now, "shared state warm touch import");
-          warmTouchesImported += 1;
+          requireThat(!warmCol.find(warm.id) && warmFingerprint(warm) === warm.contentFingerprint, "Invalid or duplicate warm touch");
+          const imported = warm.status === "approved" ? { ...warm, status: "staged" as const, reviewer: null } : warm;
+          warmCol.put(warm.id, imported, now, "shared state warm touch import");
+          result.warmTouchesImported += 1;
         }
-        const cCol = contentCollection(workspace, proj.productId);
+        const cCol = contentCollection(workspace, pid);
         for (const item of proj.contentQueue) {
-          cCol.put(item.id, item, now, "shared state content import");
-          contentImported += 1;
+          const pending = makeContentItem(pid, item, item.createdAt);
+          requireThat(!cCol.find(item.id) && pending.contentFingerprint === item.contentFingerprint, "Invalid or duplicate content");
+          cCol.put(item.id, item.status === "skipped" ? item : pending, now, "shared state content import");
+          result.contentImported += 1;
         }
-        if (proj.accountRoster && proj.accountRoster.length > 0) {
-          const rCol = workspace.store.collection(proj.productId, "gojiberry-account-roster", accountRosterEntrySchema);
-          for (const rosterItem of proj.accountRoster) {
-            rCol.put(rosterItem.id, rosterItem, now, "shared state account roster import");
-          }
+        const rCol = workspace.store.collection(pid, "gojiberry-account-roster", accountRosterEntrySchema);
+        for (const entry of proj.accountRoster ?? []) {
+          requireThat(!rCol.find(entry.id), "Duplicate roster entry");
+          rCol.put(entry.id, { ...entry, loginStatus: "needs_login" }, now, "shared state account roster import");
         }
-        if (proj.wow) {
-          wowCollection(workspace, proj.productId).put("tracker", proj.wow, now, "shared state wow import");
-        }
-      });
-    }
+        if (proj.wow) wowCollection(workspace, pid).put("tracker", proj.wow, now, "shared state wow import");
+      }
 
-    if (snapshot.suppressionDigests.length > 0) {
-      workspace.store.transaction(() => {
-        const supCol = workspace.store.collection("workspace", "suppression", S.Struct({ at: amount, reason: label, personalOnly: opt(S.Literal(true)) }));
-        for (const digest of snapshot.suppressionDigests) {
-          if (!supCol.find(digest)) {
-            supCol.put(digest, { at: now, reason: "shared-state-import" }, now, "shared state suppression import");
-            suppressionsImported += 1;
-          }
+      for (const digest of snapshot.suppressionDigests) {
+        if (!suppressed.find(digest)) {
+          suppressed.put(digest, { at: now, reason: "shared-state-import" }, now, "shared state suppression import");
+          result.suppressionsImported += 1;
         }
-      });
-    }
-
-    return {
-      op: "import" as const,
-      schemaVersion: snapshot.schemaVersion,
-      snapshotDigest,
-      armed: false as const,
-      autoSend: false as const,
-      sends: 0 as const,
-      projectsTotal: snapshot.projects.length,
-      projectsCreated,
-      signalsImported,
-      enrichmentsImported,
-      wavesImported,
-      warmTouchesImported,
-      contentImported,
-      suppressionsImported,
-    };
+      }
+      return result;
+    });
   }
 
   export async function projectsCommand(workspace: Workspace, value: unknown) {
+    requireThat(workspace.simulated, "Use a simulation ledger for rehearsal projects");
     const input = parse(projectsCommandSchema, value ?? { op: "list" });
     if (input.op === "seed-v2") return await seedV2Projects(workspace);
     if (input.op === "export") return exportSharedState(workspace, input.productIds);
     if (input.op === "import") return importSharedState(workspace, input.snapshot);
     if (input.op === "wow-update") {
       return workspace.store.transaction(() => {
-        workspace.tables(input.productId);
+        requireThat(active(workspace.tables(input.productId), input.productId), "Inactive simulation project");
         const now = workspace.now();
         const col = wowCollection(workspace, input.productId);
         const current = col.find("tracker") ?? {
@@ -678,18 +648,16 @@ module impl {
     if (input.op === "content-queue") {
       workspace.tables(input.productId);
       const col = contentCollection(workspace, input.productId);
-      if (input.add) {
+      const add = input.add;
+      if (add) {
+        assertNoRosterSecrets(add);
         const created = workspace.store.transaction(() => {
+          requireThat(active(workspace.tables(input.productId), input.productId), "Inactive simulation project");
           const now = workspace.now();
-          const itemId = input.add?.id ?? ("cnt-" + fingerprint([input.productId, input.add?.title, now]).slice(0, 12));
+          const itemId = add.id ?? ("cnt-" + fingerprint([input.productId, add, now]).slice(0, 12));
+          requireThat(!col.find(itemId), "Content ID already used");
           const record = makeContentItem(input.productId, {
-            id: itemId,
-            persona: input.add?.persona ?? "official",
-            channel: input.add?.channel ?? "x",
-            title: input.add?.title ?? "Draft",
-            body: input.add?.body ?? "Draft",
-            aiDisclosed: input.add?.aiDisclosed ?? false,
-            complianceChecked: input.add?.complianceChecked ?? true,
+            ...add, id: itemId, complianceChecked: add.complianceChecked ?? false,
           }, now);
           return col.put(record.id, record, now, "content item queued");
         });
@@ -715,126 +683,45 @@ module impl {
   }
 
   export function approvalQueueCommand(workspace: Workspace, productId: string, value: unknown) {
+    requireThat(workspace.simulated, "Use a simulation ledger for queue review");
     const input = parse(approvalCommandSchema, value ?? { op: "list" });
-    if (input.op === "approve") {
-      return workspace.store.transaction(() => {
-        const tables = workspace.tables(productId);
-        const now = workspace.now();
-        if (input.kind === "outreach_draft") {
-          const approved = approve(tables, { id: input.id, fingerprint: input.fingerprint, reviewer: input.reviewer }, now);
-          return {
-            op: "approve" as const,
-            productId,
-            kind: input.kind,
-            id: input.id,
-            status: "approved" as const,
-            fingerprint: approved.fingerprint,
-            reviewer: input.reviewer,
-            autoSend: false as const,
-            sends: 0 as const,
-          };
-        }
-        if (input.kind === "warm_touch") {
-          const warmCol = workspace.store.collection(productId, "gojiberry-warm-touch", warmTouchSchema);
-          const item = warmCol.get(input.id);
-          requireThat(item.contentFingerprint === input.fingerprint, "Warm touch fingerprint mismatch");
-          const updated: WarmTouchRecord = { ...item, status: "approved", reviewer: input.reviewer };
-          warmCol.put(item.id, updated, now, "warm touch approved");
-          return {
-            op: "approve" as const,
-            productId,
-            kind: input.kind,
-            id: item.id,
-            status: "approved" as const,
-            fingerprint: item.contentFingerprint,
-            reviewer: input.reviewer,
-            autoSend: false as const,
-            sends: 0 as const,
-          };
-        }
-        const contentCol = contentCollection(workspace, productId);
-        const content = contentCol.get(input.id);
-        requireThat(content.contentFingerprint === input.fingerprint, "Content item fingerprint mismatch");
-        const updated: ContentQueueItem = { ...content, status: "approved", reviewer: input.reviewer, reviewedAt: now };
-        contentCol.put(content.id, updated, now, "content item approved");
-        return {
-          op: "approve" as const,
-          productId,
-          kind: input.kind,
-          id: content.id,
-          status: "approved" as const,
-          fingerprint: content.contentFingerprint,
-          reviewer: input.reviewer,
-          autoSend: false as const,
-          sends: 0 as const,
-        };
-      });
-    }
-
-    if (input.op === "skip") {
-      return workspace.store.transaction(() => {
-        const tables = workspace.tables(productId);
-        const now = workspace.now();
-        const reason = input.reason ?? "Skipped by operator";
-        if (input.kind === "outreach_draft") {
-          const action = tables.actions.get(input.id);
-          requireThat(action.fingerprint === input.fingerprint, "Draft fingerprint mismatch");
-          settle(tables, { id: input.id, outcome: "cancelled", evidence: reason, reviewer: input.reviewer }, now);
-          return {
-            op: "skip" as const,
-            productId,
-            kind: input.kind,
-            id: input.id,
-            status: "skipped" as const,
-            fingerprint: input.fingerprint,
-            reviewer: input.reviewer,
-            autoSend: false as const,
-            sends: 0 as const,
-          };
-        }
-        if (input.kind === "warm_touch") {
-          const warmCol = workspace.store.collection(productId, "gojiberry-warm-touch", warmTouchSchema);
-          const item = warmCol.get(input.id);
-          requireThat(item.contentFingerprint === input.fingerprint, "Warm touch fingerprint mismatch");
-          warmCol.put(item.id, { ...item, status: "skipped", reviewer: input.reviewer }, now, "warm touch skipped");
-          const waveCol = workspace.store.collection(productId, "gojiberry-company-wave", companyWaveSchema);
-          const wave = waveCol.find(item.companyDomain);
-          if (wave) {
-            const nextSlots = wave.slots.map(slot =>
-              slot.id === item.slotId ? { ...slot, warmSkipped: true, status: slot.status === "warm_staged" ? ("queued" as const) : slot.status } : slot);
-            waveCol.put(wave.companyDomain, { ...wave, slots: nextSlots, updatedAt: now }, now, "wave warm skipped");
-          }
-          return {
-            op: "skip" as const,
-            productId,
-            kind: input.kind,
-            id: item.id,
-            status: "skipped" as const,
-            fingerprint: item.contentFingerprint,
-            reviewer: input.reviewer,
-            autoSend: false as const,
-            sends: 0 as const,
-          };
-        }
-        const contentCol = contentCollection(workspace, productId);
-        const content = contentCol.get(input.id);
-        requireThat(content.contentFingerprint === input.fingerprint, "Content item fingerprint mismatch");
-        contentCol.put(content.id, { ...content, status: "skipped", reviewer: input.reviewer, reviewedAt: now }, now, "content item skipped");
-        return {
-          op: "skip" as const,
-          productId,
-          kind: input.kind,
-          id: content.id,
-          status: "skipped" as const,
-          fingerprint: content.contentFingerprint,
-          reviewer: input.reviewer,
-          autoSend: false as const,
-          sends: 0 as const,
-        };
-      });
-    }
-
     const tables = workspace.tables(productId);
+    if (input.op === "approve" || input.op === "skip") {
+      return workspace.store.transaction(() => {
+        requireThat(active(tables, productId), "Inactive simulation project");
+        const now = workspace.now();
+        const status = input.op === "approve" ? "approved" : "skipped";
+        const { id, kind, reviewer, fingerprint: expected } = input;
+        if (kind === "outreach_draft") {
+          const row = tables.actions.get(id);
+          requireThat(row.packet.productId === productId && row.state.phase === "Draft" &&
+            row.fingerprint === expected && fingerprint(row.packet) === expected, "Draft is no longer pending or changed");
+          if (input.op === "approve") approve(tables, { id, fingerprint: expected, reviewer }, now);
+          else settle(tables, { id, outcome: "cancelled", evidence: input.reason ?? "Skipped by operator", reviewer }, now);
+        } else if (kind === "warm_touch") {
+          const warm = workspace.store.collection(productId, "gojiberry-warm-touch", warmTouchSchema).get(id);
+          requireThat(warm.productId === productId && warm.status === "staged" &&
+            warm.contentFingerprint === expected && warmFingerprint(warm) === expected, "Warm touch is no longer staged or changed");
+          const result = recordWarmTouch(workspace, productId, {
+            op: "record-warm", companyDomain: warm.companyDomain, slotId: warm.slotId, action: input.op,
+            platform: warm.platform, touchKind: warm.touchKind, reviewer,
+          });
+          requireThat(result.warmTouch.id === id && result.warmTouch.contentFingerprint === expected, "Warm touch changed");
+        } else {
+          const col = contentCollection(workspace, productId);
+          const item = col.get(id);
+          requireThat(item.productId === productId && item.status === "pending_approval" &&
+            item.contentFingerprint === expected && makeContentItem(productId, item, item.createdAt).contentFingerprint === expected,
+            "Content is no longer pending or changed");
+          requireThat(input.op === "skip" || item.complianceChecked &&
+            (item.aiDisclosed || (item.persona !== "cami-ai" && item.persona !== "astro-video")),
+            "Check compliance and required AI disclosure before approval");
+          col.put(id, { ...item, status, reviewer, reviewedAt: now }, now, "content item " + status);
+        }
+        return { op: input.op, productId, kind, id, status, fingerprint: expected, reviewer, autoSend: false as const, sends: 0 as const };
+      });
+    }
+
     const items: UnifiedApprovalItem[] = [];
 
     for (const action of tables.actions.list()) {

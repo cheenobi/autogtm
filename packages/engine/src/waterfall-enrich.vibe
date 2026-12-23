@@ -1,8 +1,10 @@
 // spec/engine/index.md, "Story: Qualify contacts"
 module impl {
   import { Schema as S } from "effect";
+  import { active } from "./authority.vibe";
   import {
     addContact,
+    block,
     canonical,
     employerDomain,
     employerSiteStopped,
@@ -182,7 +184,9 @@ module impl {
     return `${domain}:${candidate.name.trim().toLowerCase().replace(/\s+/gu, " ")}`;
   }
 
-  function profilesOf(candidate: CandidateDraft, domain: string): Record<string, string> {
+  type LeadRoutes = Partial<Pick<EnrichedLead, "email" | "phone" | "linkedin" | "xHandle" | "instagram" | "tiktok">>;
+
+  export function profilesOf(candidate: LeadRoutes, domain?: string): Record<string, string> {
     const out: Record<string, string> = {};
     if (candidate.email) out.email = candidate.email;
     if (candidate.phone) out.sms = candidate.phone;
@@ -190,7 +194,7 @@ module impl {
     if (candidate.xHandle) out.x = candidate.xHandle;
     if (candidate.instagram) out.instagram = candidate.instagram;
     if (candidate.tiktok) out.tiktok = candidate.tiktok;
-    if (Object.keys(out).length === 0) out.website = "https://" + domain;
+    if (domain && Object.keys(out).length === 0) out.website = "https://" + domain;
     return out;
   }
 
@@ -201,8 +205,7 @@ module impl {
   ) {
     const tables = workspace.tables(productId);
     const domain = validateCompanyDomain(request.companyDomain);
-    const companyFenced = employerSiteStopped(tables, "https://" + domain);
-    const companyExcluded = briefExcludesDomain(tables, productId, domain);
+    requireThat(workspace.simulated && active(tables, productId), "Select an active simulation project");
     const segment = request.segment ?? tables.products.get(productId).brief.audiences?.[0]?.id ?? "enterprise";
 
     const byKey = new Map<string, CandidateDraft>();
@@ -221,6 +224,7 @@ module impl {
         return;
       }
       existing.stages.add(stage);
+      if (item.minor) existing.minor = true;
       if (!existing.email && item.email) { existing.email = item.email; existing.provenance.email = sourceLabel; }
       if (!existing.phone && item.phone) { existing.phone = item.phone; existing.provenance.phone = sourceLabel; }
       if (!existing.linkedin && item.linkedin) { existing.linkedin = item.linkedin; existing.provenance.linkedin = sourceLabel; }
@@ -317,10 +321,16 @@ module impl {
 
     return workspace.store.transaction(() => {
       const txTables = workspace.tables(productId);
+      requireThat(active(txTables, productId), "Project is on hold");
+      const companyFenced = employerSiteStopped(txTables, "https://" + domain);
+      const companyExcluded = briefExcludesDomain(txTables, productId, domain);
       const col = enrichCollection(workspace, productId);
       const now = workspace.now();
       const leads: EnrichedLead[] = [];
 
+      for (const candidate of byKey.values()) {
+        if (candidate.minor) block(txTables, profilesOf(candidate), now, "minor");
+      }
       for (const candidate of byKey.values()) {
         const profiles = profilesOf(candidate, domain);
         const leadSuppressed = companyFenced || Boolean(candidate.minor) || isSuppressed(txTables, profiles);
@@ -336,10 +346,16 @@ module impl {
         const authorityScore = scoreAuthority(candidate.title).score;
         const leadId = candidate.id ?? ("lead-" + fingerprint([productId, domain, candidate.email ?? candidate.name.toLowerCase()]).slice(0, 14));
 
-        let contactId: string | null = null;
+        const prior = col.find(leadId);
+        requireThat(!prior || (prior.companyDomain === domain && prior.email === (candidate.email ?? null)),
+          "Lead ID belongs to a different company or recipient");
+        let contactId = prior?.contactId ?? null;
         if (request.syncContacts && !leadSuppressed && !leadExcluded && candidate.email) {
-          const existingContact = txTables.contacts.find(leadId) ?? matchingContact(txTables, profiles);
+          const existingContact = matchingContact(txTables, profiles);
           if (existingContact) {
+            requireThat(existingContact.profiles.email &&
+              canonical("email", existingContact.profiles.email) === canonical("email", candidate.email),
+              "Review conflicting contact routes before syncing");
             contactId = existingContact.id;
           } else {
             const added = addContact(txTables, productId, {
@@ -424,12 +440,13 @@ module impl {
       includeSuppressed?: boolean;
     },
   ) {
-    workspace.tables(productId);
+    const tables = workspace.tables(productId);
     const domain = filter?.companyDomain ? normalizeDomainValue(filter.companyDomain) : null;
     const empNeedle = filter?.employeeRange?.trim().toLowerCase();
     const geoNeedle = filter?.geography?.trim().toLowerCase();
     const leads = enrichCollection(workspace, productId).list().filter(lead => {
-      if (!filter?.includeSuppressed && (lead.suppressed || lead.excluded)) return false;
+      if (!filter?.includeSuppressed && (lead.suppressed || lead.excluded ||
+        isSuppressed(tables, profilesOf(lead)) || employerSiteStopped(tables, "https://" + lead.companyDomain))) return false;
       if (domain && lead.companyDomain !== domain) return false;
       if (filter?.waveTier !== undefined && lead.waveTier !== filter.waveTier) return false;
       if (empNeedle && (lead.employeeRange ?? "").trim().toLowerCase() !== empNeedle) return false;
@@ -473,6 +490,7 @@ export {
   enrichCompany,
   enrichedLeadSchema,
   listEnrichedLeads,
+  profilesOf,
   type EnrichStage,
   type EnrichedLead,
   type SuppliedContact,

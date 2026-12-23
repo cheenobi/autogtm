@@ -1,9 +1,10 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 module impl {
+  import { randomUUID } from "node:crypto";
   import { Schema as S } from "effect";
   import type { Workspace } from "./engine.vibe";
   import { ingestSignalsInTx, normalizeDomainValue } from "./gojiberry-signals.vibe";
-  import { fingerprint, type Ledger, parse } from "./ledger.vibe";
+  import { fingerprint, type Ledger, parse, requireThat } from "./ledger.vibe";
   import { amount, id, label, type Tables } from "./records.vibe";
 
   const opt = S.optionalKey;
@@ -126,8 +127,7 @@ module impl {
     const sentAt = action.verifiedAt ?? action.reservedAt ?? action.created;
     const classified = classifyPixelHit({ event, at, sentAt, excluded, scannerWindowMs });
     const col = pixelCollection(store, productId);
-    const priorCount = col.list().filter(row => row.actionId === source.actionId).length;
-    const eventId = "px-" + fingerprint([productId, source.id, source.actionId, event, at, priorCount]).slice(0, 16);
+    const eventId = "px-" + randomUUID();
     const record: PixelEventRecord = {
       id: eventId,
       sourceId: source.id,
@@ -145,12 +145,20 @@ module impl {
     return record;
   }
 
-  export function forgetPixelEvents(store: Ledger, productId: string, contactId: string, at: number) {
+  function repeatSignalId(productId: string, actionId: string) {
+    return "pxsig-" + fingerprint([productId, actionId]).slice(0, 14);
+  }
+
+  export function forgetPixelEvents(store: Ledger, productId: string, contactId: string, actionIds: ReadonlySet<string>, at: number) {
     const contactHash = fingerprint(contactId);
     const col = pixelCollection(store, productId);
+    const signals = new Set<string>();
     for (const row of col.list()) {
-      if (row.contactHash === contactHash) col.erase(row.id, at);
+      if (row.contactHash !== contactHash && !actionIds.has(row.actionId)) continue;
+      signals.add(repeatSignalId(productId, row.actionId));
+      col.erase(row.id, at);
     }
+    return signals;
   }
 
   export interface PixelActionSummary {
@@ -305,7 +313,7 @@ module impl {
       const action = tables.actions.find(alert.actionId);
       const contact = alert.contactId ? tables.contacts.find(alert.contactId) : undefined;
       return {
-        id: "pxsig-" + fingerprint([productId, alert.actionId]).slice(0, 14),
+        id: repeatSignalId(productId, alert.actionId),
         kind: "pixel_repeat" as const,
         company: contact?.company ?? alert.companyDomain ?? "Tracked Account",
         companyDomain: alert.companyDomain ?? undefined,
@@ -330,6 +338,8 @@ module impl {
         const tables = workspace.tables(productId);
         const now = input.at ?? workspace.now();
         const action = tables.actions.find(input.actionId);
+        requireThat(!action?.erased, "Cannot record intent for an erased action");
+        requireThat(!action || !input.contactId || input.contactId === action.packet.contactId, "Contact does not match this action");
         const sentAt = input.sentAt ?? action?.verifiedAt ?? action?.reservedAt ?? action?.created ?? now;
         const classified = classifyPixelHit({
           event: input.event,
@@ -339,11 +349,10 @@ module impl {
           scannerWindowMs: input.scannerWindowMs,
         });
         const col = pixelCollection(workspace.store, productId);
-        const priorCount = col.list().filter(row => row.actionId === input.actionId).length;
         const domain = normalizeDomainValue(input.companyDomain) ?? (action?.packet.target ? domainFromTarget(action.packet.target) : null);
         const contactId = input.contactId ?? action?.packet.contactId;
         const record: PixelEventRecord = {
-          id: "px-" + fingerprint([productId, input.actionId, input.event, now, priorCount]).slice(0, 16),
+          id: "px-" + randomUUID(),
           sourceId: fingerprint([productId, input.actionId]).slice(0, 32),
           actionId: input.actionId,
           contactHash: contactId ? fingerprint(contactId) : null,

@@ -443,6 +443,17 @@ module t {
         srtPath: danglingSrt,
         mediaDir,
       }, { runner, tools: { ffmpeg: "/usr/bin/ffmpeg", ffprobe: "/usr/bin/ffprobe" } })).rejects.toThrow(/symlink/i);
+
+      await expect(generateVideoAsset(w, "vid-prod", {
+        id: "missing-srt-cut",
+        description: "Require every declared companion file",
+        studio: "export",
+        aspect: "4:3",
+        exportPath: captionedFile,
+        srtPath: join(dir, "missing-subtitles.srt"),
+        mediaDir,
+      }, { runner, tools: { ffmpeg: "/usr/bin/ffmpeg", ffprobe: "/usr/bin/ffprobe" } })).rejects.toThrow(/srtPath/u);
+      expect(w.tables("vid-prod").media.find("missing-srt-cut")).toBeUndefined();
     } finally {
       w.close();
       rmSync(dir, { recursive: true, force: true });

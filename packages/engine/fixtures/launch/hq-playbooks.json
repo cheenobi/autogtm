@@ -101,29 +101,29 @@
   },
   "projectPlaybooks": {
     "alpha-phone": {
-      "headline": "Alpha Phone Enterprise · Field Service, Construction & Logistics (~$230K ACV)",
-      "northStar": "60-day MIT Android launcher APK pilots on managed fleets",
+      "headline": "Alpha Phone · Simulated managed Android fleet research",
+      "northStar": "Review interest in an Android phone pilot",
       "campaigns": [
         {
           "id": "ap-camp-enterprise-mdm",
           "name": "Enterprise MDM / Field-Service Pilot",
           "status": "Active",
           "channel": "Email · LinkedIn",
-          "summary": "122 real Wave-1 targets with Copy A/B reply tracking, 7-day company wave pacing, and IR Clear / Needs IR flags."
+          "summary": "Practice 7-day company wave pacing, copy review and reply tracking with simulated buyers."
         },
         {
           "id": "ap-camp-oss-launcher",
           "name": "OSS Launcher Launch",
           "status": "Ready",
           "channel": "Show HN · GitHub · Press",
-          "summary": "Open-source MIT launcher launch coordinated with elizaOS docs PR, Show HN technical breakdown, and FOSS press."
+          "summary": "Rehearse a contributor walkthrough and review a draft documentation change with the elizaOS team."
         },
         {
           "id": "ap-camp-official-cami-video",
           "name": "Official + \"Cami\" AI Persona Launch Videos",
           "status": "Staged",
           "channel": "X · YouTube · IG",
-          "summary": "Paired @alphaphone official enterprise demos and explicitly disclosed Cami AI host vertical launch clips."
+          "summary": "Pair an Alpha Phone concept video with a short clip that identifies Cami as its AI host."
         }
       ],
       "bullets": [

@@ -196,6 +196,23 @@ module t {
         expect(day7Next.eligibleWarmTouches).toHaveLength(1);
         expect(day7Next.eligibleWarmTouches[0]?.waveTier).toBe(2);
       }
+      const restricted = {
+        id: "kone-cto",
+        name: "Mika Korhonen",
+        title: "CTO",
+        email: "mika.korhonen@kone.com",
+        linkedin: "https://www.linkedin.com/in/mika-korhonen-kone",
+      };
+      const revised = await enrichCommand(w, "alpha-phone", {
+        op: "company", company: "KONE Corp", companyDomain: "kone.com",
+        contacts: [restricted, { ...restricted, minor: true }],
+      });
+      expect(revised.leads).toMatchObject([{ suppressed: true }]);
+      expect(wavesCommand(w, "alpha-phone", { op: "next", companyDomain: "kone.com" }))
+        .toMatchObject({ eligibleWarmTouches: [], eligibleEmails: [] });
+      expect(() => wavesCommand(w, "alpha-phone", {
+        op: "record-warm", companyDomain: "kone.com", slotId: w2?.id, action: "complete",
+      })).toThrow();
 
       const stopped = wavesCommand(w, "alpha-phone", {
         op: "record-event",
@@ -286,6 +303,8 @@ module t {
         expect(cami).toBeTruthy();
         expect(cami?.preview.toLowerCase()).not.toContain("offline agent");
         expect(cami?.preview.toLowerCase()).toContain("on-device agent");
+        const request = { projectId: "alpha-phone", actionType: "social_post_draft", preferredPlatform: "x" };
+        expect(nextActionCommand(w, request).available).toBe(false);
         const approved = approvalQueueCommand(w, "alpha-phone", {
           op: "approve",
           kind: "content_item",
@@ -294,6 +313,11 @@ module t {
           reviewer: "nubs",
         });
         expect(approved.op === "approve" && approved.sends === 0).toBe(true);
+        const post = nextActionCommand(w, request);
+        expect(post.packet?.target).toBe("x:cami-ai");
+        expect(recordOutcomeCommand(w, { actionId: post.packet?.actionId, status: "completed_by_human" }))
+          .toMatchObject({ status: "completed_by_human", liveSends: 0 });
+        expect(nextActionCommand(w, request).available).toBe(false);
       }
 
       const exported = await projectsCommand(w, { op: "export" });
@@ -309,13 +333,16 @@ module t {
         expect(imported.sends).toBe(0);
       }
 
+      second.run("the-network-vip", "resume", { reason: "Resume local simulation" });
+      await projectsCommand(second, { op: "wow-update", productId: "the-network-vip", currentUsers: 41 });
+      await expect(projectsCommand(second, { op: "import", snapshot: exported })).rejects.toThrow();
       await expect(projectsCommand(second, {
         op: "import",
         snapshot: { ...(exported as object), cookies: "session=bad" },
       })).rejects.toThrow("secret/cookie");
     });
 
-    test("serves all 7 Gojiberry tools over JSON-RPC 2.0 MCP stdio and passes full loopback simulate-e2e", { timeout: 60_000 }, async () => {
+    test("serves the Gojiberry tools over JSON-RPC 2.0 MCP stdio and passes full loopback simulate-e2e", { timeout: 60_000 }, async () => {
       const { w } = makeWorkspace();
       const input = new PassThrough();
       const output = new PassThrough();
@@ -456,7 +483,7 @@ module t {
             projectId: "alpha-phone",
             platform: "gmail",
             label: "Bad Entry",
-            handleOrEmail: "bad@alphacompute.ai",
+            handleOrEmail: "bad@alphaphone.example",
             chromeProfile: "Alpha Phone · Bad",
             owner: "nubs",
             vaultRef: "1Password · GTM Vault / Bad",
@@ -492,6 +519,10 @@ module t {
       const mpNext = nextActionCommand(w, { projectId: "meat-proxy" });
       expect(mpNext.available).toBe(true);
       expect(mpNext.packet?.projectId).toBe("meat-proxy");
+      const actionId = mpNext.packet?.actionId;
+      expect(() => recordOutcomeCommand(w, {
+        actionId, projectId: "meat-proxy", productId: "alpha-phone", status: "completed_by_human",
+      })).toThrow();
 
       const paused = recordOutcomeCommand(w, {
         actionId: mpNext.packet?.actionId ?? "",
@@ -500,6 +531,12 @@ module t {
       });
       expect(paused.requiresHumanAction).toBe(true);
       expect(paused.liveSends).toBe(0);
+      expect(nextActionCommand(w, { projectId: "meat-proxy", actionType: "warm_social_touch" }).available).toBe(false);
+      expect(recordOutcomeCommand(w, { actionId, status: "paused_payment" }).requiresHumanAction).toBe(true);
+      w.run("meat-proxy", "pause", { reason: "operator hold" });
+      const before = w.store.activity("meat-proxy");
+      expect(() => recordOutcomeCommand(w, { actionId, status: "completed_by_human" })).toThrow();
+      expect(w.store.activity("meat-proxy")).toEqual(before);
 
       const stopped = recordOutcomeCommand(w, {
         actionId: mpNext.packet?.actionId ?? "",
@@ -508,9 +545,27 @@ module t {
       });
       expect(stopped.fenceTriggered).toBe("fenced_stopped");
       expect(stopped.waveUpdated).toBe(true);
+      expect(() => recordOutcomeCommand(w, { actionId, status: "completed_by_human" })).toThrow();
+      w.run("meat-proxy", "resume", { reason: "review completed" });
 
       const mpAfterStop = wavesCommand(w, "meat-proxy", { op: "next", companyDomain: "soloshipmedia.io" });
       expect(mpAfterStop.op === "next" && mpAfterStop.fencedCompanies[0]?.status === "fenced_stopped").toBe(true);
+
+      const projectId = "slop-tech";
+      const warm = nextActionCommand(w, { projectId, actionType: "warm_social_touch" });
+      recordOutcomeCommand(w, { actionId: warm.packet?.actionId, status: "completed_by_human" });
+      w.run(projectId, "advance", { milliseconds: 2 * day });
+      const mail = nextActionCommand(w, { projectId, actionType: "cold_email_draft" });
+      expect(mail.packet?.exactCopy).toContain("https://slop.tech");
+      expect(mail.packet?.exactCopy).not.toMatch(/managed fleets|on-device agent/iu);
+      const reply = { projectId, actionId: mail.packet?.actionId, status: "replied", replyText: "STOP\nremove me" };
+      const received = recordOutcomeCommand(w, reply);
+      expect(received).toMatchObject({ status: "stopped", fenceTriggered: "fenced_stopped", waveUpdated: true });
+      const after = w.store.activity(projectId);
+      expect(recordOutcomeCommand(w, reply).outcome).toEqual(received.outcome);
+      expect(w.store.activity(projectId)).toEqual(after);
+      expect(wavesCommand(w, projectId, { op: "next", companyDomain: "turboship.io" }))
+        .toMatchObject({ eligibleWarmTouches: [], eligibleEmails: [], fencedCompanies: [{ status: "fenced_stopped" }] });
     });
 
     test("executes runGojiberryE2E directly with zero live sends", { timeout: 60_000 }, async () => {
@@ -520,6 +575,9 @@ module t {
       expect(proof.liveSends).toBe(0);
       expect(proof.armed).toBe(false);
       expect(proof.autoSend).toBe(false);
+      const time = w.now();
+      await expect(runGojiberryE2E(w)).rejects.toThrow("fresh simulation ledger");
+      expect(w.now()).toBe(time);
     });
   }
 }

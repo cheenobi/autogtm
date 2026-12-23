@@ -1,10 +1,11 @@
 // spec/engine/index.md, "Projects are kept outside the codebase"
 module impl {
   import { Schema as S } from "effect";
+  import { active } from "./authority.vibe";
   import type { Workspace } from "./engine.vibe";
   import { readFixture } from "./fixtures.vibe";
-  import { fingerprint, parse, requireThat } from "./ledger.vibe";
-  import { amount, id, label, product as productRecord, text } from "./records.vibe";
+  import { decode, fingerprint, parse, requireThat } from "./ledger.vibe";
+  import { amount, brief, id, label, product as productRecord, text } from "./records.vibe";
 
   const opt = S.optionalKey;
 
@@ -108,13 +109,13 @@ module impl {
     "bearer",
   ]);
 
-  const secretValuePattern = /\b(?:sk-[a-zA-Z0-9]{12,}|gh[pousr]_[a-zA-Z0-9]{12,}|github_pat_[a-zA-Z0-9_]{12,}|AKIA[A-Z0-9]{16}|xox[baprs]-[a-zA-Z0-9-]{10,}|Bearer\s+[a-zA-Z0-9._-]{16,})/u;
+  const secretValuePattern = /\b(?:sk-[a-zA-Z0-9_-]{12,}|gh[pousr]_[a-zA-Z0-9]{12,}|github_pat_[a-zA-Z0-9_]{12,}|AKIA[A-Z0-9]{16}|xox[baprs]-[a-zA-Z0-9-]{10,}|Bearer\s+[a-zA-Z0-9._-]{16,}|(?:password|api[_-]?key|(?:access|refresh)[_-]?token|cookie|authorization)\s*[:=]\s*\S+)/iu;
 
   export function assertNoRosterSecrets(value: unknown): void {
     if (typeof value === "string") {
       requireThat(
         !secretValuePattern.test(value),
-        "Refused raw credential or secret token in Accounts & Profiles; store only a 1Password/vault reference",
+        "Refused raw credential or secret token. Store only a vault reference",
       );
       return;
     }
@@ -127,7 +128,7 @@ module impl {
       const normalized = key.toLowerCase().replace(/[^a-z0-9]/gu, "");
       requireThat(
         !forbiddenSecretKeys.has(normalized),
-        `Refused forbidden password/secret field "${key}" in Accounts & Profiles; store only a vaultRef pointer`,
+        `Refused forbidden secret/cookie field "${key}". Store only a vault reference`,
       );
       assertNoRosterSecrets(nested);
     }
@@ -141,57 +142,29 @@ module impl {
     return workspace.store.collection(projectId, "gojiberry-account-roster", accountRosterEntrySchema);
   }
 
-  function starterEntriesForProject(projectId: string, now: number): AccountRosterEntry[] {
-    return loadStarterAccountRoster()
-      .filter(entry => entry.projectId === projectId)
-      .map(entry => ({
-        id: entry.id,
-        projectId: entry.projectId,
-        platform: entry.platform,
-        label: entry.label,
-        handleOrEmail: entry.handleOrEmail,
-        chromeProfile: entry.chromeProfile,
-        owner: entry.owner,
-        loginStatus: entry.loginStatus,
-        vaultRef: entry.vaultRef,
-        notes: entry.notes ?? null,
-        updatedAt: now,
-      }));
-  }
-
-  function ensureMaterializedDefaults(workspace: Workspace, projectId: string, now: number): void {
-    const col = rosterCollection(workspace, projectId);
-    if (col.list().length > 0) return;
-    for (const entry of starterEntriesForProject(projectId, now)) {
-      col.put(entry.id, entry, now, "starter account roster seeded");
-    }
-  }
-
   export function seedAccountRoster(workspace: Workspace, projectId?: string): AccountRosterEntry[] {
+    requireThat(workspace.simulated, "Only seed a simulation roster");
     const now = workspace.now();
     const starters = loadStarterAccountRoster().filter(entry => !projectId || entry.projectId === projectId);
+    const fixture = decode(S.Struct({ projects: S.Array(S.Struct({ brief })) }), readFixture("launch/gojiberry-v2-seed"));
+    const demos = new Map(fixture.projects.map(item => [item.brief.id, fingerprint(item.brief)]));
     const written: AccountRosterEntry[] = [];
     workspace.store.transaction(() => {
+      const products = workspace.store.collection("workspace", "product", productRecord);
+      if (projectId) products.get(projectId);
       for (const item of starters) {
+        const current = products.find(item.projectId);
+        if (!current) continue;
+        requireThat(demos.get(item.projectId) === fingerprint(current.brief) && active(workspace.tables(item.projectId), item.projectId),
+          "Only seed profiles on active demo projects");
         const col = rosterCollection(workspace, item.projectId);
         const existing = col.find(item.id);
         if (existing) {
           written.push(existing);
           continue;
         }
-        const record: AccountRosterEntry = {
-          id: item.id,
-          projectId: item.projectId,
-          platform: item.platform,
-          label: item.label,
-          handleOrEmail: item.handleOrEmail,
-          chromeProfile: item.chromeProfile,
-          owner: item.owner,
-          loginStatus: item.loginStatus,
-          vaultRef: item.vaultRef,
-          notes: item.notes ?? null,
-          updatedAt: now,
-        };
+        const record = { ...item, notes: item.notes ?? null, updatedAt: now };
+        assertNoRosterSecrets(record);
         col.put(record.id, record, now, "account roster seeded");
         written.push(record);
       }
@@ -200,29 +173,18 @@ module impl {
   }
 
   export function listAccountRoster(workspace: Workspace, projectId?: string): AccountRosterEntry[] {
-    const now = workspace.now();
-    const productIds = projectId
-      ? [projectId]
-      : workspace.store
-          .collection("workspace", "product", productRecord)
-          .list()
-          .map(item => item.brief.id)
-          .sort();
-    const results: AccountRosterEntry[] = [];
-    for (const pid of productIds) {
-      const persisted = rosterCollection(workspace, pid).list();
-      if (persisted.length > 0) {
-        results.push(...persisted);
-      } else {
-        results.push(...starterEntriesForProject(pid, now));
-      }
-    }
+    requireThat(workspace.simulated, "Only inspect a simulation roster");
+    const products = workspace.store.collection("workspace", "product", productRecord);
+    const selected = projectId ? [products.get(projectId)] : products.list();
+    const results = selected.flatMap(item => rosterCollection(workspace, item.brief.id).list());
+    assertNoRosterSecrets(results);
     return results.sort(
       (a, b) => a.projectId.localeCompare(b.projectId) || a.platform.localeCompare(b.platform) || a.id.localeCompare(b.id),
     );
   }
 
   export function accountsCommand(workspace: Workspace, value: unknown) {
+    requireThat(workspace.simulated, "Use a simulation ledger for account profiles");
     assertNoRosterSecrets(value);
     const input = parse(accountRosterCommandSchema, value ?? { op: "list" });
 
@@ -242,7 +204,7 @@ module impl {
     if (input.op === "remove") {
       const removed = workspace.store.transaction(() => {
         const now = workspace.now();
-        ensureMaterializedDefaults(workspace, input.projectId, now);
+        requireThat(active(workspace.tables(input.projectId), input.projectId), "Inactive roster project");
         const col = rosterCollection(workspace, input.projectId);
         const existing = col.find(input.id);
         requireThat(existing, `Account roster entry not found: ${input.id}`);
@@ -266,7 +228,7 @@ module impl {
       const resolvedStatus: AccountRosterStatus = input.loginStatus ?? input.status ?? "needs_login";
       const entry = workspace.store.transaction(() => {
         const now = workspace.now();
-        ensureMaterializedDefaults(workspace, input.projectId, now);
+        requireThat(active(workspace.tables(input.projectId), input.projectId), "Inactive roster project");
         const col = rosterCollection(workspace, input.projectId);
         const entryId =
           input.id ??

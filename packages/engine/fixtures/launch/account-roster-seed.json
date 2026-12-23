@@ -4,13 +4,13 @@
       "id": "ap-gmail",
       "projectId": "alpha-phone",
       "platform": "gmail",
-      "label": "Alpha Enterprise Gmail",
-      "handleOrEmail": "enterprise@alphacompute.ai",
+      "label": "Alpha Phone Gmail",
+      "handleOrEmail": "enterprise@alphaphone.example",
       "chromeProfile": "Alpha Phone · Enterprise Mail",
       "owner": "nubs",
       "loginStatus": "ready",
-      "vaultRef": "1Password · GTM Vault / Alpha Enterprise Gmail",
-      "notes": "Primary Wave 1/2 enterprise outreach inbox (CUA stops before Send)"
+      "vaultRef": "1Password · GTM Vault / Alpha Phone Gmail",
+      "notes": "Simulated Alpha Phone pilot inbox. Stop before Send."
     },
     {
       "id": "ap-x-official",
@@ -22,7 +22,7 @@
       "owner": "nubs",
       "loginStatus": "ready",
       "vaultRef": "1Password · GTM Vault / Alpha Official X",
-      "notes": "Official product announcements, MIT APK releases, enterprise demos"
+      "notes": "Simulated project updates, contributor guides and pilot concepts"
     },
     {
       "id": "ap-cami-x",
@@ -52,7 +52,7 @@
       "id": "ap-linkedin",
       "projectId": "alpha-phone",
       "platform": "linkedin",
-      "label": "Alpha Enterprise LinkedIn",
+      "label": "Alpha Phone LinkedIn",
       "handleOrEmail": "linkedin.com/company/alphaphone",
       "chromeProfile": "Alpha Phone · LinkedIn EUC",
       "owner": "shaw",
@@ -65,7 +65,7 @@
       "projectId": "alpha-phone",
       "platform": "apollo",
       "label": "Instantly / Apollo Ops",
-      "handleOrEmail": "ops@alphacompute.ai",
+      "handleOrEmail": "ops@alphaphone.example",
       "chromeProfile": "Alpha Phone · Outbound Ops",
       "owner": "nubs",
       "loginStatus": "ready",
@@ -88,8 +88,8 @@
       "id": "ap-imessage",
       "projectId": "alpha-phone",
       "platform": "imessage",
-      "label": "Alpha Exec iMessage",
-      "handleOrEmail": "nubs@alphacompute.ai",
+      "label": "Alpha Phone iMessage",
+      "handleOrEmail": "founder@alphaphone.example",
       "chromeProfile": "Mac · Messages (Alpha Execs)",
       "owner": "nubs",
       "loginStatus": "ready",

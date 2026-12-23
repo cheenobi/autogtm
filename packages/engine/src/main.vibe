@@ -303,18 +303,26 @@ module impl {
     } finally { workspace.close(); }
   }
 
-  async function execute(args: string[]) {
+  function isRehearsalCommand(command: string): command is keyof typeof rehearsalTools | "mcp" {
+    return command === "mcp" || Object.hasOwn(rehearsalTools, command);
+  }
+
+  export async function executeCli(args: string[]) {
     const { values, positionals } = parseArgs({ args, allowPositionals:true, options:{
       live:{type:"boolean"}, db:{type:"string"}, out:{type:"string"}, help:{type:"boolean", short:"h"},
     } });
     const [command, first, second] = positionals;
-    const { out, live, db } = values;
     if (!command || values.help || command === "help") return help;
     requireThat(positionals.length <= 3, "Too many arguments. Pass one JSON object or @file.");
-    if (command === "mcp" || Object.hasOwn(rehearsalTools, command)) {
-      requireThat(!live, command + " runs only in simulation mode (never --live)");
-      return rehearsalCommand(command as keyof typeof rehearsalTools | "mcp", first, second, db, out);
+    if (isRehearsalCommand(command)) {
+      requireThat(!values.live, command + " runs only in simulation mode (never --live)");
+      return rehearsalCommand(command, first, second, values.db, values.out);
     }
+    return execute(positionals, values);
+  }
+
+  async function execute(positionals: string[], { out, live, db }: { out?: string; live?: boolean; db?: string }) {
+    const [command, first, second] = positionals;
     switch (command) {
       case "verify-email": case "check-domain":
         return deliverabilityCliCommand(command, first, second, out);
@@ -1251,13 +1259,9 @@ module impl {
     return plainError(error);
   }
 
-  export async function executeCli(args: string[]) {
-    return execute(args);
-  }
-
   export async function runMain() {
     try {
-      const result = await execute(process.argv.slice(2));
+      const result = await executeCli(process.argv.slice(2));
       if (result !== undefined) process.stdout.write((typeof result === "string" ? result : JSON.stringify(result,null,2)) + "\n");
     } catch (error) {
       const message = plainError(error);

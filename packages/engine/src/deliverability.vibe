@@ -11,6 +11,7 @@ module impl {
 
   export const EMAIL_VERDICTS = [
     "valid_mx",
+    "mx_unchecked",
     "risky_role",
     "disposable",
     "no_mx",
@@ -419,10 +420,10 @@ module impl {
     if (!rawLocal || rawLocal.length > 64 || !LOCAL_PART_RE.test(rawLocal)) {
       return { valid: false, localPart: rawLocal || null, domain: rawDomain || null, normalized: null, reason: "Invalid email local-part syntax" };
     }
-    const domain = normalizeTargetDomain(rawDomain);
-    if (!domain || !rawDomain.includes(".")) {
+    if (!employerDomain.test(rawDomain)) {
       return { valid: false, localPart: rawLocal.toLowerCase(), domain: null, normalized: null, reason: "Invalid email domain syntax" };
     }
+    const domain = rawDomain.toLowerCase();
     const localLower = rawLocal.toLowerCase();
     return { valid: true, localPart: localLower, domain, normalized: `${localLower}@${domain}` };
   }
@@ -560,7 +561,7 @@ module impl {
           disposable: false,
           roleAddress: true,
           mxChecked: checkMx,
-          mxValid: checkMx ? mxValid : false,
+          mxValid,
           mxRecords,
           providerHint,
         },
@@ -581,14 +582,14 @@ module impl {
       normalizedEmail: parsed.normalized,
       localPart: parsed.localPart,
       domain: parsed.domain,
-      verdict: "valid_mx",
-      safeToSend: true,
+      verdict: mxValid ? "valid_mx" : "mx_unchecked",
+      safeToSend: mxValid,
       checks: {
         syntaxValid: true,
         disposable: false,
         roleAddress: false,
         mxChecked: checkMx,
-        mxValid: checkMx ? mxValid : true,
+        mxValid,
         mxRecords,
         providerHint,
       },

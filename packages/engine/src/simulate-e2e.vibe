@@ -49,16 +49,18 @@ module impl {
     });
     requireThat("tracking" in issued, "Expected email tracking token");
 
+    const account = workspace.tables(productId).accounts.get("alpha-mail");
+    requireThat(account.postalAddress, "The rehearsal sender needs a postal address");
     const draft = workspace.run(productId, "draft", {
       id: actionId,
-      accountId: "alpha-mail",
+      accountId: account.id,
       channel: "email",
       kind: "message",
       contactId,
       campaign: "alpha-enterprise-wave",
       source: sourceUrl,
       subject,
-      body: `${bodyLine}\n${destination}\n548 Market St, San Francisco, CA 94104\nReply STOP to opt out.`,
+      body: `${bodyLine}\n${destination}\n${account.postalAddress}\nReply STOP to opt out.`,
       tracking: issued.tracking,
     });
     const draftAction = draft as { fingerprint: string };
@@ -246,13 +248,14 @@ module impl {
   export async function runGojiberryE2E(workspace: Workspace, rawInput?: unknown) {
     requireThat(workspace.simulated, "simulate-e2e runs strictly in simulation mode (never --live)");
     parse(requestSchema, rawInput ?? {});
+    const startTime = workspace.now();
+    const seedFixture = loadV2SeedFixture();
+    const seeded = await seedV2Projects(workspace);
+    const sender = workspace.tables("alpha-phone").accounts.get("alpha-mail").sender;
     const tempDir = mkdtempSync(join(tmpdir(), "autogtm-gojiberry-e2e-"));
-    const mailService = await startMailEmulator("enterprise@alphacompute.ai");
+    const mailService = await startMailEmulator(sender);
     let collector: Awaited<ReturnType<typeof startCollector>> | undefined;
     try {
-      const startTime = workspace.now();
-      const seedFixture = loadV2SeedFixture();
-      const seeded = await seedV2Projects(workspace);
       const { vpSig, icSig, exclSig } = await prepareSignalsAndCommittee(workspace, startTime, seedFixture.e2e);
 
       const planned = planCompanyWaves(workspace, "alpha-phone", {
@@ -329,8 +332,8 @@ module impl {
             productId: "alpha-phone",
             actionId: "sim-e2e-otis-w1",
             contactId: "otis-elena-vp",
-            subject: "Alpha Enterprise Edition pilot for Otis field Android fleet",
-            bodyLine: "Hi Elena — sharing our 60-day Alpha Enterprise launcher APK pilot brief for managed Android field fleets (on-device agent + approval cards).",
+            subject: "Alpha Phone pilot question for Otis",
+            bodyLine: "Hi Elena — for this simulated Alpha Phone pilot, which field workflow would your team want to evaluate first?",
             sourceUrl: seedFixture.e2e.sourceUrl,
             destination: seedFixture.e2e.pilotDestinationUrl,
             mailOrigin: mailService.origin,
@@ -349,8 +352,8 @@ module impl {
             productId: "alpha-phone",
             actionId: "sim-e2e-dpr-w1",
             contactId: "dpr-marcus-dir",
-            subject: "Alpha Enterprise Edition vendor pilot for DPR Mobility",
-            bodyLine: "Hi Marcus — sharing our commercial vendor pilot overview for Alpha Enterprise Edition on managed rugged Android devices.",
+            subject: "Alpha Phone pilot question for DPR Mobility",
+            bodyLine: "Hi Marcus — what would a simulated Alpha Phone pilot need to demonstrate for your mobility team?",
             sourceUrl: seedFixture.e2e.sourceUrl,
             destination: seedFixture.e2e.pilotDestinationUrl,
             mailOrigin: mailService.origin,

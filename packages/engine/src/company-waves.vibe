@@ -1,14 +1,16 @@
 // spec/engine/index.md, "Story: Prepare campaign drafts"
 module impl {
   import { Schema as S } from "effect";
+  import { active } from "./authority.vibe";
   import { block, day, employerSiteStopped, isSuppressed } from "./contacts.vibe";
   import { resolveProductBrowserProfile } from "./cua-runner.vibe";
   import type { Workspace } from "./engine.vibe";
   import { normalizeDomainValue, signalRecordSchema } from "./gojiberry-signals.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import { summarizePixelIntent } from "./pixel-intent.vibe";
+  import { prospectingEnabled } from "./prospecting-gates.vibe";
   import { amount, id, label, type Tables } from "./records.vibe";
-  import { enrichedLeadSchema, type EnrichedLead } from "./waterfall-enrich.vibe";
+  import { enrichedLeadSchema, profilesOf, type EnrichedLead } from "./waterfall-enrich.vibe";
 
   const opt = S.optionalKey;
 
@@ -149,15 +151,6 @@ module impl {
     return workspace.store.collection(productId, "gojiberry-warm-touch", warmTouchSchema);
   }
 
-  function slotProfiles(slot: { email: string | null; linkedin: string | null; xHandle: string | null }, domain: string): Record<string, string> {
-    const out: Record<string, string> = {};
-    if (slot.email) out.email = slot.email;
-    if (slot.linkedin) out.linkedin = slot.linkedin;
-    if (slot.xHandle) out.x = slot.xHandle;
-    out.website = "https://" + domain;
-    return out;
-  }
-
   function warmProfileId(workspace: Workspace, productId: string, platform: WarmPlatform): string {
     const tables = workspace.tables(productId);
     const matching = tables.accounts.list().find(acc => acc.channel === platform);
@@ -173,16 +166,32 @@ module impl {
     return `cua-${slug}-${platform}-${fingerprint([productId, platform]).slice(0, 12)}`;
   }
 
-  function isCompanyExternallySuppressed(tables: Tables, wave: CompanyWave): boolean {
+  export function isCompanyExternallySuppressed(tables: Tables, wave: CompanyWave): boolean {
     if (employerSiteStopped(tables, "https://" + wave.companyDomain)) return true;
-    return wave.slots.some(slot => {
-      const profiles: Record<string, string> = {};
-      if (slot.email) profiles.email = slot.email;
-      if (slot.linkedin) profiles.linkedin = slot.linkedin;
-      if (slot.xHandle) profiles.x = slot.xHandle;
-      return Object.keys(profiles).length > 0 && isSuppressed(tables, profiles);
+    return wave.slots.some(slot => isSuppressed(tables, profilesOf(slot)));
+  }
+
+  export function isCurrentWave(workspace: Workspace, wave: CompanyWave) {
+    const tables = workspace.tables(wave.productId);
+    if (!workspace.simulated || !active(tables, wave.productId) || prospectingEnabled(tables) ||
+      wave.status !== "active" || isCompanyExternallySuppressed(tables, wave)) return false;
+    const leads = workspace.store.collection(wave.productId, "gojiberry-enrichment", enrichedLeadSchema);
+    return wave.slots.every(slot => {
+      const lead = leads.find(slot.leadId);
+      return lead && lead.productId === wave.productId && lead.companyDomain === wave.companyDomain &&
+        !lead.suppressed && !lead.excluded && !isSuppressed(tables, profilesOf(lead)) &&
+        lead.email === slot.email && lead.linkedin === slot.linkedin && lead.xHandle === slot.xHandle &&
+        lead.name === slot.name && lead.title === slot.title && lead.waveTier === slot.waveTier;
     });
   }
+
+  export function warmFingerprint({ productId, companyDomain, slotId, platform, targetProfile, touchKind }:
+    Pick<WarmTouchRecord, "productId" | "companyDomain" | "slotId" | "platform" | "targetProfile" | "touchKind">) {
+    return fingerprint({ productId, companyDomain, slotId, platform, targetProfile, touchKind });
+  }
+
+  const atomically = <T,>(workspace: Workspace, run: () => T): T =>
+    workspace.store.db.isTransaction ? run() : workspace.store.transaction(run);
 
   function signalScoreByDomain(workspace: Workspace, productId: string): Map<string, number> {
     const scores = new Map<string, number>();
@@ -215,6 +224,8 @@ module impl {
 
     return workspace.store.transaction(() => {
       const tables = workspace.tables(productId);
+      requireThat(workspace.simulated && active(tables, productId) && !prospectingEnabled(tables),
+        "Use an active simulation project without a reviewed prospecting pipeline");
       const now = workspace.now();
       const wavesCol = waveCollection(workspace, productId);
       const leads = workspace.store.collection(productId, "gojiberry-enrichment", enrichedLeadSchema).list()
@@ -242,9 +253,11 @@ module impl {
             return {
               ...existing,
               contactId: lead.contactId ?? existing.contactId,
-              email: lead.email ?? existing.email,
-              linkedin: lead.linkedin ?? existing.linkedin,
-              xHandle: lead.xHandle ?? existing.xHandle,
+              name: lead.name,
+              title: lead.title,
+              email: lead.email,
+              linkedin: lead.linkedin,
+              xHandle: lead.xHandle,
               waveTier: lead.waveTier,
               copyVariant: options?.copyVariant ?? existing.copyVariant,
               signalScore: Math.max(existing.signalScore, domainSignalScore),
@@ -409,6 +422,7 @@ module impl {
         continue;
       }
 
+      if (wave.productId !== productId || !isCurrentWave(workspace, wave)) continue;
       const nextSlot = selectNextSlot(wave);
       if (!nextSlot) continue;
 
@@ -527,27 +541,28 @@ module impl {
   ) {
     const domain = normalizeDomainValue(input.companyDomain);
     requireThat(domain, "Provide a valid company domain");
-    return workspace.store.transaction(() => {
-      const tables = workspace.tables(productId);
+    return atomically(workspace, () => {
       const now = workspace.now();
       const wavesCol = waveCollection(workspace, productId);
       const warmsCol = warmCollection(workspace, productId);
       const wave = wavesCol.get(domain);
-      requireThat(wave.status === "active" && !isCompanyExternallySuppressed(tables, wave),
+      requireThat(wave.productId === productId && isCurrentWave(workspace, wave),
         `Company ${domain} is paused or fenced (${wave.status})`);
-      const slotIndex = wave.slots.findIndex(slot => slot.id === input.slotId);
-      requireThat(slotIndex >= 0, `Unknown wave slot ${input.slotId} for ${domain}`);
-      const slot = wave.slots[slotIndex];
+      const slot = selectNextSlot(wave);
+      requireThat(slot && slot.id === input.slotId && !slot.warmSkipped && slot.status !== "warm_completed",
+        "Warm touch is no longer current");
+      requireThat(wave.lastWaveSentAt === null || now >= wave.lastWaveSentAt + wave.waveWindowDays * day,
+        "Company wave window is active");
 
       const platform: WarmPlatform = input.platform ?? (slot.linkedin ? "linkedin" : "x");
-      const targetProfile = platform === "linkedin" ? (slot.linkedin ?? slot.xHandle) : (slot.xHandle ?? slot.linkedin);
+      const targetProfile = platform === "linkedin" ? slot.linkedin : slot.xHandle;
       requireThat(targetProfile, `Slot ${slot.id} has no ${platform} profile for warm touch`);
       const touchKind: WarmTouchKind = input.touchKind ?? "follow";
       const warmId = slot.warmTouchId ?? (`warm-${fingerprint([productId, domain, slot.id, platform]).slice(0, 14)}`);
       const existing = warmsCol.find(warmId);
       const skillPath = `skills/cua/${platform}.md`;
       const browserProfileId = existing?.browserProfileId ?? warmProfileId(workspace, productId, platform);
-      const contentFingerprint = existing?.contentFingerprint ?? fingerprint({
+      const contentFingerprint = warmFingerprint({
         productId,
         companyDomain: domain,
         slotId: slot.id,
@@ -555,6 +570,7 @@ module impl {
         targetProfile,
         touchKind,
       });
+      requireThat(!existing || existing.contentFingerprint === contentFingerprint, "Warm touch details changed");
 
       const nextStatus: WarmTouchStatus =
         input.action === "stage" ? "staged"
@@ -591,7 +607,7 @@ module impl {
         warmCompletedAt: nextStatus === "completed" ? now : slot.warmCompletedAt,
         warmSkipped: nextStatus === "skipped" ? true : slot.warmSkipped,
       };
-      const nextSlots = wave.slots.map((item, idx) => (idx === slotIndex ? updatedSlot : item));
+      const nextSlots = wave.slots.map(item => item.id === slot.id ? updatedSlot : item);
       wavesCol.put(domain, { ...wave, slots: nextSlots, updatedAt: now }, now, `wave slot warm ${input.action}`);
 
       return {
@@ -612,12 +628,11 @@ module impl {
   ) {
     const domain = normalizeDomainValue(input.companyDomain);
     requireThat(domain, "Provide a valid company domain");
-    return workspace.store.transaction(() => {
-      const tables = workspace.tables(productId);
+    return atomically(workspace, () => {
       const now = workspace.now();
       const wavesCol = waveCollection(workspace, productId);
       const wave = wavesCol.get(domain);
-      requireThat(wave.status === "active" && !isCompanyExternallySuppressed(tables, wave),
+      requireThat(wave.productId === productId && isCurrentWave(workspace, wave),
         `Company ${domain} is paused or fenced (${wave.status})`);
       if (wave.lastWaveSentAt !== null) {
         const unlocksAt = wave.lastWaveSentAt + wave.waveWindowDays * day;
@@ -679,7 +694,7 @@ module impl {
   ) {
     const domain = normalizeDomainValue(input.companyDomain);
     requireThat(domain, "Provide a valid company domain");
-    return workspace.store.transaction(() => {
+    return atomically(workspace, () => {
       const tables = workspace.tables(productId);
       const now = workspace.now();
       const wavesCol = waveCollection(workspace, productId);
@@ -687,26 +702,29 @@ module impl {
       const targetSlot = input.slotId
         ? wave.slots.find(slot => slot.id === input.slotId)
         : wave.slots.find(slot => slot.status === "sent") ?? wave.slots[0];
+      requireThat(workspace.simulated && wave.productId === productId && targetSlot, "Unknown wave slot for this simulation");
 
       const isStop = input.event === "stop" || input.event === "unsubscribe" || input.event === "decline" || input.event === "minor";
       const isBounce = input.event === "bounce";
-      const nextCompanyStatus: CompanyWaveStatus = isStop ? "fenced_stopped" : isBounce ? "fenced_bounced" : "paused_replied";
+      const nextCompanyStatus: CompanyWaveStatus = isStop || wave.status === "fenced_stopped" ? "fenced_stopped" :
+        isBounce || wave.status === "fenced_bounced" ? "fenced_bounced" : "paused_replied";
       const nextSlotStatus: WaveSlotStatus = isStop ? "stopped" : isBounce ? "bounced" : "replied";
       const reason = input.reason ?? (isStop ? `Company-wide STOP (${input.event})` : isBounce ? "Domain bounce fence" : "Human reply received — company paused");
 
       if (isStop) {
-        const profiles = targetSlot ? slotProfiles(targetSlot, domain) : { website: "https://" + domain };
-        block(tables, profiles, now, input.event);
+        const lead = workspace.store.collection(productId, "gojiberry-enrichment", enrichedLeadSchema).find(targetSlot.leadId);
+        block(tables, { ...profilesOf(lead ?? targetSlot), ...profilesOf(targetSlot) }, now, input.event);
         block(tables, { website: "https://" + domain }, now, input.event);
       }
 
       const updatedSlots = wave.slots.map(slot =>
-        targetSlot && slot.id === targetSlot.id ? { ...slot, status: nextSlotStatus } : slot);
+        slot.id === targetSlot.id && slot.status !== "stopped" && (slot.status !== "bounced" || isStop)
+          ? { ...slot, status: nextSlotStatus } : slot);
       const updatedWave: CompanyWave = {
         ...wave,
         status: nextCompanyStatus,
-        fenceReason: reason,
-        fencedAt: now,
+        fenceReason: nextCompanyStatus === wave.status ? wave.fenceReason : reason,
+        fencedAt: nextCompanyStatus === wave.status ? wave.fencedAt : now,
         slots: updatedSlots,
         updatedAt: now,
       };
@@ -718,7 +736,7 @@ module impl {
         companyDomain: domain,
         event: input.event,
         status: nextCompanyStatus,
-        globalSuppressed: isStop,
+        globalSuppressed: nextCompanyStatus === "fenced_stopped",
         blockedRemainingSlots: updatedSlots.filter(slot =>
           slot.status === "queued" || slot.status === "warm_staged" || slot.status === "warm_completed").length,
         wave: updatedWave,
@@ -747,7 +765,7 @@ module impl {
 
     for (const wave of waves) {
       for (const slot of wave.slots) {
-        if (!["sent", "replied", "stopped", "bounced"].includes(slot.status)) continue;
+        if (slot.lastContactedAt === null) continue;
         const variant = slot.copyVariant ?? "A";
         const entry = buckets.get(variant) ?? { sent: 0, openedActions: 0, clickedActions: 0, replies: 0, stopped: 0, bounced: 0 };
         entry.sent += 1;
@@ -841,10 +859,13 @@ export {
   WAVE_STATUSES,
   companyWaveSchema,
   computeNextWaves,
+  isCompanyExternallySuppressed,
+  isCurrentWave,
   planCompanyWaves,
   recordWarmTouch,
   recordWaveEvent,
   recordWaveSend,
+  warmFingerprint,
   warmTouchSchema,
   waveSlotSchema,
   waveStatus,

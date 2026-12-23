@@ -3,12 +3,12 @@
     {
       "brief": {
         "id": "alpha-phone",
-        "name": "Alpha Phone Enterprise",
-        "url": "https://alphacompute.ai",
-        "description": "Alpha Enterprise Edition: free MIT agentic Android launcher APK on managed Android fleets plus rugged handhelds and Alpha Compute confidential-compute GPU cloud (~$230K enterprise pilot).",
+        "name": "Alpha Phone",
+        "url": "https://alphaphone.dev",
+        "description": "Alpha Phone is a phone project exploring how people build, use and deploy AI on mobile devices.",
         "audience": "VP Field Operations, Director of Mobility/EUC, CIO/CTO/CISO at enterprise field service, construction, and logistics fleets",
         "goals": [
-          "Book $75K-$250K enterprise pilots (~$230K ACV) across field service, construction, and logistics"
+          "Rehearse qualifying interest in an Alpha Phone pilot for managed Android fleets"
         ],
         "markets": [
           "United States Enterprise",
@@ -18,22 +18,23 @@
         ],
         "channels": ["email", "linkedin", "x", "youtube"],
         "evidence": [
-          "https://alphacompute.ai",
-          "https://github.com/AlphaPhone/alpha"
+          "https://alphaphone.dev"
         ],
         "exclusions": [
           "SAFE accelerators",
           "Suffolk BOOST",
           "GXO Accelerator",
           "Unheld SOC2/HIPAA claims",
-          "Offline agent wording"
+          "Offline agent wording",
+          "Unverified availability, pricing or deployment claims",
+          "Unsolicited community messages"
         ],
         "audiences": [
           {
             "id": "field-service-ops",
             "campaign": "alpha-enterprise-wave",
             "audience": "VP Field Operations and Mobility Directors",
-            "hypothesis": "Managed Android fleets adopting on-device agent workflows with approval cards convert fastest via MDM launcher APK pilots",
+            "hypothesis": "A concrete pilot plan with deployment requirements will lead more teams to book an evaluation meeting.",
             "channels": ["email", "linkedin", "x"],
             "successMetric": "meeting"
           }
@@ -43,7 +44,7 @@
         {
           "id": "alpha-mail",
           "channel": "email",
-          "sender": "enterprise@alphacompute.ai",
+          "sender": "enterprise@alphaphone.example",
           "postalAddress": "548 Market St, San Francisco, CA 94104",
           "linkFree": false
         },
@@ -258,8 +259,8 @@
           "id": "ap-official-launch",
           "persona": "official",
           "channel": "linkedin",
-          "title": "@alphaphone Official — Enterprise MDM Android Launcher Pilot",
-          "body": "Deploy the MIT-licensed Alpha Enterprise launcher APK onto your existing Intune/Esper Android fleet in 60 days: on-device agent with explicit approval cards, offline chat, and Alpha Compute confidential-compute GPU inference.",
+          "title": "@alphaphone Official — Managed Android Pilot",
+          "body": "What would your team need to evaluate Alpha Phone on a managed Android fleet? We’re exploring field service workflows and would like to hear which deployment and approval requirements matter most.",
           "aiDisclosed": false,
           "complianceChecked": true
         },
@@ -267,8 +268,8 @@
           "id": "ap-cami-persona",
           "persona": "cami-ai",
           "channel": "x",
-          "title": "Cami (AI Persona) — Field Tech Hands-Free Demo Thread",
-          "body": "Hi, I'm Cami (AI host for Alpha Phone). Watch how a field technician uses our on-device agent and offline chat on managed Android devices with approval receipts before any work order updates.",
+          "title": "Cami (AI Persona) — Field Service Concept",
+          "body": "Hi, I'm Cami, an AI host for Alpha Phone. Imagine an on-device agent drafting a work order for a field technician. What should the technician check before approving the update?",
           "aiDisclosed": true,
           "complianceChecked": true
         },
@@ -276,8 +277,8 @@
           "id": "ap-astro-video",
           "persona": "astro-video",
           "channel": "youtube",
-          "title": "Astro Explainer Video — 60s Field Service Approval-Card Architecture",
-          "body": "Astro storyboard: Scene 1 (0-12s) gloved HVAC tech invokes Alpha launcher on existing rugged Android; Scene 2 (12-38s) on-device agent drafts ServiceTitan parts order with 1-tap approval card; Scene 3 (38-60s) confidential-compute GPU attestation & pilot CTA.",
+          "title": "Astro Explainer Video — 60s Field Service Concept",
+          "body": "Label the video as a simulated Alpha Phone workflow. Show a technician reading a job ticket, checking a proposed parts order and deciding whether to approve it. Ask which step viewers would want to test in a pilot.",
           "aiDisclosed": true,
           "complianceChecked": true
         },
@@ -285,8 +286,8 @@
           "id": "ap-show-hn",
           "persona": "technical-blog",
           "channel": "hackernews",
-          "title": "Show HN Draft — Open-source MIT Android Agent Launcher + Confidential GPU Cloud",
-          "body": "Technical breakdown of Alpha Phone Enterprise: why we started with a free MIT launcher APK for managed Android fleets, explicit human-approval action receipts, and hardware-attested confidential inference (human-reviewed submission only).",
+          "title": "Show HN Draft — Alpha Phone contributor walkthrough",
+          "body": "Walk through the first build of Alpha Phone and a starter issue. Verify the steps against the current revision before requesting review.",
           "aiDisclosed": false,
           "complianceChecked": true
         },
@@ -294,8 +295,8 @@
           "id": "ap-telegram-oss-checkin",
           "persona": "official",
           "channel": "telegram",
-          "title": "elizaOS DevRel — MIT Launcher APK Docs PR Check-in",
-          "body": "Target: elizaOS DevRel (@elizaos_devrel)\nSubject: Quick check-in on the Alpha MIT Android launcher docs PR\n\nHey — dropping a quick note ahead of our MIT Android launcher APK release. We put together a short setup guide for running an on-device agent on managed Android devices with explicit approval cards.\n\nWant me to open a small docs PR this week so elizaOS builders can test it on existing hardware?",
+          "title": "elizaOS DevRel — Alpha Phone contributor docs",
+          "body": "Target: elizaOS DevRel (simulated)\nSubject: Alpha Phone contributor guide\n\nWould a short first-build guide help mobile developers evaluate Alpha Phone? I’d appreciate feedback on which setup steps to cover.",
           "aiDisclosed": false,
           "complianceChecked": true
         }
@@ -1049,8 +1050,8 @@
     }
   ],
   "e2e": {
-    "sourceUrl": "https://alphacompute.ai/enterprise",
-    "pilotDestinationUrl": "https://alphacompute.ai/enterprise-pilot",
+    "sourceUrl": "https://alphaphone.dev",
+    "pilotDestinationUrl": "https://alphaphone.dev/",
     "extraSignals": [
       {
         "id": "ap-sig-otis-ic",

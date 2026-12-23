@@ -328,7 +328,7 @@ module impl {
       (args.productId === undefined || args.productId === scope), "Conflicting project IDs for the selected project");
     if (name === "gtm_next_action" || name === "gtm_record_outcome" || name === "gtm_accounts") {
       if (scope !== undefined) workspace.tables(parse(id, scope));
-      const { projectId, productId, ...input } = args;
+      const { projectId: _project, productId: _product, ...input } = args;
       const request = scope === undefined ? input : { ...input, projectId: scope };
       if (name === "gtm_accounts") return accountsCommand(workspace, request);
       return name === "gtm_next_action" ? nextActionCommand(workspace, request) : recordOutcomeCommand(workspace, request);

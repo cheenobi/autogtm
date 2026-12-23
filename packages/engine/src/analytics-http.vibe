@@ -129,7 +129,7 @@ module impl {
         const excluded = classify(req, ip, name?.toLowerCase() ?? "", event === "open.gif");
         const enabled = active(tables, productId);
         record(tables, source.id, event, nonce, excluded, consent, enabled, at);
-        if (source.actionId && consent && enabled && (event === "open.gif" || event === "click")) {
+        if (workspace.simulated && source.actionId && consent && enabled && (event === "open.gif" || event === "click")) {
           recordCollectorPixelEvent(workspace.store, tables, productId, source, event, excluded, at);
         }
         return source;

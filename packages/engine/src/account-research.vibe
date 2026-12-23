@@ -2,13 +2,15 @@
 // spec/engine/index.md, "Story: Qualify contacts"
 module impl {
   import { Schema as S } from "effect";
+  import { active } from "./authority.vibe";
   import { companyWaveSchema, type CompanyWave } from "./company-waves.vibe";
   import { employerSiteStopped, excludesEmployer, employerDomain, isSuppressed } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { normalizeDomainValue, signalRecordSchema, type SignalRecord } from "./gojiberry-signals.vibe";
   import { fingerprint, parse, requireThat, sha256Hex } from "./ledger.vibe";
   import { amount, id, label, text, type Tables } from "./records.vibe";
-  import { enrichedLeadSchema, type EnrichedLead } from "./waterfall-enrich.vibe";
+  import { publicUrl } from "./research.vibe";
+  import { enrichedLeadSchema, profilesOf, type EnrichedLead } from "./waterfall-enrich.vibe";
 
   const opt = S.optionalKey;
 
@@ -64,9 +66,9 @@ module impl {
       nextEligibleSlot: S.NullOr(label),
       fenceReason: S.NullOr(label),
     }),
-    recommendedDecisionMaker: dossierDecisionMakerSchema,
+    recommendedDecisionMaker: S.NullOr(dossierDecisionMakerSchema),
     personalizationHooks: S.Array(label),
-    suggestedCopyVariant: dossierCopyVariantSchema,
+    suggestedCopyVariant: S.NullOr(dossierCopyVariantSchema),
     claimsGuardrails: S.Array(label),
     cuaResearchChecklist: S.Array(dossierChecklistItemSchema),
     suppressedOrFenced: S.Boolean,
@@ -78,6 +80,7 @@ module impl {
   });
 
   export type AccountDossier = typeof accountDossierSchema.Type;
+  type DecisionMaker = typeof dossierDecisionMakerSchema.Type;
   export type DossierChecklistItem = typeof dossierChecklistItemSchema.Type;
 
   const researchRequestSchema = S.Struct({
@@ -106,6 +109,35 @@ module impl {
 
   function dossierCollection(workspace: Workspace, productId: string) {
     return workspace.store.collection(productId, "account-dossier", accountDossierSchema);
+  }
+
+  // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+  function currentDossier(workspace: Workspace, productId: string, dossier: AccountDossier): AccountDossier {
+    requireThat(dossier.productId === productId, "Dossier belongs to a different project");
+    const tables = workspace.tables(productId);
+    const wave = workspace.store.collection(productId, "gojiberry-company-wave", companyWaveSchema).find(dossier.domain);
+    const paused = !active(tables, productId);
+    const contact = dossier.recommendedDecisionMaker;
+    const stopped = employerSiteStopped(tables, "https://" + dossier.domain) || (contact && isSuppressed(tables, profilesOf(contact)));
+    if (!paused && !stopped && !dossier.suppressedOrFenced && (!wave || wave.status === "active")) return dossier;
+    const { dossierDigest: _previous, ...snapshot } = dossier;
+    const held = {
+      ...snapshot,
+      suppressedOrFenced: true,
+      icpFitScore: 0,
+      icpFitTier: "excluded_or_fenced" as const,
+      waveState: {
+        status: wave && wave.status !== "active" ? wave.status : stopped ? "fenced_stopped" : paused ? "paused" : "excluded",
+        fenceReason: wave?.fenceReason ?? dossier.waveState.fenceReason ?? (paused ? "Project inactive" : "Contact suppressed"),
+        activeSlots: 0,
+        nextEligibleSlot: null,
+      },
+      recommendedDecisionMaker: null,
+      suggestedCopyVariant: null,
+      personalizationHooks: [],
+      cuaResearchChecklist: [],
+    };
+    return { ...held, dossierDigest: fingerprint(held) };
   }
 
   function tokenize(parts: readonly (string | null | undefined)[]): Set<string> {
@@ -171,7 +203,7 @@ module impl {
     leads: readonly EnrichedLead[],
     signals: readonly SignalRecord[],
     targetRole?: string,
-  ): AccountDossier["recommendedDecisionMaker"] {
+  ): DecisionMaker {
     const activeLeads = leads
       .filter(lead => !lead.suppressed && !lead.excluded)
       .sort((a, b) => a.waveTier - b.waveTier || b.authorityScore - a.authorityScore || a.id.localeCompare(b.id));
@@ -224,7 +256,7 @@ module impl {
     productDescription: string;
     company: string;
     domain: string;
-    dm: AccountDossier["recommendedDecisionMaker"];
+    dm: DecisionMaker;
     signals: readonly AccountDossier["buyingSignals"][number][];
     wave: CompanyWave | undefined;
   }): AccountDossier["suggestedCopyVariant"] {
@@ -264,7 +296,7 @@ module impl {
   function buildCuaChecklist(params: {
     company: string;
     domain: string;
-    dm: AccountDossier["recommendedDecisionMaker"];
+    dm: DecisionMaker;
     signals: readonly SignalRecord[];
     researchCapturesCount: number;
     hasHiringSignal: boolean;
@@ -328,6 +360,7 @@ module impl {
     requireThat(rawDomain || input.company, "Provide companyDomain/domain or company name to research");
 
     const tables = workspace.tables(productId);
+    requireThat(workspace.simulated && active(tables, productId), "Select an active simulation project");
     const brief = tables.products.get(productId).brief;
     const now = workspace.now();
 
@@ -352,9 +385,12 @@ module impl {
     const wave = allWaves.find(w => w.companyDomain === domain);
     const companyContacts = tables.contacts.list().filter(c => {
       const emailDomain = c.profiles.email?.split("@")[1]?.toLowerCase();
-      return emailDomain === domain || c.company.toLowerCase() === (input.company ?? "").toLowerCase();
+      return (emailDomain && excludesEmployer(emailDomain, domain)) || c.company.toLowerCase() === input.company?.trim().toLowerCase();
     });
-    const researchCaptures = tables.research.list().filter(r => r.usable && r.url.toLowerCase().includes(domain));
+    const researchCaptures = tables.research.list().filter(row => {
+      const page = row.usable && publicUrl(row.url);
+      return page && excludesEmployer(page.hostname, domain);
+    });
 
     const company = input.company?.trim()
       || wave?.companyName
@@ -365,7 +401,7 @@ module impl {
 
     const externallyStopped = employerSiteStopped(tables, "https://" + domain)
       || companyContacts.some(c => isSuppressed(tables, c.profiles))
-      || companyLeads.some(l => l.suppressed);
+      || companyLeads.some(l => l.suppressed || isSuppressed(tables, profilesOf(l)));
     const briefExcl = briefMatchesExclusion(tables, productId, company, domain, companySignals);
     const waveFenced = wave !== undefined && wave.status !== "active";
     const suppressedOrFenced = externallyStopped || briefExcl !== null || waveFenced;
@@ -536,7 +572,7 @@ module impl {
     };
 
     return workspace.store.transaction(() =>
-      dossierCollection(workspace, productId).put(domain, dossier, now, "account research dossier saved"));
+      dossierCollection(workspace, productId).put(domain, currentDossier(workspace, productId, dossier), now, "account research dossier saved"));
   }
 
   export function listAccountDossiers(
@@ -546,6 +582,7 @@ module impl {
   ) {
     workspace.tables(productId);
     const items = dossierCollection(workspace, productId).list()
+      .map(row => currentDossier(workspace, productId, row))
       .filter(row => {
         if (filter?.minScore !== undefined && row.icpFitScore < filter.minScore) return false;
         if (filter?.tier && row.icpFitTier !== filter.tier) return false;
@@ -572,7 +609,7 @@ module impl {
       workspace.tables(productId);
       const domain = normalizeDomainValue(input.domain ?? input.companyDomain);
       requireThat(domain, "Provide domain or companyDomain to fetch dossier");
-      const dossier = dossierCollection(workspace, productId).get(domain);
+      const dossier = currentDossier(workspace, productId, dossierCollection(workspace, productId).get(domain));
       return {
         op: "get" as const,
         productId,
