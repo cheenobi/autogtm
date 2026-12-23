@@ -428,6 +428,14 @@
         "28e91fbd5653",
         "0a8d951f1633"
       ],
+      "Story: Plan a launch / A project is added whole or not at all": [
+        "7e482f3e5c97",
+        "7841abd86b22"
+      ],
+      "Story: Plan a launch / Projects are kept outside the codebase": [
+        "ef0c65870ac8",
+        "c3f79f98e403"
+      ],
       "Story: Plan a launch / A launch kit proposes one unarmed pilot campaign": [
         "67c99bd880de",
         "8611675f2bfe"
@@ -458,6 +466,10 @@
       "Story: Freeze and isolate products / Isolated brands never share a campaign": [
         "16de8f8802f0",
         "dda56f0d1446"
+      ],
+      "Story: Freeze and isolate products / A site's prepared replies belong to that site's own product": [
+        "771fcd404524",
+        "562b11afb1cb"
       ],
       "## Story: Research markets": [
         "e3bccdc404b1"
