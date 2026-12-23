@@ -511,6 +511,19 @@ module t {
       });
 
     // spec/engine/index.md, "Import a reviewed list of professional contacts"
+    test.each([
+      ["www.soundmap.example", "eu.soundmap.example", "restricted"], ["@www.soundmap.example", "soundmap.example", "restricted"],
+      ["https://soundmap.example", "soundmap.example", "restricted"], ["https://www.soundmap.example/", "www.soundmap.example", "restricted"],
+      ["https://soundmap.example", "eu.soundmap.example", "new"], ["https://soundmap.example/team", "soundmap.example", "new"],
+      ["www.soundmap.example", "othersoundmap.example", "new"],
+    ])("an exclusion written as %s leaves a LinkedIn-only person at %s %s", (exclusion, domain, status) => {
+      const {w,tables,run} = setup(sample.replaceAll("https://soundmap.example","https://" + domain));
+      const change = {brief:{...tables.products.get(productId).brief,exclusions:[exclusion]},reason:"Exclude an employer"};
+      w.run(productId,"brief-review",{...change,reviewer,...previewOf(w.run(productId,"brief-review",change))});
+      expect(run({filters:{roles:["recruiter"]}}).rows[1].status).toBe(status);
+    });
+
+    // spec/engine/index.md, "Import a reviewed list of professional contacts"
     // spec/engine/index.md, "Keep professional research separate from permission"
     test("rechecks the reviewed employer of a LinkedIn-only contact before both fit and permission decisions", () => {
       const {w,tables,run,input,db} = setup();

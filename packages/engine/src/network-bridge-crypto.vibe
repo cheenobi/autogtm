@@ -53,16 +53,23 @@ module impl {
     return undefined;
   }
 
+  // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+  export function headerAddress(value: string): string {
+    const match = /^(?:"(?:[^"\\]|\\.)*"\s*|[^<>,;]*|[^<>@]*)<([^<>]+)>(?:\s*\([^()]*\))?$/.exec(value) ??
+      /^([^\s<>(),;]+)\s*\([^()]*\)$/.exec(value);
+    return match && EMAIL_RE.test(match[1]) ? match[1] : value;
+  }
+
   export function bridgeCanonicalContact(channel: GtmSuppressionChannel, raw: string): string | undefined {
     let value = raw.trim().normalize("NFKC").toLowerCase();
     if (!value) return undefined;
     if (channel === "phone") {
+      if (EMAIL_RE.test(headerAddress(value))) return undefined;
       const digits = value.replace(/\D/g, "");
       if (digits.length < 7 || digits.length > 15 || digits.startsWith("0")) return undefined;
       return "phone:" + digits;
     }
-    const header = /^[^<>,;]*<([^<>]+)>$/.exec(value);
-    if (header && EMAIL_RE.test(header[1])) value = header[1];
+    value = headerAddress(value);
     if (!EMAIL_RE.test(value)) return undefined;
     value = value.replace(/@googlemail\.com$/, "@gmail.com");
     const atIdx = value.lastIndexOf("@");
@@ -184,6 +191,7 @@ export {
   suppressionHmacKeyFromEnv,
   activeGtmDigestScheme,
   bridgeChannelFor,
+  headerAddress,
   bridgeCanonicalContact,
   bridgeContactDigest,
   bridgeCandidateDigests,

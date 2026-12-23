@@ -120,6 +120,18 @@ module t {
       expect(tables.contacts.list()).toEqual([]);
     });
 
+    // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+    test("matches a contact whose linked routes were saved under an older spelling, but not one linked to an unlisted route", () => {
+      for (const [extra, matched] of [[[], true], [["x:someone-else"], false]] as const) {
+        const { w, run, read, review, submit, tables } = setup();
+        run("contact", { ...known, profiles: { email: scope.email, phone: "+1 (212) 555-0177", telegram: "https://t.me/danademo", reddit: "danademo" } });
+        const keys = ["email:" + scope.email, "phone:+1 (212) 555-0177", "telegram:t.me/danademo", "reddit:danademo", ...extra].map(fingerprint).sort();
+        w.store.transaction(() => { for (const key of keys) tables.aliases.put(key, { keys }, w.now(), "saved before the upgrade"); });
+        if (matched) expect(read(review(submit))).toMatchObject({ created: false, matched: true });
+        else expect(() => read(submit)).toThrow("Review the private source");
+      }
+    });
+
     test("a prior email cannot close a new request even when the clock has the same timestamp", () => {
       const { w, run, read, review, submit, tables, account } = setup();
       run("contact", known);

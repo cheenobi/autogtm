@@ -8,7 +8,7 @@ module impl {
   import { preparedReplyAllowed, suppress } from "../gen/engine.ts";
   import { active } from "./authority.vibe";
   import { classifyPublicComment } from "./community-read.vibe";
-  import { block, canonical, isSuppressed, linkAliases, linkedKeys, targetFor } from "./contacts.vibe";
+  import { block, isSuppressed, linkAliases, linkedKeys, senderKeys, targetFor } from "./contacts.vibe";
   import type { CuaSurface } from "./cua-handoff.vibe";
   import { CUA_PLATFORMS, cuaRunnerCommand, loadCuaSkill, type CuaPlatform, type CuaRunnerOptions } from "./cua-runner.vibe";
   import { approve, metaReplyRoute, propose } from "./dispatch.vibe";
@@ -477,9 +477,11 @@ module impl {
       let duplicatesPreserved = 0;
 
       for (const item of input.items) {
-        const authorHash = fingerprint(canonical(item.platform, item.authorRef));
+        const authors = senderKeys(item.platform, item.authorRef).map(fingerprint);
+        const triageIdFor = (hash: string) => "triage-" + fingerprint([productId, item.platform, item.externalId, hash]).slice(0, 16);
+        const authorHash = authors.find(hash => col.find(triageIdFor(hash))) ?? authors[0];
         const authorRoute = { [item.platform]: item.authorRef.trim(), "$meta": authorHash };
-        const triageId = "triage-" + fingerprint([productId, item.platform, item.externalId, authorHash]).slice(0, 16);
+        const triageId = triageIdFor(authorHash);
         const existing = col.find(triageId);
         const inboundTextHash = createHash("sha256").update(item.text, "utf8").digest("hex");
         const privacyRedacted = looksPrivate(item.text) || personalContactPattern.test(item.text);
@@ -492,7 +494,7 @@ module impl {
 
         const candidate = item.contactId ? tables.contacts.find(item.contactId) : undefined;
         const route = candidate?.profiles[item.platform];
-        const contact = route && fingerprint(canonical(item.platform, route)) === authorHash ? candidate : undefined;
+        const contact = route && senderKeys(item.platform, route).map(fingerprint).includes(authorHash) ? candidate : undefined;
         const contactProfiles = contact ? contact.profiles : {};
         const contactMinor = Boolean(contact?.minor);
         const contactBanned = Boolean(contact?.banned);
@@ -659,7 +661,7 @@ module impl {
       );
       if (item.contactId) {
         const contact = tables.contacts.get(item.contactId);
-        requireThat(fingerprint(canonical(item.platform, targetFor(contact, item.platform))) === item.authorHash,
+        requireThat(senderKeys(item.platform, targetFor(contact, item.platform)).map(fingerprint).includes(item.authorHash),
           "Contact route no longer matches the inbound author");
         requireThat(!contact.minor && !contact.banned && !isSuppressed(tables, contact.profiles),
           "Contact is minor, banned or suppressed; approval blocked");

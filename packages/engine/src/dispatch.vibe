@@ -82,7 +82,7 @@ module impl {
     const input = parse(draft, value);
     requireThat(!tables.actions.find(input.id), "Action ID already used");
     // spec/engine/index.md, "Isolated brands never share a campaign"
-    requireOwnBrand(tables, productId, links([input.subject, input.body, input.link, input.source].join("\n")));
+    requireOwnBrand(tables, productId, links([input.subject, input.body, input.link, input.altText, input.imageUrl, input.videoUrl, input.source].join("\n")));
     const account = tables.accounts.get(input.accountId);
     requireThat(account.productId === productId && account.channel === input.channel, "Account channel mismatch");
     requireThat(!guarded.has(input.channel) || input.kind === "research", "Read-only channel");

@@ -8,7 +8,7 @@ module impl {
   } from "../gen/engine.ts";
   import { active } from "./authority.vibe";
   import {
-    addContact, block, canonical, day, employerDomain, excluded, isSuppressed, privateEmployerHost,
+    addContact, block, canonical, day, employerDomain, excluded, isSuppressed, knownRoutes, privateEmployerHost,
     professionalLabel, routes, sensitiveProfessional, stopContact,
   } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
@@ -91,7 +91,7 @@ module impl {
     const current = row ? row.profiles.email?.toLowerCase() === email.toLowerCase() && row.role === role &&
       row.segment === segment && fold(row.name) === fold(name) && fold(row.company) === fold(company) && row.timeZone === timeZone &&
       freshObservation(row.verifiedOn ? Date.parse(row.verifiedOn) : row.updated, at, 30 * day) &&
-      (!links || links.keys.every(key => routes(row.profiles).includes(key))) :
+      (!links || links.keys.every(key => knownRoutes(row.profiles).includes(key))) :
       !links && !tables.contacts.find(contact.id) && !tables.permissions.find(contact.id);
     const blocked = !!tables.senders.find(route) || isSuppressed(tables, profiles) || excluded(tables, productId, contact) ||
       !!row && restricted(tables, productId, row);

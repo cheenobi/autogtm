@@ -197,11 +197,13 @@ const positive = [
   /^[👍👌✅🙌💯🔥🥳🎉🤙✔😍🤩🙋❤♥]+[.!]*$/u,
 ];
 
+export const mailSystem = /\b(?:mailer-daemon|postmaster|mail delivery subsystem)\b/i;
+
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 export function replySignals(input: ReplyInput) {
   const headers = new Map(Object.entries(input.headers ?? {}).map(([key, value]) => [normalize(key), normalize(value)]));
   const mail = /^(?:email|work_email|gmail_local|gmail|mail|outlook)$/i.test(input.channel.trim());
-  const daemon = /\b(?:mailer-daemon|postmaster|mail delivery subsystem)\b/i.test(input.from ?? "");
+  const daemon = mailSystem.test(input.from ?? "");
   const subject = authoredText(normalize(input.subject ?? ""));
   const raw = normalize(input.text);
   const body = mail ? stripHistory(raw) : raw;

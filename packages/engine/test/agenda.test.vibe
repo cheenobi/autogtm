@@ -326,6 +326,26 @@ module t {
     expect(tables.actions.list()).toHaveLength(7);
   });
 
+  // spec/engine/index.md, "Check a sole unanswered direct message after fourteen days"
+  test("a second thread through a route linked under an older spelling withdraws the sole thread reminder", () => {
+    const { w, run, next, tables } = setup();
+    run("account", inbox);
+    confirmed(w, "private-first");
+    run("advance", { milliseconds: 14 * day });
+    const checks = () => next({ group: "contacts" }).items.filter(item => item.reason === "thread-review");
+    w.create({ brief: { ...brief, id: "other", channels: ["telegram"] } });
+    w.run("other", "account", { ...account, id: "chat", channel: "telegram" });
+    w.run("other", "contact", { ...contact("same"), profiles: { telegram: "https://t.me/privateperson" } });
+    w.run("other", "draft", { ...letter("same"), accountId: "chat", channel: "telegram" });
+    expect(checks()).toHaveLength(1);
+    const keys = ["email:private-first@private.example", "telegram:t.me/privateperson"].map(fingerprint).sort();
+    w.store.transaction(() => {
+      tables.aliases.erase(fingerprint("telegram:privateperson"), w.now());
+      for (const key of keys) tables.aliases.put(key, { keys }, w.now(), "saved before the upgrade");
+    });
+    expect(checks()).toEqual([]);
+  });
+
   // spec/engine/index.md, "Story: Plan a launch"
   // spec/engine/index.md, "Story: Measure acquisition"
   // spec/engine/index.md, "Keep professional research separate from permission"

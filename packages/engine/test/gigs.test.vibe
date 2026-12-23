@@ -84,6 +84,12 @@ module t {
     "I'll send the files, edited and ready.", "I'll share the launched 40 apps.", "Expect the delivered quality of 40 apps.",
     "Get the built 40 apps playbook.", "I'll bring the experience I gained building 40 apps.", "I'll bring what I learned building 40 apps for banks.",
     "I'll bring my experience building 40 apps.", "Our design experience covers banks.",
+    "My team rewrote Stripe's onboarding docs.", "I shot the Nike spring campaign.", "Shot 40 campaigns.", "We drafted Airbnb's launch copy.",
+    "We configured Shopify's flagship storefront.", "I drew Stripe's mascot.", "We customized 40 themes.", "Fixed 40 checkout bugs.",
+    "We've fixed Stripe's checkout.", "She coordinated the Nike launch.", "We modeled Tesla's showroom.", "We modelled Tesla's showroom.",
+    "We restored vintage film posters.", "Configured servers.", "Released two albums.", "Reviewed 40 storefronts.", "Upgraded the checkout.",
+    "We fixed pricing bugs in Stripe's checkout.", "I fixed rate limiting in Shopify's API.", "Fixed rate limiting in Shopify's API.",
+    "We've fixed delivery dates in the Shopify checkout.", "Fixed the delivery date picker.", "Fixed pricing bugs.", "Fixed budgeting errors.",
   ];
   const offers = [
     "Branding, marketing copy and video editing.", "I will be designing the logo first.",
@@ -95,6 +101,9 @@ module t {
     "- I will hand over the finished files after the last revision.", "Let's start with a short call.",
     "Deliver the final files with 2 rounds of revisions.", "I'll set it up with Northwind Studio in a day.", "I'd gladly build it in React.",
     "We'd love to design your logo.", "Northwind Studio will deliver the files within a week.", "Northwind Studio",
+    "A fixed price for every package.", "Fixed price: $250.", "The price is fixed.", "I charge a fixed monthly fee.",
+    "Fixed hourly rate.", "The fixed flat fee is $500.", "A fixed timeline of 5 days.", "Fixed delivery date.", "Fixed-price packages.", "The deadline is fixed.",
+    "You get one hero shot of each product.", "Three hand-drawn concepts.", "- ASP.NET upgrade",
   ];
 
   // spec/engine/gigs.md, "Story: Find a gig once and score it"
@@ -260,6 +269,11 @@ module t {
     expect(run({ op: "check", text }).unsupported.map(u => u.sentence)).toEqual([
       "Harbor Labs trusted the team with the launch.", "Over 10 years of experience in brand design.", ...invented.filter(u => u !== "5 years." && u !== "Up 40%.")]);
     expect(run({ op: "check", text: "I redesigned the checkout for Harbor Labs" }).unsupported).toEqual([]);
+    add("I bring 15 years of design work, listed at harbor.studio/work, to every brand.", "Portfolio", "general");
+    const altered = ["I redesigned the checkout for airbnb.com.", "I redesigned the checkout for 日本航空.", "I redesigned nike.com.",
+      "5 years of design work.", "I bring 15 years of design work, listed at nike.com, to every brand."];
+    expect(run({ op: "check", text: altered.join("\n") }).unsupported.map(u => u.sentence)).toEqual(altered);
+    expect(run({ op: "check", text: "15 years of design work.\nI bring 15 years of design work, listed at, to every brand." }).unsupported).toEqual([]);
     expect(status().gigs).toEqual([]);
   });
 
@@ -355,6 +369,11 @@ module t {
     expect(upwork.ready).toBe(true);
     const profile = run({ op: "listing", platform: "upwork", scope: "profile", set: { title: "Brand designer", overview: "See northwind.studio for work." } });
     expect(profile.errors.map(e => e.rule)).toEqual(["noLinks"]);
+    for (const [overview, rejected] of [["I work in ASP.NET, VB.NET and Socket.IO.", false], ["See docs.asp.net for work.", true],
+      ["See https://socket.io for work.", true], ["See asp.net.acme.io for work.", true], ["See socket.io/acme for work.", true]] as const) {
+      expect(run({ op: "listing", platform: "upwork", scope: "profile", set: { overview } }).errors.map(e => e.rule), overview)
+        .toEqual(rejected ? ["noLinks"] : []);
+    }
     const contra = run({ op: "listing", platform: "contra", scope: "profile", set: { title: "Brand designer" } });
     expect(contra.errors.map(e => [e.field, e.message])).toEqual([["overview", "overview is empty"]]);
     expect(status().listings.find(l => l.key === "contra:profile")?.fields).toEqual({ title: "Brand designer" });
@@ -440,6 +459,16 @@ module t {
       "I'll bring the playbook from Webflow.", "I'll bring the playbook from Printful.", "I can bring what I learned at Apple.",
       "I'll bring the playbook from Logoworks.", "I'll deliver the work, Edited 60-second video from Instagram."];
     expect(run({ op: "check", text: inside.join("\n") }).unsupported.map(u => u.sentence)).toEqual(inside);
+    const chat = pack(25000, 5, 2, ["ASP.NET API", "Socket.IO chat"]);
+    run({ op: "catalog", services: [{ ...logo, id: "web-build", name: "Web build", packages: { basic: chat, standard: chat, premium: chat } }] });
+    const port = run({ op: "add", url: "https://fiverr.com/brief/port", text: "Migrate our ASP.NET store from acme.net to Linux.", title: "Store move", budget: 300 }).gig;
+    const { proposal: move } = run({ op: "propose", gig: port.id, service: "web-build" });
+    expect(move.body).toContain('the main need is: "Migrate our ASP.NET store from to Linux".');
+    expect(move.body).toContain("(ASP.NET API, Socket.IO chat).");
+    expect(run({ op: "revise", id: move.id, body: "I will move your ASP.NET store to Linux." }).proposal.body).toContain("ASP.NET");
+    for (const contact of ["acme.net", "https://socket.io", "dana@asp.net"]) {
+      expect(() => run({ op: "revise", id: move.id, body: "Reach me at " + contact }), contact).toThrow("contact details");
+    }
   });
 
   // spec/engine/gigs.md, "Story: Propose for a gig"
