@@ -243,7 +243,7 @@ module impl {
         const { row, decision } = match;
         const key = "owner-" + fingerprint([canonical("email",sender),row.event.messageId]);
         const saved = tables.inboxMessages.find(key);
-        const reviewed = !!((decision === "match" || decision === "duplicate") && saved?.matched && saved.scope === selection.fingerprint) ||
+        const reviewed = !!((entry.reviewed && saved?.matched) || (decision === "match" || decision === "duplicate") && saved?.matched && saved.scope === selection.fingerprint) ||
           (row.safety && isSuppressed(tables,{email:target}));
         return { ...entry, reviewed };
       });

@@ -54,7 +54,7 @@ function priorKey(channel: string, raw: string): string {
   return channel + ":" + value.replace(/^@/, "").replace(/^(?:x\.com|instagram\.com|linkedin\.com\/in)\//, "");
 }
 
-function linkedinSlug(raw: string) {
+export function linkedinSlug(raw: string) {
   const value = raw.trim().normalize("NFKC").toLowerCase();
   const url = URL.parse(/^(?:[\w-]+\.)?linkedin\.com\.?\//.test(value) ? "https://" + value : value);
   let part = value.replace(/^(?:urn:li:person:|linkedin:)/, "");
@@ -308,7 +308,7 @@ export function matchingContact(tables: Tables, profiles: Record<string, string>
 }
 
 // spec/engine/index.md, "Import a reviewed list of professional contacts"
-export const personalMail = /(?:^|\.)(?:gmail\.com|googlemail\.com|outlook\.com|hotmail\.com|live\.com|icloud\.com|me\.com|aol\.com|protonmail\.com|proton\.me|yahoo\.[a-z.]+|mail\.com|fastmail\.com|gmx\.[a-z.]+)$/iu;
+export const personalMail = /(?:^|\.)(?:(?:gmail|googlemail|icloud|me|mac|msn|aol|ymail|rocketmail|protonmail|mail|fastmail|hey|qq|163|126|tutanota|btinternet)\.com|(?:outlook|hotmail|live)\.(?:com|at|be|ca|ch|cl|de|dk|es|fr|ie|in|it|jp|kr|nl|no|pt|se|sg|co\.(?:id|in|jp|kr|th|uk|za)|com\.(?:ar|au|br|mx|my|pe|sg|tr|vn))|(?:comcast|verizon|att|sbcglobal|bellsouth|cox|charter)\.net|aol\.co\.uk|proton\.me|pm\.me|web\.de|t-online\.de|mail\.ru|yandex\.(?:com|ru)|tuta\.io|privaterelay\.appleid\.com|yahoo\.[a-z.]+|gmx\.[a-z.]+)$/iu;
 export const privateEmployerHost = /(?:^|\.)(?:craigslist\.(?:org|com)|local|localhost|internal|onion|lan|home|arpa|invalid)$/iu;
 export const sensitiveProfessional = /\b(?:minor|under[ -]?18|high school|teenager|children|child|religion|ethnicity|racial|political affiliation|union membership|sexual orientation|health status|patient|disability|diagnosis)\b/iu;
 export function professionalLabel(value: string) {
