@@ -2,6 +2,7 @@
 // spec/engine/index.md, "Story: Publish social posts"
 // spec/engine/index.md, "Story: Freeze and isolate products"
 module t {
+  import { execFileSync } from "node:child_process";
   import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
@@ -425,6 +426,144 @@ module t {
       expect(skill).toContain("iPhone Mirroring");
       expect(skill).toContain("HARD PAUSE");
     } finally {
+      w.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  function reserveRow(w: Workspace, id: string, channel: string, target: string, extra: Record<string, unknown> = {}) {
+    const packet = {
+      id, accountId: "acc-community", channel, kind: "post" as const, body: "Approved copy for " + id, target,
+      source: "operator-brief", campaign: "launch-week", review: "Approved", rights: "Original", productId: "cua-prod",
+      sender: "nubs-" + channel, accountHash: fingerprint({ id: "acc-community" }), ...extra,
+    };
+    const print = fingerprint(packet);
+    w.store.transaction(() => {
+      w.tables("cua-prod").actions.put(id, {
+        packet, fingerprint: print, state: { phase: "Reserved", attempts: 1 }, created: w.now(), reviewedBy: "nubs", reservedAt: w.now(),
+      }, w.now(), "reserved handoff");
+    });
+    return { id, fingerprint: print };
+  }
+
+  // spec/engine/index.md, "Story: Publish social posts"
+  // spec/engine/index.md, "Story: Review an action before release"
+  it("records each platform's real permalink and gives every sent Gmail message its own receipt", () => {
+    const { dir, w } = setupWorkspace();
+    const record = (row: { id: string; fingerprint: string }, postUrl: string) => {
+      const saved = cuaHandoffCommand(w, "cua-prod", { op: "record", ...row, postUrl, reviewer: "nubs" });
+      if (saved.op !== "record") throw new Error("Expected record");
+      expect(saved.action.state.phase).toBe("Confirmed");
+      return saved.receipt.postUrl;
+    };
+    try {
+      for (const [channel, url] of [
+        ["tiktok", "https://www.tiktok.com/@nubs.studio/video/7300000000000000001"],
+        ["threads", "https://www.threads.net/@nubs/post/C8abcDEF"],
+        ["mastodon", "https://mastodon.social/@nubs@hachyderm.io/112233445566778899"],
+        ["reddit", "https://www.reddit.com/r/nycevents/comments/abc123/where_to_register_for_the_meetup/"],
+      ]) {
+        const row = reserveRow(w, "post-" + channel, channel, "public");
+        for (const refused of ["https://evil.example/@nubs/video/7300000000000000001", url.replace("https://", "https://nubs:pass@"),
+          url.replace("https:", "http:"), url + "?token=private", new URL("/login", url).href, new URL("/nubs@example.org/1", url).href]) {
+          if (channel === "mastodon" && refused.startsWith("https://evil.example")) continue;
+          expect(() => record(row, refused)).toThrow(/clean public HTTPS|does not match channel/i);
+        }
+        expect(w.tables("cua-prod").actions.get(row.id).state.phase).toBe("Reserved");
+        expect(record(row, url + "#comments")).toBe(url);
+      }
+      const mira = reserveRow(w, "mail-mira", "email", "mira@example.org");
+      const bob = reserveRow(w, "mail-bob", "email", "bob@example.org");
+      const sent = "https://mail.google.com/mail/u/0/#sent/";
+      for (const bare of ["https://mail.google.com/mail/u/0/", "https://mail.google.com/mail/u/0/#sent", "https://mail.google.com/mail/u/0/#label/newsletters"]) {
+        expect(() => record(mira, bare)).toThrow(/receipt/i);
+      }
+      expect(record(mira, sent + "FMfcgzQbfVqLkQZqNGRrJcKfkBNFgzWs")).toBe(sent + "FMfcgzQbfVqLkQZqNGRrJcKfkBNFgzWs");
+      expect(() => record(bob, sent + "FMfcgzQbfVqLkQZqNGRrJcKfkBNFgzWs")).toThrow(/already attributed/i);
+      expect(record(bob, sent + "FMfcgzQbfVqLkQZqNGRrJcKfkBNFgzXt")).toBe(sent + "FMfcgzQbfVqLkQZqNGRrJcKfkBNFgzXt");
+    } finally {
+      w.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // spec/engine/index.md, "Story: Review an action before release"
+  it("prints a record command that a shell passes on as one JSON argument for the same ledger", () => {
+    const { dir, w } = setupWorkspace();
+    try {
+      const row = reserveRow(w, "native-1", "community", "public");
+      const packet = cuaHandoffCommand(w, "cua-prod", { ...row, surface: "mac-app", nativeApp: "Nub's Discord" });
+      if (packet.op !== "prepare") throw new Error("Expected prepare");
+      const args = execFileSync("/bin/sh", ["-c", packet.recordCommandHint.replace("pnpm gtm", "printf '%s\\n'")], { encoding: "utf8" })
+        .trimEnd().split("\n");
+      expect(args.slice(0, 2)).toEqual(["cua-handoff", "cua-prod"]);
+      expect(args).toHaveLength(3);
+      expect(JSON.parse(args[2])).toMatchObject({ op: "record", ...row, nativeApp: "Nub's Discord" });
+      const live = new Workspace(join(dir, "live.sqlite"), false);
+      try {
+        live.create({ brief: w.tables("cua-prod").products.get("cua-prod").brief });
+        live.run("cua-prod", "account", {
+          id: "acc-x", channel: "x", sender: "nubs-x", dailyCap: 1, warmupDay: 1, risk: 0, linkFree: false, suspended: false,
+        });
+        const draft = live.run("cua-prod", "draft", {
+          id: "live-1", accountId: "acc-x", channel: "x", kind: "post", target: "public", body: "Open house on Friday.",
+          source: "operator-brief", campaign: "launch-week", review: "Approved", rights: "Original",
+        }) as { fingerprint: string };
+        live.run("cua-prod", "approve", { id: "live-1", fingerprint: draft.fingerprint, reviewer: "nubs" });
+        const preview = cuaHandoffCommand(live, "cua-prod", { id: "live-1", fingerprint: draft.fingerprint, previewOnly: true });
+        if (preview.op !== "prepare") throw new Error("Expected prepare");
+        expect(preview.recordCommandHint).toMatch(/^pnpm gtm --live cua-handoff cua-prod '\{.*\}'$/u);
+      } finally {
+        live.close();
+      }
+    } finally {
+      w.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+  // spec/engine/index.md, "Story: Freeze and isolate products"
+  it("rechecks unreadable Network opt-outs, account holds and mail drafts before reissuing a reserved packet", () => {
+    const { dir, w } = setupWorkspace();
+    const prior = process.env.AUTOGTM_SUPPRESSION_HMAC_KEY;
+    delete process.env.AUTOGTM_SUPPRESSION_HMAC_KEY;
+    try {
+      w.run("cua-prod", "contact", {
+        id: "alex", name: "Alex Lee", company: "Studio", segment: "founders", role: "customer", profiles: { sms: "+12125550179" },
+        sources: ["https://example.com/pilot"], timeZone: "America/New_York", basis: "consent", permission: "Asked for a text",
+        minor: false, banned: false, fit: { audience: true, market: true, stage: true, size: true },
+      });
+      const draft = w.run("cua-prod", "draft", {
+        id: "sms-1", accountId: "acc-sms", channel: "sms", kind: "message", contactId: "alex",
+        body: "The address you asked for. Reply STOP to opt out.", source: "https://example.com/pilot", campaign: "launch-week",
+      }) as { fingerprint: string };
+      w.run("cua-prod", "approve", { id: "sms-1", fingerprint: draft.fingerprint, reviewer: "nubs" });
+      const request = { id: "sms-1", fingerprint: draft.fingerprint };
+      expect(cuaHandoffCommand(w, "cua-prod", request)).toMatchObject({ reserved: true });
+
+      const digest = "a".repeat(64);
+      w.store.transaction(() => w.tables("cua-prod").suppressionBridges.put(digest, {
+        digest, digestScheme: "hmac-sha256", channel: "phone", reason: "stop", permanent: true, source: "network", at: w.now(),
+      }, w.now(), "network stop"));
+      for (const previewOnly of [false, true]) {
+        expect(() => cuaHandoffCommand(w, "cua-prod", { ...request, previewOnly })).toThrow(/AUTOGTM_SUPPRESSION_HMAC_KEY/u);
+      }
+      process.env.AUTOGTM_SUPPRESSION_HMAC_KEY = "shared-suppression-hmac-key-0123456789abcdef0123456789";
+      expect(cuaHandoffCommand(w, "cua-prod", request)).toMatchObject({ reserved: true });
+
+      w.run("cua-prod", "challenge", { id: "acc-sms", evidence: "Sign-in check" });
+      expect(() => cuaHandoffCommand(w, "cua-prod", request)).toThrow(/takeover/i);
+      w.run("cua-prod", "resolve", { id: "acc-sms", evidence: "Owner signed in" });
+      expect(cuaHandoffCommand(w, "cua-prod", request)).toMatchObject({ reserved: true });
+
+      w.store.transaction(() => w.tables("cua-prod").mail.put("sms-1", {
+        actionId: "sms-1", fingerprint: draft.fingerprint, messageId: "draft-1", digest: draft.fingerprint, created: w.now(),
+      }, w.now(), "saved draft"));
+      expect(() => cuaHandoffCommand(w, "cua-prod", request)).toThrow(/mail draft/i);
+    } finally {
+      if (prior === undefined) delete process.env.AUTOGTM_SUPPRESSION_HMAC_KEY;
+      else process.env.AUTOGTM_SUPPRESSION_HMAC_KEY = prior;
       w.close();
       rmSync(dir, { recursive: true, force: true });
     }

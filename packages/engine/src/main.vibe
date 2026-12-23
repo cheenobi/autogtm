@@ -919,11 +919,11 @@ module impl {
       return await generateVideoAsset(w, key, value);
     }
     const { cuaHandoffCommand } = await import("./cua-handoff.vibe");
-    const result = cuaHandoffCommand(w, key, value);
-    requireThat(out === undefined || result.op === "prepare", "Use --out only when preparing a CUA handoff packet");
-    return out !== undefined && result.op === "prepare"
-      ? save(output(out, ".json"), JSON.stringify(result, null, 2))
-      : result;
+    if (out === undefined) return cuaHandoffCommand(w, key, value);
+    requireThat(!S.is(S.Struct({ op: S.Literal("record") }))(value), "Use --out only when preparing a CUA handoff packet");
+    const file = output(out, ".json");
+    requireThat(!existsSync(file), "The --out file already exists. Choose a new path");
+    return save(file, JSON.stringify(cuaHandoffCommand(w, key, value), null, 2));
   }
 
   function projectFor(first: string | undefined, second: string | undefined): [unknown, unknown] {

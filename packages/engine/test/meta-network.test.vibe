@@ -16,6 +16,7 @@ module t {
   import { cuaHandoffCommand } from "../src/cua-handoff.vibe";
   import { cuaRunnerCommand } from "../src/cua-runner.vibe";
   import { Workspace } from "../src/engine.vibe";
+  import { eventsBridgeCommand } from "../src/events-bridge.vibe";
   import { fingerprint } from "../src/ledger.vibe";
   import {
     META_CITIES,
@@ -51,10 +52,10 @@ module t {
       return JSON.parse(readFileSync(briefPath, "utf8"));
     }
 
-    function setupWorkspace(db = ":memory:") {
+    function setupWorkspace(db = ":memory:", brief = loadLaunchBrief()) {
       const w = new Workspace(db, true);
       w.startClock(NOW);
-      w.create(loadLaunchBrief());
+      w.create(brief);
       for (const channel of ["x", "instagram", "tiktok", "linkedin", "reddit", "events", "discord", "telegram"]) {
         w.run(PRODUCT, "account", {
           id: "acc-" + channel,
@@ -593,10 +594,83 @@ module t {
           expect(() => cuaRunnerCommand(w, PRODUCT, {
             op: "plan", actionId: approved.actionId, fingerprint: approved.actionFingerprint,
           })).toThrow(/suppressed/i);
-          expect(() => cuaHandoffCommand(w, PRODUCT, {
-            id: approved.actionId, fingerprint: approved.actionFingerprint,
-          })).toThrow(/suppressed/i);
+          for (const previewOnly of [false, true]) {
+            expect(() => cuaHandoffCommand(w, PRODUCT, {
+              id: approved.actionId, fingerprint: approved.actionFingerprint, previewOnly,
+            })).toThrow(/suppressed/i);
+          }
           expect(w.tables(PRODUCT).actions.get(approved.actionId!).state.phase).toBe("Approved");
+        } finally {
+          w.close();
+        }
+      });
+
+      // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+      // spec/engine/index.md, "Story: Review an action before release"
+      // spec/engine/index.md, "Story: Freeze and isolate products"
+      it("keeps opt-outs and queued drafts whole across refused thread links, a lockdown and a dated campaign", () => {
+        const launch = loadLaunchBrief();
+        const dated = launch.brief.audiences.find((audience: { campaign: string }) => audience.campaign === "the-network-v1-friendship-nyc-sf");
+        dated.campaign = "launch-2026-12-20";
+        const w = setupWorkspace(":memory:", launch);
+        const thread = "https://www.tiktok.com/@creator/video/7300000000000000001";
+        const inbound = (externalId: string, more: Record<string, unknown> = {}) => ({
+          externalId, platform: "tiktok", sourceType: "cua_observation", eventKind: "comment", authorRef: "@" + externalId,
+          text: "Where do I join?", threadUrl: thread + "?is_from_webapp=1", city: "nyc", door: "ntwrk",
+          campaignId: "launch-2026-12-20", observedAt: NOW, ...more,
+        });
+        const ingest = (...items: unknown[]) => {
+          const result = metaNetworkCommand(w, PRODUCT, { op: "triage-ingest", items });
+          if (result.op !== "triage-ingest") throw new Error("Expected triage-ingest");
+          return result;
+        };
+        try {
+          expect(() => metaNetworkCommand(w, PRODUCT, {
+            op: "handoff-link", platform: "x", city: "nyc", door: "ntwrk", campaignId: "launch-2026-12-20-212-555-0199",
+          })).toThrow(/PII/i);
+          const mixed = ingest(
+            inbound("bad_link", { threadUrl: "https://nubs:pass@www.tiktok.com/@creator/video/1" }),
+            inbound("optout", { platform: "instagram", eventKind: "dm", text: "STOP" }),
+            inbound("curious"),
+            inbound("later"),
+          );
+          expect(mixed).toMatchObject({ ingested: 3, pendingApproval: 2, blockedSuppressed: 1, held: [{ externalId: "bad_link" }] });
+          expect(mixed.held[0].reason).toMatch(/threadUrl/u);
+          expect(isSuppressed(w.tables(PRODUCT), { instagram: "@optout" })).toBe(true);
+          expect(ingest(inbound("bad_link"))).toMatchObject({ pendingApproval: 1, held: [] });
+
+          const curious = mixed.items.find(item => item.externalId === "curious")!;
+          const later = mixed.items.find(item => item.externalId === "later")!;
+          expect(curious.threadUrl).toBe(thread);
+          const approved = metaNetworkCommand(w, PRODUCT, {
+            op: "triage-approve", triageId: curious.id, draftFingerprint: curious.draftFingerprint, reviewer: REVIEWER,
+            createAction: true, accountId: "acc-tiktok",
+          });
+          if (approved.op !== "triage-approve") throw new Error("Expected triage-approve");
+          expect(approved.cuaRunnerHint).toMatch(/^pnpm gtm cua-runner \S+ '\{.*\}'$/u);
+          const action = { id: approved.actionId!, fingerprint: approved.actionFingerprint! };
+          expect(cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: action.id, fingerprint: action.fingerprint }))
+            .toMatchObject({ targetUrl: thread });
+
+          w.run(PRODUCT, "lockdown", { reason: "Incident", reviewer: REVIEWER });
+          const paused = ingest(inbound("curious"), inbound("later"), inbound("arrived"),
+            inbound("polite", { text: "No thanks, not interested." }));
+          expect(paused).toMatchObject({ duplicatesPreserved: 2, blockedSuppressed: 0, noReplyNeeded: 1, held: [{ externalId: "arrived" }] });
+          expect(isSuppressed(w.tables(PRODUCT), { tiktok: "@polite" })).toBe(true);
+          w.run(PRODUCT, "unlock", { reason: "Clear", reviewer: REVIEWER });
+          const resumed = ingest(inbound("curious"), inbound("later"), inbound("arrived"));
+          expect(resumed).toMatchObject({ duplicatesPreserved: 2, pendingApproval: 1, held: [] });
+          expect(resumed.items[0]).toEqual(approved.item);
+          expect(resumed.items[1]).toEqual(later);
+
+          expect(cuaHandoffCommand(w, PRODUCT, action)).toMatchObject({ reserved: true, targetUrl: thread });
+          ingest(inbound("curious", { text: "STOP contacting me" }));
+          for (const previewOnly of [false, true]) {
+            expect(() => cuaHandoffCommand(w, PRODUCT, { ...action, previewOnly })).toThrow(/suppressed/i);
+          }
+          expect(cuaHandoffCommand(w, PRODUCT, {
+            op: "record", ...action, postUrl: thread, reviewer: REVIEWER,
+          })).toMatchObject({ action: { state: { phase: "Confirmed" } } });
         } finally {
           w.close();
         }
@@ -657,6 +731,14 @@ module t {
           expect(deficitPlan.scoutTasks.some(t => t.category === "community_discovery" && t.platform === "discord")).toBe(true);
           expect(deficitPlan.scoutTasks.some(t => t.category === "community_discovery" && t.platform === "telegram")).toBe(false);
           expect(deficitPlan.scoutTasks.some(t => t.category === "cua_platform")).toBe(true);
+          const discoveries = deficitPlan.scoutTasks.filter(t => t.discoverySpec.command === "events-bridge" && t.discoverySpec.payload);
+          expect(discoveries.map(t => t.platform)).toEqual(["luma"]);
+          for (const task of discoveries) {
+            expect(await eventsBridgeCommand(w, PRODUCT, { ...task.discoverySpec.payload as object, snapshot: { entries: [] } })).toMatchObject({ op: "discover" });
+          }
+          expect(deficitPlan.scoutTasks.find(t => t.platform === "eventbrite")?.discoverySpec).toMatchObject({
+            automatedWriteAllowed: false, requiredInput: ["organizationId", "eventId"],
+          });
           expect(deficitPlan.scoutTasks.every(t => t.approvalRequired && !t.autoSend && t.readOnlyDiscovery)).toBe(true);
           expect(deficitPlan.cuaHandoffTemplates.every(t =>
             t.status === "draft_pending_approval" && t.requiresHumanApproval && !t.autoSend && t.handoffLink.webUrl.startsWith("https://slop.date/join?"),
@@ -727,7 +809,7 @@ module t {
       });
 
       // spec/engine/index.md, "Story: Review an action before release"
-      it("dispatches cua-runner and meta-network cleanly through main.vibe CLI with --out support", { timeout: 60_000 }, async () => {
+      it("dispatches cua-runner and meta-network cleanly through main.vibe CLI with --out support", { timeout: 90_000 }, async () => {
         const dir = tempDir();
         const db = join(dir, "cli-meta.sqlite");
         const linkOut = join(dir, "handoff-link.json");
@@ -799,6 +881,24 @@ module t {
         } finally {
           afterConflict.close();
         }
+
+        const handoffCli = (input: object, out: string) => runCli(process.execPath,
+          ["--import", vibelangRegister, cliScript, "--db", db, "cua-handoff", PRODUCT, JSON.stringify(input), "--out", out], { cwd: dir });
+        const phase = () => {
+          const read = new Workspace(db, true, undefined, "snapshot");
+          try { return read.tables(PRODUCT).actions.get("plan-export").state.phase; }
+          finally { read.close(); }
+        };
+        const exported = { id: "plan-export", fingerprint: post.fingerprint };
+        await expect(handoffCli(exported, join(dir, "packet.txt"))).rejects.toThrow(/\.json/i);
+        await expect(handoffCli(exported, linkOut)).rejects.toThrow(/exist/i);
+        expect(phase()).toBe("Approved");
+        const packetOut = join(dir, "packet.json");
+        await handoffCli(exported, packetOut);
+        expect(JSON.parse(readFileSync(packetOut, "utf8"))).toMatchObject({ op: "prepare", reserved: true });
+        await expect(handoffCli({ op: "record", ...exported, postUrl: "https://x.com/ntwrk/status/1900000000000000042", reviewer: REVIEWER },
+          join(dir, "receipt.json"))).rejects.toThrow(/Use --out only/i);
+        expect(phase()).toBe("Reserved");
 
         const scoutCli = await runCli(
           process.execPath,

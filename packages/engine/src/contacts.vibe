@@ -735,11 +735,15 @@ export function measurementRecipient(tables: Tables, productId: string, contactI
   return fingerprint([contactId, targetFor(contact, "email"), contact.permission, contact.scope]);
 }
 
+export function requireReadableStops(tables: Tables) {
+  requireThat(keyedStopsReadable(tables.suppressionBridges.list().some(row => row.source !== "autogtm" && row.digestScheme === "hmac-sha256"),
+    !!suppressionHmacKeyFromEnv()), "This ledger holds opt-outs from The Network. Set AUTOGTM_SUPPRESSION_HMAC_KEY so they can be checked");
+}
+
 export function checkRecipient(tables: Tables, action: Action, at: number, used: number, cap: number, simulated = false) {
   const { packet } = action;
   if (!packet.contactId) return;
-  requireThat(keyedStopsReadable(tables.suppressionBridges.list().some(row => row.source !== "autogtm" && row.digestScheme === "hmac-sha256"),
-    !!suppressionHmacKeyFromEnv()), "This ledger holds opt-outs from The Network. Set AUTOGTM_SUPPRESSION_HMAC_KEY so they can be checked");
+  requireReadableStops(tables);
   const contact = tables.contacts.get(packet.contactId);
   const account = tables.accounts.get(packet.accountId);
   const product = tables.products.get(packet.productId);
