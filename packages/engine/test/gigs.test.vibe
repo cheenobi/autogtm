@@ -96,6 +96,13 @@ module t {
     "I reviewed grant applications for the city.",
     "You need someone like us, who fixed 40 stores.", "We have fixed delivery dates in the Shopify checkout.", "Bugs are fixed within a day.",
     "I negotiated 20 brand deals.", "I reviewed and approved 60 campaigns.",
+    "Reviewed the budget for a hospital.", "Reviewed the video of 40 campaigns.", "I reviewed this week's 40 storefronts.",
+    "Reviewed this and 40 other stores.", "I reviewed the briefs of 40 startups you shared.", "Fixed: $2 million in billing errors.",
+    "For $600 fixed 40 bugs.", "A team of two fixed the checkout.", "Fixed calls from the booking app.", "Fixed weekly report errors.",
+    "Fixed delivery in 5 countries.", "The bugs aren't fixed for free.", "I negotiated the price.", "Files released on 40 sites.",
+    "The files were released in May.", "We installed analytics on 20 sites.", "The store had to be upgraded in a week.",
+    "Do you know Jane customized the storefront?", "Do you want the team that upgraded 40 stores?", "Is it useful that we customized 40 themes?",
+    "Would you like a studio who installed the shop?", "Reviewed the video pipeline of a hospital.", "Issues are resolved within 24 hours.",
   ];
   const offers = [
     "Branding, marketing copy and video editing.", "I will be designing the logo first.",
@@ -121,6 +128,17 @@ module t {
     "Is your deadline fixed or flexible?", "You need the checkout fixed by Friday.", "Payment is released when you approve the files.",
     "The rate can be negotiated.", "Each package includes one shot over white.", "We have shot lists ready for a food shoot.",
     "Each draft is reviewed by you before I continue.",
+    "I've reviewed the RFP and can meet the deadline.", "I have reviewed the Figma file you shared.", "I've reviewed the wireframes you attached.",
+    "I've reviewed the screenshots in your post.", "I've reviewed both links.", "I've reviewed the sample video.",
+    "I have reviewed this and can start Monday.", "I've reviewed the timeline and it works for me.",
+    "I have reviewed the budget and it works for me.", "I've reviewed the guidelines and will follow them.", "$600 fixed.", "Total: $600 fixed.",
+    "Budget: $600 (fixed).", "Rate: $50 per hour or $900 fixed.", "Fixed: $300.", "Fixed - $300.", "Fixed-term contract of three months.",
+    "Fixed weekly calls on Tuesdays.", "Fixed weekly check-in calls.", "Two fixed rounds of revisions.", "Fixed delivery in 5 days.",
+    "The dates aren't fixed yet.", "Rates are negotiated per project.", "The price is negotiated up front.", "Payment released on approval.",
+    "Escrow funds released on delivery.", "The files are released after final payment.", "Source files are released on final payment.",
+    "Rights are released to you on payment.", "Do you have WordPress installed?", "Is the theme already installed?",
+    "Is Stripe already configured?", "Do you need the copy rewritten?", "Packages can be customized.",
+    "Everything can be customised to your brand.", "The files can be printed at any size.", "Files ready to be printed.", "€600 fixed for the whole job.",
   ];
 
   // spec/engine/gigs.md, "Story: Find a gig once and score it"
