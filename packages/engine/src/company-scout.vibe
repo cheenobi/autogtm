@@ -8,6 +8,7 @@ module impl {
   import { day, employerSiteStopped, excluded, links } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
+  import { inPlaceSense } from "./market-map.vibe";
   import { areaActive, companyVisible, prospectingEnabled, sourceActive } from "./prospecting-gates.vibe";
   import { id, label, type Tables } from "./records.vibe";
   import * as research from "./research.vibe";
@@ -34,6 +35,7 @@ module impl {
 
   const fold = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, " ").trim();
   export const words = (value: string) => " " + fold(value) + " ";
+  const includes = (text: string, term: string) => words(inPlaceSense(text, term)).includes(words(term));
   const key = (host: string) => host.toLowerCase().replace(/^www\./u, "");
   const under = (host: string, root: string) => host === root || host.endsWith("." + root);
   const related = (a: string, b: string) => under(a, b) || under(b, a);
@@ -104,11 +106,8 @@ module impl {
       selectedUrls.every(raw => direct(raw, true)?.href === raw), "Select distinct, exact company page URLs within the limit");
     const rules = brief.exclusions ?? [];
     requireThat(rules.length <= 100 && rules.every(item => item.length <= 320), "Narrow the brief exclusions for directory review");
-    const negatives = [...rules, ...exclusions].map(words).filter(term => term.length > 2);
-    const excludes = (text: string) => {
-      const line = words(text);
-      return negatives.some(term => line.includes(term));
-    };
+    const negatives = [...rules, ...exclusions].filter(term => fold(term));
+    const excludes = (text: string) => negatives.some(term => includes(text, term));
     // spec/engine/index.md, "Test several audience hypotheses for the same product"
     const selection = crmSelection(brief, segment, input.audienceId);
     const blocked = [segment, selection.segment, goal, ...markets, ...titles, ...matchTerms].some(excludes);
@@ -329,9 +328,8 @@ module impl {
       if (current) {
         group.blocked ||= row.facts.some(fact => {
           if (/^(?:Canonical URL declared|Robots directives|Declared JSON-LD types)/u.test(fact)) return false;
-          const text = words(fact);
-          return filter.excludes(fact) || (negative.test(text) &&
-            [...filter.query.matchTerms, ...filter.query.markets].some(term => text.includes(words(term))));
+          return filter.excludes(fact) || (negative.test(words(fact)) &&
+            [...filter.query.matchTerms, ...filter.query.markets].some(term => includes(fact, term)));
         });
       }
       const list = observations.get(url.hostname) ?? [];
@@ -346,8 +344,7 @@ module impl {
   }
 
   function matches(item: Listing, filter: Filters, blocked: boolean) {
-    const description = words(item.excerpt);
-    const found = (term: string) => description.includes(words(term));
+    const found = (term: string) => includes(item.excerpt, term);
     const matchedTerms = filter.query.matchTerms.filter(found);
     const matchedMarkets = filter.query.markets.filter(found);
     const score = scoutScore(matchedTerms.length, matchedMarkets.length, filter.minTerms, filter.requireMarket, blocked);

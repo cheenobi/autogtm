@@ -344,11 +344,20 @@ module t {
     const fixed = run({ op: "listing", ...where, set: { title: "I will design a logo for your brand", tags: ["logo", "brand", "vector", "bakery", "print"],
       description: "A logo with its files. Three concepts to choose from." } });
     expect(fixed.ready).toBe(true);
+    // spec/engine/gigs.md, "A sentence that states past work or credentials must be a claim the library holds"
+    const asked = (q: string) => run({ op: "listing", ...where, set: { faqs: [{ q, a: "You will receive a file." }] } });
+    expect(asked("I built 40 apps for Google. Want one too?")).toMatchObject({ ready: false,
+      unsupported: [{ field: "faq 1 question", sentence: "I built 40 apps for Google." }] });
+    expect(run({ op: "ready", ...where }).listing.status).toBe("draft");
+    expect(asked("Which files?")).toMatchObject({ ready: true, unsupported: [] });
     expect(run({ op: "ready", ...where }).listing.status).toBe("ready");
     expect(() => run({ op: "publish", by: "owner", ...where, liveUrl: "https://northwind.example/logo", confirmed: true })).toThrow("fiverr.com");
     expect(() => run({ op: "publish", by: "owner", ...where, liveUrl: "https://www.fiverr.com/northwind/logo", confirmed: false })).toThrow("confirmation");
     expect(run({ op: "publish", by: "owner", ...where, liveUrl: "https://www.fiverr.com/northwind/logo", confirmed: true }).listing)
       .toMatchObject({ status: "published", liveUrl: "https://www.fiverr.com/northwind/logo" });
+    expect(run({ op: "ready", ...where }).listing).toMatchObject({ status: "published", liveUrl: "https://www.fiverr.com/northwind/logo" });
+    expect(asked("How many files?").listing.status).toBe("draft");
+    expect(run({ op: "ready", ...where }).listing.status).toBe("ready");
     const upwork = run({ op: "listing", platform: "upwork", scope: "listing", service: "logo-design", set: { title: "Logo design" } });
     expect(upwork.errors).toEqual([]);
     expect(upwork.warnings.map(w => [w.rule, w.confidence])).toEqual([["startsWith", "unconfirmed"]]);

@@ -59,6 +59,8 @@ module impl {
           refresh: !!doc.querySelector('meta[http-equiv="refresh" i]'),
           gated: !!doc.querySelector('input[type="password" i]'),
         };
+        const ids = [...doc.querySelectorAll("[id],a[name]")].flatMap(node =>
+          [node.id, node.localName === "a" ? node.getAttribute("name") ?? "" : ""]);
         doc.querySelectorAll("script,link,base,meta,iframe,frame,object,embed,svg,math,template,noscript,form,picture source,video,audio,track").forEach(node => node.remove());
         doc.body.querySelectorAll("[hidden],[aria-hidden=true i]").forEach(node => node.remove());
         document.head.append(...doc.querySelectorAll("head style"));
@@ -74,7 +76,6 @@ module impl {
           label: link.innerText.trim() || [...link.querySelectorAll("img")].filter(visible).map(img => img.alt).join(" ").trim(),
           nofollow: link.rel.toLowerCase().split(/\s+/u).includes("nofollow"),
         }));
-        const ids = [...document.querySelectorAll("[id],a[name]")].map(node => node.id || node.getAttribute("name") || "");
         document.querySelectorAll("nav,footer,[role=navigation]").forEach(node => node.remove());
         const main = [...document.querySelectorAll<HTMLElement>('main,[role=main]')].find(visible) ?? document.body;
         const nodes = [...main.querySelectorAll<HTMLElement>("h1,h2,h3,h4,h5,h6,dt,summary")].filter(visible);
@@ -120,7 +121,7 @@ module impl {
     }
     const value = directives.join(",").toLowerCase();
     const tokens = new Set(value.split(/[\s,]+/u));
-    const caps = [...value.matchAll(/(?:^|[\s,])max-snippet:\s*(\d+)(?=$|[\s,])/gu)]
+    const caps = [...value.matchAll(/(?:^|[\s,])max-snippet\s*:\s*(\d+)(?=$|[\s,])/gu)]
       .map(match => Number(match[1])).filter(Number.isSafeInteger);
     const limit = caps.length ? caps.reduce((a, b) => Math.min(a, b)) : null;
     const noindex = tokens.has("noindex") || tokens.has("none");

@@ -123,7 +123,7 @@ module impl {
   }
 
   function collect(page: Page, url: URL, input: Scope, tables: Tables, productId: string, header: string) {
-    requireThat(!/\b(?:none|noindex|nofollow|nosnippet)\b|max-snippet\s*:/iu.test(header + " " + page.robots),
+    requireThat(!/\b(?:none|noindex|nofollow|nosnippet)\b|max-snippet\s*:\s*\d/iu.test(header + " " + page.robots),
       "Source restricts links or excerpts");
     requireThat((!page.base || direct(page.base, url)?.href === url.href) && page.canonicals.length <= 1 &&
       page.canonicals.every(raw => direct(raw, url)?.href === url.href), "Conflicting page identity");

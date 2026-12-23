@@ -714,6 +714,19 @@ module t {
     expect(network.lookup).not.toHaveBeenCalled();
   }, 90_000);
 
+  it("matches the US market and a US exclusion by country and never by the pronoun", async () => {
+    const national = "national";
+    w.create({ brief: { ...launch.brief, id: national, markets: ["US"] } });
+    const html = card("pronoun.example", "One Gallery", "Guided walks made by us.") +
+      card("country.example", "Two Gallery", "Guided walks in the US.");
+    const { leads } = await companyScout(w, national, { ...sample, markets: ["US"], html });
+    expect(leads.map(item => [item.domain, item.matchedMarkets])).toEqual([["country.example", ["US"]]]);
+    const local = card("pronoun.example", "One Gallery", "Guided walks in Queens made by us.") +
+      card("country.example", "Two Gallery", "Guided walks in Queens and the US.");
+    const kept = await companyScout(w, id, { ...sample, exclusions: ["US"], html: local });
+    expect(kept.leads.map(item => item.domain)).toEqual(["pronoun.example"]);
+  }, 90_000);
+
   it("isolates static company content and withholds routes, login paths, ads, scripts and ambiguous listings", async () => {
     const urls = ["https://field-notes.example/", "https://sub.field-notes.example/", "https://directory.example/",
       "https://www.directory.example/", "https://sub.closed.example/", "https://linkedin.com/company/demo",

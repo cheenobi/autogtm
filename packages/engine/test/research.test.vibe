@@ -162,6 +162,35 @@ module t {
     expect(network.get).not.toHaveBeenCalled();
   });
 
+  it("reads a charset declared only in the page and robots directives however they are spaced", async () => {
+    network.lookup.mockResolvedValue([{ address }]);
+    const text = "<title>Caf\u00E9</title><p>Ge\u00F6ffnet f\u00FCr G\u00E4ste.</p>";
+    const headers = { "content-type": "text/html" };
+    const latin = (html: string) => Buffer.from(html, "latin1");
+    reply(200, latin('<meta charset="windows-1252">' + text), headers);
+    reply(200, latin('<meta http-equiv="Content-Type" content="text/html; charset=ISO-8859-1">' + text), headers);
+    reply(200, Buffer.from('<meta charset="utf-16">' + text), headers);
+    reply(200, Buffer.from('\uFEFF<meta charset="windows-1252">' + text), headers);
+    reply(200, Buffer.from('<!-- <meta charset="windows-1252"> -->' + text), headers);
+    reply(200, Buffer.from('<meta charset="windows-1252">' + text));
+    reply(200, latin('<meta charset="unknown">' + text), headers);
+    const pages = await inspectPages(["a", "b", "c", "d", "e", "f", "g"].map(path => "https://example.org/" + path), browser, allowPublicRead);
+    for (const page of pages.slice(0, 6)) expect(page).toMatchObject({ title: "Caf\u00E9", summary: "Ge\u00F6ffnet f\u00FCr G\u00E4ste." });
+    expect(pages[6].title).toBe("Caf\uFFFD");
+
+    const restricted = "Robots directives restrict snippets.";
+    for (const [directive, held] of [["max-snippet:0", true], ["max-snippet: 0", true], ["max-snippet : 0", true],
+      ["googlebot: nosnippet", true], ["max-snippet: -1", false], ["max-snippet: 50", false]] as const) {
+      reply(200, "<p>Public page</p>", { "x-robots-tag": directive });
+      const [header] = await inspectPages(["https://example.org/robots"], browser, allowPublicRead);
+      const meta = await inspectHtml(source, '<meta name="robots" content="' + directive + '"><p>Public page</p>', browser);
+      for (const page of [header, meta]) expect(page.facts.includes(restricted), directive).toBe(held);
+    }
+    reply(200, "<p>Public page</p>", { "x-robots-tag": "googlebot: noindex" });
+    const [scoped] = await inspectPages(["https://example.org/scoped"], browser, allowPublicRead);
+    expect(scoped.facts).toContain("Robots directives include noindex or none.");
+  }, 90_000);
+
   it("refuses unsafe targets and prohibited social hosts before DNS", async () => {
     const urls = [
       "not a url", "file:///etc/hosts", "http://acme.com", "https://acme.com:8443/",
@@ -805,6 +834,18 @@ module t {
       expect(network.get).toHaveBeenCalledTimes(7);
       expect(JSON.stringify([w.tables(productId).captures.list(), w.run(productId, "research-review")]))
         .not.toMatch(/hidden|Withheld response/);
+      // spec/engine/index.md, "Retire redirected sources and missing claims"
+      reply(503);
+      reply(200, "<p>Destination</p><p>Paid pilots</p>");
+      reply(200, "<p>Paid pilots</p>");
+      for (let read = 0; read < 3; read++) await w.research(productId, { intent, urls: [b] });
+      const known = [{ text: "Destination" }];
+      expect(review(b)).toMatchObject({ sources: [{ history: [
+        { available: true, addedClaims: known }, { available: false, unverifiedClaims: known },
+        { available: false, removedClaims: [], unverifiedClaims: known },
+        { available: true, addedClaims: [{ text: "Paid pilots" }], removedClaims: [], unverifiedClaims: [] },
+        { available: true, addedClaims: [], removedClaims: known },
+      ] }] });
     } finally { w.close(); }
   }, 120_000);
 

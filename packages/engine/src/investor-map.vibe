@@ -8,6 +8,7 @@ import { active } from "./authority.vibe";
 import { day, excluded, isSuppressed, links } from "./contacts.vibe";
 import type { Workspace } from "./engine.vibe";
 import { fingerprint, requireThat } from "./ledger.vibe";
+import { inPlaceSense } from "./market-map.vibe";
 import { listOpportunities } from "./opportunities.vibe";
 import { amount, id, label, type Tables } from "./records.vibe";
 import { revisionHash } from "./revisions.vibe";
@@ -89,16 +90,23 @@ function selection(input: unknown, product: ReturnType<Tables["products"]["get"]
   return { round, funds: selected, maxAgeDays, goal };
 }
 
+const phase = "(?:(?:pre[ -]?)?seed|early|mid|later?|growth|series [a-z])(?:[ -]stages?)?";
+const phases = new RegExp("^" + phase + "(?:(?:, (?:and )?| and | or | to )" + phase + ")*$", "u");
+
 function statement(fact: string, m: typeof mandate.Type): { key: Field; agrees: boolean } | undefined {
   const line = fold(fact).replace(/\.$/u, "");
   function list(key: "sectors" | "geographies" | "stages", text: string) {
     const expected = m[key];
-    const values = text.split(/,\s*/u);
-    if (expected) return { key, agrees: values.length === expected.length && expected.every(item => values.includes(fold(item))) };
+    const separators = [/,\s*/u, /,\s*(?:and\s+)?(?:the\s+)?|\s+and\s+(?:the\s+)?/u];
+    if (expected) return { key, agrees: separators.some(separator => {
+      const values = text.split(separator);
+      return values.length === expected.length && expected.every(item => values.includes(fold(item)));
+    }) };
   }
   const places = /^(?:investment geograph(?:y|ies): |we invest in companies based in (?:the )?)(.+)$/u.exec(line);
   if (places) return list("geographies", places[1]);
-  const sectors = /^investment sectors?: (.+)$/u.exec(line) ?? /^we invest in (.+) companies$/u.exec(line);
+  const companies = /^we invest in (.+) companies$/u.exec(line);
+  const sectors = /^investment sectors?: (.+)$/u.exec(line) ?? (companies && !phases.test(companies[1]) ? companies : null);
   if (sectors) return list("sectors", sectors[1]);
   const stages = /^investment stages?: (.+)$/u.exec(line) ?? /^we invest at the (.+) stage$/u.exec(line);
   if (stages) return list("stages", stages[1]);
@@ -177,10 +185,8 @@ function build(w: Workspace, productId: string, input: unknown) {
   const opportunities = linkedFunds ? listOpportunities(tables, productId, now) : [];
   const words = (text: string) => fold(text).replace(/[^\p{L}\p{N}+#]+/gu, " ").trim();
   const negatives = (product.brief.exclusions ?? []).map(words).filter(Boolean);
-  const contains = (text: string, choices: string[]) => {
-    const line = " " + words(text) + " ";
-    return choices.some(item => line.includes(" " + item + " "));
-  };
+  const contains = (text: string, choices: string[]) =>
+    choices.some(item => (" " + words(inPlaceSense(text, item)) + " ").includes(" " + item + " "));
 
   function assess(target: Fund) {
     const { name, domain, urls, mandate: m, contactId } = target;

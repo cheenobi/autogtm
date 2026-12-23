@@ -27,6 +27,9 @@ type Brief = ReturnType<Tables["products"]["get"]>["brief"];
 const blocked = /(?:^|\.)(?:gmail\.com|googlemail\.com|outlook\.com|yahoo\.com|hotmail\.com|icloud\.com|proton\.me|linkedin\.com|instagram\.com|tiktok\.com|youtube\.com|x\.com|twitter\.com|facebook\.com|github\.com|reddit\.com|apollo\.io|craigslist\.(?:org|com)|localhost|local|internal|arpa|invalid|lan|home|onion)$/u;
 const privateText = /[@＠]|%40|(?:\d[\s().+-]*){8}|password|bearer\s|(?:secret|token|api[ _-]?key|credential|authorization)\b|ignore (?:all |the )?(?:previous|prior) instructions|(?:sk-|gh[pousr]_|xox[baprs]-)[a-z0-9_-]{12,}/iu;
 const fold = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, " ").trim();
+// spec/engine/index.md, "Shortlist companies from current first-party observations"
+const pronoun = /(?<=\S\s*)(?<!\b[Tt]he\s+)\b[Uu]s\b(?!-based\b)|(?<=\p{Lu}{2}\s+)(?<!\b(?:THE|ACROSS|WITHIN|BASED IN)\s+)US\b(?![ -](?:BASED|HEADQUARTERED|MARKETS?|COMPANIES|CUSTOMERS|CLIENTS|STARTUPS)\b)|\bUS(?=\s*\$)/gu;
+export const inPlaceSense = (text: string, term: string) => fold(term) === "us" ? text.replace(pronoun, "we") : text;
 const same = (a: string, b: string) => fold(a) === fold(b);
 const visible = (s: string) => !privateText.test(s.normalize("NFKC")) && !links(s).length && !/[\p{Cc}\p{Cf}<>]/u.test(s);
 const exclusionLabel = (value: string) => value.length <= 120 && visible(value) ? value : "withheld brief exclusion";
@@ -89,8 +92,8 @@ function manualAffiliation(row: Contact, domain: string) {
     const address = /@([a-z0-9.-]+)>?$/iu.exec(value);
     return address && !value.startsWith("@") ? [address[1].toLowerCase()] : [];
   });
-  if (domains.length) return domains.every(host => host === domain);
-  return row.sources.length > 0 && row.sources.every(url => publicPage(url)?.hostname === domain);
+  if (domains.length) return domains.every(host => employerHost(host) === domain);
+  return row.sources.length > 0 && row.sources.every(url => employerHost(publicPage(url)?.hostname ?? "") === domain);
 }
 
 // spec/engine/index.md, "Import a reviewed list of professional contacts"
@@ -101,7 +104,7 @@ function crm(tables: Tables, rows: Contact[], target: Company, selection: Query[
     // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
     const origin = row.csvOrigin ?? row.apolloOrigin;
     return marketAffiliation(!!origin, employerHost(origin?.employerDomain ?? ""), host,
-      !origin && manualAffiliation(row, target.domain));
+      !origin && manualAffiliation(row, host));
   });
   const roles = [...new Set(members.map(row => row.role))].sort();
   return { total: members.length, inSegment: members.filter(row =>
@@ -159,9 +162,9 @@ function assess(target: Company, filter: Query, pages: Page[], owners: Map<strin
     for (const excerpt of row.facts) {
       if (/^(?:Canonical URL declared|Robots directives|Declared JSON-LD types)/u.test(excerpt)) continue;
       const publishable = !!source.url && visible(excerpt);
-      const lines = excerpt.split(/[.!?;]\s+/u).map(sentence => " " + fold(sentence) + " ");
+      const lines = excerpt.split(/[.!?;]\s+/u);
       for (const { kind, value } of phrases) {
-        for (const negative of lines.flatMap(line => mentions(line, value))) {
+        for (const negative of lines.flatMap(line => mentions(" " + fold(inPlaceSense(line, value)) + " ", value))) {
           if (!publishable) {
             if (kind === "exclusion") withheld.add(value);
             if (negative) concerns.add("Review a withheld negative statement on the source page.");
@@ -180,7 +183,7 @@ function assess(target: Company, filter: Query, pages: Page[], owners: Map<strin
       if (!url || isSuppressed(tables, { [channel]: url })) continue;
       if ((owners.get(canonical(channel, url))?.size ?? 0) > 1) concerns.add("Review a shared " + channel + " link across company domains.");
       const prior = profiles.get(channel);
-      if (prior && prior.url !== url) concerns.add("Resolve inconsistent " + channel + " links.");
+      if (prior && canonical(channel, prior.url) !== canonical(channel, url)) concerns.add("Resolve inconsistent " + channel + " links.");
       if (!prior) profiles.set(channel, { channel, url, source, identityVerified: false });
     }
     return { ...source, status, expiresAt };

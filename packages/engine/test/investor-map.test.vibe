@@ -386,6 +386,43 @@ module t {
   }, 120_000);
 
   // spec/engine/index.md, "A fund is shortlisted only on a full, current mandate fit"
+  it("keeps a matching fund when its page states the mandate in ordinary sentences and holds a different mandate", async () => {
+    const reviewed = { ...mandate, sectors: ["Operations software", "Developer tools"], geographies: ["United States", "Canada"] };
+    const read = async (line: string) => {
+      await w.research(id, { url, html: header + "<p>Investment stages: Seed.</p><p>We invest in operations software and developer tools companies.</p>" +
+        "<p>We invest in companies based in the United States and Canada.</p><p>" + check + "</p><p>" + line + "</p>" });
+      return map({ round: { ...round, sectors: ["Operations software"] }, funds: [{ ...fund, mandate: reviewed }] });
+    };
+    for (const line of ["", "We invest in early-stage companies.", "We invest in pre-seed and seed companies.", "We invest in Series A companies."]) {
+      expect(await read(line), line).toMatchObject({ decision: "candidate", score: 75, fit: { sectors: ["Operations software"], geographies: ["United States"] } });
+    }
+    for (const line of ["We invest in biotech companies.", "We invest in operations software and biotech companies.",
+      "We invest in companies based in the United States and Mexico.", "Investment stages: Seed and Series A."]) {
+      expect(await read(line), line).toMatchObject({ decision: "conflict", score: 0 });
+    }
+  }, 90_000);
+
+  // spec/engine/index.md, "A fund is shortlisted only on a full, current mandate fit"
+  it("reads a US round and a US exclusion as the country and never as the pronoun", async () => {
+    const decide = async (productId: string, geography: string, line: string) => {
+      const terms = { ...mandate, sectors: ["Operations software"], geographies: [geography] };
+      await w.research(productId, { url, html: header + "<p>Investment sectors: Operations software.</p><p>Investment stages: Seed.</p>" +
+        "<p>Investment geography: " + geography + ".</p><p>" + check + "</p><p>" + line + "</p>" });
+      return investorMap(w, productId, { ...input, round: { ...round, sectors: ["Operations software"], geographies: [geography] },
+        funds: [{ ...fund, mandate: terms }] }).funds[0].decision;
+    };
+    const create = (productId: string, exclusions: string[]) =>
+      w.create({ brief: { ...launch.brief, id: productId, markets: ["Operations software", "US"], exclusions } });
+    create("us-round", []);
+    create("canada-round", ["US"]);
+    expect(await decide("us-round", "US", "Not sure if you qualify, write to us.")).toBe("candidate");
+    expect(await decide("us-round", "US", "NOT SURE? CONTACT US")).toBe("candidate");
+    expect(await decide("us-round", "US", "Not open to founders in the US.")).toBe("conflict");
+    expect(await decide("canada-round", "Canada", "Write to us.")).toBe("candidate");
+    expect(await decide("canada-round", "Canada", "Our founders are in the US.")).toBe("excluded");
+  }, 90_000);
+
+  // spec/engine/index.md, "A fund is shortlisted only on a full, current mandate fit"
   it("matches a fund mailbox to its www site while preserving source, company and permission checks", async () => {
     const domain = "www.fund.example";
     const page = "https://" + domain + "/mandate";

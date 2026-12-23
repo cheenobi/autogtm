@@ -40,7 +40,7 @@ module impl {
   }
 
   function employer(fields: Map<string, string>) {
-    const host = fields.get("domain")?.toLowerCase();
+    const host = fields.get("domain")?.toLowerCase().replace(/^www\./u, "");
     const site = fields.get("website");
     const url = site && URL.parse(site);
     check(!site || (url && /^https?:$/u.test(url.protocol) && !url.username && !url.password && !url.port && !url.search && !url.hash),

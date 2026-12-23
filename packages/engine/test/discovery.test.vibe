@@ -211,6 +211,15 @@ module t {
       expect(JSON.stringify(report)).not.toMatch(/Never echo|Invisible question|Private marker|Hidden listing|personal@|other\.example|private-path|do-not-copy|Secret topic/u);
     }, 90_000);
 
+    it("reports only same-page links whose target is absent from the supplied page", async () => {
+      const targets = '<form id="signup"><fieldset id="plan"><input id="email"></fieldset></form><video id="demo"></video>' +
+        '<iframe id="map"></iframe><a id="other" name="named">Named</a><section id="tours">Tours</section>';
+      const links = ["signup", "plan", "email", "demo", "map", "other", "named", "tours", "absent"]
+        .map(name => '<a href="#' + name + '">Go to ' + name + '</a>').join("");
+      const report = await discovery(w, id, { url, html: '<meta name="robots" content="max-snippet : 0"><h1>Tours</h1>' + links + targets });
+      expect(report.signals).toMatchObject({ links: { broken: [9] }, robots: { maxSnippet: 0, preview: "nosnippet" } });
+    }, 90_000);
+
     it("withholds unsupported structured-data conclusions and prioritizes explicit exclusions over other notices", async () => {
       const previousHtml = '<title>One</title><script type="application/ld+json">not JSON</script><h1>One</h1>';
       const tooDeep = "[".repeat(20) + "{}" + "]".repeat(20);

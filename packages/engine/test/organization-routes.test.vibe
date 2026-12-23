@@ -215,6 +215,11 @@ module t {
       '<link rel="canonical" href="https://foreign.example/">', '<a href="/press">Read</a>'.repeat(301),
     ]) await expect(inspect({ ...sample, html: html + heading })).rejects.toThrow(/bounded|restricts|Conflicting/);
     await expect(organizationRoutes(w, product, first)).rejects.toThrow("Inspect");
+    const directive = (value: string) => inspect({ ...sample, html: '<meta name="robots" content="' + value + '">' + sample.html });
+    for (const limit of ["0", " 0", "50"]) await expect(directive("index, max-snippet:" + limit)).rejects.toThrow("restricts");
+    for (const limit of ["-1", " -1"]) {
+      expect((await directive("index, follow, max-image-preview:large, max-snippet:" + limit)).routes).not.toEqual([]);
+    }
     expect(network.get).not.toHaveBeenCalled();
   });
 

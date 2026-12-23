@@ -100,10 +100,17 @@ module impl {
     }
   }
 
+  const unspaced = "[\\p{scx=Han}\\p{scx=Hiragana}\\p{scx=Katakana}\\p{scx=Thai}]";
+
   function mention(value: string, phrase: string) {
-    const words = folded(value.replace(/https?:\/\/\S+/giu, " "));
-    const needle = folded(phrase).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-    return new RegExp("(?:^|[^\\p{L}\\p{N}_])" + needle + "(?=$|[^\\p{L}\\p{N}_])", "u").test(words);
+    const plain = (text: string) => folded(text.replace(/[™℠]/gu, " ").replace(/[‘’ʼ]/gu, "'"));
+    const text = value.replace(/https?:\/\/\S+/giu, " ");
+    const name = plain(phrase);
+    const needle = name.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+    const before = new RegExp("^" + unspaced, "u").test(name) ? "" : "(?<!(?!" + unspaced + ")[\\p{L}\\p{N}_])";
+    const after = new RegExp(unspaced + "$", "u").test(name) ? "" : "(?!(?!" + unspaced + "|\\p{sc=Hangul})[\\p{L}\\p{N}_])";
+    const pattern = new RegExp(before + needle + after, "u");
+    return [text, text.replace(/[⁰¹²³⁴-⁹]+/gu, " ")].some(item => pattern.test(plain(item)));
   }
 
   function measure(sample: Capture, plan: Query, brand: string) {
