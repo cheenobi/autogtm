@@ -1,10 +1,10 @@
 {
   "remote": {
     "include": [],
-    "setupInputs": ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", ".npmrc", "pnpmfile.cjs", "packages/emulators/shared.lock.json", "packages/emulators/shared.mjs"],
-    "setup": ["pnpm install --frozen-lockfile --prefer-offline", "node packages/emulators/shared.mjs", "pnpm --silent gen", "pnpm --silent qa:plan > /dev/null"],
-    "env": ["VIBESTACK_QA_TIMEOUT_MS=1200000", "VITEST_MAX_WORKERS=2", "TURBO_CONCURRENCY=2"],
-    "commands": { "console": { "local": true }, "gtm": { "local": true }, "qa:sites": { "watch": true }, "qa:twins": { "watch": true } },
+    "setupInputs": ["pnpm-lock.yaml", "pnpm-workspace.yaml", "patches/vibelang-vite@0.0.16.patch", "patches/vibestack@0.7.1.patch", "package.json", ".npmrc", "pnpmfile.cjs", "packages/emulators/shared.lock.json", "packages/emulators/shared.mjs"],
+    "setup": ["pnpm install --frozen-lockfile --strict-peer-dependencies --prefer-offline", "node packages/emulators/shared.mjs", "pnpm --silent gen", "pnpm --silent qa:plan > /dev/null"],
+    "env": ["VIBESTACK_QA_TIMEOUT_MS=1800000", "VITEST_MAX_WORKERS=1", "TURBO_CONCURRENCY=1"],
+    "commands": { "check": { "memoryGb": 12 }, "exec": { "memoryGb": 12 }, "console": { "local": true }, "gtm": { "local": true }, "qa:sites": { "watch": true }, "qa:twins": { "watch": true } },
     "provision": ["pnpm exec vibestack doctor --install", "sh packages/emulators/provision.sh"],
     "provisionInputs": ["packages/emulators/provision.sh"]
   },

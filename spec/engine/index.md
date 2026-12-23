@@ -14,12 +14,12 @@ tiers and caps are data.
 
 A launch is ready once it names a product and an audience and has at least one market, goal and channel.
 
-```quint
-pure def launchReady(product: str, audience: str, markets: int, goals: int, channels: int): bool =
-  product != "" and audience != "" and markets > 0 and goals > 0 and channels > 0
+```rules
+Check launchReady(product of string, audience of string, markets of integer, goals of integer, channels of integer) when
+  product is not "" and audience is not "" and markets is greater than 0 and goals is greater than 0 and channels is greater than 0.
 
-pure def lawNoChannelNoLaunch(product: str, audience: str, markets: int, goals: int): bool =
-  not(launchReady(product, audience, markets, goals, 0))
+Check lawNoChannelNoLaunch(product of string, audience of string, markets of integer, goals of integer) when
+  not(launchReady(product, audience, markets, goals, 0)).
 ```
 
 ### A project is added whole or not at all
@@ -28,15 +28,15 @@ A project is added from its name, public page, offer, audience, goal and markets
 from if it has one. A project whose sender is refused, such as an address another project already uses, is not
 added. Nothing about it is written to the codebase.
 
-```quint
-pure def projectAdded(briefReady: bool, newId: bool, withSender: bool, senderAccepted: bool): bool =
-  briefReady and newId and (not(withSender) or senderAccepted)
+```rules
+Check projectAdded(briefReady of boolean, newId of boolean, withSender of boolean, senderAccepted of boolean) when
+  briefReady and newId and (not(withSender) or senderAccepted).
 
-pure def lawRefusedSenderAddsNothing(briefReady: bool, newId: bool): bool =
-  not(projectAdded(briefReady, newId, true, false))
+Check lawRefusedSenderAddsNothing(briefReady of boolean, newId of boolean) when
+  not(projectAdded(briefReady, newId, true, false)).
 
-pure def lawAddingNeverReplaces(briefReady: bool, withSender: bool, senderAccepted: bool): bool =
-  not(projectAdded(briefReady, false, withSender, senderAccepted))
+Check lawAddingNeverReplaces(briefReady of boolean, withSender of boolean, senderAccepted of boolean) when
+  not(projectAdded(briefReady, false, withSender, senderAccepted)).
 ```
 
 ### Projects are kept outside the codebase
@@ -45,13 +45,13 @@ Unless the operator names a ledger, projects, opt-outs and Gmail profiles are ke
 folder, never in the checkout. While a live ledger is still in the checkout, live work stops until the operator
 moves it or names a ledger, so its opt-outs are never left behind.
 
-```quint
-pure def ledgerOpens(named: bool, live: bool, liveLeftInCheckout: bool): bool =
-  named or not(live and liveLeftInCheckout)
+```rules
+Check ledgerOpens(named of boolean, live of boolean, liveLeftInCheckout of boolean) when
+  named or not(live and liveLeftInCheckout).
 
-pure def lawForgottenLiveLedgerStops(live: bool): bool = ledgerOpens(false, live, true) == not(live)
+Check lawForgottenLiveLedgerStops(live of boolean) when ledgerOpens(false, live, true) is equal to not(live).
 
-pure def lawNamedLedgerOpens(live: bool, liveLeftInCheckout: bool): bool = ledgerOpens(true, live, liveLeftInCheckout)
+Check lawNamedLedgerOpens(live of boolean, liveLeftInCheckout of boolean) when ledgerOpens(true, live, liveLeftInCheckout).
 ```
 
 ### A launch kit proposes one unarmed pilot campaign
@@ -62,32 +62,32 @@ the measure is an outcome; otherwise it is an interview for `job`, a hire for `r
 `funded` for `fundraise` and a meeting otherwise. A kit needs distinct markets and a subset of its channels,
 and starts unarmed with zero exposure.
 
-```quint
-pure def salesMotion(motion: str): bool = motion == "product" or motion == "gpu"
+```rules
+Check salesMotion(motion of string) when motion is "product" or motion is "gpu".
 
-pure def kitChannel(motion: str, channel: str): bool =
-  channel == "research" or channel == "email"
-    or (salesMotion(motion) and channel == "sales")
-    or (motion == "product" and (channel == "seo" or channel == "aeo"))
-    or (motion == "recruit" and channel == "linkedin")
-    or (motion == "fundraise" and channel == "vc")
+Check kitChannel(motion of string, channel of string) when
+  channel is "research" or channel is "email"
+    or (salesMotion(motion) and channel is "sales")
+    or (motion is "product" and (channel is "seo" or channel is "aeo"))
+    or (motion is "recruit" and channel is "linkedin")
+    or (motion is "fundraise" and channel is "vc").
 
-pure def kitMetric(motion: str, direct: bool): str =
+Compute kitMetric(motion of string, direct of boolean) returning string using
   if (not(direct)) "outcome"
-  else if (motion == "job") "interview"
-  else if (motion == "recruit") "hire"
-  else if (motion == "gpu") "sale"
-  else if (motion == "fundraise") "funded"
-  else "meeting"
+  else if (motion is "job") "interview"
+  else if (motion is "recruit") "hire"
+  else if (motion is "gpu") "sale"
+  else if (motion is "fundraise") "funded"
+  else "meeting".
 
-pure def kitReady(distinct: bool, subset: bool, armed: bool, exposure: int): bool =
-  distinct and subset and not(armed) and exposure == 0
+Check kitReady(distinct of boolean, subset of boolean, armed of boolean, exposure of integer) when
+  distinct and subset and not(armed) and exposure is 0.
 
-pure def lawKitStartsClosed(distinct: bool, subset: bool, armed: bool, exposure: int): bool =
-  kitReady(distinct, subset, armed, exposure) implies (subset and not(armed) and exposure == 0)
+Check lawKitStartsClosed(distinct of boolean, subset of boolean, armed of boolean, exposure of integer) when
+  kitReady(distinct, subset, armed, exposure) implies (subset and not(armed) and exposure is 0).
 
-pure def lawKitNeedsNoOutreach(motion: str): bool =
-  kitChannel(motion, "research") and kitMetric(motion, false) == "outcome"
+Check lawKitNeedsNoOutreach(motion of string) when
+  kitChannel(motion, "research") and kitMetric(motion, false) is "outcome".
 ```
 
 ### Resume a reviewed pilot from its offer through campaign preparation
@@ -108,55 +108,55 @@ a hold never selects a substitute. A separate step with the exact preview and ex
 local draft for that recipient. A safety or pending receipt item holds new assignments and drafts while
 reporting existing work stays available. No step approves, contacts, grants, spends or delivers.
 
-```quint
-pure def exactReview(reviewed: bool, seen: str, latest: str): bool =
-  reviewed and seen != "" and seen == latest
+```rules
+Check exactReview(reviewed of boolean, seen of string, latest of string) when
+  reviewed and seen is not "" and seen is latest.
 
-pure def pilotStart(simulated: bool, reviewed: bool, seen: str, latest: str): bool =
-  simulated and exactReview(reviewed, seen, latest)
+Check pilotStart(simulated of boolean, reviewed of boolean, seen of string, latest of string) when
+  simulated and exactReview(reviewed, seen, latest).
 
-pure def pilotWorkers(sameRun: bool, active: bool, requested: int, taskCount: int, agentCount: int, turns: int): bool =
-  sameRun and active and requested > 0 and requested <= 4 and requested <= turns
-    and requested == taskCount and requested == agentCount
+Check pilotWorkers(sameRun of boolean, active of boolean, requested of integer, taskCount of integer, agentCount of integer, turns of integer) when
+  sameRun and active and requested is greater than 0 and requested is at most 4 and requested is at most turns
+    and requested is taskCount and requested is agentCount.
 
-pure def pilotNext(requested: bool, ready: bool, active: bool, holdCount: int, available: int): bool =
-  requested and ready and active and holdCount == 0 and available > 0
+Check pilotNext(requested of boolean, ready of boolean, active of boolean, holdCount of integer, available of integer) when
+  requested and ready and active and holdCount is 0 and available is greater than 0.
 
-pure def pilotRecipient(active: bool, suppressed: bool, requested: str, chosen: str, eligible: int): bool =
-  active and not(suppressed) and requested != "" and requested == chosen and eligible == 1
+Check pilotRecipient(active of boolean, suppressed of boolean, requested of string, chosen of string, eligible of integer) when
+  active and not(suppressed) and requested is not "" and requested is chosen and eligible is 1.
 
-pure def pilotDraft(sameRun: bool, holdCount: int, reviewed: bool, seen: str, latest: str, recipient: bool): bool =
-  sameRun and holdCount == 0 and recipient and exactReview(reviewed, seen, latest)
+Check pilotDraft(sameRun of boolean, holdCount of integer, reviewed of boolean, seen of string, latest of string, recipient of boolean) when
+  sameRun and holdCount is 0 and recipient and exactReview(reviewed, seen, latest).
 
-pure def lawPilotCannotSwitchContact(intended: str, otherId: str): bool =
-  intended != otherId implies
-    not(pilotDraft(true, 0, true, "seen", "seen", pilotRecipient(true, false, intended, otherId, 1)))
+Check lawPilotCannotSwitchContact(intended of string, otherId of string) when
+  intended is not otherId implies
+    not(pilotDraft(true, 0, true, "seen", "seen", pilotRecipient(true, false, intended, otherId, 1))).
 
-pure def lawPilotStaleCannotDraft(holdCount: int, seen: str, latest: str): bool =
-  (seen != latest or holdCount > 0) implies not(pilotDraft(true, holdCount, true, seen, latest, true))
+Check lawPilotStaleCannotDraft(holdCount of integer, seen of string, latest of string) when
+  (seen is not latest or holdCount is greater than 0) implies not(pilotDraft(true, holdCount, true, seen, latest, true)).
 
-pure def lawPilotTurnExhaustion(taskCount: int, remaining: int): bool =
-  taskCount > remaining implies not(pilotWorkers(true, true, taskCount, taskCount, taskCount, remaining))
+Check lawPilotTurnExhaustion(taskCount of integer, remaining of integer) when
+  taskCount is greater than remaining implies not(pilotWorkers(true, true, taskCount, taskCount, taskCount, remaining)).
 
-pure def lawPilotAvailableStarts(batchCount: int, seen: str): bool =
-  (batchCount >= 1 and batchCount <= 4 and seen != "") implies
+Check lawPilotAvailableStarts(batchCount of integer, seen of string) when
+  (batchCount is at least 1 and batchCount is at most 4 and seen is not "") implies
     (pilotStart(true, true, seen, seen) and pilotWorkers(true, true, batchCount, batchCount, batchCount, batchCount)
       and pilotNext(true, true, true, 0, batchCount)
-      and pilotDraft(true, 0, true, seen, seen, pilotRecipient(true, false, "one", "one", 1)))
+      and pilotDraft(true, 0, true, seen, seen, pilotRecipient(true, false, "one", "one", 1))).
 
-pure def lawPilotStartRequiresReview(simulated: bool, reviewed: bool, seen: str, latest: str): bool =
-  pilotStart(simulated, reviewed, seen, latest) implies (simulated and reviewed and seen == latest)
+Check lawPilotStartRequiresReview(simulated of boolean, reviewed of boolean, seen of string, latest of string) when
+  pilotStart(simulated, reviewed, seen, latest) implies (simulated and reviewed and seen is latest).
 
-pure def lawPilotBatchIsBounded(sameRun: bool, active: bool, workerCount: int, taskCount: int, agentCount: int, turns: int): bool =
+Check lawPilotBatchIsBounded(sameRun of boolean, active of boolean, workerCount of integer, taskCount of integer, agentCount of integer, turns of integer) when
   pilotWorkers(sameRun, active, workerCount, taskCount, agentCount, turns) implies
-    (sameRun and active and workerCount == taskCount and workerCount == agentCount and workerCount <= turns and workerCount <= 4)
+    (sameRun and active and workerCount is taskCount and workerCount is agentCount and workerCount is at most turns and workerCount is at most 4).
 
-pure def lawNoPilotChainThroughHold(wanted: bool, ready: bool, active: bool, holdCount: int, count: int): bool =
-  pilotNext(wanted, ready, active, holdCount, count) implies (wanted and ready and active and holdCount == 0)
+Check lawNoPilotChainThroughHold(wanted of boolean, ready of boolean, active of boolean, holdCount of integer, count of integer) when
+  pilotNext(wanted, ready, active, holdCount, count) implies (wanted and ready and active and holdCount is 0).
 
-pure def lawNoPilotReplacement(active: bool, suppressed: bool, intended: str, chosen: str, eligible: int): bool =
+Check lawNoPilotReplacement(active of boolean, suppressed of boolean, intended of string, chosen of string, eligible of integer) when
   pilotRecipient(active, suppressed, intended, chosen, eligible) implies
-    (active and not(suppressed) and intended == chosen and eligible == 1)
+    (active and not(suppressed) and intended is chosen and eligible is 1).
 ```
 
 ### Test several audience hypotheses for the same product
@@ -169,30 +169,30 @@ as the CRM segment beside its campaign, defaults only a sole audience, needs an 
 several and carries the selection into later research. Literal market terms and exclusions are preserved and
 scoped members are counted by exact ID. A selection is neither evidence of fit nor a grant of permission.
 
-```quint
-pure def newCampaignUnused(activity: bool, permission: bool): bool = not(activity or permission)
+```rules
+Check newCampaignUnused(activity of boolean, permission of boolean) when not(activity or permission).
 
-pure def lawNoAudienceReassignment(activity: bool): bool = not(newCampaignUnused(activity, true))
+Check lawNoAudienceReassignment(activity of boolean) when not(newCampaignUnused(activity, true)).
 
-pure def audienceMatch(expected: str, campaign: str, channelAllowed: bool): bool =
-  expected != "" and expected == campaign and channelAllowed
+Check audienceMatch(expected of string, campaign of string, channelAllowed of boolean) when
+  expected is not "" and expected is campaign and channelAllowed.
 
-pure def lawNoCrossAudienceCredit(expected: str, campaign: str, channelAllowed: bool): bool =
-  expected != campaign implies not(audienceMatch(expected, campaign, channelAllowed))
+Check lawNoCrossAudienceCredit(expected of string, campaign of string, channelAllowed of boolean) when
+  expected is not campaign implies not(audienceMatch(expected, campaign, channelAllowed)).
 
-pure def lawNoUnplannedAudienceChannel(expected: str, campaign: str): bool =
-  not(audienceMatch(expected, campaign, false))
+Check lawNoUnplannedAudienceChannel(expected of string, campaign of string) when
+  not(audienceMatch(expected, campaign, false)).
 
-pure def researchAudience(total: int, specified: bool, known: bool): bool =
-  if (specified) total > 0 and known else total == 0 or total == 1
+Check researchAudience(total of integer, specified of boolean, known of boolean) when
+  if (specified) total is greater than 0 and known else total is 0 or total is 1.
 
-pure def crmSegment(scoped: bool, known: bool): bool = scoped implies known
+Check crmSegment(scoped of boolean, known of boolean) when scoped implies known.
 
-pure def lawNoAmbiguousResearchAudience(total: int, known: bool): bool =
-  total > 1 implies not(researchAudience(total, false, known))
+Check lawNoAmbiguousResearchAudience(total of integer, known of boolean) when
+  total is greater than 1 implies not(researchAudience(total, false, known)).
 
-pure def lawNoUnknownResearchAudience(total: int): bool =
-  not(researchAudience(total, true, false)) and not(crmSegment(true, false))
+Check lawNoUnknownResearchAudience(total of integer) when
+  not(researchAudience(total, true, false)) and not(crmSegment(true, false)).
 ```
 
 ### Revise only the exact reviewed brief
@@ -200,12 +200,12 @@ pure def lawNoUnknownResearchAudience(total: int): bool =
 A revision applies only to the exact reviewed brief, by an authorized operator. It keeps the product's
 identity, must change something and is refused while a claim is active.
 
-```quint
-pure def reviseBrief(exact: bool, authorized: bool, sameIdentity: bool, busy: bool, changed: bool): bool =
-  exact and authorized and sameIdentity and not(busy) and changed
+```rules
+Check reviseBrief(exact of boolean, authorized of boolean, sameIdentity of boolean, busy of boolean, changed of boolean) when
+  exact and authorized and sameIdentity and not(busy) and changed.
 
-pure def lawNoRelabel(busy: bool, exact: bool, authorized: bool, changed: bool): bool =
-  not(reviseBrief(exact, authorized, false, busy, changed))
+Check lawNoRelabel(busy of boolean, exact of boolean, authorized of boolean, changed of boolean) when
+  not(reviseBrief(exact, authorized, false, busy, changed)).
 ```
 
 ## Story: Freeze and isolate products
@@ -219,18 +219,18 @@ Work runs only for an authorized operator with no workspace lockdown or product 
 cannot lift a lockdown. Each social write also needs the current reservation, the current revision, the owning
 account and good health.
 
-```quint
-pure def operational(locked: bool, paused: bool, authorized: bool): bool =
-  authorized and not(locked) and not(paused)
+```rules
+Check operational(locked of boolean, paused of boolean, authorized of boolean) when
+  authorized and not(locked) and not(paused).
 
-pure def lawLockdownOverridesResume(paused: bool, authorized: bool): bool =
-  not(operational(true, paused, authorized))
+Check lawLockdownOverridesResume(paused of boolean, authorized of boolean) when
+  not(operational(true, paused, authorized)).
 
-pure def flightReady(claim: bool, currentRevision: bool, owned: bool, healthy: bool, running: bool): bool =
-  claim and currentRevision and owned and healthy and running
+Check flightReady(claim of boolean, currentRevision of boolean, owned of boolean, healthy of boolean, running of boolean) when
+  claim and currentRevision and owned and healthy and running.
 
-pure def lawStoppedFlightNeverWrites(claim: bool, currentRevision: bool, owned: bool, healthy: bool): bool =
-  not(flightReady(claim, currentRevision, owned, healthy, false))
+Check lawStoppedFlightNeverWrites(claim of boolean, currentRevision of boolean, owned of boolean, healthy of boolean) when
+  not(flightReady(claim, currentRevision, owned, healthy, false)).
 ```
 
 ### One canonical sender belongs to a single account and product
@@ -239,21 +239,21 @@ An enrolled sender may be used only by the same product and identity. Suppressin
 every linked alias. An email account with no draft or send that is not on hold can be released,
 which frees its address for the right product or setting; one with any draft or send keeps it.
 
-```quint
-pure def senderReleasable(sameProduct: bool, actions: int, takeover: bool): bool =
-  sameProduct and actions == 0 and not(takeover)
+```rules
+Check senderReleasable(sameProduct of boolean, actions of integer, takeover of boolean) when
+  sameProduct and actions is 0 and not(takeover).
 
-pure def lawUsedSenderStays(sameProduct: bool, actions: int, takeover: bool): bool =
-  (actions > 0 or takeover or not(sameProduct)) implies not(senderReleasable(sameProduct, actions, takeover))
+Check lawUsedSenderStays(sameProduct of boolean, actions of integer, takeover of boolean) when
+  (actions is greater than 0 or takeover or not(sameProduct)) implies not(senderReleasable(sameProduct, actions, takeover)).
 
-pure def mayOwn(enrolled: bool, sameProduct: bool, sameId: bool): bool =
-  not(enrolled) or (sameProduct and sameId)
+Check mayOwn(enrolled of boolean, sameProduct of boolean, sameId of boolean) when
+  not(enrolled) or (sameProduct and sameId).
 
-pure def lawNoSecondOwner(sameId: bool): bool = not(mayOwn(true, false, sameId))
+Check lawNoSecondOwner(sameId of boolean) when not(mayOwn(true, false, sameId)).
 
-pure def aliasSuppressed(existing: bool, linked: bool, blocked: bool): bool = existing or (linked and blocked)
+Check aliasSuppressed(existing of boolean, linked of boolean, blocked of boolean) when existing or (linked and blocked).
 
-pure def lawBlockSpreads(existing: bool): bool = aliasSuppressed(existing, true, true)
+Check lawBlockSpreads(existing of boolean) when aliasSuppressed(existing, true, true).
 ```
 
 ### Isolated brands never share a campaign
@@ -262,26 +262,26 @@ A product plan lists the brands kept apart from it, in either direction. No camp
 of one carries the other's signals: a campaign or a single draft whose sources, links or copy name an isolated
 brand is refused.
 
-```quint
-type BrandPair = { first: str, second: str }
+```rules
+Record BrandPair has first of string, second of string.
 
-pure def brandsCompatibleForCampaign(sourceBrand: str, targetBrand: str, isolated: List[BrandPair]): bool =
-  not(isolated.includes({ first: sourceBrand, second: targetBrand })
-    or isolated.includes({ first: targetBrand, second: sourceBrand }))
+Check brandsCompatibleForCampaign(sourceBrand of string, targetBrand of string, isolated of List[BrandPair]) when
+  not(isolated.includes({ first set to sourceBrand, second set to targetBrand })
+    or isolated.includes({ first set to targetBrand, second set to sourceBrand })).
 
-pure def lawIsolatedBrandsStrictlyIsolated(sourceBrand: str, targetBrand: str, isolated: List[BrandPair]): bool =
-  isolated.includes({ first: sourceBrand, second: targetBrand }) implies (
+Check lawIsolatedBrandsStrictlyIsolated(sourceBrand of string, targetBrand of string, isolated of List[BrandPair]) when
+  isolated.includes({ first set to sourceBrand, second set to targetBrand }) implies (
     not(brandsCompatibleForCampaign(sourceBrand, targetBrand, isolated))
       and not(brandsCompatibleForCampaign(targetBrand, sourceBrand, isolated))
-  )
+  ).
 
-pure val sourceBrandValues = Set("dating.example", "jobs.example", "maps.example")
-pure val targetBrandValues = sourceBrandValues
-pure val isolatedValues = Set(
+Value sourceBrandValues equals Set("dating.example", "jobs.example", "maps.example").
+Value targetBrandValues equals sourceBrandValues.
+Value isolatedValues equals Set(
   List(),
-  List({ first: "dating.example", second: "jobs.example" }),
-  List({ first: "jobs.example", second: "maps.example" }, { first: "dating.example", second: "maps.example" })
-)
+  List({ first set to "dating.example", second set to "jobs.example" }),
+  List({ first set to "jobs.example", second set to "maps.example" }, { first set to "dating.example", second set to "maps.example" })
+).
 ```
 
 ### A site's prepared replies belong to that site's own product
@@ -290,11 +290,11 @@ Some commands write replies and join links for one named group of sites. They wo
 website is one of those sites. Any other product is refused, so its accounts never carry another product's
 promotion.
 
-```quint
-pure def preparedReplyAllowed(sourceBrand: str, siteBrands: List[str]): bool = siteBrands.includes(sourceBrand)
+```rules
+Check preparedReplyAllowed(sourceBrand of string, siteBrands of List[string]) when siteBrands.includes(sourceBrand).
 
-pure def lawOtherProductsNeverCarryPreparedReplies(sourceBrand: str, targetBrand: str): bool =
-  preparedReplyAllowed(sourceBrand, List(targetBrand)) == (sourceBrand == targetBrand)
+Check lawOtherProductsNeverCarryPreparedReplies(sourceBrand of string, targetBrand of string) when
+  preparedReplyAllowed(sourceBrand, List(targetBrand)) is (sourceBrand is targetBrand).
 ```
 
 ## Story: Research markets
@@ -309,19 +309,19 @@ Research and review never contact anyone, call a provider, spend, grant permissi
 A claim needs a source with at least one observed fact. A failed read supports nothing. An observation is
 fresh only within its window.
 
-```quint
-pure def hasEvidence(source: str, facts: int, failed: bool): bool = source != "" and facts > 0 and not(failed)
+```rules
+Check hasEvidence(source of string, facts of integer, failed of boolean) when source is not "" and facts is greater than 0 and not(failed).
 
-pure val dayMs: int = 86400000
+Value dayMs of integer equals 86400000.
 
-pure val weekMs: int = 7 * dayMs
+Value weekMs of integer equals 7 times dayMs.
 
-pure val maxSelection: int = 25
+Value maxSelection of integer equals 25.
 
-pure def freshObservation(seen: int, now: int, window: int): bool =
-  window > 0 and seen <= now and now - seen < window
+Check freshObservation(seen of integer, now of integer, window of integer) when
+  window is greater than 0 and seen is at most now and now minus seen is less than window.
 
-pure def lawFailedPageHasNoEvidence(source: str, facts: int): bool = not(hasEvidence(source, facts, true))
+Check lawFailedPageHasNoEvidence(source of string, facts of integer) when not(hasEvidence(source, facts, true)).
 ```
 
 ### Review current procurement records for a sales opportunity
@@ -346,70 +346,70 @@ compiled title, description or item description. The review shows only counts, d
 one-based positions and decisions; a match asks a person to check the current notice and permits no bid or
 approval.
 
-```quint
-pure def tenderScope(active: bool, motion: str, sameProduct: bool, sameMode: bool, count: int): bool =
+```rules
+Check tenderScope(active of boolean, motion of string, sameProduct of boolean, sameMode of boolean, count of integer) when
   active and salesMotion(motion) and sameProduct and sameMode and
-    count >= 1 and count <= 100
+    count is at least 1 and count is at most 100.
 
-pure def tenderFreshness(latest: int, compiled: int, published: int, now: int, age: int): str =
-  if (published > now or latest > now or compiled > now) "future"
-  else if (latest <= 0 or compiled != latest or compiled > published) "history"
+Compute tenderFreshness(latest of integer, compiled of integer, published of integer, now of integer, age of integer) returning string using
+  if (published is greater than now or latest is greater than now or compiled is greater than now) "future"
+  else if (latest is at most 0 or compiled is not latest or compiled is greater than published) "history"
   else if (not(freshObservation(compiled, now, age))) "stale"
-  else "ready"
+  else "ready".
 
-pure def tenderPackageAge(published: int, now: int, age: int): str =
-  if (published > now) "future"
-  else if (published <= 0 or not(freshObservation(published, now, age))) "stale-package"
-  else "ready"
+Compute tenderPackageAge(published of integer, now of integer, age of integer) returning string using
+  if (published is greater than now) "future"
+  else if (published is at most 0 or not(freshObservation(published, now, age))) "stale-package"
+  else "ready".
 
-pure def tenderWindow(begins: int, ends: int, now: int, minimum: int): str =
-  if (begins <= 0 or ends <= begins or minimum <= 0) "deadline"
-  else if (begins > now) "upcoming"
-  else if (ends <= now) "expired"
-  else if (ends - now < minimum) "short-window"
-  else "ready"
+Compute tenderWindow(begins of integer, ends of integer, now of integer, minimum of integer) returning string using
+  if (begins is at most 0 or ends is at most begins or minimum is at most 0) "deadline"
+  else if (begins is greater than now) "upcoming"
+  else if (ends is at most now) "expired"
+  else if (ends minus now is less than minimum) "short-window"
+  else "ready".
 
-pure def tenderStage(awarded: bool, closed: bool, status: str, method: str): str =
+Compute tenderStage(awarded of boolean, closed of boolean, status of string, method of string) returning string using
   if (awarded) "award-or-contract"
-  else if (closed or status != "active") "inactive"
-  else if (method != "open") "restricted"
-  else "ready"
+  else if (closed or status is not "active") "inactive"
+  else if (method is not "open") "restricted"
+  else "ready".
 
-pure def tenderFinding(duplicate: bool, evidence: str, stage: str, period: str, matched: int): str =
+Compute tenderFinding(duplicate of boolean, evidence of string, stage of string, period of string, matched of integer) returning string using
   if (duplicate) "duplicate"
-  else if (stage != "ready" or evidence != "ready" or period != "ready") "hold"
-  else if (matched <= 0) "unmatched"
-  else "review"
+  else if (stage is not "ready" or evidence is not "ready" or period is not "ready") "hold"
+  else if (matched is at most 0) "unmatched"
+  else "review".
 
-pure def lawTenderScopeClosed(active: bool, motion: str, sameProduct: bool, sameMode: bool, count: int): bool =
+Check lawTenderScopeClosed(active of boolean, motion of string, sameProduct of boolean, sameMode of boolean, count of integer) when
   tenderScope(active, motion, sameProduct, sameMode, count) implies
-    (active and sameProduct and sameMode and count > 0 and count <= 100)
+    (active and sameProduct and sameMode and count is greater than 0 and count is at most 100).
 
-pure def lawTenderSnapshot(latest: int, compiled: int, published: int, now: int, age: int): bool =
-  (tenderFreshness(latest, compiled, published, now, age) == "ready") implies
-    (latest == compiled and latest > 0 and compiled <= published and published <= now and now - latest < age)
+Check lawTenderSnapshot(latest of integer, compiled of integer, published of integer, now of integer, age of integer) when
+  (tenderFreshness(latest, compiled, published, now, age) is "ready") implies
+    (latest is compiled and latest is greater than 0 and compiled is at most published and published is at most now and now minus latest is less than age).
 
-pure def lawTenderPackageAge(published: int, now: int, age: int): bool =
-  (tenderPackageAge(published, now, age) == "ready") implies
-    (published > 0 and published <= now and now - published < age)
+Check lawTenderPackageAge(published of integer, now of integer, age of integer) when
+  (tenderPackageAge(published, now, age) is "ready") implies
+    (published is greater than 0 and published is at most now and now minus published is less than age).
 
-pure def lawTenderPreparation(begins: int, ends: int, now: int, minimum: int): bool =
-  (tenderWindow(begins, ends, now, minimum) == "ready") implies
-    (begins > 0 and begins <= now and ends > now and minimum > 0 and ends - now >= minimum)
+Check lawTenderPreparation(begins of integer, ends of integer, now of integer, minimum of integer) when
+  (tenderWindow(begins, ends, now, minimum) is "ready") implies
+    (begins is greater than 0 and begins is at most now and ends is greater than now and minimum is greater than 0 and ends minus now is at least minimum).
 
-pure def lawTenderStage(awarded: bool, closed: bool, status: str, method: str): bool =
-  (tenderStage(awarded, closed, status, method) == "ready") implies
-    (not(awarded or closed) and status == "active" and method == "open")
+Check lawTenderStage(awarded of boolean, closed of boolean, status of string, method of string) when
+  (tenderStage(awarded, closed, status, method) is "ready") implies
+    (not(awarded or closed) and status is "active" and method is "open").
 
-pure def lawTenderNoDuplicate(evidence: str, stage: str, period: str, matched: int): bool =
-  tenderFinding(true, evidence, stage, period, matched) == "duplicate"
+Check lawTenderNoDuplicate(evidence of string, stage of string, period of string, matched of integer) when
+  tenderFinding(true, evidence, stage, period, matched) is "duplicate".
 
-pure def lawTenderNoUnmatchedReview(matched: int): bool =
-  (tenderFinding(false, "ready", "ready", "ready", matched) == "review") == (matched > 0)
+Check lawTenderNoUnmatchedReview(matched of integer) when
+  (tenderFinding(false, "ready", "ready", "ready", matched) is "review") is (matched is greater than 0).
 
-pure def lawTenderReviewNeedsEvidence(duplicate: bool, evidence: str, stage: str, period: str, matched: int): bool =
-  (tenderFinding(duplicate, evidence, stage, period, matched) == "review") implies
-    (not(duplicate) and evidence == "ready" and stage == "ready" and period == "ready" and matched > 0)
+Check lawTenderReviewNeedsEvidence(duplicate of boolean, evidence of string, stage of string, period of string, matched of integer) when
+  (tenderFinding(duplicate, evidence, stage, period, matched) is "review") implies
+    (not(duplicate) and evidence is "ready" and stage is "ready" and period is "ready" and matched is greater than 0).
 ```
 
 ### Recheck every public read
@@ -418,28 +418,28 @@ Offline documents need no request. A public read needs an explicit request, an a
 started with, and nothing is read while the product is paused. A pause or freeze during a read ends it for
 good, and a batch writes only if its sources are unchanged.
 
-```quint
-pure def mayInspect(publicRead: bool, requested: bool, paused: bool): bool =
-  not(paused) and (not(publicRead) or requested)
+```rules
+Check mayInspect(publicRead of boolean, requested of boolean, paused of boolean) when
+  not(paused) and (not(publicRead) or requested).
 
-pure def lawNoImplicitRead(paused: bool): bool = not(mayInspect(true, false, paused))
+Check lawNoImplicitRead(paused of boolean) when not(mayInspect(true, false, paused)).
 
-pure def researchPermitted(publicRead: bool, requested: bool, active: bool, stable: bool): bool =
-  stable and mayInspect(publicRead, requested, not(active))
+Check researchPermitted(publicRead of boolean, requested of boolean, active of boolean, stable of boolean) when
+  stable and mayInspect(publicRead, requested, not(active)).
 
-pure def lawResearchStop(publicRead: bool, requested: bool, stable: bool): bool =
-  not(researchPermitted(publicRead, requested, false, stable))
+Check lawResearchStop(publicRead of boolean, requested of boolean, stable of boolean) when
+  not(researchPermitted(publicRead, requested, false, stable)).
 
-pure def lawResearchScope(active: bool, requested: bool, stable: bool): bool =
+Check lawResearchScope(active of boolean, requested of boolean, stable of boolean) when
   researchPermitted(true, requested, active, stable) implies
-    (requested and active and stable)
+    (requested and active and stable).
 
-pure def lawResearchStopCannotResume(publicRead: bool, requested: bool): bool =
-  not(researchPermitted(publicRead, requested, true, false))
+Check lawResearchStopCannotResume(publicRead of boolean, requested of boolean) when
+  not(researchPermitted(publicRead, requested, true, false)).
 
-pure def researchCommit(permitted: bool, unchanged: bool): bool = permitted and unchanged
+Check researchCommit(permitted of boolean, unchanged of boolean) when permitted and unchanged.
 
-pure def lawResearchNoStaleWrite(permitted: bool): bool = not(researchCommit(permitted, false))
+Check lawResearchNoStaleWrite(permitted of boolean) when not(researchCommit(permitted, false)).
 ```
 
 ### Retire redirected sources and missing claims
@@ -452,53 +452,53 @@ verification.
 The review is blocked by an unverified source, an unsupported citation or a draft or approval relying on stale
 work.
 
-```quint
-pure def researchProvenance(origin: str, requestMatches: bool, finalMatches: bool): bool =
-  origin == "document" or (origin == "page" and requestMatches and finalMatches)
+```rules
+Check researchProvenance(origin of string, requestMatches of boolean, finalMatches of boolean) when
+  origin is "document" or (origin is "page" and requestMatches and finalMatches).
 
-pure def lawNoLegacyPage(requestMatches: bool, finalMatches: bool): bool =
-  researchProvenance("page", requestMatches, finalMatches) implies (requestMatches and finalMatches)
+Check lawNoLegacyPage(requestMatches of boolean, finalMatches of boolean) when
+  researchProvenance("page", requestMatches, finalMatches) implies (requestMatches and finalMatches).
 
-pure def researchSuperseded(page: bool, visited: str, destination: str): bool =
-  page and visited != "" and destination != "" and visited != destination
+Check researchSuperseded(page of boolean, visited of string, destination of string) when
+  page and visited is not "" and destination is not "" and visited is not destination.
 
-pure def lawResearchKeepsDestination(page: bool, url: str): bool = not(researchSuperseded(page, url, url))
+Check lawResearchKeepsDestination(page of boolean, url of string) when not(researchSuperseded(page, url, url)).
 
-pure def lawResearchRetiresRedirect(visited: str, destination: str): bool =
-  (visited != "" and destination != "" and visited != destination) implies
-    researchSuperseded(true, visited, destination)
+Check lawResearchRetiresRedirect(visited of string, destination of string) when
+  (visited is not "" and destination is not "" and visited is not destination) implies
+    researchSuperseded(true, visited, destination).
 
-pure def lawDocumentCannotRetirePage(visited: str, destination: str): bool =
-  not(researchSuperseded(false, visited, destination))
+Check lawDocumentCannotRetirePage(visited of string, destination of string) when
+  not(researchSuperseded(false, visited, destination)).
 
-pure def researchClaimChange(prior: bool, observed: bool, available: bool, redirected: bool): str =
+Compute researchClaimChange(prior of boolean, observed of boolean, available of boolean, redirected of boolean) returning string using
   if (prior and not(observed)) (if (available or redirected) "removed" else "unverified")
   else if (not(prior) and observed) "added"
-  else "unchanged"
+  else "unchanged".
 
-pure def lawResearchFailureDoesNotProveRemoval(prior: bool): bool =
-  researchClaimChange(prior, false, false, false) != "removed"
+Check lawResearchFailureDoesNotProveRemoval(prior of boolean) when
+  researchClaimChange(prior, false, false, false) is not "removed".
 
-pure def lawResearchRedirectRemovesSupport(available: bool): bool =
-  researchClaimChange(true, false, available, true) == "removed"
+Check lawResearchRedirectRemovesSupport(available of boolean) when
+  researchClaimChange(true, false, available, true) is "removed".
 
-pure def researchRenewed(removedAt: int, attestedAt: int): bool = removedAt > 0 and removedAt < attestedAt
+Check researchRenewed(removedAt of integer, attestedAt of integer) when removedAt is greater than 0 and removedAt is less than attestedAt.
 
-pure def lawWithdrawalNeedsNewVerification(removedAt: int, attestedAt: int): bool =
-  attestedAt <= removedAt implies not(researchRenewed(removedAt, attestedAt))
+Check lawWithdrawalNeedsNewVerification(removedAt of integer, attestedAt of integer) when
+  attestedAt is at most removedAt implies not(researchRenewed(removedAt, attestedAt)).
 
-pure def researchDraftAffected(phase: str, related: bool, stillCurrent: bool): bool =
-  (phase == "Draft" or phase == "Approved") and related and not(stillCurrent)
+Check researchDraftAffected(phase of string, related of boolean, stillCurrent of boolean) when
+  (phase is "Draft" or phase is "Approved") and related and not(stillCurrent).
 
-pure def lawCurrentWorkNeverAffected(phase: str, related: bool): bool =
-  not(researchDraftAffected(phase, related, true))
+Check lawCurrentWorkNeverAffected(phase of string, related of boolean) when
+  not(researchDraftAffected(phase, related, true)).
 
-pure def researchReviewBlocked(verified: bool, unsupported: bool, affected: int): bool =
-  not(verified) or unsupported or affected > 0
+Check researchReviewBlocked(verified of boolean, unsupported of boolean, affected of integer) when
+  not(verified) or unsupported or affected is greater than 0.
 
-pure def lawResearchReviewFlagsHolds(verified: bool, unsupported: bool, affected: int): bool =
+Check lawResearchReviewFlagsHolds(verified of boolean, unsupported of boolean, affected of integer) when
   not(researchReviewBlocked(verified, unsupported, affected)) implies
-    (verified and not(unsupported) and affected <= 0)
+    (verified and not(unsupported) and affected is at most 0).
 ```
 
 ### Compare observed answers and search results under the same conditions
@@ -506,12 +506,12 @@ pure def lawResearchReviewFlagsHolds(verified: bool, unsupported: bool, affected
 A trend compares two available observations of the same query, in time order. An unavailable result makes no
 trend.
 
-```quint
-pure def visibilityComparable(sameQuery: bool, previousAvailable: bool, currentAvailable: bool, previousAt: int, currentAt: int): bool =
-  sameQuery and previousAvailable and currentAvailable and previousAt < currentAt
+```rules
+Check visibilityComparable(sameQuery of boolean, previousAvailable of boolean, currentAvailable of boolean, previousAt of integer, currentAt of integer) when
+  sameQuery and previousAvailable and currentAvailable and previousAt is less than currentAt.
 
-pure def lawNoTrendAcrossMissingEvidence(sameQuery: bool, previousAvailable: bool, previousAt: int, currentAt: int): bool =
-  not(visibilityComparable(sameQuery, previousAvailable, false, previousAt, currentAt))
+Check lawNoTrendAcrossMissingEvidence(sameQuery of boolean, previousAvailable of boolean, previousAt of integer, currentAt of integer) when
+  not(visibilityComparable(sameQuery, previousAvailable, false, previousAt, currentAt)).
 ```
 
 ### Review owned Search Console page exports
@@ -524,40 +524,40 @@ Compare a page only within the same report and scope, across two final, non-over
 length. Review lost clicks first, then impressions, then click-through. A page missing from either period is
 unavailable.
 
-```quint
-pure def consoleReview(active: bool, owner: bool, pages: bool, rows: int, closed: bool): bool =
-  active and owner and pages and rows > 0 and rows <= 1000 and closed
+```rules
+Check consoleReview(active of boolean, owner of boolean, pages of boolean, rows of integer, closed of boolean) when
+  active and owner and pages and rows is greater than 0 and rows is at most 1000 and closed.
 
-pure def lawNoPropertyChart(owner: bool, rows: int): bool = not(consoleReview(true, owner, false, rows, true))
+Check lawNoPropertyChart(owner of boolean, rows of integer) when not(consoleReview(true, owner, false, rows, true)).
 
-pure def consoleValue(reportedValue: int, verifiedZero: bool): bool =
-  reportedValue > 0 or (reportedValue == 0 and verifiedZero)
+Check consoleValue(reportedValue of integer, verifiedZero of boolean) when
+  reportedValue is greater than 0 or (reportedValue is 0 and verifiedZero).
 
-pure def lawNoInferredZero(reportedValue: int): bool =
-  reportedValue <= 0 implies not(consoleValue(reportedValue, false))
+Check lawNoInferredZero(reportedValue of integer) when
+  reportedValue is at most 0 implies not(consoleValue(reportedValue, false)).
 
-pure def consoleCorrection(prior: bool, supplied: bool, latest: bool, changed: bool, fresh: bool): bool =
-  fresh and (if (prior) supplied and latest and changed else not(supplied))
+Check consoleCorrection(prior of boolean, supplied of boolean, latest of boolean, changed of boolean, fresh of boolean) when
+  fresh and (if (prior) supplied and latest and changed else not(supplied)).
 
-pure def lawNoRecordedReplay(supplied: bool, latest: bool, changed: bool): bool =
-  not(consoleCorrection(true, supplied, latest, changed, false))
+Check lawNoRecordedReplay(supplied of boolean, latest of boolean, changed of boolean) when
+  not(consoleCorrection(true, supplied, latest, changed, false)).
 
-pure def consoleComparable(sameScope: bool, finalized: bool, earlier: int, earlierEnd: int, later: int, laterEnd: int): bool =
-  sameScope and finalized and earlier <= earlierEnd and earlierEnd < later and
-    earlierEnd - earlier == laterEnd - later
+Check consoleComparable(sameScope of boolean, finalized of boolean, earlier of integer, earlierEnd of integer, later of integer, laterEnd of integer) when
+  sameScope and finalized and earlier is at most earlierEnd and earlierEnd is less than later and
+    earlierEnd minus earlier is laterEnd minus later.
 
-pure def lawNoMixedSearchReports(earlier: int, earlierEnd: int, later: int, laterEnd: int): bool =
-  not(consoleComparable(false, true, earlier, earlierEnd, later, laterEnd))
+Check lawNoMixedSearchReports(earlier of integer, earlierEnd of integer, later of integer, laterEnd of integer) when
+  not(consoleComparable(false, true, earlier, earlierEnd, later, laterEnd)).
 
-pure def consolePriority(paired: bool, lostClicks: bool, lostViews: bool, lostRate: bool): str =
+Compute consolePriority(paired of boolean, lostClicks of boolean, lostViews of boolean, lostRate of boolean) returning string using
   if (not(paired)) "unavailable"
   else if (lostClicks) "review-clicks"
   else if (lostViews) "review-impressions"
   else if (lostRate) "review-ctr"
-  else "observe"
+  else "observe".
 
-pure def lawNoTaskOnMissingPage(lostClicks: bool, lostViews: bool, lostRate: bool): bool =
-  consolePriority(false, lostClicks, lostViews, lostRate) == "unavailable"
+Check lawNoTaskOnMissingPage(lostClicks of boolean, lostViews of boolean, lostRate of boolean) when
+  consolePriority(false, lostClicks, lostViews, lostRate) is "unavailable".
 ```
 
 ### Shortlist companies from current first-party observations
@@ -572,29 +572,29 @@ and directory pages, profiles and later permission routes cannot establish or ch
 segment and company counts use the same membership, and the contact check's employer-domain exclusions apply
 before profiles are shown or an enrichment search is proposed.
 
-```quint
-pure def marketEvidence(simulated: bool, page: bool, document: bool, usable: bool, freshEnough: bool): bool =
-  usable and freshEnough and (page or (simulated and document))
+```rules
+Check marketEvidence(simulated of boolean, page of boolean, document of boolean, usable of boolean, freshEnough of boolean) when
+  usable and freshEnough and (page or (simulated and document)).
 
-pure def marketFit(named: bool, markets: int, required: int, matched: int, excluded: bool, conflict: bool, stale: bool): str =
+Compute marketFit(named of boolean, markets of integer, required of integer, matched of integer, excluded of boolean, conflict of boolean, stale of boolean) returning string using
   if (excluded) "excluded"
   else if (conflict) "conflict"
   else if (stale) "refresh"
-  else if (named and markets > 0 and required > 0 and matched == required) "shortlist"
-  else "gap"
+  else if (named and markets is greater than 0 and required is greater than 0 and matched is required) "shortlist"
+  else "gap".
 
-pure def lawLiveMapNeedsPage(usable: bool, freshEnough: bool): bool =
-  not(marketEvidence(false, false, true, usable, freshEnough))
+Check lawLiveMapNeedsPage(usable of boolean, freshEnough of boolean) when
+  not(marketEvidence(false, false, true, usable, freshEnough)).
 
-pure def lawMarketHoldsBlockSearch(named: bool, markets: int, required: int, matched: int, excluded: bool, conflict: bool, stale: bool): bool =
-  (marketFit(named, markets, required, matched, excluded, conflict, stale) == "shortlist") implies
-    (named and markets > 0 and required > 0 and matched == required and not(excluded or conflict or stale))
+Check lawMarketHoldsBlockSearch(named of boolean, markets of integer, required of integer, matched of integer, excluded of boolean, conflict of boolean, stale of boolean) when
+  (marketFit(named, markets, required, matched, excluded, conflict, stale) is "shortlist") implies
+    (named and markets is greater than 0 and required is greater than 0 and matched is required and not(excluded or conflict or stale)).
 
-pure def marketAffiliation(fromCsv: bool, employer: str, selected: str, otherEvidence: bool): bool =
-  if (fromCsv) employer != "" and employer == selected else otherEvidence
+Check marketAffiliation(fromCsv of boolean, employer of string, selected of string, otherEvidence of boolean) when
+  if (fromCsv) employer is not "" and employer is selected else otherEvidence.
 
-pure def lawMarketRespectsCsvEmployer(employer: str, selected: str, otherEvidence: bool): bool =
-  marketAffiliation(true, employer, selected, otherEvidence) == (employer != "" and employer == selected)
+Check lawMarketRespectsCsvEmployer(employer of string, selected of string, otherEvidence of boolean) when
+  marketAffiliation(true, employer, selected, otherEvidence) is (employer is not "" and employer is selected).
 ```
 
 ### Resume a reviewed market shortlist without making requests
@@ -611,31 +611,31 @@ fresh plan once its lease ends. A named review of the exact current preview save
 proposed Apollo searches, and a replay writes nothing. A suggestion is withdrawn when the company no longer
 qualifies or its evidence changes, and a replacement needs fresh review.
 
-```quint
-pure def marketRunState(held: bool, finding: str, hasCapture: bool, observedFresh: bool, directFit: bool): str =
+```rules
+Compute marketRunState(held of boolean, finding of string, hasCapture of boolean, observedFresh of boolean, directFit of boolean) returning string using
   if (held) "withheld"
-  else if (finding == "excluded" or finding == "conflict") finding
+  else if (finding is "excluded" or finding is "conflict") finding
   else if (not(hasCapture)) "missing"
-  else if (not(observedFresh) or finding == "refresh") "refresh"
-  else if (finding == "shortlist" and directFit) "eligible"
-  else "gap"
+  else if (not(observedFresh) or finding is "refresh") "refresh"
+  else if (finding is "shortlist" and directFit) "eligible"
+  else "gap".
 
-pure def lawMarketRunNeedsDirectFit(held: bool, finding: str, hasCapture: bool, observedFresh: bool, directFit: bool): bool =
-  (marketRunState(held, finding, hasCapture, observedFresh, directFit) == "eligible") implies
-    (not(held) and finding == "shortlist" and hasCapture and observedFresh and directFit)
+Check lawMarketRunNeedsDirectFit(held of boolean, finding of string, hasCapture of boolean, observedFresh of boolean, directFit of boolean) when
+  (marketRunState(held, finding, hasCapture, observedFresh, directFit) is "eligible") implies
+    (not(held) and finding is "shortlist" and hasCapture and observedFresh and directFit).
 
-pure def marketRunReview(fitCount: int, exact: bool, named: bool, replay: bool, sameReviewer: bool): bool =
-  fitCount > 0 and fitCount <= 10 and exact and named and (not(replay) or sameReviewer)
+Check marketRunReview(fitCount of integer, exact of boolean, named of boolean, replay of boolean, sameReviewer of boolean) when
+  fitCount is greater than 0 and fitCount is at most 10 and exact and named and (not(replay) or sameReviewer).
 
-pure def lawMarketRunReviewBound(fitCount: int, exact: bool, named: bool, replay: bool, sameReviewer: bool): bool =
+Check lawMarketRunReviewBound(fitCount of integer, exact of boolean, named of boolean, replay of boolean, sameReviewer of boolean) when
   marketRunReview(fitCount, exact, named, replay, sameReviewer) implies
-    (fitCount > 0 and fitCount <= 10 and exact and named and (replay implies sameReviewer))
+    (fitCount is greater than 0 and fitCount is at most 10 and exact and named and (replay implies sameReviewer)).
 
-pure def marketRunSuggestion(marketStatus: str, reviewed: bool, stableEvidence: bool): bool =
-  marketStatus == "eligible" and reviewed and stableEvidence
+Check marketRunSuggestion(marketStatus of string, reviewed of boolean, stableEvidence of boolean) when
+  marketStatus is "eligible" and reviewed and stableEvidence.
 
-pure def lawMarketRunWithdrawsChangedEvidence(marketStatus: str, reviewed: bool): bool =
-  not(marketRunSuggestion(marketStatus, reviewed, false))
+Check lawMarketRunWithdrawsChangedEvidence(marketStatus of string, reviewed of boolean) when
+  not(marketRunSuggestion(marketStatus, reviewed, false)).
 ```
 
 ### Check employer evidence for a saved shortlist before enrichment
@@ -650,34 +650,34 @@ supported identity page among the host observations the saved review covered, pa
 public page, direct capture and simulation checks and observed within the last 30 UTC dates. A newly observed
 page needs a fresh shortlist review. The inspection establishes no affiliation or fit.
 
-```quint
-pure def employerEvidenceStatus(marketStatus: str, stable: bool, restricted: bool,
-    supported: bool, page: bool, named: bool, currentFact: bool): str =
-  if (restricted or marketStatus == "withheld" or marketStatus == "excluded") "withheld"
-  else if (marketStatus == "refresh") "refresh"
+```rules
+Compute employerEvidenceStatus(marketStatus of string, stable of boolean, restricted of boolean,
+    supported of boolean, page of boolean, named of boolean, currentFact of boolean) returning string using
+  if (restricted or marketStatus is "withheld" or marketStatus is "excluded") "withheld"
+  else if (marketStatus is "refresh") "refresh"
   else if (not(marketRunSuggestion(marketStatus, true, stable))) "withdrawn"
   else if (not(supported)) "unsupported"
   else if (not(page)) "needs-page"
   else if (not(named)) "needs-name"
   else if (not(currentFact)) "unverified"
-  else "ready"
+  else "ready".
 
-pure def lawEmployerEvidenceNeedsSavedProof(marketStatus: str, stable: bool,
-    restricted: bool, supported: bool, page: bool, named: bool, currentFact: bool): bool =
-  (employerEvidenceStatus(marketStatus, stable, restricted, supported, page, named, currentFact) == "ready")
-    implies (marketStatus == "eligible" and stable and not(restricted) and supported and page and named and currentFact)
+Check lawEmployerEvidenceNeedsSavedProof(marketStatus of string, stable of boolean,
+    restricted of boolean, supported of boolean, page of boolean, named of boolean, currentFact of boolean) when
+  (employerEvidenceStatus(marketStatus, stable, restricted, supported, page, named, currentFact) is "ready")
+    implies (marketStatus is "eligible" and stable and not(restricted) and supported and page and named and currentFact).
 
-pure def lawEmployerEvidenceWithholdsRestrictions(marketStatus: str, stable: bool): bool =
-  employerEvidenceStatus(marketStatus, stable, true, true, true, true, true) == "withheld"
+Check lawEmployerEvidenceWithholdsRestrictions(marketStatus of string, stable of boolean) when
+  employerEvidenceStatus(marketStatus, stable, true, true, true, true, true) is "withheld".
 
-pure def lawEmployerEvidenceRejectsReplacement(currentFact: bool): bool =
-  employerEvidenceStatus("eligible", false, false, true, true, true, currentFact) == "withdrawn"
+Check lawEmployerEvidenceRejectsReplacement(currentFact of boolean) when
+  employerEvidenceStatus("eligible", false, false, true, true, true, currentFact) is "withdrawn".
 
-pure def lawEmployerEvidenceRequiresAnIdentityPage(named: bool, currentFact: bool): bool =
-  employerEvidenceStatus("eligible", true, false, true, false, named, currentFact) == "needs-page"
+Check lawEmployerEvidenceRequiresAnIdentityPage(named of boolean, currentFact of boolean) when
+  employerEvidenceStatus("eligible", true, false, true, false, named, currentFact) is "needs-page".
 
-pure def lawEmployerEvidenceNeedsCurrentFact(currentFact: bool): bool =
-  (employerEvidenceStatus("eligible", true, false, true, true, true, currentFact) == "ready") == currentFact
+Check lawEmployerEvidenceNeedsCurrentFact(currentFact of boolean) when
+  (employerEvidenceStatus("eligible", true, false, true, true, true, currentFact) is "ready") is currentFact.
 ```
 
 ### Test a problem hypothesis with independent teams
@@ -703,42 +703,42 @@ unresolved, and a withdrawn group or an inactive or revised study holds. Expired
 and a completed group's counts survive expiry only while its brief is current and active. Nothing infers
 purchase intent, representativeness or outreach permission.
 
-```quint
-pure def problemGroup(panelSize: int, required: int, distinctTeams: bool, inScope: bool): bool =
-  panelSize >= 1 and panelSize <= 25 and required >= 1 and required <= panelSize and distinctTeams and inScope
+```rules
+Check problemGroup(panelSize of integer, required of integer, distinctTeams of boolean, inScope of boolean) when
+  panelSize is at least 1 and panelSize is at most 25 and required is at least 1 and required is at most panelSize and distinctTeams and inScope.
 
-pure def problemAnswer(active: bool, planned: bool, openSlot: bool, unused: bool,
-    started: int, deadline: int, observed: int, now: int): bool =
-  active and planned and openSlot and unused and started < observed and observed <= now and now <= deadline
+Check problemAnswer(active of boolean, planned of boolean, openSlot of boolean, unused of boolean,
+    started of integer, deadline of integer, observed of integer, now of integer) when
+  active and planned and openSlot and unused and started is less than observed and observed is at most now and now is at most deadline.
 
-pure def problemFinding(operating: bool, withdrawn: int, expired: bool, panelSize: int,
-    required: int, answered: int, supported: int, unclear: int): str =
-  if (not(operating) or withdrawn != 0 or not(problemGroup(panelSize, required, true, true)) or
-      answered < 0 or answered > panelSize or supported < 0 or unclear < 0 or supported + unclear > answered) "hold"
-  else if (answered != panelSize) (if (expired) "incomplete" else "collect")
-  else if (supported >= required) "test-prototype"
-  else if (supported + unclear >= required) "unresolved"
-  else "revisit-problem"
+Compute problemFinding(operating of boolean, withdrawn of integer, expired of boolean, panelSize of integer,
+    required of integer, answered of integer, supported of integer, unclear of integer) returning string using
+  if (not(operating) or withdrawn is not 0 or not(problemGroup(panelSize, required, true, true)) or
+      answered is less than 0 or answered is greater than panelSize or supported is less than 0 or unclear is less than 0 or supported plus unclear is greater than answered) "hold"
+  else if (answered is not panelSize) (if (expired) "incomplete" else "collect")
+  else if (supported is at least required) "test-prototype"
+  else if (supported plus unclear is at least required) "unresolved"
+  else "revisit-problem".
 
-pure def lawProblemNoDuplicateTeams(panelSize: int, required: int, inScope: bool): bool =
-  not(problemGroup(panelSize, required, false, inScope))
+Check lawProblemNoDuplicateTeams(panelSize of integer, required of integer, inScope of boolean) when
+  not(problemGroup(panelSize, required, false, inScope)).
 
-pure def lawProblemUsesRegisteredWindow(active: bool, planned: bool, openSlot: bool, unused: bool,
-    started: int, deadline: int, observed: int, now: int): bool =
+Check lawProblemUsesRegisteredWindow(active of boolean, planned of boolean, openSlot of boolean, unused of boolean,
+    started of integer, deadline of integer, observed of integer, now of integer) when
   problemAnswer(active, planned, openSlot, unused, started, deadline, observed, now) implies
-    (active and planned and openSlot and unused and started < observed and observed <= now and now <= deadline)
+    (active and planned and openSlot and unused and started is less than observed and observed is at most now and now is at most deadline).
 
-pure def lawProblemRejectsLateCoding(started: int, deadline: int, observed: int): bool =
-  not(problemAnswer(true, true, true, true, started, deadline, observed, deadline + 1))
+Check lawProblemRejectsLateCoding(started of integer, deadline of integer, observed of integer) when
+  not(problemAnswer(true, true, true, true, started, deadline, observed, deadline plus 1)).
 
-pure def lawProblemNeedsCompletedGroup(operating: bool, withdrawn: int, expired: bool,
-    panelSize: int, required: int, answered: int, supported: int, unclear: int): bool =
-  (problemFinding(operating, withdrawn, expired, panelSize, required, answered, supported, unclear) == "test-prototype") implies
-    (operating and withdrawn == 0 and answered == panelSize and supported >= required and required >= 1)
+Check lawProblemNeedsCompletedGroup(operating of boolean, withdrawn of integer, expired of boolean,
+    panelSize of integer, required of integer, answered of integer, supported of integer, unclear of integer) when
+  (problemFinding(operating, withdrawn, expired, panelSize, required, answered, supported, unclear) is "test-prototype") implies
+    (operating and withdrawn is 0 and answered is panelSize and supported is at least required and required is at least 1).
 
-pure def lawProblemProtectsAmbiguity(panelSize: int, required: int, supported: int, unclear: int): bool =
-  (problemFinding(true, 0, false, panelSize, required, panelSize, supported, unclear) == "revisit-problem") implies
-    (supported + unclear < required)
+Check lawProblemProtectsAmbiguity(panelSize of integer, required of integer, supported of integer, unclear of integer) when
+  (problemFinding(true, 0, false, panelSize, required, panelSize, supported, unclear) is "revisit-problem") implies
+    (supported plus unclear is less than required).
 ```
 
 ### Explain missing evidence in a market run
@@ -757,44 +757,44 @@ a page-specific stop stays specific to that page. For a company that fits, the m
 before a shortlist review, and the private employer check is offered only while the reviewed entry matches
 current evidence.
 
-```quint
-pure def marketGapRelated(selectedCurrent: bool, readProposed: bool, otherPending: bool): bool =
-  selectedCurrent and not(readProposed) and otherPending
+```rules
+Check marketGapRelated(selectedCurrent of boolean, readProposed of boolean, otherPending of boolean) when
+  selectedCurrent and not(readProposed) and otherPending.
 
-pure def lawMarketGapSelectedFirst(readProposed: bool, otherPending: bool): bool =
-  not(marketGapRelated(false, readProposed, otherPending))
+Check lawMarketGapSelectedFirst(readProposed of boolean, otherPending of boolean) when
+  not(marketGapRelated(false, readProposed, otherPending)).
 
-pure def marketGapStep(marketStatus: str, identity: str, reviewed: bool, browserIssue: bool,
-    redirected: bool, proposed: bool, reserved: bool, related: bool): str =
-  if (marketStatus == "withheld" or marketStatus == "excluded" or identity == "withheld") "withheld"
-  else if (marketStatus == "conflict") "resolve-conflict"
-  else if (marketStatus == "eligible")
-    (if (identity != "ready") "check-identity"
+Compute marketGapStep(marketStatus of string, identity of string, reviewed of boolean, browserIssue of boolean,
+    redirected of boolean, proposed of boolean, reserved of boolean, related of boolean) returning string using
+  if (marketStatus is "withheld" or marketStatus is "excluded" or identity is "withheld") "withheld"
+  else if (marketStatus is "conflict") "resolve-conflict"
+  else if (marketStatus is "eligible")
+    (if (identity is not "ready") "check-identity"
      else if (reviewed) "verify-employer" else "review-shortlist")
-  else if (marketStatus == "gap") "check-fit"
+  else if (marketStatus is "gap") "check-fit"
   else if (browserIssue) "repair-browser"
   else if (redirected) "check-redirect"
   else if (proposed) (if (reserved) "supply-document" else "review-read")
   else if (related) "check-host"
-  else "inspect-source"
+  else "inspect-source".
 
-pure def lawMarketGapProtectsRestrictions(marketStatus: str, identity: str, reviewed: bool, browserIssue: bool,
-    redirected: bool, proposed: bool, reserved: bool, related: bool): bool =
-  (marketStatus == "withheld" or marketStatus == "excluded" or identity == "withheld") implies
-    marketGapStep(marketStatus, identity, reviewed, browserIssue, redirected, proposed, reserved, related) == "withheld"
+Check lawMarketGapProtectsRestrictions(marketStatus of string, identity of string, reviewed of boolean, browserIssue of boolean,
+    redirected of boolean, proposed of boolean, reserved of boolean, related of boolean) when
+  (marketStatus is "withheld" or marketStatus is "excluded" or identity is "withheld") implies
+    marketGapStep(marketStatus, identity, reviewed, browserIssue, redirected, proposed, reserved, related) is "withheld".
 
-pure def lawMarketGapRequiresIdentity(marketStatus: str, identity: str, reviewed: bool, browserIssue: bool,
-    redirected: bool, proposed: bool, reserved: bool, related: bool): bool =
-  (marketGapStep(marketStatus, identity, reviewed, browserIssue, redirected, proposed, reserved, related) == "verify-employer") implies
-    (marketStatus == "eligible" and identity == "ready" and reviewed)
+Check lawMarketGapRequiresIdentity(marketStatus of string, identity of string, reviewed of boolean, browserIssue of boolean,
+    redirected of boolean, proposed of boolean, reserved of boolean, related of boolean) when
+  (marketGapStep(marketStatus, identity, reviewed, browserIssue, redirected, proposed, reserved, related) is "verify-employer") implies
+    (marketStatus is "eligible" and identity is "ready" and reviewed).
 
-pure def lawMarketGapRequiresProposedRead(marketStatus: str, identity: str, reviewed: bool, browserIssue: bool,
-    redirected: bool, proposed: bool, reserved: bool, related: bool): bool =
-  (marketGapStep(marketStatus, identity, reviewed, browserIssue, redirected, proposed, reserved, related) == "review-read") implies
-    (proposed and not(reserved) and not(browserIssue) and not(redirected))
+Check lawMarketGapRequiresProposedRead(marketStatus of string, identity of string, reviewed of boolean, browserIssue of boolean,
+    redirected of boolean, proposed of boolean, reserved of boolean, related of boolean) when
+  (marketGapStep(marketStatus, identity, reviewed, browserIssue, redirected, proposed, reserved, related) is "review-read") implies
+    (proposed and not(reserved) and not(browserIssue) and not(redirected)).
 
-pure def lawMarketGapDistinguishesBrowserFailure(redirected: bool, proposed: bool, reserved: bool, related: bool): bool =
-  marketGapStep("refresh", "refresh", false, true, redirected, proposed, reserved, related) == "repair-browser"
+Check lawMarketGapDistinguishesBrowserFailure(redirected of boolean, proposed of boolean, reserved of boolean, related of boolean) when
+  marketGapStep("refresh", "refresh", false, true, redirected, proposed, reserved, related) is "repair-browser".
 ```
 
 ### Start a market run with reviewed browser results
@@ -811,31 +811,31 @@ or five distinct Greenhouse, Lever or Ashby boards, with EU Lever boards kept se
 product, audience, brief, mode, operator, UTC day and exact results. It creates a company selection in the
 existing market run or proposes a job watch; only a separate authorized read inspects a real page or board.
 
-```quint
-pure def browserSourceKind(motion: str, titles: int, terms: int): str =
-  if (titles < 1 or titles > 8 or terms < 0 or terms > 8) "hold"
-  else if (motion == "job" or motion == "recruit") "boards"
-  else if (salesMotion(motion) and terms > 0) "companies"
-  else "hold"
+```rules
+Compute browserSourceKind(motion of string, titles of integer, terms of integer) returning string using
+  if (titles is less than 1 or titles is greater than 8 or terms is less than 0 or terms is greater than 8) "hold"
+  else if (motion is "job" or motion is "recruit") "boards"
+  else if (salesMotion(motion) and terms is greater than 0) "companies"
+  else "hold".
 
-pure def lawCompanySearchNeedsTerms(motion: str, titles: int, terms: int): bool =
-  (browserSourceKind(motion, titles, terms) == "companies") implies
-    (salesMotion(motion) and terms > 0 and terms <= 8 and titles > 0 and titles <= 8)
+Check lawCompanySearchNeedsTerms(motion of string, titles of integer, terms of integer) when
+  (browserSourceKind(motion, titles, terms) is "companies") implies
+    (salesMotion(motion) and terms is greater than 0 and terms is at most 8 and titles is greater than 0 and titles is at most 8).
 
-pure def browserHandoff(kind: str, count: int, sameScope: bool, submitted: bool, named: bool, exact: bool): str =
-  if (not(sameScope) or count < 1 or
-      not((kind == "companies" and count <= 10) or (kind == "boards" and count <= 5))) "hold"
+Compute browserHandoff(kind of string, count of integer, sameScope of boolean, submitted of boolean, named of boolean, exact of boolean) returning string using
+  if (not(sameScope) or count is less than 1 or
+      not((kind is "companies" and count is at most 10) or (kind is "boards" and count is at most 5))) "hold"
   else if (not(submitted or named)) "review"
   else if (submitted and named and exact) kind
-  else "hold"
+  else "hold".
 
-pure def lawBrowserResultNeedsReview(kind: str, count: int, sameScope: bool, submitted: bool, named: bool, exact: bool): bool =
+Check lawBrowserResultNeedsReview(kind of string, count of integer, sameScope of boolean, submitted of boolean, named of boolean, exact of boolean) when
   Set("companies", "boards").contains(browserHandoff(kind, count, sameScope, submitted, named, exact)) implies
-    (sameScope and submitted and named and exact and count > 0 and
-      ((kind == "boards" and count <= 5) or (kind == "companies" and count <= 10)))
+    (sameScope and submitted and named and exact and count is greater than 0 and
+      ((kind is "boards" and count is at most 5) or (kind is "companies" and count is at most 10))).
 
-pure def lawBrowserPreviewDoesNotRead(kind: str, count: int, sameScope: bool): bool =
-  Set("hold", "review").contains(browserHandoff(kind, count, sameScope, false, false, false))
+Check lawBrowserPreviewDoesNotRead(kind of string, count of integer, sameScope of boolean) when
+  Set("hold", "review").contains(browserHandoff(kind, count, sameScope, false, false, false)).
 ```
 
 ### Classify company signals before proposing research
@@ -845,10 +845,10 @@ negative, quiet, uncertain, recurring or new. A signal is new when a comparable 
 recurring when it appeared before; repeats on one date establish no trend. Only new and recurring signals may
 propose further research. Apply the shortlist's employer-domain checks before a handoff.
 
-```quint
-pure def signalFinding(sources: int, held: bool, stale: bool, excluded: bool, positive: bool, contrary: bool, withdrawn: bool, comparable: bool, repeated: bool): str =
+```rules
+Compute signalFinding(sources of integer, held of boolean, stale of boolean, excluded of boolean, positive of boolean, contrary of boolean, withdrawn of boolean, comparable of boolean, repeated of boolean) returning string using
   if (excluded) "excluded"
-  else if (sources <= 0) "missing"
+  else if (sources is at most 0) "missing"
   else if (held) "held"
   else if (stale) "stale"
   else if (positive and (contrary or withdrawn)) "conflicting"
@@ -857,17 +857,17 @@ pure def signalFinding(sources: int, held: bool, stale: bool, excluded: bool, po
   else if (not(positive)) "quiet"
   else if (not(comparable)) "uncertain"
   else if (repeated) "recurring"
-  else "new"
+  else "new".
 
-pure def signalResearch(finding: str): bool = finding == "new" or finding == "recurring"
+Check signalResearch(finding of string) when finding is "new" or finding is "recurring".
 
-pure def lawSignalNeedsFreshSupport(sources: int, held: bool, stale: bool, excluded: bool, positive: bool, contrary: bool, withdrawn: bool, comparable: bool, repeated: bool): bool =
+Check lawSignalNeedsFreshSupport(sources of integer, held of boolean, stale of boolean, excluded of boolean, positive of boolean, contrary of boolean, withdrawn of boolean, comparable of boolean, repeated of boolean) when
   signalResearch(signalFinding(sources, held, stale, excluded, positive, contrary, withdrawn, comparable, repeated)) implies
-    (sources > 0 and positive and comparable and not(held or stale or excluded or contrary or withdrawn))
+    (sources is greater than 0 and positive and comparable and not(held or stale or excluded or contrary or withdrawn)).
 
-pure def lawNewSignalNeedsBaseline(comparable: bool, repeated: bool): bool =
-  (signalFinding(1, false, false, false, true, false, false, comparable, repeated) == "new") ==
-    (comparable and not(repeated))
+Check lawNewSignalNeedsBaseline(comparable of boolean, repeated of boolean) when
+  (signalFinding(1, false, false, false, true, false, false, comparable, repeated) is "new") is
+    (comparable and not(repeated)).
 ```
 
 ### Bind a watched pitch to the current writer and topic
@@ -884,36 +884,36 @@ days or more. Recheck when drafting, approving and reserving. Dropping the selec
 Preserve the independent editorial checks for a source outside the watch, including consent, suppression and
 embargo.
 
-```quint
-pure def pressSource(publisherHost: str, articleHost: str, dated: int, observed: int): bool =
-  publisherHost != "" and publisherHost == articleHost and dated >= 0 and dated <= observed
+```rules
+Check pressSource(publisherHost of string, articleHost of string, dated of integer, observed of integer) when
+  publisherHost is not "" and publisherHost is articleHost and dated is at least 0 and dated is at most observed.
 
-pure def lawNoForeignPressSource(publisherHost: str, articleHost: str, dated: int, observed: int): bool =
-  (publisherHost != articleHost) implies not(pressSource(publisherHost, articleHost, dated, observed))
+Check lawNoForeignPressSource(publisherHost of string, articleHost of string, dated of integer, observed of integer) when
+  (publisherHost is not articleHost) implies not(pressSource(publisherHost, articleHost, dated, observed)).
 
-pure def pressBeat(bylines: int, matches: int): bool = bylines > 0 and matches > 0
+Check pressBeat(bylines of integer, matches of integer) when bylines is greater than 0 and matches is greater than 0.
 
-pure def lawNoInferredByline(matches: int): bool = not(pressBeat(0, matches))
+Check lawNoInferredByline(matches of integer) when not(pressBeat(0, matches)).
 
-pure def lawNoUnmatchedBeat(bylines: int): bool = not(pressBeat(bylines, 0))
+Check lawNoUnmatchedBeat(bylines of integer) when not(pressBeat(bylines, 0)).
 
-pure def pressSelectionReady(known: bool, selected: bool, sameRevision: bool, exact: bool,
-    simulated: bool, publicFeed: bool, seen: int, nowAt: int): bool =
+Check pressSelectionReady(known of boolean, selected of boolean, sameRevision of boolean, exact of boolean,
+    simulated of boolean, publicFeed of boolean, seen of integer, nowAt of integer) when
   not(known or selected) or (known and selected and sameRevision and exact and (simulated or publicFeed)
-    and freshObservation(seen, nowAt, 30 * dayMs))
+    and freshObservation(seen, nowAt, 30 times dayMs)).
 
-pure def lawPressNeedsCurrentSelection(selected: bool, sameRevision: bool, exact: bool, seen: int, nowAt: int): bool =
+Check lawPressNeedsCurrentSelection(selected of boolean, sameRevision of boolean, exact of boolean, seen of integer, nowAt of integer) when
   pressSelectionReady(true, selected, sameRevision, exact, true, false, seen, nowAt)
-    implies (selected and sameRevision and exact and seen <= nowAt and nowAt - seen < 30 * dayMs)
+    implies (selected and sameRevision and exact and seen is at most nowAt and nowAt minus seen is less than 30 times dayMs).
 
-pure def lawPressDocumentForRehearsalOnly(seen: int, nowAt: int): bool =
-  not(pressSelectionReady(true, true, true, true, false, false, seen, nowAt))
+Check lawPressDocumentForRehearsalOnly(seen of integer, nowAt of integer) when
+  not(pressSelectionReady(true, true, true, true, false, false, seen, nowAt)).
 
-pure def lawPressCannotInventSource(publicFeed: bool, seen: int, nowAt: int): bool =
-  not(pressSelectionReady(false, true, true, true, true, publicFeed, seen, nowAt))
+Check lawPressCannotInventSource(publicFeed of boolean, seen of integer, nowAt of integer) when
+  not(pressSelectionReady(false, true, true, true, true, publicFeed, seen, nowAt)).
 
-pure def lawPressManualChecksRemain(seen: int, nowAt: int): bool =
-  pressSelectionReady(false, false, false, false, false, false, seen, nowAt)
+Check lawPressManualChecksRemain(seen of integer, nowAt of integer) when
+  pressSelectionReady(false, false, false, false, false, false, seen, nowAt).
 ```
 
 ### Audit the product page and compare supplied revisions
@@ -922,34 +922,34 @@ A page's search preview is noindex, nosnippet, limited or unverified, first matc
 restricted, backed by an adjacent reference or left for review. Between two revisions a finding is introduced,
 resolved, persistent or absent.
 
-```quint
-pure def discoveryPreview(excluded: bool, withheld: bool, limited: bool): str =
+```rules
+Compute discoveryPreview(excluded of boolean, withheld of boolean, limited of boolean) returning string using
   if (excluded) "noindex"
   else if (withheld) "nosnippet"
   else if (limited) "limited"
-  else "unverified"
+  else "unverified".
 
-pure def discoveryAnswer(adjacent: bool, restricted: bool, linked: bool): str =
+Compute discoveryAnswer(adjacent of boolean, restricted of boolean, linked of boolean) returning string using
   if (not(adjacent)) "missing"
   else if (restricted) "restricted"
   else if (linked) "reference-present"
-  else "review-evidence"
+  else "review-evidence".
 
-pure def discoveryChange(prior: bool, observed: bool): str =
+Compute discoveryChange(prior of boolean, observed of boolean) returning string using
   if (prior and observed) "persistent"
   else if (prior) "resolved"
   else if (observed) "introduced"
-  else "absent"
+  else "absent".
 
-pure def lawDiscoveryChangeNeedsPrior(observed: bool): bool =
-  discoveryChange(false, observed) != "resolved" and discoveryChange(false, observed) != "persistent"
+Check lawDiscoveryChangeNeedsPrior(observed of boolean) when
+  discoveryChange(false, observed) is not "resolved" and discoveryChange(false, observed) is not "persistent".
 
-pure def lawDiscoveryExclusion(withheld: bool, limited: bool): bool =
-  discoveryPreview(true, withheld, limited) == "noindex"
+Check lawDiscoveryExclusion(withheld of boolean, limited of boolean) when
+  discoveryPreview(true, withheld, limited) is "noindex".
 
-pure def lawDiscoveryReference(adjacent: bool, restricted: bool, linked: bool): bool =
-  (discoveryAnswer(adjacent, restricted, linked) == "reference-present") implies
-    (adjacent and not(restricted) and linked)
+Check lawDiscoveryReference(adjacent of boolean, restricted of boolean, linked of boolean) when
+  (discoveryAnswer(adjacent, restricted, linked) is "reference-present") implies
+    (adjacent and not(restricted) and linked).
 ```
 
 ### Read the supplied robots policy for selected product pages
@@ -967,37 +967,37 @@ matching rule differs from an explicit Allow. Search crawlers stay separate from
 user-triggered retrieval stays unverified, and no snapshot or match establishes publication, crawling,
 indexing, ranking, training or citation.
 
-```quint
-pure def robotsFresh(seen: int, nowAt: int): bool = freshObservation(seen, nowAt, dayMs)
+```rules
+Check robotsFresh(seen of integer, nowAt of integer) when freshObservation(seen, nowAt, dayMs).
 
-pure def lawRobotsNoStaleRead(seen: int, nowAt: int): bool =
-  robotsFresh(seen, nowAt) implies (seen <= nowAt and nowAt - seen < dayMs)
+Check lawRobotsNoStaleRead(seen of integer, nowAt of integer) when
+  robotsFresh(seen, nowAt) implies (seen is at most nowAt and nowAt minus seen is less than dayMs).
 
-pure def robotsGroup(exact: bool, wildcard: bool, named: bool): bool = exact or (wildcard and not(named))
+Check robotsGroup(exact of boolean, wildcard of boolean, named of boolean) when exact or (wildcard and not(named)).
 
-pure def robotsPrefer(octets: int, permit: bool, prior: int, priorPermit: bool): bool =
-  octets > 0 and (octets > prior or (octets == prior and permit and not(priorPermit)))
+Check robotsPrefer(octets of integer, permit of boolean, prior of integer, priorPermit of boolean) when
+  octets is greater than 0 and (octets is greater than prior or (octets is prior and permit and not(priorPermit))).
 
-pure def robotsReading(fresh: bool, supported: bool, userFetch: bool, matched: bool, permit: bool): str =
+Compute robotsReading(fresh of boolean, supported of boolean, userFetch of boolean, matched of boolean, permit of boolean) returning string using
   if (userFetch) "unverified"
   else if (not(fresh) or not(supported)) "review"
   else if (not(matched)) "no-match"
   else if (permit) "allow"
-  else "disallow"
+  else "disallow".
 
-pure def lawRobotsSpecificGroup(wildcard: bool): bool = not(robotsGroup(false, wildcard, true))
+Check lawRobotsSpecificGroup(wildcard of boolean) when not(robotsGroup(false, wildcard, true)).
 
-pure def lawRobotsLongerWins(octets: int, prior: int, permit: bool, priorPermit: bool): bool =
-  (octets > prior and prior >= 0) implies robotsPrefer(octets, permit, prior, priorPermit)
+Check lawRobotsLongerWins(octets of integer, prior of integer, permit of boolean, priorPermit of boolean) when
+  (octets is greater than prior and prior is at least 0) implies robotsPrefer(octets, permit, prior, priorPermit).
 
-pure def lawRobotsEqualAllows(octets: int): bool =
-  octets > 0 implies (robotsPrefer(octets, true, octets, false) and not(robotsPrefer(octets, false, octets, true)))
+Check lawRobotsEqualAllows(octets of integer) when
+  octets is greater than 0 implies (robotsPrefer(octets, true, octets, false) and not(robotsPrefer(octets, false, octets, true))).
 
-pure def lawRobotsNeedsEvidence(fresh: bool, supported: bool, matched: bool, permit: bool): bool =
-  (not(fresh) or not(supported)) implies (robotsReading(fresh, supported, false, matched, permit) == "review")
+Check lawRobotsNeedsEvidence(fresh of boolean, supported of boolean, matched of boolean, permit of boolean) when
+  (not(fresh) or not(supported)) implies (robotsReading(fresh, supported, false, matched, permit) is "review").
 
-pure def lawRobotsUserRequest(fresh: bool, supported: bool, matched: bool, permit: bool): bool =
-  robotsReading(fresh, supported, true, matched, permit) == "unverified"
+Check lawRobotsUserRequest(fresh of boolean, supported of boolean, matched of boolean, permit of boolean) when
+  robotsReading(fresh, supported, true, matched, permit) is "unverified".
 ```
 
 ### Scout organizations from one selected public directory
@@ -1008,45 +1008,45 @@ a listing. A listing scores ten per matching description term and one per matchi
 held, below the minimum terms, missing a required market, or with more than eight of either. Keep at most
 sixty companies. A person selects exact retained ones: up to ten for research or twenty for a market map.
 
-```quint
-pure def scoutSource(document: bool, requested: bool, paused: bool, stable: bool, restricted: bool): bool =
-  (document != requested) and mayInspect(not(document), requested, paused) and stable and not(restricted)
+```rules
+Check scoutSource(document of boolean, requested of boolean, paused of boolean, stable of boolean, restricted of boolean) when
+  (document is not requested) and mayInspect(not(document), requested, paused) and stable and not(restricted).
 
-pure def lawScoutSingleSource(document: bool, requested: bool, paused: bool, stable: bool, restricted: bool): bool =
+Check lawScoutSingleSource(document of boolean, requested of boolean, paused of boolean, stable of boolean, restricted of boolean) when
   scoutSource(document, requested, paused, stable, restricted) implies
-    (document != requested and not(paused) and stable and not(restricted))
+    (document is not requested and not(paused) and stable and not(restricted)).
 
-pure def scoutHold(excluded: bool, suppressed: bool, sensitive: bool, conflict: bool): bool =
-  excluded or suppressed or sensitive or conflict
+Check scoutHold(excluded of boolean, suppressed of boolean, sensitive of boolean, conflict of boolean) when
+  excluded or suppressed or sensitive or conflict.
 
-pure def lawScoutNoSuppressedSite(excluded: bool, sensitive: bool, conflict: bool): bool =
-  scoutHold(excluded, true, sensitive, conflict)
+Check lawScoutNoSuppressedSite(excluded of boolean, sensitive of boolean, conflict of boolean) when
+  scoutHold(excluded, true, sensitive, conflict).
 
-pure def scoutScore(terms: int, markets: int, minimum: int, needsMarket: bool, blocked: bool): int =
-  if (blocked or minimum < 1 or terms < minimum or terms > 8 or markets < 0 or markets > 8 or (needsMarket and markets == 0)) 0
-  else 10 * terms + markets
+Compute scoutScore(terms of integer, markets of integer, minimum of integer, needsMarket of boolean, blocked of boolean) returning integer using
+  if (blocked or minimum is less than 1 or terms is less than minimum or terms is greater than 8 or markets is less than 0 or markets is greater than 8 or (needsMarket and markets is 0)) 0
+  else 10 times terms plus markets.
 
-pure def lawScoutNeedsDescription(markets: int, minimum: int, needsMarket: bool, blocked: bool): bool =
-  scoutScore(0, markets, minimum, needsMarket, blocked) == 0
+Check lawScoutNeedsDescription(markets of integer, minimum of integer, needsMarket of boolean, blocked of boolean) when
+  scoutScore(0, markets, minimum, needsMarket, blocked) is 0.
 
-pure def lawScoutHoldsDominate(terms: int, markets: int, minimum: int, needsMarket: bool): bool =
-  scoutScore(terms, markets, minimum, needsMarket, true) == 0
+Check lawScoutHoldsDominate(terms of integer, markets of integer, minimum of integer, needsMarket of boolean) when
+  scoutScore(terms, markets, minimum, needsMarket, true) is 0.
 
-pure def lawScoutScoreBound(terms: int, markets: int, minimum: int, needsMarket: bool, blocked: bool): bool =
-  scoutScore(terms, markets, minimum, needsMarket, blocked) >= 0 and
-    scoutScore(terms, markets, minimum, needsMarket, blocked) <= 88
+Check lawScoutScoreBound(terms of integer, markets of integer, minimum of integer, needsMarket of boolean, blocked of boolean) when
+  scoutScore(terms, markets, minimum, needsMarket, blocked) is at least 0 and
+    scoutScore(terms, markets, minimum, needsMarket, blocked) is at most 88.
 
-pure def scoutBatch(selected: int, retained: int, exact: bool, research: bool): bool =
-  exact and selected > 0 and selected <= retained and retained <= 60 and
-    selected <= (if (research) 10 else 20)
+Check scoutBatch(selected of integer, retained of integer, exact of boolean, research of boolean) when
+  exact and selected is greater than 0 and selected is at most retained and retained is at most 60 and
+    selected is at most (if (research) 10 else 20).
 
-pure def lawScoutRequiresSelection(retained: int, exact: bool, research: bool): bool =
-  not(scoutBatch(0, retained, exact, research))
+Check lawScoutRequiresSelection(retained of integer, exact of boolean, research of boolean) when
+  not(scoutBatch(0, retained, exact, research)).
 
-pure def lawScoutBatchBound(selected: int, retained: int, exact: bool, research: bool): bool =
+Check lawScoutBatchBound(selected of integer, retained of integer, exact of boolean, research of boolean) when
   scoutBatch(selected, retained, exact, research) implies
-    (exact and selected > 0 and selected <= retained and retained <= 60 and
-      (if (research) selected <= 10 else selected <= 20))
+    (exact and selected is greater than 0 and selected is at most retained and retained is at most 60 and
+      (if (research) selected is at most 10 else selected is at most 20)).
 ```
 
 ### Review upcoming events from one public calendar
@@ -1074,30 +1074,30 @@ prices stay unknown, a price ceiling needs an explicit free declaration or an up
 currency, and fees, conversions and zero are never inferred. An event is a research lead and implies no
 availability, sponsorship, speaking or exhibitor space.
 
-```quint
-pure def eventWindow(starts: int, seen: int, days: int): bool =
-  days >= 1 and days <= 180 and starts >= seen and starts < seen + days * dayMs
+```rules
+Check eventWindow(starts of integer, seen of integer, days of integer) when
+  days is at least 1 and days is at most 180 and starts is at least seen and starts is less than seen plus days times dayMs.
 
-pure def lawEventWindowExcludesPast(starts: int, seen: int, days: int): bool =
-  eventWindow(starts, seen, days) implies (starts >= seen and days >= 1 and days <= 180)
+Check lawEventWindowExcludesPast(starts of integer, seen of integer, days of integer) when
+  eventWindow(starts, seen, days) implies (starts is at least seen and days is at least 1 and days is at most 180).
 
-pure def eventPrice(limited: bool, comparable: bool, high: int, ceiling: int): bool =
-  not(limited) or (comparable and high >= 0 and high <= ceiling)
+Check eventPrice(limited of boolean, comparable of boolean, high of integer, ceiling of integer) when
+  not(limited) or (comparable and high is at least 0 and high is at most ceiling).
 
-pure def lawNoUnknownWithinCeiling(high: int, ceiling: int): bool =
-  not(eventPrice(true, false, high, ceiling))
+Check lawNoUnknownWithinCeiling(high of integer, ceiling of integer) when
+  not(eventPrice(true, false, high, ceiling)).
 
-pure def eventDisposition(matches: int, inMarket: bool, upcoming: bool, affordable: bool,
-    held: bool, changed: bool): str =
-  if (held or not(upcoming) or not(affordable) or not(inMarket) or matches < 1 or matches > 8) "withheld"
+Compute eventDisposition(matches of integer, inMarket of boolean, upcoming of boolean, affordable of boolean,
+    held of boolean, changed of boolean) returning string using
+  if (held or not(upcoming) or not(affordable) or not(inMarket) or matches is less than 1 or matches is greater than 8) "withheld"
   else if (changed) "review"
-  else "candidate"
+  else "candidate".
 
-pure def lawNoHeldEvent(matches: int, inMarket: bool, upcoming: bool, affordable: bool, changed: bool): bool =
-  eventDisposition(matches, inMarket, upcoming, affordable, true, changed) == "withheld"
+Check lawNoHeldEvent(matches of integer, inMarket of boolean, upcoming of boolean, affordable of boolean, changed of boolean) when
+  eventDisposition(matches, inMarket, upcoming, affordable, true, changed) is "withheld".
 
-pure def lawNoChangedEventPromoted(matches: int, inMarket: bool, upcoming: bool, affordable: bool, held: bool): bool =
-  eventDisposition(matches, inMarket, upcoming, affordable, held, true) != "candidate"
+Check lawNoChangedEventPromoted(matches of integer, inMarket of boolean, upcoming of boolean, affordable of boolean, held of boolean) when
+  eventDisposition(matches, inMarket, upcoming, affordable, held, true) is not "candidate".
 ```
 
 ### Select one first-party contact route
@@ -1106,23 +1106,23 @@ A contact route must be named on the organization's own first-party page, and be
 stopped. A person may select only an exact, eligible choice from the latest fresh inspection on an active
 brief.
 
-```quint
-pure def organizationRoute(named: bool, firstParty: bool, restricted: bool, stopped: bool): bool =
-  named and firstParty and not(restricted or stopped)
+```rules
+Check organizationRoute(named of boolean, firstParty of boolean, restricted of boolean, stopped of boolean) when
+  named and firstParty and not(restricted or stopped).
 
-pure def lawOrganizationRequiresEvidence(named: bool, firstParty: bool, restricted: bool, stopped: bool): bool =
+Check lawOrganizationRequiresEvidence(named of boolean, firstParty of boolean, restricted of boolean, stopped of boolean) when
   organizationRoute(named, firstParty, restricted, stopped) implies
-    (named and firstParty and not(restricted) and not(stopped))
+    (named and firstParty and not(restricted) and not(stopped)).
 
-pure def organizationSelection(exact: bool, latest: bool, fresh: bool, active: bool, eligible: bool): bool =
-  exact and latest and fresh and active and eligible
+Check organizationSelection(exact of boolean, latest of boolean, fresh of boolean, active of boolean, eligible of boolean) when
+  exact and latest and fresh and active and eligible.
 
-pure def lawOrganizationRejectsStaleSelection(exact: bool, active: bool, eligible: bool): bool =
+Check lawOrganizationRejectsStaleSelection(exact of boolean, active of boolean, eligible of boolean) when
   not(organizationSelection(exact, false, true, active, eligible)) and
-    not(organizationSelection(exact, true, false, active, eligible))
+    not(organizationSelection(exact, true, false, active, eligible)).
 
-pure def lawOrganizationRefusesStop(named: bool, firstParty: bool, exact: bool, latest: bool, fresh: bool, active: bool): bool =
-  not(organizationSelection(exact, latest, fresh, active, organizationRoute(named, firstParty, false, true)))
+Check lawOrganizationRefusesStop(named of boolean, firstParty of boolean, exact of boolean, latest of boolean, fresh of boolean, active of boolean) when
+  not(organizationSelection(exact, latest, fresh, active, organizationRoute(named, firstParty, false, true))).
 ```
 
 ## Story: Review an action before release
@@ -1138,52 +1138,52 @@ cancelled; a reserved or uncertain one only with verified non-delivery. Each act
 Only an approved, reserved action can contact anyone; reminders, previews, reviews and exports grant nothing
 else.
 
-```quint
-type Phase = Draft | Approved | Reserved | Uncertain | Confirmed | Cancelled
-type Dispatch = { phase: Phase, attempts: int }
-pure val initial: Dispatch = { phase: Draft, attempts: 0 }
+```rules
+Choice Phase is one of Draft or Approved or Reserved or Uncertain or Confirmed or Cancelled.
+Record Dispatch has phase of Phase, attempts of integer.
+Value initial of Dispatch equals { phase set to Draft, attempts set to 0 }.
 
-pure def inFlight(phase: Phase): bool = phase == Reserved or phase == Uncertain
+Check inFlight(phase of Phase) when phase is Reserved or phase is Uncertain.
 
-pure def canApprove(d: Dispatch, exact: bool): bool = d.phase == Draft and exact
-pure def approve(d: Dispatch, exact: bool): Dispatch = { ...d, phase: Approved }
+Check canApprove(d of Dispatch, exact of boolean) when d.phase is Draft and exact.
+Compute approve(d of Dispatch, exact of boolean) returning Dispatch using { copy of d, phase set to Approved }.
 
-pure def canReserve(d: Dispatch, allowed: bool): bool = d.phase == Approved and allowed
-pure def reserve(d: Dispatch, allowed: bool): Dispatch = { phase: Reserved, attempts: d.attempts + 1 }
+Check canReserve(d of Dispatch, allowed of boolean) when d.phase is Approved and allowed.
+Compute reserve(d of Dispatch, allowed of boolean) returning Dispatch using { phase set to Reserved, attempts set to d.attempts plus 1 }.
 
-pure def canLoseReceipt(d: Dispatch): bool = d.phase == Reserved
-pure def loseReceipt(d: Dispatch): Dispatch = { ...d, phase: Uncertain }
+Check canLoseReceipt(d of Dispatch) when d.phase is Reserved.
+Compute loseReceipt(d of Dispatch) returning Dispatch using { copy of d, phase set to Uncertain }.
 
-pure def canConfirm(d: Dispatch, evidence: bool): bool = evidence and inFlight(d.phase)
-pure def confirm(d: Dispatch, evidence: bool): Dispatch = { ...d, phase: Confirmed }
+Check canConfirm(d of Dispatch, evidence of boolean) when evidence and inFlight(d.phase).
+Compute confirm(d of Dispatch, evidence of boolean) returning Dispatch using { copy of d, phase set to Confirmed }.
 
-pure def canCancel(d: Dispatch, verified: bool): bool =
-  d.phase == Draft or d.phase == Approved or (verified and inFlight(d.phase))
-pure def cancel(d: Dispatch, verified: bool): Dispatch = { ...d, phase: Cancelled }
+Check canCancel(d of Dispatch, verified of boolean) when
+  d.phase is Draft or d.phase is Approved or (verified and inFlight(d.phase)).
+Compute cancel(d of Dispatch, verified of boolean) returning Dispatch using { copy of d, phase set to Cancelled }.
 
-pure def alwaysOneAttempt(d: Dispatch): bool =
-  if (d.phase == Draft or d.phase == Approved) d.attempts == 0
-  else if (d.phase == Cancelled) d.attempts == 0 or d.attempts == 1
-  else d.attempts == 1
+Check alwaysOneAttempt(d of Dispatch) when
+  if (d.phase is Draft or d.phase is Approved) d.attempts is 0
+  else if (d.phase is Cancelled) d.attempts is 0 or d.attempts is 1
+  else d.attempts is 1.
 
-pure def stepNoRetry(before: Dispatch, after: Dispatch): bool =
-  before.attempts <= after.attempts and after.attempts <= 1
+Check stepNoRetry(before of Dispatch, after of Dispatch) when
+  before.attempts is at most after.attempts and after.attempts is at most 1.
 
-pure def sometimesRecovered(d: Dispatch): bool = d.phase == Confirmed
-pure def sometimesAmbiguous(d: Dispatch): bool = d.phase == Uncertain
-pure val eval_witness_sometimesRecovered = (("approve", true), ("reserve", true), "loseReceipt", ("confirm", true))
+Check sometimesRecovered(d of Dispatch) when d.phase is Confirmed.
+Check sometimesAmbiguous(d of Dispatch) when d.phase is Uncertain.
+Value eval_witness_sometimesRecovered equals (("approve", true), ("reserve", true), "loseReceipt", ("confirm", true)).
 ```
 
 ### A reservation stays exclusive while the provider is running
 
 Only the holder may settle an active attempt. Anyone else needs a review after its window expires.
 
-```quint
-pure def mayReconcile(activeUntil: int, now: int, owns: bool, reviewed: bool): bool =
-  owns or (reviewed and activeUntil <= now)
+```rules
+Check mayReconcile(activeUntil of integer, now of integer, owns of boolean, reviewed of boolean) when
+  owns or (reviewed and activeUntil is at most now).
 
-pure def lawActiveAttemptCannotBeCancelled(activeUntil: int, now: int, reviewed: bool): bool =
-  (activeUntil > now) implies not(mayReconcile(activeUntil, now, false, reviewed))
+Check lawActiveAttemptCannotBeCancelled(activeUntil of integer, now of integer, reviewed of boolean) when
+  (activeUntil is greater than now) implies not(mayReconcile(activeUntil, now, false, reviewed)).
 ```
 
 ### Label each action's evidence
@@ -1194,56 +1194,56 @@ receipt, operator evidence or unrecorded; in simulation a simulated copy, an emu
 rehearsal. Only a social network service gives a receipt, trusted only when confirmed, unerased and not
 promoted by metrics. Craigslist and Hacker News are never service channels.
 
-```quint
-pure def socialReceiptTrusted(phase: Phase, receipt: bool, erased: bool, promoted: bool): bool =
-  phase == Confirmed and receipt and not(erased) and not(promoted)
+```rules
+Check socialReceiptTrusted(phase of Phase, receipt of boolean, erased of boolean, promoted of boolean) when
+  phase is Confirmed and receipt and not(erased) and not(promoted).
 
-pure def lawNoHistoricalMetricsProof(phase: Phase, receipt: bool, erased: bool): bool =
-  not(socialReceiptTrusted(phase, receipt, erased, true))
+Check lawNoHistoricalMetricsProof(phase of Phase, receipt of boolean, erased of boolean) when
+  not(socialReceiptTrusted(phase, receipt, erased, true)).
 
-pure def lawProviderReceiptMustSurvive(phase: Phase, receipt: bool, erased: bool, promoted: bool): bool =
-  socialReceiptTrusted(phase, receipt, erased, promoted) implies (phase == Confirmed and receipt and not(erased))
+Check lawProviderReceiptMustSurvive(phase of Phase, receipt of boolean, erased of boolean, promoted of boolean) when
+  socialReceiptTrusted(phase, receipt, erased, promoted) implies (phase is Confirmed and receipt and not(erased)).
 
-pure def serviceChannel(network: str): bool =
-  network == "x" or network == "instagram" or network == "facebook" or
-  network == "bluesky" or network == "mastodon" or network == "youtube" or
-  network == "tiktok" or network == "threads" or network == "linkedin" or
-  network == "pinterest"
+Check serviceChannel(network of string) when
+  network is "x" or network is "instagram" or network is "facebook" or
+  network is "bluesky" or network is "mastodon" or network is "youtube" or
+  network is "tiktok" or network is "threads" or network is "linkedin" or
+  network is "pinterest".
 
-pure def confirmationOrigin(sentCopy: bool, service: bool, localBrowser: bool): str =
+Compute confirmationOrigin(sentCopy of boolean, service of boolean, localBrowser of boolean) returning string using
   if (sentCopy) "sent"
   else if (service) "provider"
   else if (localBrowser) "emulator"
-  else "operator"
+  else "operator".
 
-pure def evidenceLabel(simulated: bool, phase: Phase, erased: bool, attestation: bool, signal: str): str =
+Compute evidenceLabel(simulated of boolean, phase of Phase, erased of boolean, attestation of boolean, signal of string) returning string using
   if (erased) "Withheld"
-  else if (phase == Cancelled) "Cancelled"
+  else if (phase is Cancelled) "Cancelled"
   else if (inFlight(phase)) "Check provider history"
-  else if (phase != Confirmed) "Awaiting release"
+  else if (phase is not Confirmed) "Awaiting release"
   else if (attestation) "Human attestation"
-  else if (signal == "sent") (if (simulated) "Simulated Sent copy" else "Gmail Sent copy")
-  else if (signal == "provider") (if (simulated) "Emulated receipt" else "Provider receipt")
-  else if (signal == "emulator" and simulated) "Browser rehearsal"
-  else if (signal == "operator") "Operator evidence"
-  else "Source unrecorded"
+  else if (signal is "sent") (if (simulated) "Simulated Sent copy" else "Gmail Sent copy")
+  else if (signal is "provider") (if (simulated) "Emulated receipt" else "Provider receipt")
+  else if (signal is "emulator" and simulated) "Browser rehearsal"
+  else if (signal is "operator") "Operator evidence"
+  else "Source unrecorded".
 
-pure def lawNoAutomaticReadOnlyPost(network: str): bool =
-  (network == "craigslist" or network == "hackernews") implies not(serviceChannel(network))
+Check lawNoAutomaticReadOnlyPost(network of string) when
+  (network is "craigslist" or network is "hackernews") implies not(serviceChannel(network)).
 
-pure def lawExplicitReceiptSource(sentCopy: bool, service: bool, localBrowser: bool): bool =
-  (confirmationOrigin(sentCopy, service, localBrowser) == "provider") implies service
+Check lawExplicitReceiptSource(sentCopy of boolean, service of boolean, localBrowser of boolean) when
+  (confirmationOrigin(sentCopy, service, localBrowser) is "provider") implies service.
 
-pure def lawSimulationStaysDistinct(phase: Phase, attestation: bool, signal: str): bool =
-  evidenceLabel(true, phase, false, attestation, signal) != "Provider receipt" and
-  evidenceLabel(true, phase, false, attestation, signal) != "Gmail Sent copy"
+Check lawSimulationStaysDistinct(phase of Phase, attestation of boolean, signal of string) when
+  evidenceLabel(true, phase, false, attestation, signal) is not "Provider receipt" and
+  evidenceLabel(true, phase, false, attestation, signal) is not "Gmail Sent copy".
 
-pure def lawReceiptNeedsConfirmation(phase: Phase, simulated: bool, signal: str): bool =
-  (evidenceLabel(simulated, phase, false, false, signal) == "Provider receipt") implies
-    (phase == Confirmed and not(simulated) and signal == "provider")
+Check lawReceiptNeedsConfirmation(phase of Phase, simulated of boolean, signal of string) when
+  (evidenceLabel(simulated, phase, false, false, signal) is "Provider receipt") implies
+    (phase is Confirmed and not(simulated) and signal is "provider").
 
-pure def lawRetainHumanMediaCredit(simulated: bool, signal: str): bool =
-  evidenceLabel(simulated, Confirmed, false, true, signal) == "Human attestation"
+Check lawRetainHumanMediaCredit(simulated of boolean, signal of string) when
+  evidenceLabel(simulated, Confirmed, false, true, signal) is "Human attestation".
 ```
 
 ### Review a reserved packet in a private browser
@@ -1258,25 +1258,25 @@ claims; later human evidence makes an older answer unavailable. Clear the privat
 interaction. A review failure never settles, retries or releases the reservation; verify provider history and
 reconcile the original action separately.
 
-```quint
-pure def reservedOnce(d: Dispatch): bool = d.phase == Reserved and d.attempts == 1
+```rules
+Check reservedOnce(d of Dispatch) when d.phase is Reserved and d.attempts is 1.
 
-pure def handoffAvailable(d: Dispatch, exact: bool, supervised: bool, healthy: bool): bool =
-  reservedOnce(d) and exact and supervised and healthy
+Check handoffAvailable(d of Dispatch, exact of boolean, supervised of boolean, healthy of boolean) when
+  reservedOnce(d) and exact and supervised and healthy.
 
-pure def manualReservation(d: Dispatch, live: bool, manual: bool): bool = live and manual and reservedOnce(d)
+Check manualReservation(d of Dispatch, live of boolean, manual of boolean) when live and manual and reservedOnce(d).
 
-pure def handoffProceed(inspection: str, identityChecked: bool, rightsChecked: bool, opened: bool): bool =
-  inspection == "absent" and identityChecked and rightsChecked and not(opened)
+Check handoffProceed(inspection of string, identityChecked of boolean, rightsChecked of boolean, opened of boolean) when
+  inspection is "absent" and identityChecked and rightsChecked and not(opened).
 
-pure def lawUncertainIsNotAManualReservation(d: Dispatch, live: bool, manual: bool): bool =
-  (d.phase == Uncertain) implies not(manualReservation(d, live, manual))
+Check lawUncertainIsNotAManualReservation(d of Dispatch, live of boolean, manual of boolean) when
+  (d.phase is Uncertain) implies not(manualReservation(d, live, manual)).
 
-pure def lawHandoffNeedsFreshInspection(inspection: str, opened: bool): bool =
-  handoffProceed(inspection, true, true, opened) implies (inspection == "absent" and not(opened))
+Check lawHandoffNeedsFreshInspection(inspection of string, opened of boolean) when
+  handoffProceed(inspection, true, true, opened) implies (inspection is "absent" and not(opened)).
 
-pure def lawHandoffNeedsBothChecks(identityChecked: bool, rightsChecked: bool): bool =
-  handoffProceed("absent", identityChecked, rightsChecked, false) implies (identityChecked and rightsChecked)
+Check lawHandoffNeedsBothChecks(identityChecked of boolean, rightsChecked of boolean) when
+  handoffProceed("absent", identityChecked, rightsChecked, false) implies (identityChecked and rightsChecked).
 ```
 
 ### Dispatch only within the product and contact limits
@@ -1288,109 +1288,109 @@ unanswered, and carries no unsolicited link; follow-ups stop at 3 a day. Each to
 today, an unsuspended channel and a report risk of at most 24. On a link-free platform no touch carries an
 unsolicited link. Craigslist never gets automated outbound.
 
-```quint
-pure def underCap(used: int, cap: int): bool = used >= 0 and used < cap
+```rules
+Check underCap(used of integer, cap of integer) when used is at least 0 and used is less than cap.
 
-pure def roomFor(used: int, amount: int, cap: int): bool = used + amount <= cap
+Check roomFor(used of integer, amount of integer, cap of integer) when used plus amount is at most cap.
 
-pure def outreachSendable(contactSafe: bool, sentToday: int, dailyOutreachCap: int): bool =
-  contactSafe and underCap(sentToday, dailyOutreachCap)
+Check outreachSendable(contactSafe of boolean, sentToday of integer, dailyOutreachCap of integer) when
+  contactSafe and underCap(sentToday, dailyOutreachCap).
 
-pure val coldCooldownDays: int = 14
-pure val maxColdTouches30d: int = 2
-pure val maxUnansweredCold: int = 2
-pure val maxFollowUpsPerDay: int = 3
+Value coldCooldownDays of integer equals 14.
+Value maxColdTouches30d of integer equals 2.
+Value maxUnansweredCold of integer equals 2.
+Value maxFollowUpsPerDay of integer equals 3.
 
-pure def contactSafetyEligible(isStopped: bool, isBanned: bool, isKnownMinor: bool, lockdown: bool): bool =
-  not(isStopped) and not(isBanned) and not(isKnownMinor) and not(lockdown)
+Check contactSafetyEligible(isStopped of boolean, isBanned of boolean, isKnownMinor of boolean, lockdown of boolean) when
+  not(isStopped) and not(isBanned) and not(isKnownMinor) and not(lockdown).
 
-pure def lawKnownMinorNeverContacted(isStopped: bool, isBanned: bool, lockdown: bool): bool =
-  not(contactSafetyEligible(isStopped, isBanned, true, lockdown))
+Check lawKnownMinorNeverContacted(isStopped of boolean, isBanned of boolean, lockdown of boolean) when
+  not(contactSafetyEligible(isStopped, isBanned, true, lockdown)).
 
-pure def lawStoppedNeverContacted(isBanned: bool, isKnownMinor: bool, lockdown: bool): bool =
-  not(contactSafetyEligible(true, isBanned, isKnownMinor, lockdown))
+Check lawStoppedNeverContacted(isBanned of boolean, isKnownMinor of boolean, lockdown of boolean) when
+  not(contactSafetyEligible(true, isBanned, isKnownMinor, lockdown)).
 
-pure def contactCooldownAllowed(isCold: bool, isQuietHours: bool, daysSinceCold: int, coldTouches30d: int,
-    unansweredCold: int, followUpsToday: int): bool =
+Check contactCooldownAllowed(isCold of boolean, isQuietHours of boolean, daysSinceCold of integer, coldTouches30d of integer,
+    unansweredCold of integer, followUpsToday of integer) when
   if (isCold) (
     not(isQuietHours)
-      and daysSinceCold >= coldCooldownDays
+      and daysSinceCold is at least coldCooldownDays
       and underCap(coldTouches30d, maxColdTouches30d)
       and underCap(unansweredCold, maxUnansweredCold)
-  ) else underCap(followUpsToday, maxFollowUpsPerDay)
+  ) else underCap(followUpsToday, maxFollowUpsPerDay).
 
-pure def lawColdCooldownBlocksEarlyTouch(isQuietHours: bool, daysSinceCold: int, coldTouches30d: int,
-    unansweredCold: int, followUpsToday: int): bool =
-  (daysSinceCold < coldCooldownDays) implies not(contactCooldownAllowed(
+Check lawColdCooldownBlocksEarlyTouch(isQuietHours of boolean, daysSinceCold of integer, coldTouches30d of integer,
+    unansweredCold of integer, followUpsToday of integer) when
+  (daysSinceCold is less than coldCooldownDays) implies not(contactCooldownAllowed(
     true, isQuietHours, daysSinceCold, coldTouches30d, unansweredCold, followUpsToday
-  ))
+  )).
 
-pure def lawUnansweredStreakStopsCold(isQuietHours: bool, daysSinceCold: int, coldTouches30d: int,
-    unansweredCold: int, followUpsToday: int): bool =
-  (unansweredCold >= maxUnansweredCold) implies not(contactCooldownAllowed(
+Check lawUnansweredStreakStopsCold(isQuietHours of boolean, daysSinceCold of integer, coldTouches30d of integer,
+    unansweredCold of integer, followUpsToday of integer) when
+  (unansweredCold is at least maxUnansweredCold) implies not(contactCooldownAllowed(
     true, isQuietHours, daysSinceCold, coldTouches30d, unansweredCold, followUpsToday
-  ))
+  )).
 
-pure def lawBannedOrLockdownNeverContacted(isStopped: bool, isKnownMinor: bool): bool =
+Check lawBannedOrLockdownNeverContacted(isStopped of boolean, isKnownMinor of boolean) when
   not(contactSafetyEligible(isStopped, true, isKnownMinor, false))
-    and not(contactSafetyEligible(isStopped, false, isKnownMinor, true))
+    and not(contactSafetyEligible(isStopped, false, isKnownMinor, true)).
 
-pure def lawQuietHoursBlocksCold(daysSinceCold: int, coldTouches30d: int, unansweredCold: int,
-    followUpsToday: int): bool =
-  not(contactCooldownAllowed(true, true, daysSinceCold, coldTouches30d, unansweredCold, followUpsToday))
+Check lawQuietHoursBlocksCold(daysSinceCold of integer, coldTouches30d of integer, unansweredCold of integer,
+    followUpsToday of integer) when
+  not(contactCooldownAllowed(true, true, daysSinceCold, coldTouches30d, unansweredCold, followUpsToday)).
 
-pure def lawFollowUpCapStopsFollowUps(isQuietHours: bool, daysSinceCold: int, coldTouches30d: int,
-    unansweredCold: int, followUpsToday: int): bool =
-  (followUpsToday >= maxFollowUpsPerDay) implies not(contactCooldownAllowed(
+Check lawFollowUpCapStopsFollowUps(isQuietHours of boolean, daysSinceCold of integer, coldTouches30d of integer,
+    unansweredCold of integer, followUpsToday of integer) when
+  (followUpsToday is at least maxFollowUpsPerDay) implies not(contactCooldownAllowed(
     false, isQuietHours, daysSinceCold, coldTouches30d, unansweredCold, followUpsToday
-  ))
+  )).
 
-pure val daysSinceColdValues = Set(-1, 0, 7, 13, 14, 30)
-pure val coldTouches30dValues = Set(-1, 0, 1, 2)
-pure val unansweredColdValues = Set(-1, 0, 1, 2)
-pure val followUpsTodayValues = Set(-1, 0, 2, 3)
+Value daysSinceColdValues equals Set(-1, 0, 7, 13, 14, 30).
+Value coldTouches30dValues equals Set(-1, 0, 1, 2).
+Value unansweredColdValues equals Set(-1, 0, 1, 2).
+Value followUpsTodayValues equals Set(-1, 0, 2, 3).
 
-pure val maxPlatformReportRisk: int = 24
+Value maxPlatformReportRisk of integer equals 24.
 
-pure def platformTouchDispatchable(sentToday: int, effectiveDailyCap: int, reportRiskScore: int,
-    hasUnsolicitedUrl: bool, requiresLinkFree: bool, contactSafe: bool, cooldownAllowed: bool,
-    channelSuspended: bool): bool =
+Check platformTouchDispatchable(sentToday of integer, effectiveDailyCap of integer, reportRiskScore of integer,
+    hasUnsolicitedUrl of boolean, requiresLinkFree of boolean, contactSafe of boolean, cooldownAllowed of boolean,
+    channelSuspended of boolean) when
   outreachSendable(contactSafe, sentToday, effectiveDailyCap) and not(channelSuspended) and cooldownAllowed
-    and reportRiskScore >= 0 and reportRiskScore <= maxPlatformReportRisk
-    and (not(requiresLinkFree) or not(hasUnsolicitedUrl))
+    and reportRiskScore is at least 0 and reportRiskScore is at most maxPlatformReportRisk
+    and (not(requiresLinkFree) or not(hasUnsolicitedUrl)).
 
-pure def lawHighReportRiskOrSuspendedBlocked(sentToday: int, effectiveDailyCap: int, reportRiskScore: int,
-    hasUnsolicitedUrl: bool, requiresLinkFree: bool, contactSafe: bool, cooldownAllowed: bool,
-    channelSuspended: bool): bool =
-  (channelSuspended or reportRiskScore > maxPlatformReportRisk or (requiresLinkFree and hasUnsolicitedUrl))
+Check lawHighReportRiskOrSuspendedBlocked(sentToday of integer, effectiveDailyCap of integer, reportRiskScore of integer,
+    hasUnsolicitedUrl of boolean, requiresLinkFree of boolean, contactSafe of boolean, cooldownAllowed of boolean,
+    channelSuspended of boolean) when
+  (channelSuspended or reportRiskScore is greater than maxPlatformReportRisk or (requiresLinkFree and hasUnsolicitedUrl))
     implies not(platformTouchDispatchable(
       sentToday, effectiveDailyCap, reportRiskScore,
       hasUnsolicitedUrl, requiresLinkFree, contactSafe, cooldownAllowed, channelSuspended
-    ))
+    )).
 
-pure val effectiveDailyCapValues = Set(0, 2, 8)
-pure val reportRiskScoreValues = Set(-1, 0, 24, 25, 50)
+Value effectiveDailyCapValues equals Set(0, 2, 8).
+Value reportRiskScoreValues equals Set(-1, 0, 24, 25, 50).
 
-pure def sameAccount(product: str, owner: str, active: bool, paused: bool): bool =
-  product != "" and product == owner and active and not(paused)
+Check sameAccount(product of string, owner of string, active of boolean, paused of boolean) when
+  product is not "" and product is owner and active and not(paused).
 
-pure def lawNoCrossProductDispatch(product: str, owner: str, active: bool, paused: bool): bool =
-  sameAccount(product, owner, active, paused) implies product == owner
+Check lawNoCrossProductDispatch(product of string, owner of string, active of boolean, paused of boolean) when
+  sameAccount(product, owner, active, paused) implies product is owner.
 
-pure def touchAllowed(stopped: bool, banned: bool, minor: bool, paused: bool, cold: bool, localHour: int,
-  daysSince: int, touches: int, unanswered: int, today: int, count: int, cap: int, risk: int, link: bool, suspended: bool): bool =
+Check touchAllowed(stopped of boolean, banned of boolean, minor of boolean, paused of boolean, cold of boolean, localHour of integer,
+  daysSince of integer, touches of integer, unanswered of integer, today of integer, count of integer, cap of integer, risk of integer, link of boolean, suspended of boolean) when
   platformTouchDispatchable(count, cap, risk, link, cold,
     contactSafetyEligible(stopped, banned, minor, paused),
-    contactCooldownAllowed(cold, localHour < 9 or localHour >= 18, daysSince, touches, unanswered, today), suspended)
+    contactCooldownAllowed(cold, localHour is less than 9 or localHour is at least 18, daysSince, touches, unanswered, today), suspended).
 
-pure def lawNoStoppedTouch(cold: bool, localHour: int, daysSince: int, touches: int, unanswered: int, today: int, count: int, cap: int, risk: int): bool =
-  not(touchAllowed(true, false, false, false, cold, localHour, daysSince, touches, unanswered, today, count, cap, risk, false, false))
+Check lawNoStoppedTouch(cold of boolean, localHour of integer, daysSince of integer, touches of integer, unanswered of integer, today of integer, count of integer, cap of integer, risk of integer) when
+  not(touchAllowed(true, false, false, false, cold, localHour, daysSince, touches, unanswered, today, count, cap, risk, false, false)).
 
-pure def craigslistOutboundAllowed(isCraigslistChannel: bool, isAutomatedOutbound: bool): bool =
-  not(isCraigslistChannel and isAutomatedOutbound)
+Check craigslistOutboundAllowed(isCraigslistChannel of boolean, isAutomatedOutbound of boolean) when
+  not(isCraigslistChannel and isAutomatedOutbound).
 
-pure def lawCraigslistNeverSendsAutomatedOutbound(isAutomatedOutbound: bool): bool =
-  isAutomatedOutbound implies not(craigslistOutboundAllowed(true, isAutomatedOutbound))
+Check lawCraigslistNeverSendsAutomatedOutbound(isAutomatedOutbound of boolean) when
+  isAutomatedOutbound implies not(craigslistOutboundAllowed(true, isAutomatedOutbound)).
 ```
 
 ### Permission covers one route and a stated purpose
@@ -1398,17 +1398,17 @@ pure def lawCraigslistNeverSendsAutomatedOutbound(isAutomatedOutbound: bool): bo
 Live outreach needs a permission review for this person, and brief exclusions always apply. Permission covers
 its own route and purpose while active. SMS and WhatsApp also need consent, even after an introduction.
 
-```quint
-pure def eligiblePermission(simulated: bool, reviewed: bool, excluded: bool): bool =
-  not(excluded) and (simulated or reviewed)
+```rules
+Check eligiblePermission(simulated of boolean, reviewed of boolean, excluded of boolean) when
+  not(excluded) and (simulated or reviewed).
 
-pure def lawCheckLivePermission(excluded: bool): bool = not(eligiblePermission(false, false, excluded))
+Check lawCheckLivePermission(excluded of boolean) when not(eligiblePermission(false, false, excluded)).
 
-pure def permittedRoute(sameRoute: bool, samePurpose: bool, active: bool, mobile: bool, consent: bool): bool =
-  sameRoute and samePurpose and active and (not(mobile) or consent)
+Check permittedRoute(sameRoute of boolean, samePurpose of boolean, active of boolean, mobile of boolean, consent of boolean) when
+  sameRoute and samePurpose and active and (not(mobile) or consent).
 
-pure def lawNoMobileThroughIntroduction(sameRoute: bool, samePurpose: bool, active: bool): bool =
-  not(permittedRoute(sameRoute, samePurpose, active, true, false))
+Check lawNoMobileThroughIntroduction(sameRoute of boolean, samePurpose of boolean, active of boolean) when
+  not(permittedRoute(sameRoute, samePurpose, active, true, false)).
 ```
 
 ### Recovery is read-only on the product's own healthy account
@@ -1419,16 +1419,16 @@ unexpired reservation; settling still follows "A reservation stays exclusive whi
 Only a reply from the single verified recipient on the bound thread counts as a response, never a copy or
 Reply-To address; bulk mail is left unread.
 
-```quint
-pure def mayRecover(owner: bool, healthy: bool, readOnly: bool): bool = owner and healthy and readOnly
+```rules
+Check mayRecover(owner of boolean, healthy of boolean, readOnly of boolean) when owner and healthy and readOnly.
 
-pure def lawNoWriteThroughRecovery(owner: bool, healthy: bool): bool = not(mayRecover(owner, healthy, false))
+Check lawNoWriteThroughRecovery(owner of boolean, healthy of boolean) when not(mayRecover(owner, healthy, false)).
 
-pure def recoverSocial(pending: bool, reserved: bool, untilAt: int, at: int): bool =
-  pending and (not(reserved) or mayReconcile(untilAt, at, false, true))
+Check recoverSocial(pending of boolean, reserved of boolean, untilAt of integer, at of integer) when
+  pending and (not(reserved) or mayReconcile(untilAt, at, false, true)).
 
-pure def lawActiveSocialClaimHolds(untilAt: int, at: int): bool =
-  (untilAt > at) implies not(recoverSocial(true, true, untilAt, at))
+Check lawActiveSocialClaimHolds(untilAt of integer, at of integer) when
+  (untilAt is greater than at) implies not(recoverSocial(true, true, untilAt, at)).
 ```
 
 ### Release one expected email with verified consent
@@ -1442,27 +1442,27 @@ The email is new, unscheduled plain text from the enrolled address, with a clear
 STOP instructions, and never sent by schedule, agent or batch. The submission is never retried: a lost or
 ambiguous outcome stays charged and uncertain. A Sent copy does not prove delivery.
 
-```quint
-pure def directMail(approved: bool, exact: bool, expected: bool, consent: bool,
-  reviewed: bool, listed: bool, currentRevision: bool): bool =
-  approved and exact and expected and consent and reviewed and listed and currentRevision
+```rules
+Check directMail(approved of boolean, exact of boolean, expected of boolean, consent of boolean,
+  reviewed of boolean, listed of boolean, currentRevision of boolean) when
+  approved and exact and expected and consent and reviewed and listed and currentRevision.
 
-pure def lawDirectMailNeedsConsent(approved: bool, exact: bool, expected: bool,
-  reviewed: bool, listed: bool, currentRevision: bool): bool =
-  not(directMail(approved, exact, expected, false, reviewed, listed, currentRevision))
+Check lawDirectMailNeedsConsent(approved of boolean, exact of boolean, expected of boolean,
+  reviewed of boolean, listed of boolean, currentRevision of boolean) when
+  not(directMail(approved, exact, expected, false, reviewed, listed, currentRevision)).
 
-pure def sentMail(acknowledged: bool, originalId: bool, sent: bool, unique: bool, samePacket: bool): bool =
-  (acknowledged or originalId) and sent and unique and samePacket
+Check sentMail(acknowledged of boolean, originalId of boolean, sent of boolean, unique of boolean, samePacket of boolean) when
+  (acknowledged or originalId) and sent and unique and samePacket.
 
-pure def lawSentMailNeedsEvidence(acknowledged: bool, originalId: bool, sent: bool, unique: bool, samePacket: bool): bool =
+Check lawSentMailNeedsEvidence(acknowledged of boolean, originalId of boolean, sent of boolean, unique of boolean, samePacket of boolean) when
   sentMail(acknowledged, originalId, sent, unique, samePacket) implies
-    ((acknowledged or originalId) and sent and unique and samePacket)
+    ((acknowledged or originalId) and sent and unique and samePacket).
 
-pure def distinctSentProof(confirmed: bool, evidence: str, draftId: str, draftMessage: str, localMessage: str): bool =
-  not(confirmed) or (evidence != "" and evidence != draftId and evidence != draftMessage and evidence != localMessage)
+Check distinctSentProof(confirmed of boolean, evidence of string, draftId of string, draftMessage of string, localMessage of string) when
+  not(confirmed) or (evidence is not "" and evidence is not draftId and evidence is not draftMessage and evidence is not localMessage).
 
-pure def lawDraftIsNeverProof(draftId: str, draftMessage: str, localMessage: str): bool =
-  not(distinctSentProof(true, draftId, draftId, draftMessage, localMessage))
+Check lawDraftIsNeverProof(draftId of string, draftMessage of string, localMessage of string) when
+  not(distinctSentProof(true, draftId, draftId, draftMessage, localMessage)).
 ```
 
 ### Honor one-click unsubscribe on a reviewed email
@@ -1491,35 +1491,35 @@ working through a pause, lost analytics consent or a sender change, suppress ali
 cached matches in one transaction, and count once against the originating message. Replays succeed without
 writing, no reply or delivery is inferred, and erasure removes the token binding but keeps the block.
 
-```quint
-pure def listMailAllowed(scoped: bool, reviewed: bool, linksAllowed: bool,
-    sameSender: bool, sameSite: bool, emailMessage: bool): bool =
-  scoped and reviewed and linksAllowed and sameSender and sameSite and emailMessage
+```rules
+Check listMailAllowed(scoped of boolean, reviewed of boolean, linksAllowed of boolean,
+    sameSender of boolean, sameSite of boolean, emailMessage of boolean) when
+  scoped and reviewed and linksAllowed and sameSender and sameSite and emailMessage.
 
-pure def listRelease(registered: bool, linked: bool, exact: bool, gmail: bool): bool =
-  (registered or linked) implies (registered and linked and exact and gmail)
+Check listRelease(registered of boolean, linked of boolean, exact of boolean, gmail of boolean) when
+  (registered or linked) implies (registered and linked and exact and gmail).
 
-pure def unsubscribeAllowed(posted: bool, bound: bool, submitted: bool, recorded: bool): bool =
-  posted and bound and submitted and not(recorded)
+Check unsubscribeAllowed(posted of boolean, bound of boolean, submitted of boolean, recorded of boolean) when
+  posted and bound and submitted and not(recorded).
 
-pure def lawListMailNeedsConsent(scoped: bool, reviewed: bool, linksAllowed: bool, sameSender: bool, sameSite: bool, emailMessage: bool): bool =
+Check lawListMailNeedsConsent(scoped of boolean, reviewed of boolean, linksAllowed of boolean, sameSender of boolean, sameSite of boolean, emailMessage of boolean) when
   listMailAllowed(scoped, reviewed, linksAllowed, sameSender, sameSite, emailMessage)
-    implies (scoped and reviewed and linksAllowed and sameSender and sameSite and emailMessage)
+    implies (scoped and reviewed and linksAllowed and sameSender and sameSite and emailMessage).
 
-pure def lawListCannotDropHeaders(registered: bool, linked: bool, exact: bool, gmail: bool): bool =
+Check lawListCannotDropHeaders(registered of boolean, linked of boolean, exact of boolean, gmail of boolean) when
   ((registered or linked) and listRelease(registered, linked, exact, gmail))
-    implies (registered and linked and exact and gmail)
+    implies (registered and linked and exact and gmail).
 
-pure def lawUnsubscribeRequiresPost(posted: bool, bound: bool, submitted: bool, recorded: bool): bool =
+Check lawUnsubscribeRequiresPost(posted of boolean, bound of boolean, submitted of boolean, recorded of boolean) when
   unsubscribeAllowed(posted, bound, submitted, recorded)
-    implies (posted and bound and submitted and not(recorded))
+    implies (posted and bound and submitted and not(recorded)).
 
-pure def lawUnsubscribeGetAndReplayAreReadOnly(bound: bool, submitted: bool): bool =
+Check lawUnsubscribeGetAndReplayAreReadOnly(bound of boolean, submitted of boolean) when
   not(unsubscribeAllowed(false, bound, submitted, false)) and
-    not(unsubscribeAllowed(true, bound, submitted, true))
+    not(unsubscribeAllowed(true, bound, submitted, true)).
 
-pure def lawSubmittedOptOutTakesEffect(recorded: bool): bool =
-  unsubscribeAllowed(true, true, true, recorded) == not(recorded)
+Check lawSubmittedOptOutTakesEffect(recorded of boolean) when
+  unsubscribeAllowed(true, true, true, recorded) is equal to not(recorded).
 ```
 
 ### Check the current placement before suggesting release
@@ -1527,17 +1527,17 @@ pure def lawSubmittedOptOutTakesEffect(recorded: bool): bool =
 A pending placement expires once its deadline passes and is held when it no longer matches the approved
 packet. Only a current placement may be suggested for release.
 
-```quint
-pure def placementReadiness(timed: bool, deadline: int, nowAt: int, exact: bool): str =
-  if (timed and nowAt >= deadline) "placement-expired"
+```rules
+Compute placementReadiness(timed of boolean, deadline of integer, nowAt of integer, exact of boolean) returning string using
+  if (timed and nowAt is at least deadline) "placement-expired"
   else if (not(exact)) "placement-held"
-  else "current"
+  else "current".
 
-pure def lawExpiredPlacementHeld(deadline: int, nowAt: int, exact: bool): bool =
-  nowAt >= deadline implies placementReadiness(true, deadline, nowAt, exact) == "placement-expired"
+Check lawExpiredPlacementHeld(deadline of integer, nowAt of integer, exact of boolean) when
+  nowAt is at least deadline implies placementReadiness(true, deadline, nowAt, exact) is "placement-expired".
 
-pure def lawChangedPlacementHeld(timed: bool, deadline: int, nowAt: int): bool =
-  placementReadiness(timed, deadline, nowAt, false) != "current"
+Check lawChangedPlacementHeld(timed of boolean, deadline of integer, nowAt of integer) when
+  placementReadiness(timed, deadline, nowAt, false) is not "current".
 ```
 
 ### An operator reviews each expected email before local Gmail sends it
@@ -1547,47 +1547,47 @@ or back to pending after five minutes; uncertain → pending or discarded once i
 pending or review → discarded. Only an operator-confirmed review is sent. A Gmail draft handoff follows it:
 its claim is opening, its saved draft review and its reconciliation sent or discarded.
 
-```quint
-type GmailReviewState =
-  | GmailPending
-  | GmailOpening
-  | GmailReview
-  | GmailUncertain
-  | GmailSent
-  | GmailDiscarded
+```rules
+Kind GmailReviewState means
+  case GmailPending
+  case GmailOpening
+  case GmailReview
+  case GmailUncertain
+  case GmailSent
+  case GmailDiscarded.
 
-pure val gmailOpeningRecoveryMinutes: int = 5
+Value gmailOpeningRecoveryMinutes of integer equals 5.
 
-pure def gmailDraftEligible(isEmail: bool, isOutbound: bool, expectedOperational: bool): bool =
-  isEmail and isOutbound and expectedOperational
+Check gmailDraftEligible(isEmail of boolean, isOutbound of boolean, expectedOperational of boolean) when
+  isEmail and isOutbound and expectedOperational.
 
-pure def gmailReviewTransitionAllowed(fromState: GmailReviewState, toState: GmailReviewState,
-    draftVerified: bool, recoveryElapsed: bool, partialDiscarded: bool, operatorConfirmedSend: bool): bool =
-  if (fromState == GmailPending and toState == GmailOpening) true
-  else if (fromState == GmailOpening and toState == GmailReview) draftVerified
-  else if (fromState == GmailOpening and toState == GmailUncertain) true
-  else if (fromState == GmailOpening and toState == GmailPending) recoveryElapsed
-  else if (fromState == GmailUncertain and toState == GmailPending) partialDiscarded
-  else if (fromState == GmailReview and toState == GmailSent) operatorConfirmedSend
-  else if (fromState == GmailPending and toState == GmailDiscarded) true
-  else if (fromState == GmailReview and toState == GmailDiscarded) true
-  else if (fromState == GmailUncertain and toState == GmailDiscarded) partialDiscarded
-  else false
+Check gmailReviewTransitionAllowed(fromState of GmailReviewState, toState of GmailReviewState,
+    draftVerified of boolean, recoveryElapsed of boolean, partialDiscarded of boolean, operatorConfirmedSend of boolean) when
+  if (fromState is GmailPending and toState is GmailOpening) true
+  else if (fromState is GmailOpening and toState is GmailReview) draftVerified
+  else if (fromState is GmailOpening and toState is GmailUncertain) true
+  else if (fromState is GmailOpening and toState is GmailPending) recoveryElapsed
+  else if (fromState is GmailUncertain and toState is GmailPending) partialDiscarded
+  else if (fromState is GmailReview and toState is GmailSent) operatorConfirmedSend
+  else if (fromState is GmailPending and toState is GmailDiscarded) true
+  else if (fromState is GmailReview and toState is GmailDiscarded) true
+  else if (fromState is GmailUncertain and toState is GmailDiscarded) partialDiscarded
+  else false.
 
-pure def lawUnconfirmedEmailCannotUseGmail(isEmail: bool, isOutbound: bool): bool =
-  not(gmailDraftEligible(isEmail, isOutbound, false))
+Check lawUnconfirmedEmailCannotUseGmail(isEmail of boolean, isOutbound of boolean) when
+  not(gmailDraftEligible(isEmail, isOutbound, false)).
 
-pure def lawGmailSendRequiresReviewAndConfirmation(fromState: GmailReviewState, draftVerified: bool,
-    recoveryElapsed: bool, partialDiscarded: bool, operatorConfirmedSend: bool): bool =
+Check lawGmailSendRequiresReviewAndConfirmation(fromState of GmailReviewState, draftVerified of boolean,
+    recoveryElapsed of boolean, partialDiscarded of boolean, operatorConfirmedSend of boolean) when
   gmailReviewTransitionAllowed(
     fromState, GmailSent, draftVerified, recoveryElapsed, partialDiscarded, operatorConfirmedSend
-  ) implies (fromState == GmailReview and operatorConfirmedSend)
+  ) implies (fromState is GmailReview and operatorConfirmedSend).
 
-pure def lawUncertainDraftRequiresDiscardBeforeRetry(draftVerified: bool, recoveryElapsed: bool,
-    operatorConfirmedSend: bool): bool =
+Check lawUncertainDraftRequiresDiscardBeforeRetry(draftVerified of boolean, recoveryElapsed of boolean,
+    operatorConfirmedSend of boolean) when
   not(gmailReviewTransitionAllowed(
     GmailUncertain, GmailPending, draftVerified, recoveryElapsed, false, operatorConfirmedSend
-  ))
+  )).
 ```
 
 ### Local Gmail stops on takeover, a missing account, an allowlist miss or a spent cap
@@ -1595,59 +1595,59 @@ pure def lawUncertainDraftRequiresDiscardBeforeRetry(draftVerified: bool, recove
 A draft or send needs a configured account, no takeover, a safe contact and a passing leak check. A send also
 needs sending enabled, quota left today and, under allowlist-only, a listed recipient.
 
-```quint
-pure def localGmailDispatchable(isSendMode: bool, sendEnabled: bool, accountConfigured: bool,
-    needsTakeover: bool, allowlistOnly: bool, recipientAllowlisted: bool, contactSafe: bool,
-    leakCheckPass: bool, gmailSentToday: int, gmailDailyCap: int): bool =
+```rules
+Check localGmailDispatchable(isSendMode of boolean, sendEnabled of boolean, accountConfigured of boolean,
+    needsTakeover of boolean, allowlistOnly of boolean, recipientAllowlisted of boolean, contactSafe of boolean,
+    leakCheckPass of boolean, gmailSentToday of integer, gmailDailyCap of integer) when
   accountConfigured
     and not(needsTakeover)
     and contactSafe
     and leakCheckPass
-    and gmailSentToday >= 0
-    and gmailDailyCap >= 0
+    and gmailSentToday is at least 0
+    and gmailDailyCap is at least 0
     and (not(isSendMode) or (
       sendEnabled
-        and gmailSentToday < gmailDailyCap
+        and gmailSentToday is less than gmailDailyCap
         and (not(allowlistOnly) or recipientAllowlisted)
-    ))
+    )).
 
-pure def lawLocalGmailTakeoverBlocksDispatch(isSendMode: bool, sendEnabled: bool, accountConfigured: bool,
-    allowlistOnly: bool, recipientAllowlisted: bool, contactSafe: bool, leakCheckPass: bool,
-    gmailSentToday: int, gmailDailyCap: int): bool =
+Check lawLocalGmailTakeoverBlocksDispatch(isSendMode of boolean, sendEnabled of boolean, accountConfigured of boolean,
+    allowlistOnly of boolean, recipientAllowlisted of boolean, contactSafe of boolean, leakCheckPass of boolean,
+    gmailSentToday of integer, gmailDailyCap of integer) when
   not(localGmailDispatchable(
     isSendMode, sendEnabled, accountConfigured, true,
     allowlistOnly, recipientAllowlisted, contactSafe, leakCheckPass,
     gmailSentToday, gmailDailyCap
-  ))
+  )).
 
-pure def lawLocalGmailMissingAccountBlocksDispatch(isSendMode: bool, sendEnabled: bool, needsTakeover: bool,
-    allowlistOnly: bool, recipientAllowlisted: bool, contactSafe: bool, leakCheckPass: bool,
-    gmailSentToday: int, gmailDailyCap: int): bool =
+Check lawLocalGmailMissingAccountBlocksDispatch(isSendMode of boolean, sendEnabled of boolean, needsTakeover of boolean,
+    allowlistOnly of boolean, recipientAllowlisted of boolean, contactSafe of boolean, leakCheckPass of boolean,
+    gmailSentToday of integer, gmailDailyCap of integer) when
   not(localGmailDispatchable(
     isSendMode, sendEnabled, false, needsTakeover,
     allowlistOnly, recipientAllowlisted, contactSafe, leakCheckPass,
     gmailSentToday, gmailDailyCap
-  ))
+  )).
 
-pure def lawLocalGmailAllowlistBlocksUnlistedSend(sendEnabled: bool, accountConfigured: bool,
-    needsTakeover: bool, contactSafe: bool, leakCheckPass: bool, gmailSentToday: int, gmailDailyCap: int): bool =
+Check lawLocalGmailAllowlistBlocksUnlistedSend(sendEnabled of boolean, accountConfigured of boolean,
+    needsTakeover of boolean, contactSafe of boolean, leakCheckPass of boolean, gmailSentToday of integer, gmailDailyCap of integer) when
   not(localGmailDispatchable(
     true, sendEnabled, accountConfigured, needsTakeover,
     true, false, contactSafe, leakCheckPass,
     gmailSentToday, gmailDailyCap
-  ))
+  )).
 
-pure def lawLocalGmailCapBlocksSend(sendEnabled: bool, accountConfigured: bool, needsTakeover: bool,
-    allowlistOnly: bool, recipientAllowlisted: bool, contactSafe: bool, leakCheckPass: bool,
-    gmailSentToday: int, gmailDailyCap: int): bool =
-  (gmailSentToday >= gmailDailyCap) implies not(localGmailDispatchable(
+Check lawLocalGmailCapBlocksSend(sendEnabled of boolean, accountConfigured of boolean, needsTakeover of boolean,
+    allowlistOnly of boolean, recipientAllowlisted of boolean, contactSafe of boolean, leakCheckPass of boolean,
+    gmailSentToday of integer, gmailDailyCap of integer) when
+  (gmailSentToday is at least gmailDailyCap) implies not(localGmailDispatchable(
     true, sendEnabled, accountConfigured, needsTakeover,
     allowlistOnly, recipientAllowlisted, contactSafe, leakCheckPass,
     gmailSentToday, gmailDailyCap
-  ))
+  )).
 
-pure val gmailSentTodayValues = Set(-1, 0, 4, 5, 50)
-pure val gmailDailyCapValues = Set(0, 5, 15, 50)
+Value gmailSentTodayValues equals Set(-1, 0, 4, 5, 50).
+Value gmailDailyCapValues equals Set(0, 5, 15, 50).
 ```
 
 ### Each product's Gmail runs in its own signed-in browser profile
@@ -1664,40 +1664,40 @@ moment. The send, not the draft, starts the recipient's cooldown.
 A send whose Sent copy was never verified stays uncertain. The approving reviewer can look for that copy again;
 it counts only when its sender, recipient, subject and body match, and looking never sends.
 
-```quint
-pure def browserMailWritable(signedInAccounts: int, senderSignedIn: bool, fromSender: bool, isSend: bool,
-    draftSaved: bool, draftUnchanged: bool, reviewerConfirmed: bool, stillAllowed: bool): bool =
-  signedInAccounts == 1 and senderSignedIn and fromSender
-    and (not(isSend) or (draftSaved and draftUnchanged and reviewerConfirmed and stillAllowed))
+```rules
+Check browserMailWritable(signedInAccounts of integer, senderSignedIn of boolean, fromSender of boolean, isSend of boolean,
+    draftSaved of boolean, draftUnchanged of boolean, reviewerConfirmed of boolean, stillAllowed of boolean) when
+  signedInAccounts is 1 and senderSignedIn and fromSender
+    and (not(isSend) or (draftSaved and draftUnchanged and reviewerConfirmed and stillAllowed)).
 
-pure def browserSignInHolds(signedInAccounts: int, senderSignedIn: bool): bool = false
+Check browserSignInHolds(signedInAccounts of integer, senderSignedIn of boolean) when false.
 
-pure def browserSentCounts(senderMatches: bool, recipientMatches: bool, contentMatches: bool): bool =
-  senderMatches and recipientMatches and contentMatches
+Check browserSentCounts(senderMatches of boolean, recipientMatches of boolean, contentMatches of boolean) when
+  senderMatches and recipientMatches and contentMatches.
 
-pure def lawWrongBrowserAccountNeverWrites(signedInAccounts: int, fromSender: bool, isSend: bool, draftSaved: bool,
-    draftUnchanged: bool, reviewerConfirmed: bool, stillAllowed: bool): bool =
+Check lawWrongBrowserAccountNeverWrites(signedInAccounts of integer, fromSender of boolean, isSend of boolean, draftSaved of boolean,
+    draftUnchanged of boolean, reviewerConfirmed of boolean, stillAllowed of boolean) when
   not(browserMailWritable(signedInAccounts, false, fromSender, isSend, draftSaved, draftUnchanged, reviewerConfirmed, stillAllowed))
-    and not(browserSignInHolds(signedInAccounts, false))
+    and not(browserSignInHolds(signedInAccounts, false)).
 
-pure def lawSecondBrowserAccountNeverWrites(senderSignedIn: bool, fromSender: bool, isSend: bool, draftSaved: bool,
-    draftUnchanged: bool, reviewerConfirmed: bool, stillAllowed: bool): bool =
-  not(browserMailWritable(2, senderSignedIn, fromSender, isSend, draftSaved, draftUnchanged, reviewerConfirmed, stillAllowed))
+Check lawSecondBrowserAccountNeverWrites(senderSignedIn of boolean, fromSender of boolean, isSend of boolean, draftSaved of boolean,
+    draftUnchanged of boolean, reviewerConfirmed of boolean, stillAllowed of boolean) when
+  not(browserMailWritable(2, senderSignedIn, fromSender, isSend, draftSaved, draftUnchanged, reviewerConfirmed, stillAllowed)).
 
-pure def lawOtherFromAddressNeverWrites(signedInAccounts: int, senderSignedIn: bool, isSend: bool, draftSaved: bool,
-    draftUnchanged: bool, reviewerConfirmed: bool, stillAllowed: bool): bool =
-  not(browserMailWritable(signedInAccounts, senderSignedIn, false, isSend, draftSaved, draftUnchanged, reviewerConfirmed, stillAllowed))
+Check lawOtherFromAddressNeverWrites(signedInAccounts of integer, senderSignedIn of boolean, isSend of boolean, draftSaved of boolean,
+    draftUnchanged of boolean, reviewerConfirmed of boolean, stillAllowed of boolean) when
+  not(browserMailWritable(signedInAccounts, senderSignedIn, false, isSend, draftSaved, draftUnchanged, reviewerConfirmed, stillAllowed)).
 
-pure def lawBrowserSendNeedsTheReviewedDraft(signedInAccounts: int, senderSignedIn: bool, fromSender: bool,
-    draftSaved: bool, draftUnchanged: bool, reviewerConfirmed: bool, stillAllowed: bool): bool =
+Check lawBrowserSendNeedsTheReviewedDraft(signedInAccounts of integer, senderSignedIn of boolean, fromSender of boolean,
+    draftSaved of boolean, draftUnchanged of boolean, reviewerConfirmed of boolean, stillAllowed of boolean) when
   browserMailWritable(signedInAccounts, senderSignedIn, fromSender, true, draftSaved, draftUnchanged, reviewerConfirmed, stillAllowed)
-    implies (draftSaved and draftUnchanged and reviewerConfirmed and stillAllowed)
+    implies (draftSaved and draftUnchanged and reviewerConfirmed and stillAllowed).
 
-pure def lawBrowserSentNeedsAnExactCopy(senderMatches: bool, recipientMatches: bool, contentMatches: bool): bool =
+Check lawBrowserSentNeedsAnExactCopy(senderMatches of boolean, recipientMatches of boolean, contentMatches of boolean) when
   browserSentCounts(senderMatches, recipientMatches, contentMatches) implies
-    (senderMatches and recipientMatches and contentMatches)
+    (senderMatches and recipientMatches and contentMatches).
 
-pure val signedInAccountsValues = Set(0, 1, 2)
+Value signedInAccountsValues equals Set(0, 1, 2).
 ```
 
 ## Story: Attribute replies and honor opt-outs
@@ -1714,24 +1714,24 @@ qualification details, allowlist addresses and mail bindings but keeps suppressi
 covers one record and names every other record of the same person, in any product; a
 later poll or import cannot restore erased data.
 
-```quint
-pure def suppress(kind: str): bool =
-  kind == "stop" or kind == "decline" or kind == "report" or kind == "minor" or kind == "bounce"
+```rules
+Check suppress(kind of string) when
+  kind is "stop" or kind is "decline" or kind is "report" or kind is "minor" or kind is "bounce".
 
-pure def humanReply(kind: str): bool =
-  kind == "positive" or kind == "neutral" or kind == "objection" or kind == "decline" or kind == "stop" or kind == "report"
+Check humanReply(kind of string) when
+  kind is "positive" or kind is "neutral" or kind is "objection" or kind is "decline" or kind is "stop" or kind is "report".
 
-pure def lawStopAlwaysSuppresses(kind: str): bool = (kind == "stop") implies suppress(kind)
+Check lawStopAlwaysSuppresses(kind of string) when (kind is "stop") implies suppress(kind).
 ```
 
 Opt-outs pulled from The Network with a shared key can be matched to a person only with that key. A ledger that
 holds any refuses every message to a contact, from every product, while the key is not set.
 
-```quint
-pure def keyedStopsReadable(keyed: bool, hasKey: bool): bool = not(keyed) or hasKey
+```rules
+Check keyedStopsReadable(keyed of boolean, hasKey of boolean) when not(keyed) or hasKey.
 
-pure def lawUnreadableStopsHoldOutreach(keyed: bool, hasKey: bool): bool =
-  (keyed and not(hasKey)) implies not(keyedStopsReadable(keyed, hasKey))
+Check lawUnreadableStopsHoldOutreach(keyed of boolean, hasKey of boolean) when
+  (keyed and not(hasKey)) implies not(keyedStopsReadable(keyed, hasKey)).
 ```
 
 On LinkedIn an explicitly declined invitation refuses further outreach: suppress the recipient and all linked
@@ -1743,16 +1743,16 @@ credit. If the same matched message also contains an explicit STOP or spam repor
 for that signal. Count the recipient once in the campaign and the operator agenda. Age alone, held messages
 and disputed evidence give no campaign opt-out attribution. Keep suppression after a dispute or erasure.
 
-```quint
-pure def replyOptOut(kind: str, secondary: bool, matched: bool, held: bool): bool =
+```rules
+Check replyOptOut(kind of string, secondary of boolean, matched of boolean, held of boolean) when
   matched and not(held) and
-    (kind == "stop" or kind == "report" or (kind == "minor" and secondary))
+    (kind is "stop" or kind is "report" or (kind is "minor" and secondary)).
 
-pure def lawMinorSafetyIsSeparate(secondary: bool): bool =
-  not(humanReply("minor")) and (replyOptOut("minor", secondary, true, false) == secondary)
+Check lawMinorSafetyIsSeparate(secondary of boolean) when
+  not(humanReply("minor")) and (replyOptOut("minor", secondary, true, false) is secondary).
 
-pure def lawNoAmbiguousOptOut(kind: str, secondary: bool, matched: bool, held: bool): bool =
-  (held or not(matched)) implies not(replyOptOut(kind, secondary, matched, held))
+Check lawNoAmbiguousOptOut(kind of string, secondary of boolean, matched of boolean, held of boolean) when
+  (held or not(matched)) implies not(replyOptOut(kind, secondary, matched, held)).
 ```
 
 ### Honor prior opt-outs before importing contacts
@@ -1768,31 +1768,31 @@ identities for sharing an export. Earlier reasons, times and erasures are preser
 counts are recorded, a replay adds nothing, and a suppression list never creates contacts, permissions, sends
 or campaign activity.
 
-```quint
-pure def priorStopsValid(owner: bool, here: bool, sameMode: bool, declared: int, rows: int, valid: int): bool =
-  owner and here and sameMode and rows > 0 and rows <= 500 and declared == rows and valid == rows
+```rules
+Check priorStopsValid(owner of boolean, here of boolean, sameMode of boolean, declared of integer, rows of integer, valid of integer) when
+  owner and here and sameMode and rows is greater than 0 and rows is at most 500 and declared is rows and valid is rows.
 
-pure def priorStopDecision(valid: bool, submitted: bool, named: bool, exact: bool, receipt: bool): str =
-  if (not(valid) or submitted != named) "hold"
+Compute priorStopDecision(valid of boolean, submitted of boolean, named of boolean, exact of boolean, receipt of boolean) returning string using
+  if (not(valid) or submitted is not named) "hold"
   else if (not(submitted)) "preview"
   else if (receipt) "replay"
   else if (exact) "commit"
-  else "hold"
+  else "hold".
 
-pure def addPriorStop(inScope: bool, retained: bool): bool = inScope and not(retained)
+Check addPriorStop(inScope of boolean, retained of boolean) when inScope and not(retained).
 
-pure def lawPriorStopsWholeBatch(owner: bool, here: bool, sameMode: bool, declared: int, rows: int, valid: int): bool =
+Check lawPriorStopsWholeBatch(owner of boolean, here of boolean, sameMode of boolean, declared of integer, rows of integer, valid of integer) when
   priorStopsValid(owner, here, sameMode, declared, rows, valid) implies
-    (owner and here and sameMode and declared == rows and valid == rows and rows > 0 and rows <= 500)
+    (owner and here and sameMode and declared is rows and valid is rows and rows is greater than 0 and rows is at most 500).
 
-pure def lawPriorStopReview(valid: bool, submitted: bool, named: bool, exact: bool, receipt: bool): bool =
-  (priorStopDecision(valid, submitted, named, exact, receipt) == "commit") implies
-    (valid and submitted and named and exact and not(receipt))
+Check lawPriorStopReview(valid of boolean, submitted of boolean, named of boolean, exact of boolean, receipt of boolean) when
+  (priorStopDecision(valid, submitted, named, exact, receipt) is "commit") implies
+    (valid and submitted and named and exact and not(receipt)).
 
-pure def lawPriorStopReplay(exact: bool): bool = priorStopDecision(true, true, true, exact, true) == "replay"
+Check lawPriorStopReplay(exact of boolean) when priorStopDecision(true, true, true, exact, true) is "replay".
 
-pure def lawPriorStopPreserved(linked: bool): bool =
-  not(addPriorStop(linked, true)) and not(addPriorStop(false, linked))
+Check lawPriorStopPreserved(linked of boolean) when
+  not(addPriorStop(linked, true)) and not(addPriorStop(false, linked)).
 ```
 
 ### Count an owner export only on the confirmed conversation
@@ -1827,73 +1827,73 @@ original and its dependent replies, a repeated unchanged message earns nothing, 
 reserved or uncertain action without a receipt may consume a proof for safety only; once it is confirmed, one
 fresh review of the identical evidence by the same reviewer may reference the new receipt.
 
-```quint
-pure def inboxReady(phase: Phase, manualReceipt: bool, stableId: bool, recorded: bool): bool =
-  phase == Confirmed and manualReceipt and stableId and recorded
+```rules
+Check inboxReady(phase of Phase, manualReceipt of boolean, stableId of boolean, recorded of boolean) when
+  phase is Confirmed and manualReceipt and stableId and recorded.
 
-pure def inboxDecision(ready: bool, exactPair: bool, linked: bool, timely: bool, disputed: bool, safety: bool): str =
+Compute inboxDecision(ready of boolean, exactPair of boolean, linked of boolean, timely of boolean, disputed of boolean, safety of boolean) returning string using
   if (ready and exactPair and linked and timely and not(disputed)) "match"
-  else if (safety) "suppress" else "review"
+  else if (safety) "suppress" else "review".
 
-pure def lawInboxNeedsReceipt(phase: Phase, manualReceipt: bool, stableId: bool, recorded: bool): bool =
+Check lawInboxNeedsReceipt(phase of Phase, manualReceipt of boolean, stableId of boolean, recorded of boolean) when
   inboxReady(phase, manualReceipt, stableId, recorded) implies
-    (phase == Confirmed and manualReceipt and stableId and recorded)
+    (phase is Confirmed and manualReceipt and stableId and recorded).
 
-pure def lawInboxNeedsExactPath(ready: bool, exactPair: bool, linked: bool, timely: bool, disputed: bool, safety: bool): bool =
-  (inboxDecision(ready, exactPair, linked, timely, disputed, safety) == "match") implies
-    (ready and exactPair and linked and timely and not(disputed))
+Check lawInboxNeedsExactPath(ready of boolean, exactPair of boolean, linked of boolean, timely of boolean, disputed of boolean, safety of boolean) when
+  (inboxDecision(ready, exactPair, linked, timely, disputed, safety) is "match") implies
+    (ready and exactPair and linked and timely and not(disputed)).
 
-pure def lawInboxPreservesStops(ready: bool, exactPair: bool, linked: bool, timely: bool, disputed: bool): bool =
-  inboxDecision(ready, exactPair, linked, timely, disputed, true) != "review"
+Check lawInboxPreservesStops(ready of boolean, exactPair of boolean, linked of boolean, timely of boolean, disputed of boolean) when
+  inboxDecision(ready, exactPair, linked, timely, disputed, true) is not "review".
 
-pure def inboxRepair(held: bool, unchanged: bool, linked: bool, human: bool, blocked: bool, disputed: bool): bool =
-  held and unchanged and linked and human and not(blocked) and not(disputed)
+Check inboxRepair(held of boolean, unchanged of boolean, linked of boolean, human of boolean, blocked of boolean, disputed of boolean) when
+  held and unchanged and linked and human and not(blocked) and not(disputed).
 
-pure def lawInboxRepairStaysClosed(held: bool, unchanged: bool, linked: bool, human: bool, blocked: bool, disputed: bool): bool =
-  (blocked or disputed or not(human)) implies not(inboxRepair(held, unchanged, linked, human, blocked, disputed))
+Check lawInboxRepairStaysClosed(held of boolean, unchanged of boolean, linked of boolean, human of boolean, blocked of boolean, disputed of boolean) when
+  (blocked or disputed or not(human)) implies not(inboxRepair(held, unchanged, linked, human, blocked, disputed)).
 
-pure def inboxContradiction(sameDelivery: bool, sameRoot: bool, changed: bool, safety: bool): bool =
-  sameRoot and (sameDelivery or changed or safety)
+Check inboxContradiction(sameDelivery of boolean, sameRoot of boolean, changed of boolean, safety of boolean) when
+  sameRoot and (sameDelivery or changed or safety).
 
-pure def lawInboxNoCrossThreadDispute(sameDelivery: bool, changed: bool, safety: bool): bool =
-  not(inboxContradiction(sameDelivery, false, changed, safety))
+Check lawInboxNoCrossThreadDispute(sameDelivery of boolean, changed of boolean, safety of boolean) when
+  not(inboxContradiction(sameDelivery, false, changed, safety)).
 
-pure def inboxContinuation(pending: bool, confirmed: bool, identical: bool, reviewer: bool, receipt: bool): bool =
-  pending and confirmed and identical and reviewer and receipt
+Check inboxContinuation(pending of boolean, confirmed of boolean, identical of boolean, reviewer of boolean, receipt of boolean) when
+  pending and confirmed and identical and reviewer and receipt.
 
-pure def lawInboxProofBound(pending: bool, confirmed: bool, identical: bool, reviewer: bool, receipt: bool): bool =
+Check lawInboxProofBound(pending of boolean, confirmed of boolean, identical of boolean, reviewer of boolean, receipt of boolean) when
   inboxContinuation(pending, confirmed, identical, reviewer, receipt) implies
-    (pending and confirmed and identical and reviewer and receipt)
+    (pending and confirmed and identical and reviewer and receipt).
 ```
 
 ### An inbox message suppresses a contact only on a bounce or a tracked person's STOP or minor signal
 
 Self-sent mail, bulk newsletters and untracked senders never suppress.
 
-```quint
-pure def shouldSuppressFromGmailPoll(isBounce: bool, isSelfAuthor: bool, isBulkNewsletter: bool,
-    isTrackedContact: bool, hasStopKeyword: bool, hasMinorSignal: bool): bool =
+```rules
+Check shouldSuppressFromGmailPoll(isBounce of boolean, isSelfAuthor of boolean, isBulkNewsletter of boolean,
+    isTrackedContact of boolean, hasStopKeyword of boolean, hasMinorSignal of boolean) when
   isBounce or (
     not(isSelfAuthor)
       and not(isBulkNewsletter)
       and isTrackedContact
       and (hasStopKeyword or hasMinorSignal)
-  )
+  ).
 
-pure def lawTrackedStopSuppresses(isBounce: bool, hasMinorSignal: bool): bool =
-  shouldSuppressFromGmailPoll(isBounce, false, false, true, true, hasMinorSignal)
+Check lawTrackedStopSuppresses(isBounce of boolean, hasMinorSignal of boolean) when
+  shouldSuppressFromGmailPoll(isBounce, false, false, true, true, hasMinorSignal).
 
-pure def lawSelfSendNeverTriggersSuppression(isBulkNewsletter: bool, isTrackedContact: bool,
-    hasStopKeyword: bool, hasMinorSignal: bool): bool =
-  not(shouldSuppressFromGmailPoll(false, true, isBulkNewsletter, isTrackedContact, hasStopKeyword, hasMinorSignal))
+Check lawSelfSendNeverTriggersSuppression(isBulkNewsletter of boolean, isTrackedContact of boolean,
+    hasStopKeyword of boolean, hasMinorSignal of boolean) when
+  not(shouldSuppressFromGmailPoll(false, true, isBulkNewsletter, isTrackedContact, hasStopKeyword, hasMinorSignal)).
 
-pure def lawBulkNewsletterNeverTriggersSuppression(isSelfAuthor: bool, isTrackedContact: bool,
-    hasStopKeyword: bool, hasMinorSignal: bool): bool =
-  not(shouldSuppressFromGmailPoll(false, isSelfAuthor, true, isTrackedContact, hasStopKeyword, hasMinorSignal))
+Check lawBulkNewsletterNeverTriggersSuppression(isSelfAuthor of boolean, isTrackedContact of boolean,
+    hasStopKeyword of boolean, hasMinorSignal of boolean) when
+  not(shouldSuppressFromGmailPoll(false, isSelfAuthor, true, isTrackedContact, hasStopKeyword, hasMinorSignal)).
 
-pure def lawUntrackedPersonalEmailNeverTriggersSuppression(isSelfAuthor: bool, isBulkNewsletter: bool,
-    hasStopKeyword: bool, hasMinorSignal: bool): bool =
-  not(shouldSuppressFromGmailPoll(false, isSelfAuthor, isBulkNewsletter, false, hasStopKeyword, hasMinorSignal))
+Check lawUntrackedPersonalEmailNeverTriggersSuppression(isSelfAuthor of boolean, isBulkNewsletter of boolean,
+    hasStopKeyword of boolean, hasMinorSignal of boolean) when
+  not(shouldSuppressFromGmailPoll(false, isSelfAuthor, isBulkNewsletter, false, hasStopKeyword, hasMinorSignal)).
 ```
 
 ## Story: Coordinate parallel agents
@@ -1908,26 +1908,26 @@ pure def lawUntrackedPersonalEmailNeverTriggersSuppression(isSelfAuthor: bool, i
 An agent turn needs the agent unpaused, not rate-limited, a healthy session, quota left today, and no STOP or
 lockdown. Outreach needs a safe contact and quota left today.
 
-```quint
-pure def agentTurnDispatchable(agentPaused: bool, rateLimited: bool, sessionHealthy: bool, turnsToday: int,
-    dailyTurnCap: int, targetStopped: bool, lockdown: bool): bool =
+```rules
+Check agentTurnDispatchable(agentPaused of boolean, rateLimited of boolean, sessionHealthy of boolean, turnsToday of integer,
+    dailyTurnCap of integer, targetStopped of boolean, lockdown of boolean) when
   not(agentPaused) and not(rateLimited) and sessionHealthy and underCap(turnsToday, dailyTurnCap)
-    and not(targetStopped) and not(lockdown)
+    and not(targetStopped) and not(lockdown).
 
-pure def lawStopFenceBlocksAgentAndOutreach(agentPaused: bool, rateLimited: bool, sessionHealthy: bool,
-    turnsToday: int, dailyTurnCap: int, targetBanned: bool, lockdown: bool, sentToday: int,
-    dailyOutreachCap: int): bool =
+Check lawStopFenceBlocksAgentAndOutreach(agentPaused of boolean, rateLimited of boolean, sessionHealthy of boolean,
+    turnsToday of integer, dailyTurnCap of integer, targetBanned of boolean, lockdown of boolean, sentToday of integer,
+    dailyOutreachCap of integer) when
   not(agentTurnDispatchable(agentPaused, rateLimited, sessionHealthy, turnsToday, dailyTurnCap, true, lockdown))
-    and not(outreachSendable(contactSafetyEligible(true, targetBanned, false, lockdown), sentToday, dailyOutreachCap))
+    and not(outreachSendable(contactSafetyEligible(true, targetBanned, false, lockdown), sentToday, dailyOutreachCap)).
 
-pure def lawKnownMinorNeverReceivesOutreach(targetStopped: bool, targetBanned: bool, lockdown: bool,
-    sentToday: int, dailyOutreachCap: int): bool =
-  not(outreachSendable(contactSafetyEligible(targetStopped, targetBanned, true, lockdown), sentToday, dailyOutreachCap))
+Check lawKnownMinorNeverReceivesOutreach(targetStopped of boolean, targetBanned of boolean, lockdown of boolean,
+    sentToday of integer, dailyOutreachCap of integer) when
+  not(outreachSendable(contactSafetyEligible(targetStopped, targetBanned, true, lockdown), sentToday, dailyOutreachCap)).
 
-pure val turnsTodayValues = Set(-1, 0, 1, 2)
-pure val dailyTurnCapValues = Set(0, 2)
-pure val sentTodayValues = Set(-1, 0, 1, 2)
-pure val dailyOutreachCapValues = Set(0, 2)
+Value turnsTodayValues equals Set(-1, 0, 1, 2).
+Value dailyTurnCapValues equals Set(0, 2).
+Value sentTodayValues equals Set(-1, 0, 1, 2).
+Value dailyOutreachCapValues equals Set(0, 2).
 ```
 
 ### Only the current worker may return a report for a ready task
@@ -1936,19 +1936,19 @@ A task is assignable when it is pending, its dependencies are ready, any earlier
 daily turn quota and pause allow another turn. Only the holder of an unexpired lease may report. A report
 lists its sources; a dependent task becomes ready only after its dependencies report with sources.
 
-```quint
-pure def assignable(pending: bool, dependenciesReady: bool, leaseUntil: int, now: int, turns: int, cap: int, paused: bool): bool =
-  pending and dependenciesReady and now >= leaseUntil
-    and agentTurnDispatchable(false, false, true, turns, cap, false, paused)
+```rules
+Check assignable(pending of boolean, dependenciesReady of boolean, leaseUntil of integer, now of integer, turns of integer, cap of integer, paused of boolean) when
+  pending and dependenciesReady and now is at least leaseUntil
+    and agentTurnDispatchable(false, false, true, turns, cap, false, paused).
 
-pure def ownsWork(holder: str, worker: str, leaseUntil: int, now: int): bool =
-  holder != "" and holder == worker and now < leaseUntil
+Check ownsWork(holder of string, worker of string, leaseUntil of integer, now of integer) when
+  holder is not "" and holder is worker and now is less than leaseUntil.
 
-pure def lawExclusiveLease(holder: str, worker: str, leaseUntil: int, now: int): bool =
-  ownsWork(holder, worker, leaseUntil, now) implies (worker == holder and now < leaseUntil)
+Check lawExclusiveLease(holder of string, worker of string, leaseUntil of integer, now of integer) when
+  ownsWork(holder, worker, leaseUntil, now) implies (worker is holder and now is less than leaseUntil).
 
-pure def lawNoPrematureAssignment(leaseUntil: int, now: int, turns: int, cap: int): bool =
-  not(assignable(true, false, leaseUntil, now, turns, cap, false))
+Check lawNoPrematureAssignment(leaseUntil of integer, now of integer, turns of integer, cap of integer) when
+  not(assignable(true, false, leaseUntil, now, turns, cap, false)).
 ```
 
 ### Reserve and reconcile each CLI agent call
@@ -1962,60 +1962,60 @@ A running call stays reserved. A successful subscription call with reported usag
 finished or overdue call needs review. A review takes one unique provider record and never lowers the observed
 token count.
 
-```quint
-pure def agentBudgetRoom(active: bool, clear: bool, fixedPlan: bool, confirmedPlan: bool,
-    tokens: int, estimatedTokens: int, tokenCap: int, cost: int, estimatedCost: int, costCap: int): bool =
-  active and clear and estimatedTokens > 0 and fixedPlan == confirmedPlan
-    and (if (fixedPlan) estimatedCost == 0 else estimatedCost > 0)
-    and llmBudgetWithinCaps(tokens, estimatedTokens, tokenCap, cost, estimatedCost, costCap)
+```rules
+Check agentBudgetRoom(active of boolean, clear of boolean, fixedPlan of boolean, confirmedPlan of boolean,
+    tokens of integer, estimatedTokens of integer, tokenCap of integer, cost of integer, estimatedCost of integer, costCap of integer) when
+  active and clear and estimatedTokens is greater than 0 and fixedPlan is confirmedPlan
+    and (if (fixedPlan) estimatedCost is 0 else estimatedCost is greater than 0)
+    and llmBudgetWithinCaps(tokens, estimatedTokens, tokenCap, cost, estimatedCost, costCap).
 
-pure def agentExposure(reservation: int, observed: int, reconciledCost: bool): int =
-  if (reconciledCost or observed > reservation) observed else reservation
+Compute agentExposure(reservation of integer, observed of integer, reconciledCost of boolean) returning integer using
+  if (reconciledCost or observed is greater than reservation) observed else reservation.
 
-pure def agentUsageState(finished: bool, overdue: bool, fixedPlan: bool, successful: bool,
-    reportedTokens: int, reviewed: bool): str =
+Compute agentUsageState(finished of boolean, overdue of boolean, fixedPlan of boolean, successful of boolean,
+    reportedTokens of integer, reviewed of boolean) returning string using
   if (reviewed) "reconciled"
   else if (not(finished) and not(overdue)) "reserved"
-  else if (finished and fixedPlan and successful and reportedTokens > 0) "subscription"
-  else "review"
+  else if (finished and fixedPlan and successful and reportedTokens is greater than 0) "subscription"
+  else "review".
 
-pure def agentReceiptAllowed(needsReview: bool, unique: bool, observed: int, tokens: int, micros: int): bool =
-  needsReview and unique and observed >= 0 and tokens >= observed and micros >= 0
+Check agentReceiptAllowed(needsReview of boolean, unique of boolean, observed of integer, tokens of integer, micros of integer) when
+  needsReview and unique and observed is at least 0 and tokens is at least observed and micros is at least 0.
 
-pure def lawNoMeteredZeroReservation(tokens: int, estimate: int, cap: int, cost: int, costCap: int): bool =
-  not(agentBudgetRoom(true, true, false, false, tokens, estimate, cap, cost, 0, costCap))
+Check lawNoMeteredZeroReservation(tokens of integer, estimate of integer, cap of integer, cost of integer, costCap of integer) when
+  not(agentBudgetRoom(true, true, false, false, tokens, estimate, cap, cost, 0, costCap)).
 
-pure def lawUnconfirmedChargeNeedsReview(successful: bool, tokens: int): bool =
-  agentUsageState(true, false, false, successful, tokens, false) == "review"
+Check lawUnconfirmedChargeNeedsReview(successful of boolean, tokens of integer) when
+  agentUsageState(true, false, false, successful, tokens, false) is "review".
 
-pure def lawNoDuplicateAgentReceipt(observed: int, tokens: int, micros: int): bool =
-  not(agentReceiptAllowed(true, false, observed, tokens, micros))
+Check lawNoDuplicateAgentReceipt(observed of integer, tokens of integer, micros of integer) when
+  not(agentReceiptAllowed(true, false, observed, tokens, micros)).
 
-pure def llmBudgetWithinCaps(tokensUsedToday: int, estimatedTokens: int, dailyTokenCap: int,
-    costMicrosToday: int, estimatedCostMicros: int, dailyCostCapMicros: int): bool =
-  tokensUsedToday >= 0 and estimatedTokens >= 0 and dailyTokenCap > 0
-    and roomFor(tokensUsedToday, estimatedTokens, dailyTokenCap) and costMicrosToday >= 0
-    and estimatedCostMicros >= 0 and dailyCostCapMicros > 0
-    and roomFor(costMicrosToday, estimatedCostMicros, dailyCostCapMicros)
+Check llmBudgetWithinCaps(tokensUsedToday of integer, estimatedTokens of integer, dailyTokenCap of integer,
+    costMicrosToday of integer, estimatedCostMicros of integer, dailyCostCapMicros of integer) when
+  tokensUsedToday is at least 0 and estimatedTokens is at least 0 and dailyTokenCap is greater than 0
+    and roomFor(tokensUsedToday, estimatedTokens, dailyTokenCap) and costMicrosToday is at least 0
+    and estimatedCostMicros is at least 0 and dailyCostCapMicros is greater than 0
+    and roomFor(costMicrosToday, estimatedCostMicros, dailyCostCapMicros).
 
-pure def lawTokenCapBlocksLlm(tokensUsedToday: int, estimatedTokens: int, dailyTokenCap: int,
-    costMicrosToday: int, estimatedCostMicros: int, dailyCostCapMicros: int): bool =
-  (tokensUsedToday + estimatedTokens > dailyTokenCap) implies not(llmBudgetWithinCaps(
+Check lawTokenCapBlocksLlm(tokensUsedToday of integer, estimatedTokens of integer, dailyTokenCap of integer,
+    costMicrosToday of integer, estimatedCostMicros of integer, dailyCostCapMicros of integer) when
+  (tokensUsedToday plus estimatedTokens is greater than dailyTokenCap) implies not(llmBudgetWithinCaps(
     tokensUsedToday, estimatedTokens, dailyTokenCap, costMicrosToday, estimatedCostMicros, dailyCostCapMicros
-  ))
+  )).
 
-pure def lawCostCapBlocksLlm(tokensUsedToday: int, estimatedTokens: int, dailyTokenCap: int,
-    costMicrosToday: int, estimatedCostMicros: int, dailyCostCapMicros: int): bool =
-  (costMicrosToday + estimatedCostMicros > dailyCostCapMicros) implies not(llmBudgetWithinCaps(
+Check lawCostCapBlocksLlm(tokensUsedToday of integer, estimatedTokens of integer, dailyTokenCap of integer,
+    costMicrosToday of integer, estimatedCostMicros of integer, dailyCostCapMicros of integer) when
+  (costMicrosToday plus estimatedCostMicros is greater than dailyCostCapMicros) implies not(llmBudgetWithinCaps(
     tokensUsedToday, estimatedTokens, dailyTokenCap, costMicrosToday, estimatedCostMicros, dailyCostCapMicros
-  ))
+  )).
 
-pure val tokensUsedTodayValues = Set(-1, 0, 800, 1000)
-pure val estimatedTokensValues = Set(-1, 0, 200, 300)
-pure val dailyTokenCapValues = Set(0, 1000)
-pure val costMicrosTodayValues = Set(-1, 0, 400, 500)
-pure val estimatedCostMicrosValues = Set(-1, 0, 100, 200)
-pure val dailyCostCapMicrosValues = Set(0, 500)
+Value tokensUsedTodayValues equals Set(-1, 0, 800, 1000).
+Value estimatedTokensValues equals Set(-1, 0, 200, 300).
+Value dailyTokenCapValues equals Set(0, 1000).
+Value costMicrosTodayValues equals Set(-1, 0, 400, 500).
+Value estimatedCostMicrosValues equals Set(-1, 0, 100, 200).
+Value dailyCostCapMicrosValues equals Set(0, 500).
 ```
 
 ### Offline commands open no ledger and grant nothing
@@ -2039,57 +2039,57 @@ as video publication never hold a text post. A complete set leaves identity, tok
 permission and provider approval unverified, and the check never returns values, fragments, lengths,
 fingerprints or account identifiers.
 
-```quint
-pure def offlineOnly(database: bool, liveMode: bool, fileOutput: bool): bool =
-  not(database or liveMode or fileOutput)
+```rules
+Check offlineOnly(database of boolean, liveMode of boolean, fileOutput of boolean) when
+  not(database or liveMode or fileOutput).
 
-pure def portableSkill(noInputs: bool, database: bool, liveMode: bool, fileOutput: bool): bool =
-  noInputs and offlineOnly(database, liveMode, fileOutput)
+Check portableSkill(noInputs of boolean, database of boolean, liveMode of boolean, fileOutput of boolean) when
+  noInputs and offlineOnly(database, liveMode, fileOutput).
 
-pure def lawPortableSkillIsIsolated(noInputs: bool, database: bool, liveMode: bool, fileOutput: bool): bool =
+Check lawPortableSkillIsIsolated(noInputs of boolean, database of boolean, liveMode of boolean, fileOutput of boolean) when
   portableSkill(noInputs, database, liveMode, fileOutput) implies
-    (not(database) and not(liveMode) and not(fileOutput) and noInputs)
+    (not(database) and not(liveMode) and not(fileOutput) and noInputs).
 
-pure def planningTransport(httpMode: bool, inputCount: int, settingsFile: bool, database: bool,
-    liveMode: bool, fileOutput: bool): bool =
+Check planningTransport(httpMode of boolean, inputCount of integer, settingsFile of boolean, database of boolean,
+    liveMode of boolean, fileOutput of boolean) when
   offlineOnly(database, liveMode, fileOutput) and
-    (if (httpMode) inputCount == 1 and settingsFile else inputCount == 0 and not(settingsFile))
+    (if (httpMode) inputCount is 1 and settingsFile else inputCount is 0 and not(settingsFile)).
 
-pure def planningScope(resourcePath: str, reviewMode: bool): str =
-  if (resourcePath == "/mcp/plan" and not(reviewMode)) "autogtm:plan:preview" else ""
+Compute planningScope(resourcePath of string, reviewMode of boolean) returning string using
+  if (resourcePath is "/mcp/plan" and not(reviewMode)) "autogtm:plan:preview" else "".
 
-pure def planningTool(toolKey: str, publicOffer: bool): bool = toolKey == "gtm_launch_kit" and publicOffer
+Check planningTool(toolKey of string, publicOffer of boolean) when toolKey is "gtm_launch_kit" and publicOffer.
 
-pure def lawPlanningNeverOpensLedger(httpMode: bool, inputCount: int, settingsFile: bool, liveMode: bool, fileOutput: bool): bool =
-  not(planningTransport(httpMode, inputCount, settingsFile, true, liveMode, fileOutput))
+Check lawPlanningNeverOpensLedger(httpMode of boolean, inputCount of integer, settingsFile of boolean, liveMode of boolean, fileOutput of boolean) when
+  not(planningTransport(httpMode, inputCount, settingsFile, true, liveMode, fileOutput)).
 
-pure def lawPlanningResourceIsSeparate(resourcePath: str, reviewMode: bool): bool =
-  (planningScope(resourcePath, reviewMode) != "") implies (resourcePath == "/mcp/plan" and not(reviewMode))
+Check lawPlanningResourceIsSeparate(resourcePath of string, reviewMode of boolean) when
+  (planningScope(resourcePath, reviewMode) is not "") implies (resourcePath is "/mcp/plan" and not(reviewMode)).
 
-pure def lawPlanningOnlyPreviews(toolKey: str, publicOffer: bool): bool =
-  planningTool(toolKey, publicOffer) implies (toolKey == "gtm_launch_kit" and publicOffer)
+Check lawPlanningOnlyPreviews(toolKey of string, publicOffer of boolean) when
+  planningTool(toolKey, publicOffer) implies (toolKey is "gtm_launch_kit" and publicOffer).
 
-pure def connectionSelection(provider: str, selected: bool, extra: bool, database: bool, liveMode: bool, fileOutput: bool): bool =
+Check connectionSelection(provider of string, selected of boolean, extra of boolean, database of boolean, liveMode of boolean, fileOutput of boolean) when
   not(extra) and offlineOnly(database, liveMode, fileOutput) and
-  (if (selected) provider == "email" or provider == "apollo" or serviceChannel(provider) else provider == "")
+  (if (selected) provider is "email" or provider is "apollo" or serviceChannel(provider) else provider is "").
 
-pure def connectionSetting(present: bool, expected: bool): str =
-  if (not(present)) "missing" else if (not(expected)) "check-setting" else "present"
+Compute connectionSetting(present of boolean, expected of boolean) returning string using
+  if (not(present)) "missing" else if (not(expected)) "check-setting" else "present".
 
-pure def connectionAssessment(missing: bool, different: bool): str =
-  if (missing) "missing" else if (different) "held" else "unverified"
+Compute connectionAssessment(missing of boolean, different of boolean) returning string using
+  if (missing) "missing" else if (different) "held" else "unverified".
 
-pure def lawLocalSettingsNeverOpenWorkspace(provider: str, selected: bool, extra: bool, database: bool, liveMode: bool, fileOutput: bool): bool =
+Check lawLocalSettingsNeverOpenWorkspace(provider of string, selected of boolean, extra of boolean, database of boolean, liveMode of boolean, fileOutput of boolean) when
   connectionSelection(provider, selected, extra, database, liveMode, fileOutput) implies
     (not(extra or database or liveMode or fileOutput) and
-      (not(selected) or provider == "email" or provider == "apollo" or serviceChannel(provider)))
+      (not(selected) or provider is "email" or provider is "apollo" or serviceChannel(provider))).
 
-pure def lawLocalSettingsNeverVerifyAccess(missing: bool, different: bool): bool =
-  (connectionAssessment(missing, different) == "unverified") == not(missing or different) and
-  connectionAssessment(missing, different) != "verified"
+Check lawLocalSettingsNeverVerifyAccess(missing of boolean, different of boolean) when
+  (connectionAssessment(missing, different) is "unverified") is equal to not(missing or different) and
+  connectionAssessment(missing, different) is not "verified".
 
-pure def lawLocalSettingsReportPresenceOnly(present: bool, expected: bool): bool =
-  (connectionSetting(present, expected) == "present") == (present and expected)
+Check lawLocalSettingsReportPresenceOnly(present of boolean, expected of boolean) when
+  (connectionSetting(present, expected) is "present") is (present and expected).
 ```
 
 ### A connected assistant gets one narrow view
@@ -2102,20 +2102,20 @@ campaign and worker token, and only facts shared for assistant use. It may prepa
 campaign preview of 1 to 25 recipients while the offer stands and has not expired, but cannot approve,
 release, publish, change a contact or buy enrichment.
 
-```quint
-pure def assistantAllowed(authenticated: bool, client: bool, audience: bool, scoped: bool, currentToken: bool): bool =
-  authenticated and client and audience and scoped and currentToken
+```rules
+Check assistantAllowed(authenticated of boolean, client of boolean, audience of boolean, scoped of boolean, currentToken of boolean) when
+  authenticated and client and audience and scoped and currentToken.
 
-pure def lawNoForeignAssistant(authenticated: bool, client: bool, scoped: bool, currentToken: bool): bool =
-  not(assistantAllowed(authenticated, client, false, scoped, currentToken))
+Check lawNoForeignAssistant(authenticated of boolean, client of boolean, scoped of boolean, currentToken of boolean) when
+  not(assistantAllowed(authenticated, client, false, scoped, currentToken)).
 
-pure def assistantPreviewSize(count: int): bool = count > 0 and count <= 25
+Check assistantPreviewSize(count of integer) when count is greater than 0 and count is at most 25.
 
-pure def assistantMayPrepare(available: bool, reviewed: bool, now: int, expires: int, count: int): bool =
-  available and reviewed and now < expires and assistantPreviewSize(count)
+Check assistantMayPrepare(available of boolean, reviewed of boolean, now of integer, expires of integer, count of integer) when
+  available and reviewed and now is less than expires and assistantPreviewSize(count).
 
-pure def lawWithdrawnOfferCannotDraft(reviewed: bool, now: int, expires: int, count: int): bool =
-  not(assistantMayPrepare(false, reviewed, now, expires, count))
+Check lawWithdrawnOfferCannotDraft(reviewed of boolean, now of integer, expires of integer, count of integer) when
+  not(assistantMayPrepare(false, reviewed, now, expires, count)).
 ```
 
 ### Review one redacted campaign proposal with ChatGPT
@@ -2131,79 +2131,79 @@ may read and answer, once. Expiry, or forgetting a contact in the segment, retir
 Feedback quotes the reviewed material and holds one to six revisions and checks. An answer waits for the
 operator's review.
 
-```quint
-pure def chatReviewClaim(exact: bool, note: str, attested: int, now: int): bool =
-  exact and note == "Share claim with assistant" and attested <= now
+```rules
+Check chatReviewClaim(exact of boolean, note of string, attested of integer, now of integer) when
+  exact and note is "Share claim with assistant" and attested is at most now.
 
-pure def proposalEvidence(exact: bool, note: str, attested: int, now: int): bool =
+Check proposalEvidence(exact of boolean, note of string, attested of integer, now of integer) when
   chatReviewClaim(exact, note, attested, now) or
-    (exact and note == "Proposal reviews only" and attested <= now)
+    (exact and note is "Proposal reviews only" and attested is at most now).
 
-pure def lawProposalDoesNotGrantResearch(exact: bool, attested: int, now: int): bool =
-  not(chatReviewClaim(exact, "Proposal reviews only", attested, now))
+Check lawProposalDoesNotGrantResearch(exact of boolean, attested of integer, now of integer) when
+  not(chatReviewClaim(exact, "Proposal reviews only", attested, now)).
 
-pure def lawProposalRequiresCurrentPermission(exact: bool, note: str, attested: int, now: int): bool =
+Check lawProposalRequiresCurrentPermission(exact of boolean, note of string, attested of integer, now of integer) when
   proposalEvidence(exact, note, attested, now) implies
-    (exact and attested <= now and (note == "Proposal reviews only" or note == "Share claim with assistant"))
+    (exact and attested is at most now and (note is "Proposal reviews only" or note is "Share claim with assistant")).
 
-pure def chatReviewProposal(active: bool, exact: bool, eligible: int, cited: bool, shared: bool, redacted: bool): bool =
-  active and exact and assistantPreviewSize(eligible) and cited and shared and redacted
+Check chatReviewProposal(active of boolean, exact of boolean, eligible of integer, cited of boolean, shared of boolean, redacted of boolean) when
+  active and exact and assistantPreviewSize(eligible) and cited and shared and redacted.
 
-pure def chatReviewWindow(start: int, now: int, midnight: int, wallStart: int, wallNow: int): bool =
-  now >= start and now < start + 3600000 and now < midnight
-    and wallNow >= wallStart and wallNow < wallStart + 3600000
+Check chatReviewWindow(start of integer, now of integer, midnight of integer, wallStart of integer, wallNow of integer) when
+  now is at least start and now is less than start plus 3600000 and now is less than midnight
+    and wallNow is at least wallStart and wallNow is less than wallStart plus 3600000.
 
-pure def chatReviewRetire(pending: bool, withinWindow: bool, forgottenSegment: bool): bool =
-  pending and (not(withinWindow) or forgottenSegment)
+Check chatReviewRetire(pending of boolean, withinWindow of boolean, forgottenSegment of boolean) when
+  pending and (not(withinWindow) or forgottenSegment).
 
-pure def chatReviewShare(stillCurrent: bool, confirmed: bool, sealed: bool, pending: bool): bool =
-  stillCurrent and confirmed and sealed and pending
+Check chatReviewShare(stillCurrent of boolean, confirmed of boolean, sealed of boolean, pending of boolean) when
+  stillCurrent and confirmed and sealed and pending.
 
-pure def chatReviewAccess(stillCurrent: bool, consent: bool, sameIdentity: bool, opened: bool,
-    sameSession: bool, submitting: bool, answered: bool): bool =
+Check chatReviewAccess(stillCurrent of boolean, consent of boolean, sameIdentity of boolean, opened of boolean,
+    sameSession of boolean, submitting of boolean, answered of boolean) when
   stillCurrent and consent and sameIdentity and not(answered)
-    and (if (opened) sameSession else not(submitting))
+    and (if (opened) sameSession else not(submitting)).
 
-pure def chatReviewFeedback(quoted: bool, revisions: int, checks: int): bool =
-  quoted and revisions > 0 and revisions <= 6 and checks > 0 and checks <= 6
+Check chatReviewFeedback(quoted of boolean, revisions of integer, checks of integer) when
+  quoted and revisions is greater than 0 and revisions is at most 6 and checks is greater than 0 and checks is at most 6.
 
-pure def chatReviewStatus(stillCurrent: bool, consent: bool, opened: bool, answered: bool): str =
+Compute chatReviewStatus(stillCurrent of boolean, consent of boolean, opened of boolean, answered of boolean) returning string using
   if (answered) "awaiting-operator-review"
   else if (not(stillCurrent)) "unavailable"
   else if (opened) "opened"
   else if (consent) "shared"
-  else "private"
+  else "private".
 
-pure def lawChatReviewNoImplicitSharing(exact: bool, note: str, attested: int, now: int): bool =
-  chatReviewClaim(exact, note, attested, now) implies (exact and note == "Share claim with assistant")
+Check lawChatReviewNoImplicitSharing(exact of boolean, note of string, attested of integer, now of integer) when
+  chatReviewClaim(exact, note, attested, now) implies (exact and note is "Share claim with assistant").
 
-pure def lawChatReviewNeedsConsent(active: bool, exact: bool, eligible: int, cited: bool, redacted: bool): bool =
-  not(chatReviewProposal(active, exact, eligible, cited, false, redacted))
+Check lawChatReviewNeedsConsent(active of boolean, exact of boolean, eligible of integer, cited of boolean, redacted of boolean) when
+  not(chatReviewProposal(active, exact, eligible, cited, false, redacted)).
 
-pure def lawChatReviewNoEdits(stillCurrent: bool, confirmed: bool, pending: bool): bool =
-  not(chatReviewShare(stillCurrent, confirmed, false, pending))
+Check lawChatReviewNoEdits(stillCurrent of boolean, confirmed of boolean, pending of boolean) when
+  not(chatReviewShare(stillCurrent, confirmed, false, pending)).
 
-pure def lawChatReviewForgetSelection(withinWindow: bool): bool = chatReviewRetire(true, withinWindow, true)
+Check lawChatReviewForgetSelection(withinWindow of boolean) when chatReviewRetire(true, withinWindow, true).
 
-pure def lawChatReviewNoExtension(start: int, now: int, midnight: int, wallStart: int, wallNow: int): bool =
+Check lawChatReviewNoExtension(start of integer, now of integer, midnight of integer, wallStart of integer, wallNow of integer) when
   chatReviewWindow(start, now, midnight, wallStart, wallNow)
-    implies (now < midnight and now - start < 3600000 and wallNow - wallStart < 3600000)
+    implies (now is less than midnight and now minus start is less than 3600000 and wallNow minus wallStart is less than 3600000).
 
-pure def lawChatReviewNeedsCurrentIdentity(stillCurrent: bool, consent: bool, sameIdentity: bool,
-    opened: bool, sameSession: bool, submitting: bool, answered: bool): bool =
+Check lawChatReviewNeedsCurrentIdentity(stillCurrent of boolean, consent of boolean, sameIdentity of boolean,
+    opened of boolean, sameSession of boolean, submitting of boolean, answered of boolean) when
   chatReviewAccess(stillCurrent, consent, sameIdentity, opened, sameSession, submitting, answered)
-    implies (stillCurrent and consent and sameIdentity and not(answered))
+    implies (stillCurrent and consent and sameIdentity and not(answered)).
 
-pure def lawChatReviewOnlyReader(stillCurrent: bool, consent: bool, sameIdentity: bool,
-    opened: bool, sameSession: bool, answered: bool): bool =
+Check lawChatReviewOnlyReader(stillCurrent of boolean, consent of boolean, sameIdentity of boolean,
+    opened of boolean, sameSession of boolean, answered of boolean) when
   chatReviewAccess(stillCurrent, consent, sameIdentity, opened, sameSession, true, answered)
-    implies (opened and sameSession and not(answered))
+    implies (opened and sameSession and not(answered)).
 
-pure def lawChatReviewNoInventedQuote(revisions: int, checks: int): bool =
-  not(chatReviewFeedback(false, revisions, checks))
+Check lawChatReviewNoInventedQuote(revisions of integer, checks of integer) when
+  not(chatReviewFeedback(false, revisions, checks)).
 
-pure def lawChatReviewRemainsAdvice(stillCurrent: bool, consent: bool, opened: bool): bool =
-  chatReviewStatus(stillCurrent, consent, opened, true) == "awaiting-operator-review"
+Check lawChatReviewRemainsAdvice(stillCurrent of boolean, consent of boolean, opened of boolean) when
+  chatReviewStatus(stillCurrent, consent, opened, true) is "awaiting-operator-review".
 ```
 
 ### Put safety and receipts first in a read-only operator queue
@@ -2215,37 +2215,37 @@ linked outgoing message stays held until its own evidence is current. When a dom
 reviewed CSV contact without an employer domain stays restricted; when that is its only restriction and no
 action is pending, the queue shows one blocked private employer review.
 
-```quint
-pure def agendaVisible(operating: bool, category: str): bool =
-  operating or category == "safety" or category == "receipts"
+```rules
+Check agendaVisible(operating of boolean, category of string) when
+  operating or category is "safety" or category is "receipts".
 
-pure def agendaTiming(target: int, now: int): str =
-  if (target < now) "overdue" else if (target == now) "due" else "later"
+Compute agendaTiming(target of integer, now of integer) returning string using
+  if (target is less than now) "overdue" else if (target is now) "due" else "later".
 
-pure def agendaPriority(category: str, blocked: bool, timing: str): int =
-  if (category == "safety") 0
-  else if (category == "receipts") 1
-  else if (timing == "overdue") 2
-  else if (timing == "due") 3
-  else if (timing == "later") 8
+Compute agendaPriority(category of string, blocked of boolean, timing of string) returning integer using
+  if (category is "safety") 0
+  else if (category is "receipts") 1
+  else if (timing is "overdue") 2
+  else if (timing is "due") 3
+  else if (timing is "later") 8
   else if (blocked) 4
-  else if (category == "agents") 5
-  else if (category == "setup") 7 else 6
+  else if (category is "agents") 5
+  else if (category is "setup") 7 else 6.
 
-pure def agendaContact(restricted: bool, authorized: bool, busy: bool, dated: bool): str =
+Compute agendaContact(restricted of boolean, authorized of boolean, busy of boolean, dated of boolean) returning string using
   if (restricted) "restricted"
   else if (busy) "held"
   else if (not(authorized)) "permission"
-  else if (dated) "follow-up" else "none"
+  else if (dated) "follow-up" else "none".
 
-pure def lawLaterRanksLast(category: str, blocked: bool): bool =
-  (category != "safety" and category != "receipts") implies agendaPriority(category, blocked, "later") == 8
+Check lawLaterRanksLast(category of string, blocked of boolean) when
+  (category is not "safety" and category is not "receipts") implies agendaPriority(category, blocked, "later") is 8.
 
-pure def lawOnlyFrozenRecovery(category: str): bool =
-  agendaVisible(false, category) implies (category == "safety" or category == "receipts")
+Check lawOnlyFrozenRecovery(category of string) when
+  agendaVisible(false, category) implies (category is "safety" or category is "receipts").
 
-pure def lawNoRestrictedFollowUp(authorized: bool, busy: bool, dated: bool): bool =
-  agendaContact(true, authorized, busy, dated) == "restricted"
+Check lawNoRestrictedFollowUp(authorized of boolean, busy of boolean, dated of boolean) when
+  agendaContact(true, authorized, busy, dated) is "restricted".
 ```
 
 ### The queue shows every application, gig and brand item waiting on the owner
@@ -2262,26 +2262,26 @@ resource awaits approval. Open setup questions show while an application needs a
 product has gigs or brand work, or once the owner has begun setup. Each item points to the private report
 that holds its ID and names the owner's command; the queue itself acts on nothing.
 
-```quint
-pure def gigWaitsOnOwner(stage: str, skipped: bool, flagged: bool, lowProfit: bool, accepted: bool): str =
-  if (skipped or not(stage == "research" or stage == "proposed")) "none"
+```rules
+Compute gigWaitsOnOwner(stage of string, skipped of boolean, flagged of boolean, lowProfit of boolean, accepted of boolean) returning string using
+  if (skipped or not(stage is "research" or stage is "proposed")) "none"
   else if (lowProfit and not(accepted)) "gig-low-profit"
-  else if (flagged and stage == "research") "gig-review"
-  else "none"
+  else if (flagged and stage is "research") "gig-review"
+  else "none".
 
-pure def setupShown(openQuestions: int, inUse: bool): bool = openQuestions > 0 and inUse
+Check setupShown(openQuestions of integer, inUse of boolean) when openQuestions is greater than 0 and inUse.
 
-pure def lawUnacceptedLowProfitWaitsOnTheOwner(flagged: bool): bool =
-  gigWaitsOnOwner("research", false, flagged, true, false) == "gig-low-profit"
-    and gigWaitsOnOwner("proposed", false, flagged, true, false) == "gig-low-profit"
+Check lawUnacceptedLowProfitWaitsOnTheOwner(flagged of boolean) when
+  gigWaitsOnOwner("research", false, flagged, true, false) is "gig-low-profit"
+    and gigWaitsOnOwner("proposed", false, flagged, true, false) is "gig-low-profit".
 
-pure def lawAContractedOrSkippedGigNeverWaits(gigStep: str, flagged: bool, lowProfit: bool, accepted: bool): bool =
-  ((gigStep == "hired" or gigStep == "paid" or gigStep == "lost") implies gigWaitsOnOwner(gigStep, false, flagged, lowProfit, accepted) == "none")
-    and gigWaitsOnOwner(gigStep, true, flagged, lowProfit, accepted) == "none"
+Check lawAContractedOrSkippedGigNeverWaits(gigStep of string, flagged of boolean, lowProfit of boolean, accepted of boolean) when
+  ((gigStep is "hired" or gigStep is "paid" or gigStep is "lost") implies gigWaitsOnOwner(gigStep, false, flagged, lowProfit, accepted) is "none")
+    and gigWaitsOnOwner(gigStep, true, flagged, lowProfit, accepted) is "none".
 
-pure val gigStepValues = Set("research", "proposed", "hired", "paid", "lost")
+Value gigStepValues equals Set("research", "proposed", "hired", "paid", "lost").
 
-pure def lawNoSetupItemWithoutAnOpenQuestion(inUse: bool): bool = not(setupShown(0, inUse))
+Check lawNoSetupItemWithoutAnOpenQuestion(inUse of boolean) when not(setupShown(0, inUse)).
 ```
 
 ### An answer covers only the human messages recorded before it
@@ -2298,49 +2298,49 @@ credited human reply invalidates earlier answers on that parent, an older surviv
 them, a withdrawal alone never authorizes a new reply, and existing delivery claims stay until independently
 reconciled.
 
-```quint
-pure def answerCurrent(draftSeq: int, lastIncoming: int): bool = lastIncoming > 0 and draftSeq > lastIncoming
+```rules
+Check answerCurrent(draftSeq of integer, lastIncoming of integer) when lastIncoming is greater than 0 and draftSeq is greater than lastIncoming.
 
-pure def conversationAnswered(incomingSeq: int, confirmedDraftSeq: int): bool =
-  answerCurrent(confirmedDraftSeq, incomingSeq)
+Check conversationAnswered(incomingSeq of integer, confirmedDraftSeq of integer) when
+  answerCurrent(confirmedDraftSeq, incomingSeq).
 
-pure def lawPendingAnswerStaysVisible(incomingSeq: int): bool = not(conversationAnswered(incomingSeq, 0))
+Check lawPendingAnswerStaysVisible(incomingSeq of integer) when not(conversationAnswered(incomingSeq, 0)).
 
-pure def lawLateQuestionNeedsFreshAnswer(draftSeq: int, incomingSeq: int): bool =
-  incomingSeq >= draftSeq implies
-    (not(answerCurrent(draftSeq, incomingSeq)) and not(conversationAnswered(incomingSeq, draftSeq)))
+Check lawLateQuestionNeedsFreshAnswer(draftSeq of integer, incomingSeq of integer) when
+  incomingSeq is at least draftSeq implies
+    (not(answerCurrent(draftSeq, incomingSeq)) and not(conversationAnswered(incomingSeq, draftSeq))).
 
-pure def answerReviewBoundary(incomingSeq: int, withdrawalSeq: int): int =
-  if (incomingSeq > 0 and withdrawalSeq > incomingSeq) withdrawalSeq else incomingSeq
+Compute answerReviewBoundary(incomingSeq of integer, withdrawalSeq of integer) returning integer using
+  if (incomingSeq is greater than 0 and withdrawalSeq is greater than incomingSeq) withdrawalSeq else incomingSeq.
 
-pure def lawNoRevivedAnswer(draftSeq: int, incomingSeq: int, withdrawalSeq: int): bool =
-  withdrawalSeq >= draftSeq implies
-    not(answerCurrent(draftSeq, answerReviewBoundary(incomingSeq, withdrawalSeq)))
+Check lawNoRevivedAnswer(draftSeq of integer, incomingSeq of integer, withdrawalSeq of integer) when
+  withdrawalSeq is at least draftSeq implies
+    not(answerCurrent(draftSeq, answerReviewBoundary(incomingSeq, withdrawalSeq))).
 
-pure def lawWithdrawalAloneCannotAuthorize(withdrawalSeq: int): bool =
-  answerReviewBoundary(0, withdrawalSeq) == 0
+Check lawWithdrawalAloneCannotAuthorize(withdrawalSeq of integer) when
+  answerReviewBoundary(0, withdrawalSeq) is 0.
 
-pure def answerClaims(phase: Phase, draftSeq: int, incomingSeq: int, cancelledWithProof: bool): bool =
-  answerCurrent(draftSeq, incomingSeq) and phase != Draft and
-    not(phase == Cancelled and cancelledWithProof)
+Check answerClaims(phase of Phase, draftSeq of integer, incomingSeq of integer, cancelledWithProof of boolean) when
+  answerCurrent(draftSeq, incomingSeq) and phase is not Draft and
+    not(phase is Cancelled and cancelledWithProof).
 
-pure def answerAvailable(draftSeq: int, incomingSeq: int, proposed: bool, occupied: bool): bool =
-  incomingSeq > 0 and not(occupied) and (proposed or answerCurrent(draftSeq, incomingSeq))
+Check answerAvailable(draftSeq of integer, incomingSeq of integer, proposed of boolean, occupied of boolean) when
+  incomingSeq is greater than 0 and not(occupied) and (proposed or answerCurrent(draftSeq, incomingSeq)).
 
-pure def lawOneAnswerAtATime(draftSeq: int, incomingSeq: int, proposed: bool): bool =
-  not(answerAvailable(draftSeq, incomingSeq, proposed, true))
+Check lawOneAnswerAtATime(draftSeq of integer, incomingSeq of integer, proposed of boolean) when
+  not(answerAvailable(draftSeq, incomingSeq, proposed, true)).
 
-pure def lawAnswerNeedsRealResponse(draftSeq: int, proposed: bool, occupied: bool): bool =
-  not(answerAvailable(draftSeq, 0, proposed, occupied))
+Check lawAnswerNeedsRealResponse(draftSeq of integer, proposed of boolean, occupied of boolean) when
+  not(answerAvailable(draftSeq, 0, proposed, occupied)).
 
-pure def lawUncertainAnswerHolds(draftSeq: int, incomingSeq: int): bool =
-  answerCurrent(draftSeq, incomingSeq) implies answerClaims(Uncertain, draftSeq, incomingSeq, false)
+Check lawUncertainAnswerHolds(draftSeq of integer, incomingSeq of integer) when
+  answerCurrent(draftSeq, incomingSeq) implies answerClaims(Uncertain, draftSeq, incomingSeq, false).
 
-pure def lawLaterHumanReopens(draftSeq: int, incomingSeq: int, phase: Phase): bool =
-  incomingSeq > draftSeq implies not(answerClaims(phase, draftSeq, incomingSeq, false))
+Check lawLaterHumanReopens(draftSeq of integer, incomingSeq of integer, phase of Phase) when
+  incomingSeq is greater than draftSeq implies not(answerClaims(phase, draftSeq, incomingSeq, false)).
 
-pure def lawCancelledAnswerReleases(draftSeq: int, incomingSeq: int): bool =
-  not(answerClaims(Cancelled, draftSeq, incomingSeq, true))
+Check lawCancelledAnswerReleases(draftSeq of integer, incomingSeq of integer) when
+  not(answerClaims(Cancelled, draftSeq, incomingSeq, true)).
 ```
 
 ### Check a sole unanswered direct message after fourteen days
@@ -2351,22 +2351,22 @@ confirmed direct attempt on the recipient's linked routes, no recorded response,
 no attributed outcome, and a recheck of current permission, fit, account, brief, campaign, opportunity and
 safety. A missing response never establishes silence, permission or a reason to send.
 
-```quint
-pure def unansweredReviewAt(verified: int): int = verified + 2 * weekMs
+```rules
+Compute unansweredReviewAt(verified of integer) returning integer using verified plus 2 times weekMs.
 
-pure def unansweredReview(verified: int, now: int, confirmed: bool, authorized: bool,
-    sole: bool, activity: bool, planned: bool): bool =
-  verified > 0 and now >= unansweredReviewAt(verified) and confirmed and authorized
-    and sole and not(activity) and not(planned)
+Check unansweredReview(verified of integer, now of integer, confirmed of boolean, authorized of boolean,
+    sole of boolean, activity of boolean, planned of boolean) when
+  verified is greater than 0 and now is at least unansweredReviewAt(verified) and confirmed and authorized
+    and sole and not(activity) and not(planned).
 
-pure def lawReviewNeedsTwoWeeks(verified: int, now: int, confirmed: bool, authorized: bool,
-    sole: bool, activity: bool, planned: bool): bool =
+Check lawReviewNeedsTwoWeeks(verified of integer, now of integer, confirmed of boolean, authorized of boolean,
+    sole of boolean, activity of boolean, planned of boolean) when
   unansweredReview(verified, now, confirmed, authorized, sole, activity, planned) implies
-    (now - verified >= 1209600000 and confirmed and authorized and sole and not(planned))
+    (now minus verified is at least 1209600000 and confirmed and authorized and sole and not(planned)).
 
-pure def lawAnyActivityHoldsReview(verified: int, now: int, confirmed: bool, authorized: bool,
-    sole: bool, planned: bool): bool =
-  not(unansweredReview(verified, now, confirmed, authorized, sole, true, planned))
+Check lawAnyActivityHoldsReview(verified of integer, now of integer, confirmed of boolean, authorized of boolean,
+    sole of boolean, planned of boolean) when
+  not(unansweredReview(verified, now, confirmed, authorized, sole, true, planned)).
 ```
 
 ### See which products need attention in a workspace
@@ -2379,23 +2379,23 @@ sales and funds, never pooled, with unknowns kept unknown and no private names o
 addresses it sends email from or that it has none. Each product
 name links to its campaign dashboard, which links back.
 
-```quint
-pure def portfolioSelection(chosen: int, distinct: int, found: int): bool =
-  chosen > 0 and chosen == distinct and chosen == found
+```rules
+Check portfolioSelection(chosen of integer, distinct of integer, found of integer) when
+  chosen is greater than 0 and chosen is distinct and chosen is found.
 
-pure def portfolioPriority(safety: int, receipts: int, first: int): int =
-  if (safety > 0) 0
-  else if (receipts > 0) 1
-  else if (first >= 2 and first <= 8) first else 9
+Compute portfolioPriority(safety of integer, receipts of integer, first of integer) returning integer using
+  if (safety is greater than 0) 0
+  else if (receipts is greater than 0) 1
+  else if (first is at least 2 and first is at most 8) first else 9.
 
-pure def lawPortfolioRequiresExactSelection(chosen: int, distinct: int, found: int): bool =
-  portfolioSelection(chosen, distinct, found) implies (distinct == found and found > 0)
+Check lawPortfolioRequiresExactSelection(chosen of integer, distinct of integer, found of integer) when
+  portfolioSelection(chosen, distinct, found) implies (distinct is found and found is greater than 0).
 
-pure def lawPortfolioSafetyFirst(safety: int, receipts: int, first: int): bool =
-  (safety > 0) implies (portfolioPriority(safety, receipts, first) == 0)
+Check lawPortfolioSafetyFirst(safety of integer, receipts of integer, first of integer) when
+  (safety is greater than 0) implies (portfolioPriority(safety, receipts, first) is 0).
 
-pure def lawPortfolioReceiptsNext(safety: int, receipts: int, first: int): bool =
-  (safety == 0 and receipts > 0) implies (portfolioPriority(safety, receipts, first) == 1)
+Check lawPortfolioReceiptsNext(safety of integer, receipts of integer, first of integer) when
+  (safety is 0 and receipts is greater than 0) implies (portfolioPriority(safety, receipts, first) is 1).
 ```
 
 ### Point an operator from discovery to a first campaign preview
@@ -2406,21 +2406,21 @@ opportunity for a qualifying role: recruiter or employer for jobs, also candidat
 customer or partner for GPUs, investor for fundraising, the adapter's roles otherwise, and none for product
 sales.
 
-```quint
-pure def agendaDiscovery(motion: str, observed: bool): str =
-  if (motion == "job" or motion == "recruit") "job-watch"
-  else if (motion == "fundraise") (if (observed) "investor-map" else "fund-research")
-  else if (observed) "market-map" else "company-scout"
+```rules
+Compute agendaDiscovery(motion of string, observed of boolean) returning string using
+  if (motion is "job" or motion is "recruit") "job-watch"
+  else if (motion is "fundraise") (if (observed) "investor-map" else "fund-research")
+  else if (observed) "market-map" else "company-scout".
 
-pure def agendaOpportunity(motion: str, role: str, adapterRole: bool, recorded: bool): bool =
-  not(recorded) and (if (motion == "product") false
-    else if (motion == "job") role == "recruiter" or role == "employer"
-    else if (motion == "recruit") role == "recruiter" or role == "employer" or role == "candidate"
-    else if (motion == "gpu") role == "buyer" or role == "customer" or role == "partner"
-    else if (motion == "fundraise") role == "investor" else adapterRole)
+Check agendaOpportunity(motion of string, role of string, adapterRole of boolean, recorded of boolean) when
+  not(recorded) and (if (motion is "product") false
+    else if (motion is "job") role is "recruiter" or role is "employer"
+    else if (motion is "recruit") role is "recruiter" or role is "employer" or role is "candidate"
+    else if (motion is "gpu") role is "buyer" or role is "customer" or role is "partner"
+    else if (motion is "fundraise") role is "investor" else adapterRole).
 
-pure def lawNeverDuplicateOpportunity(motion: str, role: str, adapterRole: bool): bool =
-  not(agendaOpportunity(motion, role, adapterRole, true))
+Check lawNeverDuplicateOpportunity(motion of string, role of string, adapterRole of boolean) when
+  not(agendaOpportunity(motion, role, adapterRole, true)).
 ```
 
 ### Execute one bounded campaign cycle
@@ -2429,21 +2429,21 @@ A cycle starts on an active product's current brief revision with the exact revi
 steps, never repeating an earlier cycle and with no other cycle running. Each stage continues only while the
 product is active, the revision is current, the lease is held and nothing has failed.
 
-```quint
-pure def cycleAdmission(active: bool, currentRevision: bool, exact: bool, unique: bool, free: bool, count: int): bool =
-  active and currentRevision and exact and unique and free and count >= 1 and count <= 8
+```rules
+Check cycleAdmission(active of boolean, currentRevision of boolean, exact of boolean, unique of boolean, free of boolean, count of integer) when
+  active and currentRevision and exact and unique and free and count is at least 1 and count is at most 8.
 
-pure def cycleCanContinue(active: bool, currentRevision: bool, held: bool, clean: bool): bool =
-  active and currentRevision and held and clean
+Check cycleCanContinue(active of boolean, currentRevision of boolean, held of boolean, clean of boolean) when
+  active and currentRevision and held and clean.
 
-pure def lawNoAutomaticReplay(active: bool, currentRevision: bool, exact: bool, free: bool, count: int): bool =
-  not(cycleAdmission(active, currentRevision, exact, false, free, count))
+Check lawNoAutomaticReplay(active of boolean, currentRevision of boolean, exact of boolean, free of boolean, count of integer) when
+  not(cycleAdmission(active, currentRevision, exact, false, free, count)).
 
-pure def lawFaultHoldsCycle(active: bool, currentRevision: bool, held: bool): bool =
-  not(cycleCanContinue(active, currentRevision, held, false))
+Check lawFaultHoldsCycle(active of boolean, currentRevision of boolean, held of boolean) when
+  not(cycleCanContinue(active, currentRevision, held, false)).
 
-pure def lawStoppedCycleCannotProceed(currentRevision: bool, held: bool, clean: bool): bool =
-  not(cycleCanContinue(false, currentRevision, held, clean))
+Check lawStoppedCycleCannotProceed(currentRevision of boolean, held of boolean, clean of boolean) when
+  not(cycleCanContinue(false, currentRevision, held, clean)).
 ```
 
 ## Story: Qualify contacts
@@ -2477,45 +2477,45 @@ outreach message, and preparing, approving or releasing a new message needs curr
 support. A later positive review never restores a stale approval, fit attestations stay out of agent evidence
 and advertising claims, and fit alone never unlocks delivery, replies or consent.
 
-```quint
-pure def fitPoints(audience: bool, market: bool, stage: bool, dealSize: bool, introduction: bool, sources: int): int =
-  (if (audience) 25 else 0) + (if (market) 15 else 0) + (if (stage) 15 else 0)
-    + (if (dealSize) 15 else 0) + (if (introduction) 20 else 0)
-    + (if (sources >= 2) 10 else if (sources == 1) 5 else 0)
+```rules
+Compute fitPoints(audience of boolean, market of boolean, stage of boolean, dealSize of boolean, introduction of boolean, sources of integer) returning integer using
+  (if (audience) 25 else 0) plus (if (market) 15 else 0) plus (if (stage) 15 else 0)
+    plus (if (dealSize) 15 else 0) plus (if (introduction) 20 else 0)
+    plus (if (sources is at least 2) 10 else if (sources is 1) 5 else 0).
 
-pure def lawScoreRange(audience: bool, market: bool, stage: bool, dealSize: bool, introduction: bool, sources: int): bool =
-  fitPoints(audience, market, stage, dealSize, introduction, sources) >= 0
-    and fitPoints(audience, market, stage, dealSize, introduction, sources) <= 100
+Check lawScoreRange(audience of boolean, market of boolean, stage of boolean, dealSize of boolean, introduction of boolean, sources of integer) when
+  fitPoints(audience, market, stage, dealSize, introduction, sources) is at least 0
+    and fitPoints(audience, market, stage, dealSize, introduction, sources) is at most 100.
 
-pure def eligibleLead(sources: int, hasBasis: bool, hasProfile: bool, fromCraigslist: bool, blocked: bool): bool =
-  sources > 0 and hasBasis and hasProfile and not(fromCraigslist) and not(blocked)
+Check eligibleLead(sources of integer, hasBasis of boolean, hasProfile of boolean, fromCraigslist of boolean, blocked of boolean) when
+  sources is greater than 0 and hasBasis and hasProfile and not(fromCraigslist) and not(blocked).
 
-pure def lawNoCraigslistLead(sources: int, hasBasis: bool, hasProfile: bool): bool =
-  not(eligibleLead(sources, hasBasis, hasProfile, true, false))
+Check lawNoCraigslistLead(sources of integer, hasBasis of boolean, hasProfile of boolean) when
+  not(eligibleLead(sources, hasBasis, hasProfile, true, false)).
 
-pure def fitDecision(exact: bool, reviewed: bool, supported: bool, operating: bool, eligible: bool, inFlight: bool): bool =
-  exact and reviewed and supported and operating and eligible and not(inFlight)
+Check fitDecision(exact of boolean, reviewed of boolean, supported of boolean, operating of boolean, eligible of boolean, inFlight of boolean) when
+  exact and reviewed and supported and operating and eligible and not(inFlight).
 
-pure def fitCurrent(audience: bool, market: bool, hasReview: bool, sameBrief: bool, unchanged: bool, fresh: bool): bool =
-  audience and market and (not(hasReview) or (sameBrief and unchanged and fresh))
+Check fitCurrent(audience of boolean, market of boolean, hasReview of boolean, sameBrief of boolean, unchanged of boolean, fresh of boolean) when
+  audience and market and (not(hasReview) or (sameBrief and unchanged and fresh)).
 
-pure def fitBound(hasReview: bool, sameDecision: bool, ready: bool): bool =
-  sameDecision and (not(hasReview) or ready)
+Check fitBound(hasReview of boolean, sameDecision of boolean, ready of boolean) when
+  sameDecision and (not(hasReview) or ready).
 
-pure def lawFitRequiresReview(exact: bool, reviewed: bool, supported: bool, operating: bool, eligible: bool, inFlight: bool): bool =
+Check lawFitRequiresReview(exact of boolean, reviewed of boolean, supported of boolean, operating of boolean, eligible of boolean, inFlight of boolean) when
   fitDecision(exact, reviewed, supported, operating, eligible, inFlight) implies
-    (exact and reviewed and supported and operating and eligible and not(inFlight))
+    (exact and reviewed and supported and operating and eligible and not(inFlight)).
 
-pure def lawReviewedFitExpires(audience: bool, market: bool, sameBrief: bool, unchanged: bool): bool =
-  not(fitCurrent(audience, market, true, sameBrief, unchanged, false))
+Check lawReviewedFitExpires(audience of boolean, market of boolean, sameBrief of boolean, unchanged of boolean) when
+  not(fitCurrent(audience, market, true, sameBrief, unchanged, false)).
 
-pure def lawNoStaleFitApproval(hasReview: bool, ready: bool): bool = not(fitBound(hasReview, false, ready))
+Check lawNoStaleFitApproval(hasReview of boolean, ready of boolean) when not(fitBound(hasReview, false, ready)).
 
-pure def messageFit(fromCsv: bool, hasReview: bool, sameDecision: bool, ready: bool): bool =
-  (not(fromCsv) or hasReview) and fitBound(hasReview, sameDecision, ready)
+Check messageFit(fromCsv of boolean, hasReview of boolean, sameDecision of boolean, ready of boolean) when
+  (not(fromCsv) or hasReview) and fitBound(hasReview, sameDecision, ready).
 
-pure def lawImportedMessagesRequireFit(hasReview: bool, sameDecision: bool, ready: bool): bool =
-  messageFit(true, hasReview, sameDecision, ready) implies (hasReview and sameDecision and ready)
+Check lawImportedMessagesRequireFit(hasReview of boolean, sameDecision of boolean, ready of boolean) when
+  messageFit(true, hasReview, sameDecision, ready) implies (hasReview and sameDecision and ready).
 ```
 
 ### Keep professional research separate from permission
@@ -2536,28 +2536,28 @@ valid audience, keeps independent evidence, provenance, routes, permission limit
 exclusions, and withdraws audience fit; the corrected contact needs a fresh fit review and campaign-scoped
 permission before use, and the agenda points to the correction first.
 
-```quint
-pure def contactReview(exact: bool, reviewed: bool, restricted: bool, evidence: bool, pending: bool): bool =
-  exact and reviewed and not(restricted) and evidence and not(pending)
+```rules
+Check contactReview(exact of boolean, reviewed of boolean, restricted of boolean, evidence of boolean, pending of boolean) when
+  exact and reviewed and not(restricted) and evidence and not(pending).
 
-pure def lawRestrictedStaysRestricted(exact: bool, reviewed: bool, evidence: bool, pending: bool): bool =
-  not(contactReview(exact, reviewed, true, evidence, pending))
+Check lawRestrictedStaysRestricted(exact of boolean, reviewed of boolean, evidence of boolean, pending of boolean) when
+  not(contactReview(exact, reviewed, true, evidence, pending)).
 
-pure def correctAudience(unmapped: bool, selected: bool, eligible: bool, unused: bool, compatible: bool): bool =
-  unmapped and selected and eligible and unused and compatible
+Check correctAudience(unmapped of boolean, selected of boolean, eligible of boolean, unused of boolean, compatible of boolean) when
+  unmapped and selected and eligible and unused and compatible.
 
-pure def correctedScope(repaired: bool, scoped: bool): bool = repaired implies scoped
+Check correctedScope(repaired of boolean, scoped of boolean) when repaired implies scoped.
 
-pure def correctedFit(repaired: bool, reviewed: bool): bool = repaired implies reviewed
+Check correctedFit(repaired of boolean, reviewed of boolean) when repaired implies reviewed.
 
-pure def lawNoAudienceCorrectionAfterUse(unmapped: bool, selected: bool, eligible: bool, compatible: bool): bool =
-  not(correctAudience(unmapped, selected, eligible, false, compatible))
+Check lawNoAudienceCorrectionAfterUse(unmapped of boolean, selected of boolean, eligible of boolean, compatible of boolean) when
+  not(correctAudience(unmapped, selected, eligible, false, compatible)).
 
-pure def lawNoRetargetingMappedContacts(eligible: bool, unused: bool, compatible: bool): bool =
-  not(correctAudience(false, true, eligible, unused, compatible))
+Check lawNoRetargetingMappedContacts(eligible of boolean, unused of boolean, compatible of boolean) when
+  not(correctAudience(false, true, eligible, unused, compatible)).
 
-pure def lawCorrectionCannotSupplyFitOrPermission(repaired: bool): bool =
-  repaired implies (not(correctedScope(repaired, false)) and not(correctedFit(repaired, false)))
+Check lawCorrectionCannotSupplyFitOrPermission(repaired of boolean) when
+  repaired implies (not(correctedScope(repaired, false)) and not(correctedFit(repaired, false))).
 ```
 
 ### Import a reviewed list of professional contacts
@@ -2583,41 +2583,41 @@ The original receipt and evidence digests stay; every fit dimension and decision
 recomputed without new sources, points or permission, no older draft or approval is reused, and the fit review
 applies before new outreach.
 
-```quint
-pure def prospectBatch(eligible: int, rejected: int, fresh: bool, rosterReady: bool): bool =
-  eligible > 0 and rejected == 0 and fresh and rosterReady
+```rules
+Check prospectBatch(eligible of integer, rejected of integer, fresh of boolean, rosterReady of boolean) when
+  eligible is greater than 0 and rejected is 0 and fresh and rosterReady.
 
-pure def lawNoPartialProspectImport(eligible: int, rejected: int, fresh: bool, rosterReady: bool): bool =
-  (rejected > 0 or not(fresh) or not(rosterReady)) implies
-    not(prospectBatch(eligible, rejected, fresh, rosterReady))
+Check lawNoPartialProspectImport(eligible of integer, rejected of integer, fresh of boolean, rosterReady of boolean) when
+  (rejected is greater than 0 or not(fresh) or not(rosterReady)) implies
+    not(prospectBatch(eligible, rejected, fresh, rosterReady)).
 
-pure def employerCheckable(fromCsv: bool, hasEmployer: bool, domainRules: bool): bool =
-  not(fromCsv) or hasEmployer or not(domainRules)
+Check employerCheckable(fromCsv of boolean, hasEmployer of boolean, domainRules of boolean) when
+  not(fromCsv) or hasEmployer or not(domainRules).
 
-pure def lawUnknownEmployerHeld(domainRules: bool): bool =
-  domainRules implies not(employerCheckable(true, false, domainRules))
+Check lawUnknownEmployerHeld(domainRules of boolean) when
+  domainRules implies not(employerCheckable(true, false, domainRules)).
 
-pure def employerCorrection(imported: bool, known: bool, matchesEmployer: bool,
-    compatible: bool, eligible: bool, outstanding: bool): bool =
-  imported and not(known) and matchesEmployer and compatible and eligible and not(outstanding)
+Check employerCorrection(imported of boolean, known of boolean, matchesEmployer of boolean,
+    compatible of boolean, eligible of boolean, outstanding of boolean) when
+  imported and not(known) and matchesEmployer and compatible and eligible and not(outstanding).
 
-pure def lawNoEmployerReplacement(imported: bool, matchesEmployer: bool, compatible: bool,
-    eligible: bool, outstanding: bool): bool =
-  not(employerCorrection(imported, true, matchesEmployer, compatible, eligible, outstanding))
+Check lawNoEmployerReplacement(imported of boolean, matchesEmployer of boolean, compatible of boolean,
+    eligible of boolean, outstanding of boolean) when
+  not(employerCorrection(imported, true, matchesEmployer, compatible, eligible, outstanding)).
 
-pure def lawOnlyMissingCsvEmployer(imported: bool, known: bool, matchesEmployer: bool,
-    compatible: bool, eligible: bool, outstanding: bool): bool =
+Check lawOnlyMissingCsvEmployer(imported of boolean, known of boolean, matchesEmployer of boolean,
+    compatible of boolean, eligible of boolean, outstanding of boolean) when
   employerCorrection(imported, known, matchesEmployer, compatible, eligible, outstanding)
-    implies (imported and not(known) and matchesEmployer and compatible and eligible and not(outstanding))
+    implies (imported and not(known) and matchesEmployer and compatible and eligible and not(outstanding)).
 
-pure def employerProof(usable: bool, fresh: bool, capture: int, attestation: int,
-    reviewed: bool, exact: bool): bool =
-  usable and fresh and researchRenewed(capture, attestation) and reviewed and exact
+Check employerProof(usable of boolean, fresh of boolean, capture of integer, attestation of integer,
+    reviewed of boolean, exact of boolean) when
+  usable and fresh and researchRenewed(capture, attestation) and reviewed and exact.
 
-pure def lawEmployerNeedsLaterReview(usable: bool, fresh: bool, capture: int, attestation: int,
-    reviewed: bool, exact: bool): bool =
+Check lawEmployerNeedsLaterReview(usable of boolean, fresh of boolean, capture of integer, attestation of integer,
+    reviewed of boolean, exact of boolean) when
   employerProof(usable, fresh, capture, attestation, reviewed, exact)
-    implies (usable and fresh and capture > 0 and attestation > capture and reviewed and exact)
+    implies (usable and fresh and capture is greater than 0 and attestation is greater than capture and reviewed and exact).
 ```
 
 ### Review first-party inquiries without granting permission
@@ -2635,56 +2635,56 @@ exact contact, route and campaign, and each response is used once. A verified wi
 even during a pause or before intake, when it records only a private receipt and suppression guard, and may
 follow an answer. Forgetting removes personal history and keeps one-way replay guards.
 
-```quint
-pure def inquiryPurpose(motion: str, purpose: str, role: str): bool =
-  (motion == "product" and purpose == "demo" and role == "buyer") or
-  (motion == "gpu" and purpose == "capacity" and role == "buyer") or
-  (motion == "job" and purpose == "job" and (role == "employer" or role == "recruiter")) or
-  (motion == "recruit" and purpose == "application" and role == "candidate") or
-  (motion == "fundraise" and purpose == "funding" and role == "investor")
+```rules
+Check inquiryPurpose(motion of string, purpose of string, role of string) when
+  (motion is "product" and purpose is "demo" and role is "buyer") or
+  (motion is "gpu" and purpose is "capacity" and role is "buyer") or
+  (motion is "job" and purpose is "job" and (role is "employer" or role is "recruiter")) or
+  (motion is "recruit" and purpose is "application" and role is "candidate") or
+  (motion is "fundraise" and purpose is "funding" and role is "investor").
 
-pure def inquiryIntake(active: bool, scoped: bool, identity: bool, blocked: bool,
-    pending: bool, seen: int, nowAt: int): bool =
-  active and scoped and identity and not(blocked) and not(pending) and seen > 0 and
-    freshObservation(seen, nowAt, 30 * dayMs)
+Check inquiryIntake(active of boolean, scoped of boolean, identity of boolean, blocked of boolean,
+    pending of boolean, seen of integer, nowAt of integer) when
+  active and scoped and identity and not(blocked) and not(pending) and seen is greater than 0 and
+    freshObservation(seen, nowAt, 30 times dayMs).
 
-pure def inquiryAnswer(bound: bool, confirmed: bool, receipt: bool, unique: bool,
-    intake: int, created: int, verified: int, nowAt: int): bool =
-  bound and confirmed and receipt and unique and intake > 0 and
-    intake <= created and created <= verified and verified <= nowAt
+Check inquiryAnswer(bound of boolean, confirmed of boolean, receipt of boolean, unique of boolean,
+    intake of integer, created of integer, verified of integer, nowAt of integer) when
+  bound and confirmed and receipt and unique and intake is greater than 0 and
+    intake is at most created and created is at most verified and verified is at most nowAt.
 
-pure def inquiryTransition(prior: str, changeKind: str, matched: bool, freshProof: bool, valid: bool): bool =
+Check inquiryTransition(prior of string, changeKind of string, matched of boolean, freshProof of boolean, valid of boolean) when
   matched and freshProof and valid and
-    ((changeKind == "submit" and prior == "") or
-     (changeKind == "answer" and prior == "submit") or
-     (changeKind == "withdraw" and (prior == "" or prior == "submit" or prior == "answer")))
+    ((changeKind is "submit" and prior is "") or
+     (changeKind is "answer" and prior is "submit") or
+     (changeKind is "withdraw" and (prior is "" or prior is "submit" or prior is "answer"))).
 
-pure def previewCommit(valid: bool, confirmed: bool, exact: bool): str =
+Compute previewCommit(valid of boolean, confirmed of boolean, exact of boolean) returning string using
   if (not(valid)) "refuse"
   else if (not(confirmed)) "preview"
   else if (exact) "record"
-  else "refuse"
+  else "refuse".
 
-pure def inquiryDecision(valid: bool, supplied: bool, exact: bool, owner: bool): str =
-  previewCommit(valid and supplied == owner, supplied, exact)
+Compute inquiryDecision(valid of boolean, supplied of boolean, exact of boolean, owner of boolean) returning string using
+  previewCommit(valid and supplied is owner, supplied, exact).
 
-pure def inquiryDue(seen: int): int = seen + dayMs
+Compute inquiryDue(seen of integer) returning integer using seen plus dayMs.
 
-pure def lawInquiryNoRestrictedIntake(active: bool, scoped: bool, identity: bool, seen: int, nowAt: int): bool =
-  not(inquiryIntake(active, scoped, identity, true, false, seen, nowAt))
+Check lawInquiryNoRestrictedIntake(active of boolean, scoped of boolean, identity of boolean, seen of integer, nowAt of integer) when
+  not(inquiryIntake(active, scoped, identity, true, false, seen, nowAt)).
 
-pure def lawInquiryNoUnconfirmedAnswer(bound: bool, intake: int, created: int, verified: int, nowAt: int): bool =
-  not(inquiryAnswer(bound, false, true, true, intake, created, verified, nowAt))
+Check lawInquiryNoUnconfirmedAnswer(bound of boolean, intake of integer, created of integer, verified of integer, nowAt of integer) when
+  not(inquiryAnswer(bound, false, true, true, intake, created, verified, nowAt)).
 
-pure def lawInquiryWithdrawalStops(changeKind: str, valid: bool): bool =
-  not(inquiryTransition("withdraw", changeKind, true, true, valid))
+Check lawInquiryWithdrawalStops(changeKind of string, valid of boolean) when
+  not(inquiryTransition("withdraw", changeKind, true, true, valid)).
 
-pure def lawInquiryNoProofReplay(prior: str, changeKind: str, matched: bool): bool =
-  not(inquiryTransition(prior, changeKind, matched, false, true))
+Check lawInquiryNoProofReplay(prior of string, changeKind of string, matched of boolean) when
+  not(inquiryTransition(prior, changeKind, matched, false, true)).
 
-pure def lawInquiryNeedsOwner(valid: bool, exact: bool): bool =
-  inquiryDecision(valid, true, exact, false) == "refuse" and
-    inquiryDecision(valid, true, false, true) == "refuse"
+Check lawInquiryNeedsOwner(valid of boolean, exact of boolean) when
+  inquiryDecision(valid, true, exact, false) is "refuse" and
+    inquiryDecision(valid, true, false, true) is "refuse".
 ```
 
 ### An out-of-network candidate is invited once, after value and a positive signal
@@ -2693,31 +2693,31 @@ The candidate is a confirmed adult scoring 70 to 100 with a safe contact, and in
 first-party inquiry is such a candidate: its submission is the positive signal, a confirmed answer is the
 value delivered, and a permission review is the one invitation.
 
-```quint
-pure val minIntakeQualityScore: int = 70
+```rules
+Value minIntakeQualityScore of integer equals 70.
 
-pure def outOfNetworkCandidatePromotable(adult: bool, qualityScore: int, valueDelivered: bool,
-    explicitPositiveSignal: bool, contactSafe: bool, queuePaused: bool, priorInviteCount: int): bool =
-  adult and qualityScore >= minIntakeQualityScore and qualityScore <= 100 and valueDelivered
-    and explicitPositiveSignal and contactSafe and not(queuePaused) and priorInviteCount == 0
+Check outOfNetworkCandidatePromotable(adult of boolean, qualityScore of integer, valueDelivered of boolean,
+    explicitPositiveSignal of boolean, contactSafe of boolean, queuePaused of boolean, priorInviteCount of integer) when
+  adult and qualityScore is at least minIntakeQualityScore and qualityScore is at most 100 and valueDelivered
+    and explicitPositiveSignal and contactSafe and not(queuePaused) and priorInviteCount is 0.
 
-pure def lawIntakeRequiresAdultQualityValueAndOnceOnly(adult: bool, qualityScore: int, valueDelivered: bool,
-    explicitPositiveSignal: bool, contactSafe: bool, queuePaused: bool, priorInviteCount: int): bool =
+Check lawIntakeRequiresAdultQualityValueAndOnceOnly(adult of boolean, qualityScore of integer, valueDelivered of boolean,
+    explicitPositiveSignal of boolean, contactSafe of boolean, queuePaused of boolean, priorInviteCount of integer) when
   outOfNetworkCandidatePromotable(
     adult, qualityScore, valueDelivered,
     explicitPositiveSignal, contactSafe, queuePaused, priorInviteCount
   ) implies (
     adult
-      and qualityScore >= minIntakeQualityScore
+      and qualityScore is at least minIntakeQualityScore
       and valueDelivered
       and explicitPositiveSignal
       and contactSafe
       and not(queuePaused)
-      and priorInviteCount == 0
-  )
+      and priorInviteCount is 0
+  ).
 
-pure val qualityScoreValues = Set(-1, 40, 69, 70, 95, 101)
-pure val priorInviteCountValues = Set(-1, 0, 1, 2)
+Value qualityScoreValues equals Set(-1, 40, 69, 70, 95, 101).
+Value priorInviteCountValues equals Set(-1, 0, 1, 2).
 ```
 
 ### A match needs an approved selection and credit room
@@ -2726,25 +2726,25 @@ Matching a profile needs a selected search result and an approved decision, and 
 known minors block every call. Matching a profile spends one paid credit, so it needs billing armed and room
 in the daily and monthly caps.
 
-```quint
-pure def matchCreditsWithinCaps(creditsUsedToday: int, requestedCredits: int, dailyCreditCap: int,
-    creditsUsedMonth: int, monthlyCreditCap: int, billingArmed: bool): bool =
-  requestedCredits == 0 or (
+```rules
+Check matchCreditsWithinCaps(creditsUsedToday of integer, requestedCredits of integer, dailyCreditCap of integer,
+    creditsUsedMonth of integer, monthlyCreditCap of integer, billingArmed of boolean) when
+  requestedCredits is 0 or (
     billingArmed
       and roomFor(creditsUsedToday, requestedCredits, dailyCreditCap)
       and roomFor(creditsUsedMonth, requestedCredits, monthlyCreditCap)
-  )
+  ).
 
-pure def matchCreditsAuthorized(creditsUsedToday: int, requestedCredits: int, dailyCreditCap: int,
-    creditsUsedMonth: int, monthlyCreditCap: int, billingArmed: bool, lockdown: bool, isSuppressed: bool,
-    isKnownMinor: bool): bool =
-  requestedCredits >= 0 and creditsUsedToday >= 0 and creditsUsedMonth >= 0 and dailyCreditCap >= 0
-    and monthlyCreditCap >= 0 and not(lockdown) and not(isSuppressed) and not(isKnownMinor)
-    and matchCreditsWithinCaps(creditsUsedToday, requestedCredits, dailyCreditCap, creditsUsedMonth, monthlyCreditCap, billingArmed)
+Check matchCreditsAuthorized(creditsUsedToday of integer, requestedCredits of integer, dailyCreditCap of integer,
+    creditsUsedMonth of integer, monthlyCreditCap of integer, billingArmed of boolean, lockdown of boolean, isSuppressed of boolean,
+    isKnownMinor of boolean) when
+  requestedCredits is at least 0 and creditsUsedToday is at least 0 and creditsUsedMonth is at least 0 and dailyCreditCap is at least 0
+    and monthlyCreditCap is at least 0 and not(lockdown) and not(isSuppressed) and not(isKnownMinor)
+    and matchCreditsWithinCaps(creditsUsedToday, requestedCredits, dailyCreditCap, creditsUsedMonth, monthlyCreditCap, billingArmed).
 
-pure def lawMatchCreditsRespectCapsAndSafety(creditsUsedToday: int, requestedCredits: int,
-    dailyCreditCap: int, creditsUsedMonth: int, monthlyCreditCap: int, billingArmed: bool, lockdown: bool,
-    isSuppressed: bool, isKnownMinor: bool): bool =
+Check lawMatchCreditsRespectCapsAndSafety(creditsUsedToday of integer, requestedCredits of integer,
+    dailyCreditCap of integer, creditsUsedMonth of integer, monthlyCreditCap of integer, billingArmed of boolean, lockdown of boolean,
+    isSuppressed of boolean, isKnownMinor of boolean) when
   matchCreditsAuthorized(
     creditsUsedToday, requestedCredits, dailyCreditCap,
     creditsUsedMonth, monthlyCreditCap, billingArmed,
@@ -2754,20 +2754,20 @@ pure def lawMatchCreditsRespectCapsAndSafety(creditsUsedToday: int, requestedCre
       and not(isSuppressed)
       and not(isKnownMinor)
       and matchCreditsWithinCaps(creditsUsedToday, requestedCredits, dailyCreditCap, creditsUsedMonth, monthlyCreditCap, billingArmed)
-  )
+  ).
 
-pure val creditsUsedTodayValues = Set(-1, 0, 49, 50)
-pure val requestedCreditsValues = Set(-1, 0, 1, 5)
-pure val dailyCreditCapValues = Set(0, 50)
-pure val creditsUsedMonthValues = Set(-1, 0, 999, 1000)
-pure val monthlyCreditCapValues = Set(0, 1000)
+Value creditsUsedTodayValues equals Set(-1, 0, 49, 50).
+Value requestedCreditsValues equals Set(-1, 0, 1, 5).
+Value dailyCreditCapValues equals Set(0, 50).
+Value creditsUsedMonthValues equals Set(-1, 0, 999, 1000).
+Value monthlyCreditCapValues equals Set(0, 1000).
 
-pure def matchAllowed(selected: bool, approved: bool, dayUsed: int, dayCap: int, monthUsed: int, monthCap: int,
-  armed: bool, paused: bool, blocked: bool, minor: bool): bool =
-  selected and approved and matchCreditsAuthorized(dayUsed, 1, dayCap, monthUsed, monthCap, armed, paused, blocked, minor)
+Check matchAllowed(selected of boolean, approved of boolean, dayUsed of integer, dayCap of integer, monthUsed of integer, monthCap of integer,
+  armed of boolean, paused of boolean, blocked of boolean, minor of boolean) when
+  selected and approved and matchCreditsAuthorized(dayUsed, 1, dayCap, monthUsed, monthCap, armed, paused, blocked, minor).
 
-pure def lawNoUnapprovedMatch(dayUsed: int, dayCap: int, monthUsed: int, monthCap: int, armed: bool): bool =
-  not(matchAllowed(true, false, dayUsed, dayCap, monthUsed, monthCap, armed, false, false, false))
+Check lawNoUnapprovedMatch(dayUsed of integer, dayCap of integer, monthUsed of integer, monthCap of integer, armed of boolean) when
+  not(matchAllowed(true, false, dayUsed, dayCap, monthUsed, monthCap, armed, false, false, false)).
 ```
 
 ### A match must keep the selected employer
@@ -2775,13 +2775,13 @@ pure def lawNoUnapprovedMatch(dayUsed: int, dayCap: int, monthUsed: int, monthCa
 A matched profile must be in scope, name the selected employer and match the expected domain when one is
 given. A changed employer invalidates the match.
 
-```quint
-pure def matchEmployer(selected: str, observed: str, expectedDomain: str, actualDomain: str, inScope: bool): bool =
-  inScope and selected != "" and selected == observed and (expectedDomain == "" or expectedDomain == actualDomain)
+```rules
+Check matchEmployer(selected of string, observed of string, expectedDomain of string, actualDomain of string, inScope of boolean) when
+  inScope and selected is not "" and selected is observed and (expectedDomain is "" or expectedDomain is actualDomain).
 
-pure def lawMatchRejectsEmployerChange(selected: str, observed: str, expectedDomain: str, actualDomain: str): bool =
-  (selected != observed or (expectedDomain != "" and expectedDomain != actualDomain))
-    implies not(matchEmployer(selected, observed, expectedDomain, actualDomain, true))
+Check lawMatchRejectsEmployerChange(selected of string, observed of string, expectedDomain of string, actualDomain of string) when
+  (selected is not observed or (expectedDomain is not "" and expectedDomain is not actualDomain))
+    implies not(matchEmployer(selected, observed, expectedDomain, actualDomain, true)).
 ```
 
 ### Match one reviewed shortlist employer without losing the evidence
@@ -2798,33 +2798,33 @@ A response is rechecked too: a change while a match is outstanding neither makes
 the credit, and an uncertain credit waits for reconciliation. A match never authorizes an import, a send or
 contact.
 
-```quint
-pure def shortlistDomain(expectedHost: str, filterHost: str, candidateHost: str, searching: bool): bool =
-  expectedHost != "" and filterHost == expectedHost
-    and (candidateHost == expectedHost or (searching and candidateHost == ""))
+```rules
+Check shortlistDomain(expectedHost of string, filterHost of string, candidateHost of string, searching of boolean) when
+  expectedHost is not "" and filterHost is expectedHost
+    and (candidateHost is expectedHost or (searching and candidateHost is "")).
 
-pure def lawShortlistNamesReturnedDomain(expectedHost: str, filterHost: str, candidateHost: str): bool =
+Check lawShortlistNamesReturnedDomain(expectedHost of string, filterHost of string, candidateHost of string) when
   shortlistDomain(expectedHost, filterHost, candidateHost, false)
-    implies (expectedHost != "" and candidateHost == expectedHost and filterHost == expectedHost)
+    implies (expectedHost is not "" and candidateHost is expectedHost and filterHost is expectedHost).
 
-pure def lawShortlistMasksOnlySearch(expectedHost: str, filterHost: str, candidateHost: str, searching: bool): bool =
-  (shortlistDomain(expectedHost, filterHost, candidateHost, searching) and candidateHost != expectedHost)
-    implies (searching and candidateHost == "" and filterHost == expectedHost)
+Check lawShortlistMasksOnlySearch(expectedHost of string, filterHost of string, candidateHost of string, searching of boolean) when
+  (shortlistDomain(expectedHost, filterHost, candidateHost, searching) and candidateHost is not expectedHost)
+    implies (searching and candidateHost is "" and filterHost is expectedHost).
 
-pure def shortlistMatch(ready: bool, aligned: bool, unchanged: bool, sameDomain: bool,
-    sameName: bool, restricted: bool, maximumCredits: int): bool =
+Check shortlistMatch(ready of boolean, aligned of boolean, unchanged of boolean, sameDomain of boolean,
+    sameName of boolean, restricted of boolean, maximumCredits of integer) when
   ready and aligned and unchanged and sameDomain and sameName
-    and not(restricted) and maximumCredits == 1
+    and not(restricted) and maximumCredits is 1.
 
-pure def lawNoStaleShortlistMatch(ready: bool, aligned: bool, unchanged: bool,
-    sameDomain: bool, sameName: bool, restricted: bool, maximumCredits: int): bool =
+Check lawNoStaleShortlistMatch(ready of boolean, aligned of boolean, unchanged of boolean,
+    sameDomain of boolean, sameName of boolean, restricted of boolean, maximumCredits of integer) when
   shortlistMatch(ready, aligned, unchanged, sameDomain, sameName, restricted, maximumCredits)
-    implies (ready and aligned and unchanged and not(restricted))
+    implies (ready and aligned and unchanged and not(restricted)).
 
-pure def lawOnlyOneReviewedEmployer(ready: bool, aligned: bool, unchanged: bool,
-    sameDomain: bool, sameName: bool, restricted: bool, maximumCredits: int): bool =
+Check lawOnlyOneReviewedEmployer(ready of boolean, aligned of boolean, unchanged of boolean,
+    sameDomain of boolean, sameName of boolean, restricted of boolean, maximumCredits of integer) when
   shortlistMatch(ready, aligned, unchanged, sameDomain, sameName, restricted, maximumCredits)
-    implies (sameDomain and sameName and maximumCredits == 1)
+    implies (sameDomain and sameName and maximumCredits is 1).
 ```
 
 ### Save reviewed Apollo matches as research contacts
@@ -2841,29 +2841,29 @@ employer observations and capture order, product, brief revision, mode and desti
 rechecked in one transaction. The verified employer is kept for later exclusion and affiliation checks, and
 outreach still needs separate fit and permission reviews.
 
-```quint
-pure def apolloImportMember(verified: bool, employer: bool, exactRoutes: bool,
-    owned: bool, restricted: bool): bool =
-  verified and employer and exactRoutes and not(owned) and not(restricted)
+```rules
+Check apolloImportMember(verified of boolean, employer of boolean, exactRoutes of boolean,
+    owned of boolean, restricted of boolean) when
+  verified and employer and exactRoutes and not(owned) and not(restricted).
 
-pure def apolloImportReady(count: int, eligible: int, operating: bool,
-    mapped: bool, distinct: bool): bool =
-  count >= 1 and count <= maxSelection and eligible == count and operating and mapped and distinct
+Check apolloImportReady(count of integer, eligible of integer, operating of boolean,
+    mapped of boolean, distinct of boolean) when
+  count is at least 1 and count is at most maxSelection and eligible is count and operating and mapped and distinct.
 
-pure def apolloImportAllowed(count: int, eligible: int, operating: bool,
-    mapped: bool, distinct: bool, exact: bool, reviewed: bool): bool =
-  apolloImportReady(count, eligible, operating, mapped, distinct) and exact and reviewed
+Check apolloImportAllowed(count of integer, eligible of integer, operating of boolean,
+    mapped of boolean, distinct of boolean, exact of boolean, reviewed of boolean) when
+  apolloImportReady(count, eligible, operating, mapped, distinct) and exact and reviewed.
 
-pure def lawApolloImportKeepsOwnership(verified: bool, employer: bool,
-    exactRoutes: bool, owned: bool, restricted: bool): bool =
+Check lawApolloImportKeepsOwnership(verified of boolean, employer of boolean,
+    exactRoutes of boolean, owned of boolean, restricted of boolean) when
   (owned or restricted or not(exactRoutes)) implies
-    not(apolloImportMember(verified, employer, exactRoutes, owned, restricted))
+    not(apolloImportMember(verified, employer, exactRoutes, owned, restricted)).
 
-pure def lawApolloImportIsAtomic(count: int, eligible: int, operating: bool,
-    mapped: bool, distinct: bool, exact: bool, reviewed: bool): bool =
+Check lawApolloImportIsAtomic(count of integer, eligible of integer, operating of boolean,
+    mapped of boolean, distinct of boolean, exact of boolean, reviewed of boolean) when
   apolloImportAllowed(count, eligible, operating, mapped, distinct, exact, reviewed)
-    implies (eligible == count and eligible > 0 and eligible <= maxSelection and
-      operating and mapped and distinct and exact and reviewed)
+    implies (eligible is count and eligible is greater than 0 and eligible is at most maxSelection and
+      operating and mapped and distinct and exact and reviewed).
 ```
 
 ### Honor employer-site suppression on Apollo outreach
@@ -2879,35 +2879,35 @@ the record, and a shared employer page is employer evidence, not the individual'
 stops cover equivalent addresses, an existing site stop is never downgraded, and the person's opt-out and
 inbound reconciliation stay available.
 
-```quint
-pure def employerStopIsPersonal(existsAlready: bool, personal: bool, directSite: bool): bool =
-  not(directSite) and (not(existsAlready) or personal)
+```rules
+Check employerStopIsPersonal(existsAlready of boolean, personal of boolean, directSite of boolean) when
+  not(directSite) and (not(existsAlready) or personal).
 
-pure def employerReference(apollo: bool, workplace: bool, employerPage: bool): bool =
-  apollo and workplace and employerPage
+Check employerReference(apollo of boolean, workplace of boolean, employerPage of boolean) when
+  apollo and workplace and employerPage.
 
-pure def lawEmployerReferenceRequiresWorkIdentity(apollo: bool, workplace: bool, employerPage: bool): bool =
-  employerReference(apollo, workplace, employerPage) implies (apollo and workplace and employerPage)
+Check lawEmployerReferenceRequiresWorkIdentity(apollo of boolean, workplace of boolean, employerPage of boolean) when
+  employerReference(apollo, workplace, employerPage) implies (apollo and workplace and employerPage).
 
-pure def apolloAliasHeld(samePerson: bool, sameAddress: bool, siteStopped: bool): bool =
-  (samePerson or sameAddress) and siteStopped
+Check apolloAliasHeld(samePerson of boolean, sameAddress of boolean, siteStopped of boolean) when
+  (samePerson or sameAddress) and siteStopped.
 
-pure def lawEmployerSiteStopPersists(directSite: bool): bool =
-  not(employerStopIsPersonal(true, false, directSite))
+Check lawEmployerSiteStopPersists(directSite of boolean) when
+  not(employerStopIsPersonal(true, false, directSite)).
 
-pure def lawPersonalStopNeverExpandsToEmployer(existsAlready: bool): bool =
-  employerStopIsPersonal(existsAlready, true, false) and not(employerStopIsPersonal(existsAlready, true, true))
+Check lawPersonalStopNeverExpandsToEmployer(existsAlready of boolean) when
+  employerStopIsPersonal(existsAlready, true, false) and not(employerStopIsPersonal(existsAlready, true, true)).
 
-pure def lawApolloAliasNeedsExactMatch(siteStopped: bool): bool =
-  not(apolloAliasHeld(false, false, siteStopped)) and apolloAliasHeld(false, true, true) and apolloAliasHeld(true, false, true)
+Check lawApolloAliasNeedsExactMatch(siteStopped of boolean) when
+  not(apolloAliasHeld(false, false, siteStopped)) and apolloAliasHeld(false, true, true) and apolloAliasHeld(true, false, true).
 
-pure def apolloOutreachSite(imported: bool, missing: bool, restricted: bool): bool =
-  not(imported) or (not(missing) and not(restricted))
+Check apolloOutreachSite(imported of boolean, missing of boolean, restricted of boolean) when
+  not(imported) or (not(missing) and not(restricted)).
 
-pure def lawNoSuppressedApolloSite(missing: bool): bool = not(apolloOutreachSite(true, missing, true))
+Check lawNoSuppressedApolloSite(missing of boolean) when not(apolloOutreachSite(true, missing, true)).
 
-pure def lawApolloSiteIndependentWithoutImport(missing: bool, restricted: bool): bool =
-  apolloOutreachSite(false, missing, restricted)
+Check lawApolloSiteIndependentWithoutImport(missing of boolean, restricted of boolean) when
+  apolloOutreachSite(false, missing, restricted).
 ```
 
 ### Select imported buyers for one reviewed shortlist employer
@@ -2924,29 +2924,29 @@ qualification in that order. A configured campaign needs explicit campaign permi
 opportunity in it, GPU sales always need an opportunity, and an unscoped product sale may proceed without one;
 only then is a pilot preview suggested.
 
-```quint
-pure def shortlistBuyer(currentEmployer: bool, forSale: bool, exactImport: bool,
-  sameCompany: bool, sameAudience: bool, buyer: bool, restricted: bool): bool =
-  currentEmployer and forSale and exactImport and sameCompany and sameAudience and buyer and not(restricted)
+```rules
+Check shortlistBuyer(currentEmployer of boolean, forSale of boolean, exactImport of boolean,
+  sameCompany of boolean, sameAudience of boolean, buyer of boolean, restricted of boolean) when
+  currentEmployer and forSale and exactImport and sameCompany and sameAudience and buyer and not(restricted).
 
-pure def shortlistBuyerSelection(total: int, uniquePeople: int, matched: int, localIds: int): bool =
-  total >= 1 and total <= maxSelection and total == uniquePeople and matched == total and localIds == total
+Check shortlistBuyerSelection(total of integer, uniquePeople of integer, matched of integer, localIds of integer) when
+  total is at least 1 and total is at most maxSelection and total is uniquePeople and matched is total and localIds is total.
 
-pure def shortlistBuyerStep(fit: bool, permission: bool, qualified: bool): str =
+Compute shortlistBuyerStep(fit of boolean, permission of boolean, qualified of boolean) returning string using
   if (not(fit)) "fit-review" else if (not(permission)) "permission-review"
-  else if (not(qualified)) "qualification-review" else "pilot-review"
+  else if (not(qualified)) "qualification-review" else "pilot-review".
 
-pure def lawShortlistBuyerRequiresExactEmployer(currentEmployer: bool, exactImport: bool,
-  sameCompany: bool, sameAudience: bool, restricted: bool): bool =
+Check lawShortlistBuyerRequiresExactEmployer(currentEmployer of boolean, exactImport of boolean,
+  sameCompany of boolean, sameAudience of boolean, restricted of boolean) when
   shortlistBuyer(currentEmployer, true, exactImport, sameCompany, sameAudience, true, restricted) implies
-    (currentEmployer and exactImport and sameCompany and sameAudience and not(restricted))
+    (currentEmployer and exactImport and sameCompany and sameAudience and not(restricted)).
 
-pure def lawNoPartialBuyerSelection(total: int, uniquePeople: int, matched: int, localIds: int): bool =
+Check lawNoPartialBuyerSelection(total of integer, uniquePeople of integer, matched of integer, localIds of integer) when
   shortlistBuyerSelection(total, uniquePeople, matched, localIds) implies
-    (total > 0 and total <= maxSelection and uniquePeople == total and matched == total and localIds == total)
+    (total is greater than 0 and total is at most maxSelection and uniquePeople is total and matched is total and localIds is total).
 
-pure def lawPilotBuyerNeedsAllReviews(fit: bool, permission: bool, qualified: bool): bool =
-  (shortlistBuyerStep(fit, permission, qualified) == "pilot-review") implies (fit and permission and qualified)
+Check lawPilotBuyerNeedsAllReviews(fit of boolean, permission of boolean, qualified of boolean) when
+  (shortlistBuyerStep(fit, permission, qualified) is "pilot-review") implies (fit and permission and qualified).
 ```
 
 ### Review progress across shortlisted employers
@@ -2970,82 +2970,82 @@ same thread, checked by parent and account, count; an unanswered response differ
 conversation and from confirmation alone, cancellation needs history review, and only a buyer with no such
 work returns to fit, permission, qualification or pilot review.
 
-```quint
-pure def buyerQueueScope(groups: int, positions: int, runs: int, people: int, distinctPeople: int): bool =
-  groups >= 1 and groups <= 10 and positions == groups and runs == 1 and
-    people >= groups and people <= maxSelection and distinctPeople == people
+```rules
+Check buyerQueueScope(groups of integer, positions of integer, runs of integer, people of integer, distinctPeople of integer) when
+  groups is at least 1 and groups is at most 10 and positions is groups and runs is 1 and
+    people is at least groups and people is at most maxSelection and distinctPeople is people.
 
-pure def buyerQueueConflict(related: bool, exact: bool, erased: bool, cancelled: bool, sameCampaign: bool): bool =
-  related and not(exact or erased) and (sameCampaign or not(cancelled))
+Check buyerQueueConflict(related of boolean, exact of boolean, erased of boolean, cancelled of boolean, sameCampaign of boolean) when
+  related and not(exact or erased) and (sameCampaign or not(cancelled)).
 
-pure def buyerQueueEvidence(sent: int, verified: int, complete: bool, disputed: bool,
-  reported: int, credited: int): bool =
-  sent == verified and complete and not(disputed) and reported == credited
+Check buyerQueueEvidence(sent of integer, verified of integer, complete of boolean, disputed of boolean,
+  reported of integer, credited of integer) when
+  sent is verified and complete and not(disputed) and reported is credited.
 
-pure def buyerQueueStaleFit(message: bool, pending: bool, matches: bool): bool =
-  message and pending and not(matches)
+Check buyerQueueStaleFit(message of boolean, pending of boolean, matches of boolean) when
+  message and pending and not(matches).
 
-pure def lawBuyerQueueHoldReplacedFit(message: bool, pending: bool): bool =
-  (buyerQueueStaleFit(message, pending, false) == (message and pending)) and
-    not(buyerQueueStaleFit(message, pending, true))
+Check lawBuyerQueueHoldReplacedFit(message of boolean, pending of boolean) when
+  (buyerQueueStaleFit(message, pending, false) is (message and pending)) and
+    not(buyerQueueStaleFit(message, pending, true)).
 
-pure def buyerQueueProgress(unresolved: bool, held: bool, conflict: bool, draft: bool, approved: bool,
-  confirmed: bool, human: bool, unanswered: bool, cancelled: bool, reviewStep: str): str =
+Compute buyerQueueProgress(unresolved of boolean, held of boolean, conflict of boolean, draft of boolean, approved of boolean,
+  confirmed of boolean, human of boolean, unanswered of boolean, cancelled of boolean, reviewStep of string) returning string using
   if (unresolved) "receipt-review"
   else if (held) "evidence-review"
   else if (conflict or (draft and approved)) "agenda-review"
-  else if ((draft or approved or unanswered) and reviewStep != "pilot-review") "evidence-review"
+  else if ((draft or approved or unanswered) and reviewStep is not "pilot-review") "evidence-review"
   else if (draft) "draft-review"
   else if (approved) "approval-review"
   else if (confirmed and human and unanswered) "response-review"
   else if (confirmed and human) "conversation-history"
   else if (confirmed) "confirmed"
   else if (cancelled) "cancellation-review"
-  else reviewStep
+  else reviewStep.
 
-pure def buyerQueueCommand(progress: str): str =
-  if (progress == "fit-review" or progress == "permission-review") "contact-review"
-  else if (progress == "qualification-review") "opportunity-preview"
-  else if (progress == "pilot-review") "launch-run"
-  else if (progress == "confirmed" or progress == "conversation-history" or progress == "cancellation-review") "status"
-  else "agenda"
+Compute buyerQueueCommand(progress of string) returning string using
+  if (progress is "fit-review" or progress is "permission-review") "contact-review"
+  else if (progress is "qualification-review") "opportunity-preview"
+  else if (progress is "pilot-review") "launch-run"
+  else if (progress is "confirmed" or progress is "conversation-history" or progress is "cancellation-review") "status"
+  else "agenda".
 
-pure def lawBuyerQueueBoundaries(groups: int, positions: int, runs: int, people: int, distinctPeople: int): bool =
+Check lawBuyerQueueBoundaries(groups of integer, positions of integer, runs of integer, people of integer, distinctPeople of integer) when
   buyerQueueScope(groups, positions, runs, people, distinctPeople) implies
-    (groups > 0 and groups <= 10 and positions == groups and runs == 1 and
-      people >= groups and people <= maxSelection and distinctPeople == people)
+    (groups is greater than 0 and groups is at most 10 and positions is groups and runs is 1 and
+      people is at least groups and people is at most maxSelection and distinctPeople is people).
 
-pure def lawBuyerQueueValidRange(groups: int, people: int): bool =
-  (groups >= 1 and groups <= 10 and people >= groups and people <= maxSelection)
-    implies buyerQueueScope(groups, groups, 1, people, people)
+Check lawBuyerQueueValidRange(groups of integer, people of integer) when
+  (groups is at least 1 and groups is at most 10 and people is at least groups and people is at most maxSelection)
+    implies buyerQueueScope(groups, groups, 1, people, people).
 
-pure def lawBuyerQueueAliasHeld(sameCampaign: bool): bool =
+Check lawBuyerQueueAliasHeld(sameCampaign of boolean) when
   buyerQueueConflict(true, false, false, false, sameCampaign) and
-    not(buyerQueueConflict(true, false, true, false, sameCampaign))
+    not(buyerQueueConflict(true, false, true, false, sameCampaign)).
 
-pure def lawBuyerQueueCompleteThread(sent: int, verified: int, complete: bool, disputed: bool,
-  reported: int, credited: int): bool =
+Check lawBuyerQueueCompleteThread(sent of integer, verified of integer, complete of boolean, disputed of boolean,
+  reported of integer, credited of integer) when
   buyerQueueEvidence(sent, verified, complete, disputed, reported, credited) implies
-    (sent == verified and complete and not(disputed) and reported == credited)
+    (sent is verified and complete and not(disputed) and reported is credited).
 
-pure def lawBuyerQueueReceiptFirst(held: bool, conflict: bool, draft: bool, approved: bool,
-  confirmed: bool, human: bool, unanswered: bool, cancelled: bool): bool =
-  buyerQueueProgress(true, held, conflict, draft, approved, confirmed, human, unanswered, cancelled, "pilot-review") == "receipt-review"
+Check lawBuyerQueueReceiptFirst(held of boolean, conflict of boolean, draft of boolean, approved of boolean,
+  confirmed of boolean, human of boolean, unanswered of boolean, cancelled of boolean) when
+  buyerQueueProgress(true, held, conflict, draft, approved, confirmed, human, unanswered, cancelled, "pilot-review") is "receipt-review".
 
-pure def lawBuyerQueueCheckEvidenceFirst(conflict: bool, approved: bool, unanswered: bool): bool =
-  buyerQueueProgress(false, true, conflict, false, approved, true, true, unanswered, false, "pilot-review") == "evidence-review"
+Check lawBuyerQueueCheckEvidenceFirst(conflict of boolean, approved of boolean, unanswered of boolean) when
+  buyerQueueProgress(false, true, conflict, false, approved, true, true, unanswered, false, "pilot-review") is "evidence-review".
 
-pure def lawBuyerQueueReviewExpiredPermission(approved: bool): bool =
-  buyerQueueProgress(false, false, false, not(approved), approved, false, false, false, false, "permission-review") == "evidence-review"
+Check lawBuyerQueueReviewExpiredPermission(approved of boolean) when
+  buyerQueueProgress(false, false, false, not(approved), approved, false, false, false, false, "permission-review") is "evidence-review".
 
-pure def lawBuyerQueueUnansweredNeedsConfirmedHuman(confirmed: bool, human: bool, unanswered: bool): bool =
-  (buyerQueueProgress(false, false, false, false, false, confirmed, human, unanswered, false, "pilot-review") == "response-review")
-    implies (confirmed and human and unanswered)
+Check lawBuyerQueueUnansweredNeedsConfirmedHuman(confirmed of boolean, human of boolean, unanswered of boolean) when
+  (buyerQueueProgress(false, false, false, false, false, confirmed, human, unanswered, false, "pilot-review") is "response-review")
+    implies (confirmed and human and unanswered).
 
-pure def lawBuyerQueueNoRepeatPilot(unresolved: bool, held: bool, conflict: bool, draft: bool, approved: bool,
-  confirmed: bool, cancelled: bool): bool =
-  (buyerQueueCommand(buyerQueueProgress(unresolved, held, conflict, draft, approved, confirmed, false, false, cancelled, "pilot-review")) == "launch-run")
-    implies not(unresolved or held or conflict or draft or approved or confirmed or cancelled)
+Check lawBuyerQueueNoRepeatPilot(unresolved of boolean, held of boolean, conflict of boolean, draft of boolean, approved of boolean,
+  confirmed of boolean, cancelled of boolean) when
+  (buyerQueueCommand(buyerQueueProgress(unresolved, held, conflict, draft, approved, confirmed, false, false, cancelled, "pilot-review")) is "launch-run")
+    implies not(unresolved or held or conflict or draft or approved or confirmed or cancelled).
 ```
 
 ## Story: Lease a healthy account
@@ -3060,84 +3060,84 @@ A device takes no actions before day 1, then 5 a day through day 3, 12 through d
 through day 30 and 80 after. A Gmail sender sends 5 a day through day 3, including day 0, 15 through day 7, 30
 through day 14 and 50 after; a positive override can only lower its cap.
 
-```quint
-pure def warmupDailyCap(warmupDay: int): int =
-  if (warmupDay < 1) 0
-  else if (warmupDay <= 3) 5
-  else if (warmupDay <= 7) 12
-  else if (warmupDay <= 14) 25
-  else if (warmupDay <= 30) 50
-  else 80
+```rules
+Compute warmupDailyCap(warmupDay of integer) returning integer using
+  if (warmupDay is less than 1) 0
+  else if (warmupDay is at most 3) 5
+  else if (warmupDay is at most 7) 12
+  else if (warmupDay is at most 14) 25
+  else if (warmupDay is at most 30) 50
+  else 80.
 
-pure def lawWarmupCapMonotone(dayA: int, dayB: int): bool =
-  (dayA <= dayB) implies (warmupDailyCap(dayA) <= warmupDailyCap(dayB))
+Check lawWarmupCapMonotone(dayA of integer, dayB of integer) when
+  (dayA is at most dayB) implies (warmupDailyCap(dayA) is at most warmupDailyCap(dayB)).
 
-pure val gmailWarmupHardCap: int = 50
+Value gmailWarmupHardCap of integer equals 50.
 
-pure def gmailWarmupDailyCap(gmailWarmupDay: int): int =
-  if (gmailWarmupDay <= 3) 5
-  else if (gmailWarmupDay <= 7) 15
-  else if (gmailWarmupDay <= 14) 30
-  else gmailWarmupHardCap
+Compute gmailWarmupDailyCap(gmailWarmupDay of integer) returning integer using
+  if (gmailWarmupDay is at most 3) 5
+  else if (gmailWarmupDay is at most 7) 15
+  else if (gmailWarmupDay is at most 14) 30
+  else gmailWarmupHardCap.
 
-pure def effectiveGmailDailyCap(gmailWarmupDay: int, maxCapOverride: int): int =
-  val staged = gmailWarmupDailyCap(gmailWarmupDay)
-  if (maxCapOverride > 0 and maxCapOverride < staged) maxCapOverride else staged
+Compute effectiveGmailDailyCap(gmailWarmupDay of integer, maxCapOverride of integer) returning integer using
+  Let staged be gmailWarmupDailyCap(gmailWarmupDay)
+  if (maxCapOverride is greater than 0 and maxCapOverride is less than staged) maxCapOverride else staged.
 
-pure def lawGmailWarmupMonotone(gmailDayA: int, gmailDayB: int): bool =
-  (gmailDayA <= gmailDayB) implies (gmailWarmupDailyCap(gmailDayA) <= gmailWarmupDailyCap(gmailDayB))
+Check lawGmailWarmupMonotone(gmailDayA of integer, gmailDayB of integer) when
+  (gmailDayA is at most gmailDayB) implies (gmailWarmupDailyCap(gmailDayA) is at most gmailWarmupDailyCap(gmailDayB)).
 
-pure def lawGmailWarmupBoundedByHardCap(gmailWarmupDay: int, maxCapOverride: int): bool =
-  val cap = effectiveGmailDailyCap(gmailWarmupDay, maxCapOverride)
-  cap > 0 and cap <= gmailWarmupHardCap
+Check lawGmailWarmupBoundedByHardCap(gmailWarmupDay of integer, maxCapOverride of integer) when
+  Let cap be effectiveGmailDailyCap(gmailWarmupDay, maxCapOverride)
+  cap is greater than 0 and cap is at most gmailWarmupHardCap.
 
-pure val gmailWarmupDayValues = Set(0, 1, 3, 4, 7, 8, 14, 15, 30)
-pure val gmailDayAValues = gmailWarmupDayValues
-pure val gmailDayBValues = gmailWarmupDayValues
-pure val maxCapOverrideValues = Set(-1, 0, 3, 10, 50, 80)
+Value gmailWarmupDayValues equals Set(0, 1, 3, 4, 7, 8, 14, 15, 30).
+Value gmailDayAValues equals gmailWarmupDayValues.
+Value gmailDayBValues equals gmailWarmupDayValues.
+Value maxCapOverrideValues equals Set(-1, 0, 3, 10, 50, 80).
 ```
 
 ### A phone step needs the device online, unleased, safe, under its warm-up cap and free of takeover, lockdown and STOP
 
 A phone is safe between 35 and 80 percent battery and 0 and 41 °C.
 
-```quint
-pure val deviceBatteryMin: int = 35
-pure val deviceBatteryMax: int = 80
-pure val deviceTempMinC: int = 0
-pure val deviceTempMaxC: int = 41
+```rules
+Value deviceBatteryMin of integer equals 35.
+Value deviceBatteryMax of integer equals 80.
+Value deviceTempMinC of integer equals 0.
+Value deviceTempMaxC of integer equals 41.
 
-pure def deviceBatterySafe(batteryPct: int, tempC: int): bool =
-  batteryPct >= deviceBatteryMin and batteryPct <= deviceBatteryMax and tempC >= deviceTempMinC
-    and tempC <= deviceTempMaxC
+Check deviceBatterySafe(batteryPct of integer, tempC of integer) when
+  batteryPct is at least deviceBatteryMin and batteryPct is at most deviceBatteryMax and tempC is at least deviceTempMinC
+    and tempC is at most deviceTempMaxC.
 
-pure def deviceStepDispatchable(deviceOnline: bool, leasedByOther: bool, needsTakeover: bool, batteryPct: int,
-    tempC: int, actionsToday: int, warmupDay: int, lockdown: bool, targetStopped: bool): bool =
+Check deviceStepDispatchable(deviceOnline of boolean, leasedByOther of boolean, needsTakeover of boolean, batteryPct of integer,
+    tempC of integer, actionsToday of integer, warmupDay of integer, lockdown of boolean, targetStopped of boolean) when
   deviceOnline and not(leasedByOther) and not(needsTakeover) and deviceBatterySafe(batteryPct, tempC)
-    and underCap(actionsToday, warmupDailyCap(warmupDay)) and not(lockdown) and not(targetStopped)
+    and underCap(actionsToday, warmupDailyCap(warmupDay)) and not(lockdown) and not(targetStopped).
 
-pure def lawHotOrLowBatteryBlocked(deviceOnline: bool, leasedByOther: bool, needsTakeover: bool,
-    batteryPct: int, tempC: int, actionsToday: int, warmupDay: int, lockdown: bool, targetStopped: bool): bool =
-  (batteryPct < deviceBatteryMin or batteryPct > deviceBatteryMax or tempC < deviceTempMinC or tempC > deviceTempMaxC) implies
-    not(deviceStepDispatchable(deviceOnline, leasedByOther, needsTakeover, batteryPct, tempC, actionsToday, warmupDay, lockdown, targetStopped))
+Check lawHotOrLowBatteryBlocked(deviceOnline of boolean, leasedByOther of boolean, needsTakeover of boolean,
+    batteryPct of integer, tempC of integer, actionsToday of integer, warmupDay of integer, lockdown of boolean, targetStopped of boolean) when
+  (batteryPct is less than deviceBatteryMin or batteryPct is greater than deviceBatteryMax or tempC is less than deviceTempMinC or tempC is greater than deviceTempMaxC) implies
+    not(deviceStepDispatchable(deviceOnline, leasedByOther, needsTakeover, batteryPct, tempC, actionsToday, warmupDay, lockdown, targetStopped)).
 
-pure def lawLeasedOrStoppedDeviceBlocked(deviceOnline: bool, leasedByOther: bool, needsTakeover: bool,
-    batteryPct: int, tempC: int, actionsToday: int, warmupDay: int, lockdown: bool, targetStopped: bool): bool =
+Check lawLeasedOrStoppedDeviceBlocked(deviceOnline of boolean, leasedByOther of boolean, needsTakeover of boolean,
+    batteryPct of integer, tempC of integer, actionsToday of integer, warmupDay of integer, lockdown of boolean, targetStopped of boolean) when
   (not(deviceOnline) or leasedByOther or lockdown or targetStopped) implies
-    not(deviceStepDispatchable(deviceOnline, leasedByOther, needsTakeover, batteryPct, tempC, actionsToday, warmupDay, lockdown, targetStopped))
+    not(deviceStepDispatchable(deviceOnline, leasedByOther, needsTakeover, batteryPct, tempC, actionsToday, warmupDay, lockdown, targetStopped)).
 
-pure def lawTakeoverBlocksDeviceStep(deviceOnline: bool, leasedByOther: bool, batteryPct: int, tempC: int,
-    actionsToday: int, warmupDay: int, lockdown: bool, targetStopped: bool): bool =
+Check lawTakeoverBlocksDeviceStep(deviceOnline of boolean, leasedByOther of boolean, batteryPct of integer, tempC of integer,
+    actionsToday of integer, warmupDay of integer, lockdown of boolean, targetStopped of boolean) when
   not(deviceStepDispatchable(
     deviceOnline, leasedByOther, true, batteryPct, tempC, actionsToday, warmupDay, lockdown, targetStopped
-  ))
+  )).
 
-pure val batteryPctValues = Set(20, 34, 35, 55, 80, 81, 92)
-pure val tempCValues = Set(-1, 0, 32, 41, 42, 45)
-pure val actionsTodayValues = Set(-1, 0, 4, 5, 12, 80)
-pure val warmupDayValues = Set(0, 1, 3, 4, 7, 8, 14, 15, 30, 31)
-pure val dayAValues = warmupDayValues
-pure val dayBValues = warmupDayValues
+Value batteryPctValues equals Set(20, 34, 35, 55, 80, 81, 92).
+Value tempCValues equals Set(-1, 0, 32, 41, 42, 45).
+Value actionsTodayValues equals Set(-1, 0, 4, 5, 12, 80).
+Value warmupDayValues equals Set(0, 1, 3, 4, 7, 8, 14, 15, 30, 31).
+Value dayAValues equals warmupDayValues.
+Value dayBValues equals warmupDayValues.
 ```
 
 ### A session needs a safe device lease and no challenge
@@ -3145,35 +3145,35 @@ pure val dayBValues = warmupDayValues
 A session needs a safe device lease: everything a phone step needs, no VoIP SIM, and 1 to 300 seconds long. A
 challenge holds its account and blocks every session until a person resolves it.
 
-```quint
-pure val deviceLeaseMaxSeconds: int = 300
+```rules
+Value deviceLeaseMaxSeconds of integer equals 300.
 
-pure def deviceLeaseDurationAndCarrierSafe(leaseSeconds: int, isVoipSim: bool): bool =
-  leaseSeconds > 0 and leaseSeconds <= deviceLeaseMaxSeconds and not(isVoipSim)
+Check deviceLeaseDurationAndCarrierSafe(leaseSeconds of integer, isVoipSim of boolean) when
+  leaseSeconds is greater than 0 and leaseSeconds is at most deviceLeaseMaxSeconds and not(isVoipSim).
 
-pure def lawVoipOrInvalidLeaseBlocked(deviceOnline: bool, leasedByOther: bool, needsTakeover: bool,
-    batteryPct: int, tempC: int, actionsToday: int, warmupDay: int, lockdown: bool, targetStopped: bool,
-    leaseSeconds: int, isVoipSim: bool): bool =
-  (isVoipSim or leaseSeconds <= 0 or leaseSeconds > deviceLeaseMaxSeconds) implies
+Check lawVoipOrInvalidLeaseBlocked(deviceOnline of boolean, leasedByOther of boolean, needsTakeover of boolean,
+    batteryPct of integer, tempC of integer, actionsToday of integer, warmupDay of integer, lockdown of boolean, targetStopped of boolean,
+    leaseSeconds of integer, isVoipSim of boolean) when
+  (isVoipSim or leaseSeconds is at most 0 or leaseSeconds is greater than deviceLeaseMaxSeconds) implies
     not(sessionReady(
       deviceOnline, leasedByOther, needsTakeover, batteryPct, tempC,
       actionsToday, warmupDay, lockdown, targetStopped, leaseSeconds, isVoipSim
-    ))
+    )).
 
-pure val leaseSecondsValues = Set(-1, 0, 60, 300, 301)
+Value leaseSecondsValues equals Set(-1, 0, 60, 300, 301).
 
-pure def sessionReady(online: bool, busy: bool, challenged: bool, battery: int, temperature: int,
-    today: int, day: int, lockdown: bool, stopped: bool, duration: int, voip: bool): bool =
+Check sessionReady(online of boolean, busy of boolean, challenged of boolean, battery of integer, temperature of integer,
+    today of integer, day of integer, lockdown of boolean, stopped of boolean, duration of integer, voip of boolean) when
   deviceStepDispatchable(online, busy, challenged, battery, temperature, today, day, lockdown, stopped)
-    and deviceLeaseDurationAndCarrierSafe(duration, voip)
+    and deviceLeaseDurationAndCarrierSafe(duration, voip).
 
-pure def lawChallengeStopsSession(online: bool, busy: bool, battery: int, temperature: int, today: int, day: int, duration: int): bool =
-  not(sessionReady(online, busy, true, battery, temperature, today, day, false, false, duration, false))
+Check lawChallengeStopsSession(online of boolean, busy of boolean, battery of integer, temperature of integer, today of integer, day of integer, duration of integer) when
+  not(sessionReady(online, busy, true, battery, temperature, today, day, false, false, duration, false)).
 
-pure def holdAccount(challenge: bool, alreadyHeld: bool): bool = challenge or alreadyHeld
+Check holdAccount(challenge of boolean, alreadyHeld of boolean) when challenge or alreadyHeld.
 
-pure def lawNoHoldWithoutChallenge(challenge: bool): bool =
-  not(challenge) implies not(holdAccount(challenge, false))
+Check lawNoHoldWithoutChallenge(challenge of boolean) when
+  not(challenge) implies not(holdAccount(challenge, false)).
 ```
 
 ### Bind an enrolled device to one product and one active session
@@ -3183,30 +3183,30 @@ product; only a simulated account may go without one. A device is free only with
 unresolved hold on any of its accounts. Its warm-up day is the reported day, capped by the attested day plus
 the days since enrollment, so a new account cannot advance it.
 
-```quint
-pure def handsetBound(simulated: bool, physical: bool, enrolled: bool, sameDevice: bool, sameProduct: bool): bool =
+```rules
+Check handsetBound(simulated of boolean, physical of boolean, enrolled of boolean, sameDevice of boolean, sameProduct of boolean) when
   if (enrolled) physical and sameDevice and sameProduct
-  else simulated and sameDevice
+  else simulated and sameDevice.
 
-pure def handsetFree(leased: bool, pending: bool, challenged: bool): bool =
-  not(leased) and not(pending) and not(challenged)
+Check handsetFree(leased of boolean, pending of boolean, challenged of boolean) when
+  not(leased) and not(pending) and not(challenged).
 
-pure def handsetDay(initialDay: int, firstDay: int, utcDay: int, reportedDay: int): int =
-  if (utcDay < firstDay) 0
-  else if (initialDay + utcDay - firstDay < reportedDay) initialDay + utcDay - firstDay
-  else reportedDay
+Compute handsetDay(initialDay of integer, firstDay of integer, utcDay of integer, reportedDay of integer) returning integer using
+  if (utcDay is less than firstDay) 0
+  else if (initialDay plus utcDay minus firstDay is less than reportedDay) initialDay plus utcDay minus firstDay
+  else reportedDay.
 
-pure def lawLivePhoneNeedsBinding(physical: bool, sameDevice: bool, sameProduct: bool): bool =
-  not(handsetBound(false, physical, false, sameDevice, sameProduct))
+Check lawLivePhoneNeedsBinding(physical of boolean, sameDevice of boolean, sameProduct of boolean) when
+  not(handsetBound(false, physical, false, sameDevice, sameProduct)).
 
-pure def lawCannotShareHandsetAcrossProducts(simulated: bool, physical: bool, sameDevice: bool): bool =
-  not(handsetBound(simulated, physical, true, sameDevice, false))
+Check lawCannotShareHandsetAcrossProducts(simulated of boolean, physical of boolean, sameDevice of boolean) when
+  not(handsetBound(simulated, physical, true, sameDevice, false)).
 
-pure def lawHoldBlocksSiblingLease(pending: bool, challenged: bool): bool =
-  not(handsetFree(true, pending, challenged))
+Check lawHoldBlocksSiblingLease(pending of boolean, challenged of boolean) when
+  not(handsetFree(true, pending, challenged)).
 
-pure def lawNewAccountCannotAdvanceRamp(initialDay: int, firstDay: int, utcDay: int, reportedDay: int): bool =
-  (utcDay >= firstDay) implies handsetDay(initialDay, firstDay, utcDay, reportedDay) <= initialDay + utcDay - firstDay
+Check lawNewAccountCannotAdvanceRamp(initialDay of integer, firstDay of integer, utcDay of integer, reportedDay of integer) when
+  (utcDay is at least firstDay) implies handsetDay(initialDay, firstDay, utcDay, reportedDay) is at most initialDay plus utcDay minus firstDay.
 ```
 
 ### Keep the shared handset quota when the clock moves back
@@ -3214,12 +3214,12 @@ pure def lawNewAccountCannotAdvanceRamp(initialDay: int, firstDay: int, utcDay: 
 A new lease, preflight or step must be at or after the latest recorded device operation on every account using
 the device, even when a lease has expired or was revoked. Only a later UTC day starts a new quota.
 
-```quint
-pure def handsetClock(storedDay: int, today: int, lastAt: int, nowAt: int): bool =
-  today >= storedDay and nowAt >= lastAt
+```rules
+Check handsetClock(storedDay of integer, today of integer, lastAt of integer, nowAt of integer) when
+  today is at least storedDay and nowAt is at least lastAt.
 
-pure def lawRollbackCannotRestoreQuota(storedDay: int, today: int, lastAt: int, nowAt: int): bool =
-  (today < storedDay or nowAt < lastAt) implies not(handsetClock(storedDay, today, lastAt, nowAt))
+Check lawRollbackCannotRestoreQuota(storedDay of integer, today of integer, lastAt of integer, nowAt of integer) when
+  (today is less than storedDay or nowAt is less than lastAt) implies not(handsetClock(storedDay, today, lastAt, nowAt)).
 ```
 
 ### Check the placement device before offering a handoff
@@ -3227,17 +3227,17 @@ pure def lawRollbackCannotRestoreQuota(storedDay: int, today: int, lastAt: int, 
 A due device placement is held when the device is unavailable or its shared daily warm-up quota is spent.
 Without a lease it asks for one; with one it asks the holder for a fresh reading.
 
-```quint
-pure def placementDevice(leased: bool, available: bool, used: int, level: int): str =
+```rules
+Compute placementDevice(leased of boolean, available of boolean, used of integer, level of integer) returning string using
   if (not(available and underCap(used, warmupDailyCap(level)))) "device-held"
   else if (not(leased)) "device-lease"
-  else "device-reading"
+  else "device-reading".
 
-pure def lawNoPlacementWithoutLease(available: bool, used: int, level: int): bool =
-  placementDevice(false, available, used, level) != "device-reading"
+Check lawNoPlacementWithoutLease(available of boolean, used of integer, level of integer) when
+  placementDevice(false, available, used, level) is not "device-reading".
 
-pure def lawSharedDeviceQuotaHolds(leased: bool, available: bool, used: int, level: int): bool =
-  used >= warmupDailyCap(level) implies placementDevice(leased, available, used, level) == "device-held"
+Check lawSharedDeviceQuotaHolds(leased of boolean, available of boolean, used of integer, level of integer) when
+  used is at least warmupDailyCap(level) implies placementDevice(leased, available, used, level) is "device-held".
 ```
 
 ### A leased device is rechecked at execution
@@ -3246,15 +3246,15 @@ A device step runs only for the lease holder before expiry, with a matching bind
 seconds old and a device that may dispatch: online, healthy, within warm-up and with no takeover, lockdown or
 stop.
 
-```quint
-pure def deviceRelease(holder: str, worker: str, leaseUntil: int, now: int, matched: bool,
-  observed: int, online: bool, battery: int, temperature: int, used: int, day: int,
-  takeover: bool, paused: bool, stopped: bool): bool =
+```rules
+Check deviceRelease(holder of string, worker of string, leaseUntil of integer, now of integer, matched of boolean,
+  observed of integer, online of boolean, battery of integer, temperature of integer, used of integer, day of integer,
+  takeover of boolean, paused of boolean, stopped of boolean) when
   matched and ownsWork(holder, worker, leaseUntil, now) and freshObservation(observed, now, 30000)
-    and deviceStepDispatchable(online, false, takeover, battery, temperature, used, day, paused, stopped)
+    and deviceStepDispatchable(online, false, takeover, battery, temperature, used, day, paused, stopped).
 
-pure def lawLeaseExpiryPreventsUse(holder: str, expiry: int, now: int, observed: int): bool =
-  (expiry <= now) implies not(deviceRelease(holder, holder, expiry, now, true, observed, true, 50, 20, 0, 1, false, false, false))
+Check lawLeaseExpiryPreventsUse(holder of string, expiry of integer, now of integer, observed of integer) when
+  (expiry is at most now) implies not(deviceRelease(holder, holder, expiry, now, true, observed, true, 50, 20, 0, 1, false, false, false)).
 ```
 
 ## Story: Measure acquisition
@@ -3278,31 +3278,31 @@ period, even after erasure. Direct and follow-up messages report separately besi
 An unrelated delivery never replaces a missing or bounced parent, follow-ups never grow the delivery base, and
 a bounced follow-up never removes the original delivery.
 
-```quint
-pure def followUpResponse(reached: bool, bounced: bool): bool = reached and not(bounced)
+```rules
+Check followUpResponse(reached of boolean, bounced of boolean) when reached and not(bounced).
 
-pure def lawNoExtraRecipient(bounced: bool): bool = not(followUpResponse(false, bounced))
+Check lawNoExtraRecipient(bounced of boolean) when not(followUpResponse(false, bounced)).
 
-pure def responseBase(confirmed: bool, hasRecipient: bool, bounced: bool, followUp: bool): bool =
-  confirmed and hasRecipient and not(bounced) and not(followUp)
+Check responseBase(confirmed of boolean, hasRecipient of boolean, bounced of boolean, followUp of boolean) when
+  confirmed and hasRecipient and not(bounced) and not(followUp).
 
-pure def lawBouncesAreExcluded(confirmed: bool, hasRecipient: bool, followUp: bool): bool =
-  not(responseBase(confirmed, hasRecipient, true, followUp))
+Check lawBouncesAreExcluded(confirmed of boolean, hasRecipient of boolean, followUp of boolean) when
+  not(responseBase(confirmed, hasRecipient, true, followUp)).
 
-pure def greater(a: int, b: int): int = if (a > b) a else b
+Compute greater(a of integer, b of integer) returning integer using if (a is greater than b) a else b.
 
-pure def lesser(a: int, b: int): int = if (a < b) a else b
+Compute lesser(a of integer, b of integer) returning integer using if (a is less than b) a else b.
 
-pure def responseBps(responses: int, contacted: int): int =
-  if (contacted <= 0 or responses <= 0) 0 else if (responses >= contacted) 10000 else (responses * 10000) / contacted
+Compute responseBps(responses of integer, contacted of integer) returning integer using
+  if (contacted is at most 0 or responses is at most 0) 0 else if (responses is at least contacted) 10000 else (responses times 10000) divided by contacted.
 
-pure def lawEmptyRate(responses: int): bool = responseBps(responses, 0) == 0
+Check lawEmptyRate(responses of integer) when responseBps(responses, 0) is 0.
 
-pure def shownRate(responses: int, contacted: int, ambiguous: int): int =
-  if (contacted <= 0 or ambiguous > 0) -1 else responseBps(responses, contacted)
+Compute shownRate(responses of integer, contacted of integer, ambiguous of integer) returning integer using
+  if (contacted is at most 0 or ambiguous is greater than 0) -1 else responseBps(responses, contacted).
 
-pure def lawUnresolvedRateHidden(responses: int, contacted: int, ambiguous: int): bool =
-  ambiguous > 0 implies shownRate(responses, contacted, ambiguous) == -1
+Check lawUnresolvedRateHidden(responses of integer, contacted of integer, ambiguous of integer) when
+  ambiguous is greater than 0 implies shownRate(responses, contacted, ambiguous) is -1.
 ```
 
 ### Compare replies after seven full days
@@ -3323,48 +3323,48 @@ and unresolved evidence after erasure counts separately as archived and keeps it
 independent: after erasure actions group by the deletion event, a reused contact ID never joins two histories,
 and counts are never added across groups. Results carry no contact records or message content.
 
-```quint
-pure def replyWeek(firstDelivery: int, now: int): str =
-  if (firstDelivery <= 0 or now < firstDelivery) "invalid"
-  else if (now - firstDelivery < weekMs) "waiting"
-  else if (now - firstDelivery < 2 * weekMs) "recent"
-  else if (now - firstDelivery < 3 * weekMs) "previous"
-  else "older"
+```rules
+Compute replyWeek(firstDelivery of integer, now of integer) returning string using
+  if (firstDelivery is at most 0 or now is less than firstDelivery) "invalid"
+  else if (now minus firstDelivery is less than weekMs) "waiting"
+  else if (now minus firstDelivery is less than 2 times weekMs) "recent"
+  else if (now minus firstDelivery is less than 3 times weekMs) "previous"
+  else "older".
 
-pure def replyWeekTiming(first: int, delivery: int, recorded: int, now: int): str =
-  if (first <= 0 or delivery < first or recorded < delivery or now < recorded) "invalid"
-  else if (recorded - first > weekMs) "later"
-  else "in-time"
+Compute replyWeekTiming(first of integer, delivery of integer, recorded of integer, now of integer) returning string using
+  if (first is at most 0 or delivery is less than first or recorded is less than delivery or now is less than recorded) "invalid"
+  else if (recorded minus first is greater than weekMs) "later"
+  else "in-time".
 
-pure def replyWeekComparable(recent: int, previous: int): bool =
-  recent >= 0 and previous >= 0 and recent <= 10000 and previous <= 10000
+Check replyWeekComparable(recent of integer, previous of integer) when
+  recent is at least 0 and previous is at least 0 and recent is at most 10000 and previous is at most 10000.
 
-pure def replyWeekHolds(ambiguous: int, clocks: int, corrections: int): int =
-  if (ambiguous == 0 and clocks == 0 and corrections == 0) 0 else 1
+Compute replyWeekHolds(ambiguous of integer, clocks of integer, corrections of integer) returning integer using
+  if (ambiguous is 0 and clocks is 0 and corrections is 0) 0 else 1.
 
-pure def lawReplyWeekReview(ambiguous: int, clocks: int, corrections: int): bool =
-  (ambiguous > 0 or clocks > 0 or corrections > 0)
-    implies replyWeekHolds(ambiguous, clocks, corrections) == 1
+Check lawReplyWeekReview(ambiguous of integer, clocks of integer, corrections of integer) when
+  (ambiguous is greater than 0 or clocks is greater than 0 or corrections is greater than 0)
+    implies replyWeekHolds(ambiguous, clocks, corrections) is 1.
 
-pure def lawReplyWeekWait(firstDelivery: int, now: int): bool =
-  (firstDelivery > 0 and now >= firstDelivery and now - firstDelivery < weekMs)
-    implies replyWeek(firstDelivery, now) == "waiting"
+Check lawReplyWeekWait(firstDelivery of integer, now of integer) when
+  (firstDelivery is greater than 0 and now is at least firstDelivery and now minus firstDelivery is less than weekMs)
+    implies replyWeek(firstDelivery, now) is "waiting".
 
-pure def lawReplyWeekMature(firstDelivery: int, now: int): bool =
-  (replyWeek(firstDelivery, now) == "recent" or replyWeek(firstDelivery, now) == "previous")
-    implies (firstDelivery > 0 and now - firstDelivery >= weekMs and now - firstDelivery < 3 * weekMs)
+Check lawReplyWeekMature(firstDelivery of integer, now of integer) when
+  (replyWeek(firstDelivery, now) is "recent" or replyWeek(firstDelivery, now) is "previous")
+    implies (firstDelivery is greater than 0 and now minus firstDelivery is at least weekMs and now minus firstDelivery is less than 3 times weekMs).
 
-pure def lawReplyWeekInclusive(verified: int): bool =
-  verified > 0 implies replyWeekTiming(verified, verified, verified + weekMs, verified + weekMs) == "in-time"
+Check lawReplyWeekInclusive(verified of integer) when
+  verified is greater than 0 implies replyWeekTiming(verified, verified, verified plus weekMs, verified plus weekMs) is "in-time".
 
-pure def lawReplyWeekNoRestart(first: int, delivery: int, recorded: int, now: int): bool =
-  recorded - first > weekMs implies replyWeekTiming(first, delivery, recorded, now) != "in-time"
+Check lawReplyWeekNoRestart(first of integer, delivery of integer, recorded of integer, now of integer) when
+  recorded minus first is greater than weekMs implies replyWeekTiming(first, delivery, recorded, now) is not "in-time".
 
-pure def lawReplyWeekNoFuture(first: int, delivery: int, recorded: int, now: int): bool =
-  (now < recorded or recorded < delivery) implies replyWeekTiming(first, delivery, recorded, now) == "invalid"
+Check lawReplyWeekNoFuture(first of integer, delivery of integer, recorded of integer, now of integer) when
+  (now is less than recorded or recorded is less than delivery) implies replyWeekTiming(first, delivery, recorded, now) is "invalid".
 
-pure def lawReplyWeekWithhold(recent: int, previous: int): bool =
-  (recent < 0 or previous < 0) implies not(replyWeekComparable(recent, previous))
+Check lawReplyWeekWithhold(recent of integer, previous of integer) when
+  (recent is less than 0 or previous is less than 0) implies not(replyWeekComparable(recent, previous)).
 ```
 
 ### Credit only confirmed outreach
@@ -3373,21 +3373,21 @@ Only a confirmed message, reply, comment, post, submission or ad can earn a conv
 internal work cannot. An open, click or web signal counts only from an active, consented source, and never
 when it is automated, such as a mail proxy fetch, or repeated.
 
-```quint
-pure def attributable(kind: str, confirmed: bool): bool =
-  confirmed and (kind == "message" or kind == "reply" or kind == "comment"
-    or kind == "post" or kind == "submit" or kind == "ad")
+```rules
+Check attributable(kind of string, confirmed of boolean) when
+  confirmed and (kind is "message" or kind is "reply" or kind is "comment"
+    or kind is "post" or kind is "submit" or kind is "ad").
 
-pure def lawNoAcquisitionFromResearch(confirmed: bool): bool = not(attributable("research", confirmed))
+Check lawNoAcquisitionFromResearch(confirmed of boolean) when not(attributable("research", confirmed)).
 
-pure def countSignal(consent: bool, active: bool, automated: bool, duplicate: bool): bool =
-  consent and active and not(automated) and not(duplicate)
+Check countSignal(consent of boolean, active of boolean, automated of boolean, duplicate of boolean) when
+  consent and active and not(automated) and not(duplicate).
 
-pure def lawNoProxyOpen(consent: bool, active: bool, duplicate: bool): bool =
-  not(countSignal(consent, active, true, duplicate))
+Check lawNoProxyOpen(consent of boolean, active of boolean, duplicate of boolean) when
+  not(countSignal(consent, active, true, duplicate)).
 
-pure def lawNoUnconsentedSignal(active: bool, automated: bool, duplicate: bool): bool =
-  not(countSignal(false, active, automated, duplicate))
+Check lawNoUnconsentedSignal(active of boolean, automated of boolean, duplicate of boolean) when
+  not(countSignal(false, active, automated, duplicate)).
 ```
 
 ### Review a preregistered growth experiment
@@ -3400,51 +3400,51 @@ to review only with verified assignment.
 Compare the lift interval with the registered minimum: it meets the minimum, falls below control, falls below
 the minimum, or is inconclusive.
 
-```quint
-pure def experimentRegistration(exact: bool, active: bool, now: int, begins: int, ends: int): bool =
-  exact and active and now < begins and begins < ends
+```rules
+Check experimentRegistration(exact of boolean, active of boolean, now of integer, begins of integer, ends of integer) when
+  exact and active and now is less than begins and begins is less than ends.
 
-pure def exceedsBps(count: int, base: int, ceilingBps: int): bool =
-  base > 0 and count * 10000 > base * ceilingBps
+Check exceedsBps(count of integer, base of integer, ceilingBps of integer) when
+  base is greater than 0 and count times 10000 is greater than base times ceilingBps.
 
-pure def experimentHarm(events: int, eligible: int, ceilingBps: int): bool =
-  exceedsBps(events, eligible, ceilingBps)
+Check experimentHarm(events of integer, eligible of integer, ceilingBps of integer) when
+  exceedsBps(events, eligible, ceilingBps).
 
-pure def experimentDecision(breach: bool, closed: bool, complete: bool, control: int, treatment: int,
-  minimum: int, randomized: bool, verified: bool): str =
+Compute experimentDecision(breach of boolean, closed of boolean, complete of boolean, control of integer, treatment of integer,
+  minimum of integer, randomized of boolean, verified of boolean) returning string using
   if (breach) "stop"
-  else if (not(closed) or not(complete) or minimum <= 0 or control < minimum or treatment < minimum) "hold"
+  else if (not(closed) or not(complete) or minimum is at most 0 or control is less than minimum or treatment is less than minimum) "hold"
   else if (not(randomized)) "descriptive"
   else if (verified) "review"
-  else "hold"
+  else "hold".
 
-pure def experimentComparison(lowBps: int, highBps: int, minimumBps: int): str =
-  if (lowBps > highBps or minimumBps <= 0) "unknown"
-  else if (lowBps >= minimumBps) "meets-minimum"
-  else if (highBps < 0) "below-control"
-  else if (highBps < minimumBps) "below-minimum"
-  else "inconclusive"
+Compute experimentComparison(lowBps of integer, highBps of integer, minimumBps of integer) returning string using
+  if (lowBps is greater than highBps or minimumBps is at most 0) "unknown"
+  else if (lowBps is at least minimumBps) "meets-minimum"
+  else if (highBps is less than 0) "below-control"
+  else if (highBps is less than minimumBps) "below-minimum"
+  else "inconclusive".
 
-pure def lawExperimentStopsForHarm(closed: bool, complete: bool, control: int, treatment: int,
-  minimum: int, randomized: bool, verified: bool): bool =
-  experimentDecision(true, closed, complete, control, treatment, minimum, randomized, verified) == "stop"
+Check lawExperimentStopsForHarm(closed of boolean, complete of boolean, control of integer, treatment of integer,
+  minimum of integer, randomized of boolean, verified of boolean) when
+  experimentDecision(true, closed, complete, control, treatment, minimum, randomized, verified) is "stop".
 
-pure def lawExperimentNeedsClosedWindow(complete: bool, control: int, treatment: int,
-  minimum: int, randomized: bool, verified: bool): bool =
-  experimentDecision(false, false, complete, control, treatment, minimum, randomized, verified) == "hold"
+Check lawExperimentNeedsClosedWindow(complete of boolean, control of integer, treatment of integer,
+  minimum of integer, randomized of boolean, verified of boolean) when
+  experimentDecision(false, false, complete, control, treatment, minimum, randomized, verified) is "hold".
 
-pure def lawNoUnverifiedIncrementality(closed: bool, complete: bool, control: int, treatment: int,
-  minimum: int, randomized: bool): bool =
-  experimentDecision(false, closed, complete, control, treatment, minimum, randomized, false) != "review"
+Check lawNoUnverifiedIncrementality(closed of boolean, complete of boolean, control of integer, treatment of integer,
+  minimum of integer, randomized of boolean) when
+  experimentDecision(false, closed, complete, control, treatment, minimum, randomized, false) is not "review".
 
-pure def lawRegisterBeforeWindow(exact: bool, active: bool, now: int, begins: int, ends: int): bool =
-  now >= begins implies not(experimentRegistration(exact, active, now, begins, ends))
+Check lawRegisterBeforeWindow(exact of boolean, active of boolean, now of integer, begins of integer, ends of integer) when
+  now is at least begins implies not(experimentRegistration(exact, active, now, begins, ends)).
 
-pure def lawNoHarmWithoutEligible(events: int, ceilingBps: int): bool =
-  not(experimentHarm(events, 0, ceilingBps))
+Check lawNoHarmWithoutEligible(events of integer, ceilingBps of integer) when
+  not(experimentHarm(events, 0, ceilingBps)).
 
-pure def lawMeetsMinimumNeedsLowBound(lowBps: int, highBps: int, minimumBps: int): bool =
-  experimentComparison(lowBps, highBps, minimumBps) == "meets-minimum" implies lowBps >= minimumBps
+Check lawMeetsMinimumNeedsLowBound(lowBps of integer, highBps of integer, minimumBps of integer) when
+  experimentComparison(lowBps, highBps, minimumBps) is "meets-minimum" implies lowBps is at least minimumBps.
 ```
 
 ### Compare session exports with tagged campaign links
@@ -3469,67 +3469,67 @@ header. A missing row or blank metric is unknown, an explicit zero is reported, 
 denominator and known metrics, a total needs every placement, and sessions and engagement stay distinct from
 people, purchases, conversions and revenue.
 
-```quint
-pure def linkMedium(route: str): str =
-  if (route == "x" or route == "youtube" or route == "linkedin" or route == "instagram" or
-    route == "facebook" or route == "tiktok" or route == "threads" or route == "bluesky" or
-    route == "mastodon" or route == "pinterest" or route == "reddit") "social"
-  else if (route == "press" or route == "newswire" or route == "creators" or route == "partners" or
-    route == "podcast" or route == "referral" or route == "producthunt" or route == "directory" or
-    route == "github") "referral"
-  else if (route == "events") "event"
-  else ""
+```rules
+Compute linkMedium(route of string) returning string using
+  if (route is "x" or route is "youtube" or route is "linkedin" or route is "instagram" or
+    route is "facebook" or route is "tiktok" or route is "threads" or route is "bluesky" or
+    route is "mastodon" or route is "pinterest" or route is "reddit") "social"
+  else if (route is "press" or route is "newswire" or route is "creators" or route is "partners" or
+    route is "podcast" or route is "referral" or route is "producthunt" or route is "directory" or
+    route is "github") "referral"
+  else if (route is "events") "event"
+  else "".
 
-pure def linkPlacement(operating: bool, sameProduct: bool, selected: bool, route: str,
-    unique: bool, placements: int): bool =
-  operating and sameProduct and selected and linkMedium(route) != "" and unique
-    and placements >= 1 and placements <= maxSelection
+Check linkPlacement(operating of boolean, sameProduct of boolean, selected of boolean, route of string,
+    unique of boolean, placements of integer) when
+  operating and sameProduct and selected and linkMedium(route) is not "" and unique
+    and placements is at least 1 and placements is at most maxSelection.
 
-pure def linkRevision(report: bool, requested: int, latestRevision: int): bool =
-  requested >= 0 and (requested == latestRevision or (report and requested < latestRevision))
+Check linkRevision(report of boolean, requested of integer, latestRevision of integer) when
+  requested is at least 0 and (requested is latestRevision or (report and requested is less than latestRevision)).
 
-pure def linkPeriod(matches: bool, consent: bool, since: int, starts: int, through: int,
-    exported: int, today: int): bool =
-  matches and consent and since <= starts and starts <= through and through < exported and exported <= today
+Check linkPeriod(matches of boolean, consent of boolean, since of integer, starts of integer, through of integer,
+    exported of integer, today of integer) when
+  matches and consent and since is at most starts and starts is at most through and through is less than exported and exported is at most today.
 
-pure def linkSessions(exact: bool, duplicate: bool, sessions: int, engaged: int): bool =
-  exact and not(duplicate) and sessions >= -1 and engaged >= -1
-    and (sessions == -1 or engaged <= sessions)
+Check linkSessions(exact of boolean, duplicate of boolean, sessions of integer, engaged of integer) when
+  exact and not(duplicate) and sessions is at least -1 and engaged is at least -1
+    and (sessions is -1 or engaged is at most sessions).
 
-pure def linkEngagement(sessions: int, engaged: int): int =
-  if (sessions <= 0 or engaged < 0 or engaged > sessions) -1
-  else responseBps(engaged, sessions)
+Compute linkEngagement(sessions of integer, engaged of integer) returning integer using
+  if (sessions is at most 0 or engaged is less than 0 or engaged is greater than sessions) -1
+  else responseBps(engaged, sessions).
 
-pure def linkTotal(placements: int, observed: int, totalValue: int): int =
-  if (placements > 0 and observed == placements and totalValue >= 0) totalValue else -1
+Compute linkTotal(placements of integer, observed of integer, totalValue of integer) returning integer using
+  if (placements is greater than 0 and observed is placements and totalValue is at least 0) totalValue else -1.
 
-pure def lawCampaignLinkRequiresSelection(operating: bool, sameProduct: bool, selected: bool,
-    route: str, unique: bool, placements: int): bool =
+Check lawCampaignLinkRequiresSelection(operating of boolean, sameProduct of boolean, selected of boolean,
+    route of string, unique of boolean, placements of integer) when
   linkPlacement(operating, sameProduct, selected, route, unique, placements)
-    implies (operating and sameProduct and selected and unique and placements >= 1 and placements <= maxSelection)
+    implies (operating and sameProduct and selected and unique and placements is at least 1 and placements is at most maxSelection).
 
-pure def lawNoClassifiedOrRecipientLink(route: str): bool =
-  (route == "craigslist" or route == "email" or route == "sms" or route == "whatsapp")
-    implies (linkMedium(route) == "")
+Check lawNoClassifiedOrRecipientLink(route of string) when
+  (route is "craigslist" or route is "email" or route is "sms" or route is "whatsapp")
+    implies (linkMedium(route) is "").
 
-pure def lawOlderLinksOnlyForReports(report: bool, requested: int, latestRevision: int): bool =
+Check lawOlderLinksOnlyForReports(report of boolean, requested of integer, latestRevision of integer) when
   linkRevision(report, requested, latestRevision) implies
-    (requested >= 0 and requested <= latestRevision and (requested == latestRevision or report))
+    (requested is at least 0 and requested is at most latestRevision and (requested is latestRevision or report)).
 
-pure def lawSessionReportNeedsFullDays(matches: bool, consent: bool, since: int, starts: int,
-    through: int, exported: int, today: int): bool =
+Check lawSessionReportNeedsFullDays(matches of boolean, consent of boolean, since of integer, starts of integer,
+    through of integer, exported of integer, today of integer) when
   linkPeriod(matches, consent, since, starts, through, exported, today)
-    implies (matches and consent and since <= starts and starts <= through and through < exported and exported <= today)
+    implies (matches and consent and since is at most starts and starts is at most through and through is less than exported and exported is at most today).
 
-pure def lawSessionsAreScoped(exact: bool, duplicate: bool, sessions: int, engaged: int): bool =
+Check lawSessionsAreScoped(exact of boolean, duplicate of boolean, sessions of integer, engaged of integer) when
   linkSessions(exact, duplicate, sessions, engaged)
-    implies (exact and not(duplicate) and (sessions < 0 or engaged <= sessions))
+    implies (exact and not(duplicate) and (sessions is less than 0 or engaged is at most sessions)).
 
-pure def lawUnknownEngagement(sessions: int, engaged: int): bool =
-  (sessions <= 0 or engaged < 0 or engaged > sessions) implies (linkEngagement(sessions, engaged) == -1)
+Check lawUnknownEngagement(sessions of integer, engaged of integer) when
+  (sessions is at most 0 or engaged is less than 0 or engaged is greater than sessions) implies (linkEngagement(sessions, engaged) is -1).
 
-pure def lawMissingLinkHasNoTotal(placements: int, observed: int, totalValue: int): bool =
-  (observed != placements or placements <= 0) implies (linkTotal(placements, observed, totalValue) == -1)
+Check lawMissingLinkHasNoTotal(placements of integer, observed of integer, totalValue of integer) when
+  (observed is not placements or placements is at most 0) implies (linkTotal(placements, observed, totalValue) is -1).
 ```
 
 ### Compare inquiry and outcome sessions by entry placement
@@ -3551,41 +3551,41 @@ every row, and a rate needs both counts and the minimum, which also applies to t
 sessions; a measured zero is kept. The review binds the file bytes, plan, period, goal, minimum and control
 total, and returns no personal fields, placement labels, raw evidence, unique people, revenue, lift or credit.
 
-```quint
-pure def landingEntry(exact: bool, unassigned: bool, repeated: bool): bool =
-  not(repeated) and (exact != unassigned)
+```rules
+Check landingEntry(exact of boolean, unassigned of boolean, repeated of boolean) when
+  not(repeated) and (exact is not unassigned).
 
-pure def landingFloor(sessions: int, leads: int, outcomes: int): int =
-  if (sessions < -1 or leads < -1 or outcomes < -1) -1
-  else if (sessions >= 0) (if (leads > sessions or outcomes > sessions) -1 else sessions)
-  else greater(0, greater(leads, outcomes))
+Compute landingFloor(sessions of integer, leads of integer, outcomes of integer) returning integer using
+  if (sessions is less than -1 or leads is less than -1 or outcomes is less than -1) -1
+  else if (sessions is at least 0) (if (leads is greater than sessions or outcomes is greater than sessions) -1 else sessions)
+  else greater(0, greater(leads, outcomes)).
 
-pure def landingCoverage(slots: int, known: int, floorCount: int, ceilingCount: int, declared: int): str =
-  if (slots < 2 or slots > 26 or known < 0 or known > slots or floorCount < 0 or
-      declared < floorCount or declared > ceilingCount or (known == slots and floorCount != ceilingCount)) "invalid"
-  else if (known < slots) "partial" else "complete"
+Compute landingCoverage(slots of integer, known of integer, floorCount of integer, ceilingCount of integer, declared of integer) returning string using
+  if (slots is less than 2 or slots is greater than 26 or known is less than 0 or known is greater than slots or floorCount is less than 0 or
+      declared is less than floorCount or declared is greater than ceilingCount or (known is slots and floorCount is not ceilingCount)) "invalid"
+  else if (known is less than slots) "partial" else "complete".
 
-pure def landingRate(coverage: str, minimum: int, sessions: int, marked: int): int =
-  if (coverage != "complete" or minimum < 1 or sessions < minimum) -1
-  else linkEngagement(sessions, marked)
+Compute landingRate(coverage of string, minimum of integer, sessions of integer, marked of integer) returning integer using
+  if (coverage is not "complete" or minimum is less than 1 or sessions is less than minimum) -1
+  else linkEngagement(sessions, marked).
 
-pure def lawSingleLandingEntry(exact: bool, unassigned: bool, repeated: bool): bool =
-  (repeated or (not(exact) and not(unassigned))) implies not(landingEntry(exact, unassigned, repeated))
+Check lawSingleLandingEntry(exact of boolean, unassigned of boolean, repeated of boolean) when
+  (repeated or (not(exact) and not(unassigned))) implies not(landingEntry(exact, unassigned, repeated)).
 
-pure def lawLandingCountsOverlap(sessions: int): bool =
-  sessions >= 0 implies (landingFloor(sessions, sessions, sessions) == sessions)
+Check lawLandingCountsOverlap(sessions of integer) when
+  sessions is at least 0 implies (landingFloor(sessions, sessions, sessions) is sessions).
 
-pure def lawLandingCountBound(sessions: int, leads: int, outcomes: int): bool =
-  landingFloor(sessions, leads, outcomes) >= 0 implies
-    (landingFloor(sessions, leads, outcomes) >= leads and landingFloor(sessions, leads, outcomes) >= outcomes)
+Check lawLandingCountBound(sessions of integer, leads of integer, outcomes of integer) when
+  landingFloor(sessions, leads, outcomes) is at least 0 implies
+    (landingFloor(sessions, leads, outcomes) is at least leads and landingFloor(sessions, leads, outcomes) is at least outcomes).
 
-pure def lawCompleteLandingTotal(slots: int, known: int, floorCount: int, ceilingCount: int, declared: int): bool =
-  (landingCoverage(slots, known, floorCount, ceilingCount, declared) == "complete") implies
-    (slots == known and declared == floorCount and declared == ceilingCount)
+Check lawCompleteLandingTotal(slots of integer, known of integer, floorCount of integer, ceilingCount of integer, declared of integer) when
+  (landingCoverage(slots, known, floorCount, ceilingCount, declared) is "complete") implies
+    (slots is known and declared is floorCount and declared is ceilingCount).
 
-pure def lawLandingRateRequiresEvidence(coverage: str, minimum: int, sessions: int, marked: int): bool =
-  (coverage != "complete" or minimum < 1 or sessions < minimum or marked < 0 or marked > sessions)
-    implies (landingRate(coverage, minimum, sessions, marked) == -1)
+Check lawLandingRateRequiresEvidence(coverage of string, minimum of integer, sessions of integer, marked of integer) when
+  (coverage is not "complete" or minimum is less than 1 or sessions is less than minimum or marked is less than 0 or marked is greater than sessions)
+    implies (landingRate(coverage, minimum, sessions, marked) is -1).
 ```
 
 ### Review owner-declared video placements against independent outcomes
@@ -3610,36 +3610,36 @@ deducted, manual refunds flagged, and revenue is unknown without a recorded sale
 credited only on its earliest reviewed sale with a remaining balance in the product, decided before date or
 selection filters, and never for anonymous sales or simultaneous first purchases on different actions.
 
-```quint
-pure def placementSelection(n: int, positions: int, posts: int, publications: int): bool =
-  n >= 1 and n <= maxSelection and positions == n and posts == n and publications == n
+```rules
+Check placementSelection(n of integer, positions of integer, posts of integer, publications of integer) when
+  n is at least 1 and n is at most maxSelection and positions is n and posts is n and publications is n.
 
-pure def placementCopy(exact: bool, approved: bool, changed: bool, conflict: bool, verifiedDay: int, starts: int): bool =
-  exact and approved and not(changed or conflict) and verifiedDay < starts
+Check placementCopy(exact of boolean, approved of boolean, changed of boolean, conflict of boolean, verifiedDay of integer, starts of integer) when
+  exact and approved and not(changed or conflict) and verifiedDay is less than starts.
 
-pure def placementOwner(exact: bool, separate: bool, exclusive: bool, unchanged: bool): bool =
-  exact and separate and exclusive and unchanged
+Check placementOwner(exact of boolean, separate of boolean, exclusive of boolean, unchanged of boolean) when
+  exact and separate and exclusive and unchanged.
 
-pure def placementFirstPayer(identified: bool, remaining: int, earliest: bool, ambiguous: bool): bool =
-  identified and remaining > 0 and earliest and not(ambiguous)
+Check placementFirstPayer(identified of boolean, remaining of integer, earliest of boolean, ambiguous of boolean) when
+  identified and remaining is greater than 0 and earliest and not(ambiguous).
 
-pure def lawDistinctPlacementEvidence(n: int, positions: int, posts: int, publications: int): bool =
+Check lawDistinctPlacementEvidence(n of integer, positions of integer, posts of integer, publications of integer) when
   placementSelection(n, positions, posts, publications) implies
-    (n >= 1 and n <= maxSelection and n == positions and n == posts and n == publications)
+    (n is at least 1 and n is at most maxSelection and n is positions and n is posts and n is publications).
 
-pure def lawPlacementNeedsFullDays(exact: bool, approved: bool, changed: bool, conflict: bool, verifiedDay: int, starts: int): bool =
+Check lawPlacementNeedsFullDays(exact of boolean, approved of boolean, changed of boolean, conflict of boolean, verifiedDay of integer, starts of integer) when
   placementCopy(exact, approved, changed, conflict, verifiedDay, starts) implies
-    (exact and approved and not(changed or conflict) and verifiedDay < starts)
+    (exact and approved and not(changed or conflict) and verifiedDay is less than starts).
 
-pure def lawNoSharedPlacement(exact: bool, separate: bool, unchanged: bool): bool =
-  not(placementOwner(exact, separate, false, unchanged))
+Check lawNoSharedPlacement(exact of boolean, separate of boolean, unchanged of boolean) when
+  not(placementOwner(exact, separate, false, unchanged)).
 
-pure def lawIndependentPlacementEvidence(exact: bool, exclusive: bool, unchanged: bool): bool =
-  not(placementOwner(exact, false, exclusive, unchanged))
+Check lawIndependentPlacementEvidence(exact of boolean, exclusive of boolean, unchanged of boolean) when
+  not(placementOwner(exact, false, exclusive, unchanged)).
 
-pure def lawNoAnonymousOrRefundedPayer(identified: bool, remaining: int, earliest: bool, ambiguous: bool): bool =
-  (not(identified) or remaining <= 0 or ambiguous or not(earliest)) implies
-    not(placementFirstPayer(identified, remaining, earliest, ambiguous))
+Check lawNoAnonymousOrRefundedPayer(identified of boolean, remaining of integer, earliest of boolean, ambiguous of boolean) when
+  (not(identified) or remaining is at most 0 or ambiguous or not(earliest)) implies
+    not(placementFirstPayer(identified, remaining, earliest, ambiguous)).
 ```
 
 ### Review an ordered first-party funnel before testing a change
@@ -3664,57 +3664,57 @@ positive eligible loss may suggest one future zero-budget experiment preview on 
 unit, entry step, outcome and window, with at least one full enrollment day and entry closing in time to
 observe everyone; a freeze prevents it.
 
-```quint
-pure def funnelWindow(entriesEnd: int, days: int, completeEnd: int, today: int): str =
-  if (days < 1 or days > 90 or completeEnd > today) "invalid"
-  else if (today < entriesEnd + days) "immature"
-  else if (completeEnd < entriesEnd + days) "incomplete"
-  else "covered"
+```rules
+Compute funnelWindow(entriesEnd of integer, days of integer, completeEnd of integer, today of integer) returning string using
+  if (days is less than 1 or days is greater than 90 or completeEnd is greater than today) "invalid"
+  else if (today is less than entriesEnd plus days) "immature"
+  else if (completeEnd is less than entriesEnd plus days) "incomplete"
+  else "covered".
 
-pure def funnelAdvance(expected: int, observedIndex: int, openedAt: int, previous: int, at: int, horizon: int): bool =
-  expected > 0 and observedIndex == expected and at > previous and previous >= openedAt
-    and at <= openedAt + horizon
+Check funnelAdvance(expected of integer, observedIndex of integer, openedAt of integer, previous of integer, at of integer, horizon of integer) when
+  expected is greater than 0 and observedIndex is expected and at is greater than previous and previous is at least openedAt
+    and at is at most openedAt plus horizon.
 
-pure def funnelPair(horizon: str, reached: int, continued: int, minimum: int): str =
-  if (continued < 0 or reached < continued or minimum <= 0) "invalid"
-  else if (horizon == "immature") "immature"
-  else if (horizon != "covered") "incomplete"
-  else if (reached == 0) "empty"
-  else if (reached < minimum) "small-sample"
-  else "measured"
+Compute funnelPair(horizon of string, reached of integer, continued of integer, minimum of integer) returning string using
+  if (continued is less than 0 or reached is less than continued or minimum is at most 0) "invalid"
+  else if (horizon is "immature") "immature"
+  else if (horizon is not "covered") "incomplete"
+  else if (reached is 0) "empty"
+  else if (reached is less than minimum) "small-sample"
+  else "measured".
 
-pure def funnelLoss(pairState: str, reached: int, continued: int, alternate: int): int =
-  if (pairState != "measured" or alternate < 0 or continued < 0 or alternate + continued > reached) -1
-  else reached - continued - alternate
+Compute funnelLoss(pairState of string, reached of integer, continued of integer, alternate of integer) returning integer using
+  if (pairState is not "measured" or alternate is less than 0 or continued is less than 0 or alternate plus continued is greater than reached) -1
+  else reached minus continued minus alternate.
 
-pure def funnelRank(lost: int, previousLoss: int): bool = lost > 0 and lost > previousLoss
+Check funnelRank(lost of integer, previousLoss of integer) when lost is greater than 0 and lost is greater than previousLoss.
 
-pure def funnelPilot(active: bool, selected: bool, planned: bool, today: int, starts: int, ends: int, days: int): bool =
-  active and selected and planned and starts > today and days >= 1 and starts + days <= ends
+Check funnelPilot(active of boolean, selected of boolean, planned of boolean, today of integer, starts of integer, ends of integer, days of integer) when
+  active and selected and planned and starts is greater than today and days is at least 1 and starts plus days is at most ends.
 
-pure def lawNoPartialFunnel(entriesEnd: int, days: int, completeEnd: int, today: int): bool =
-  funnelWindow(entriesEnd, days, completeEnd, today) == "covered"
-    implies (days >= 1 and days <= 90 and entriesEnd + days <= completeEnd and completeEnd <= today)
+Check lawNoPartialFunnel(entriesEnd of integer, days of integer, completeEnd of integer, today of integer) when
+  funnelWindow(entriesEnd, days, completeEnd, today) is "covered"
+    implies (days is at least 1 and days is at most 90 and entriesEnd plus days is at most completeEnd and completeEnd is at most today).
 
-pure def lawOrderedFunnel(expected: int, observedIndex: int, openedAt: int, previous: int, at: int, horizon: int): bool =
+Check lawOrderedFunnel(expected of integer, observedIndex of integer, openedAt of integer, previous of integer, at of integer, horizon of integer) when
   funnelAdvance(expected, observedIndex, openedAt, previous, at, horizon)
-    implies (observedIndex == expected and previous < at and openedAt < at and at <= openedAt + horizon)
+    implies (observedIndex is expected and previous is less than at and openedAt is less than at and at is at most openedAt plus horizon).
 
-pure def lawFunnelNeedsDenominator(horizon: str, reached: int, continued: int, minimum: int): bool =
-  funnelPair(horizon, reached, continued, minimum) == "measured"
-    implies (horizon == "covered" and reached >= minimum and minimum > 0 and continued >= 0 and continued <= reached)
+Check lawFunnelNeedsDenominator(horizon of string, reached of integer, continued of integer, minimum of integer) when
+  funnelPair(horizon, reached, continued, minimum) is "measured"
+    implies (horizon is "covered" and reached is at least minimum and minimum is greater than 0 and continued is at least 0 and continued is at most reached).
 
-pure def lawConvertedElsewhereIsNotLost(pairState: str, reached: int, continued: int, alternate: int): bool =
-  funnelLoss(pairState, reached, continued, alternate) >= 0
-    implies (pairState == "measured" and alternate >= 0 and
-      funnelLoss(pairState, reached, continued, alternate) + continued + alternate == reached)
+Check lawConvertedElsewhereIsNotLost(pairState of string, reached of integer, continued of integer, alternate of integer) when
+  funnelLoss(pairState, reached, continued, alternate) is at least 0
+    implies (pairState is "measured" and alternate is at least 0 and
+      funnelLoss(pairState, reached, continued, alternate) plus continued plus alternate is reached).
 
-pure def lawFunnelRanksOnlyLosses(lost: int, previousLoss: int): bool =
-  funnelRank(lost, previousLoss) implies (lost > 0 and lost > previousLoss)
+Check lawFunnelRanksOnlyLosses(lost of integer, previousLoss of integer) when
+  funnelRank(lost, previousLoss) implies (lost is greater than 0 and lost is greater than previousLoss).
 
-pure def lawNoFunnelBackfill(active: bool, selected: bool, planned: bool, today: int, starts: int, ends: int, days: int): bool =
+Check lawNoFunnelBackfill(active of boolean, selected of boolean, planned of boolean, today of integer, starts of integer, ends of integer, days of integer) when
   funnelPilot(active, selected, planned, today, starts, ends, days)
-    implies (active and selected and planned and today < starts and starts + days <= ends and days >= 1)
+    implies (active and selected and planned and today is less than starts and starts plus days is at most ends and days is at least 1).
 ```
 
 ### Review distinct editorial coverage and republication
@@ -3733,54 +3733,54 @@ classification, and a correction or terminal retraction needs an exact named rev
 trail stays, erased placements are excluded, one-way replay guards remain, and these observations stay apart
 from conversions and payments.
 
-```quint
-pure def mediaSource(exact: bool, confirmed: bool, receipt: bool, erased: bool,
-    verified: int, reported: int, nowAt: int): bool =
-  exact and confirmed and receipt and not(erased) and verified > 0 and
-    verified <= reported and reported <= nowAt
+```rules
+Check mediaSource(exact of boolean, confirmed of boolean, receipt of boolean, erased of boolean,
+    verified of integer, reported of integer, nowAt of integer) when
+  exact and confirmed and receipt and not(erased) and verified is greater than 0 and
+    verified is at most reported and reported is at most nowAt.
 
-pure def mediaKind(relationship: str, reporting: str, ownHost: bool): str =
-  if (relationship == "issuer") "owned"
+Compute mediaKind(relationship of string, reporting of string, ownHost of boolean) returning string using
+  if (relationship is "issuer") "owned"
   else if (ownHost) "hold"
-  else if (relationship == "sponsored") "paid"
-  else if (relationship != "independent") "hold"
-  else if (reporting == "original") "independent"
-  else if (reporting == "reprint") "syndicated"
-  else "hold"
+  else if (relationship is "sponsored") "paid"
+  else if (relationship is not "independent") "hold"
+  else if (reporting is "original") "independent"
+  else if (reporting is "reprint") "syndicated"
+  else "hold".
 
-pure def mediaUnique(proofFree: bool, sameArticle: bool, newOutlet: bool, knownBody: bool, kind: str): bool =
-  proofFree and sameArticle and newOutlet and (not(knownBody) or kind == "syndicated")
+Check mediaUnique(proofFree of boolean, sameArticle of boolean, newOutlet of boolean, knownBody of boolean, kind of string) when
+  proofFree and sameArticle and newOutlet and (not(knownBody) or kind is "syndicated").
 
-pure def mediaObservation(releaseAt: int, published: int, reported: int, seen: int, nowAt: int): bool =
-  releaseAt > 0 and releaseAt <= published and published <= reported and
-    reported <= seen and freshObservation(seen, nowAt, 30 * dayMs)
+Check mediaObservation(releaseAt of integer, published of integer, reported of integer, seen of integer, nowAt of integer) when
+  releaseAt is greater than 0 and releaseAt is at most published and published is at most reported and
+    reported is at most seen and freshObservation(seen, nowAt, 30 times dayMs).
 
-pure def mediaRevision(changeKind: str, priorKind: str, exact: bool, priorAt: int, seen: int): bool =
-  exact and seen > priorAt and
-    (if (changeKind == "verify") priorKind == ""
-      else (changeKind == "correct" or changeKind == "retract") and priorKind != "" and priorKind != "retracted")
+Check mediaRevision(changeKind of string, priorKind of string, exact of boolean, priorAt of integer, seen of integer) when
+  exact and seen is greater than priorAt and
+    (if (changeKind is "verify") priorKind is ""
+      else (changeKind is "correct" or changeKind is "retract") and priorKind is not "" and priorKind is not "retracted").
 
-pure def mediaDecision(valid: bool, owner: bool, supplied: bool, exact: bool): str =
-  inquiryDecision(valid, supplied, exact, owner)
+Compute mediaDecision(valid of boolean, owner of boolean, supplied of boolean, exact of boolean) returning string using
+  inquiryDecision(valid, supplied, exact, owner).
 
-pure def lawErasedMediaGetsNoCredit(verified: int, reported: int, nowAt: int): bool =
-  not(mediaSource(true, true, true, true, verified, reported, nowAt))
+Check lawErasedMediaGetsNoCredit(verified of integer, reported of integer, nowAt of integer) when
+  not(mediaSource(true, true, true, true, verified, reported, nowAt)).
 
-pure def lawNoEarnedIssuer(reporting: str, ownHost: bool): bool =
-  mediaKind("issuer", reporting, ownHost) == "owned" and
-    mediaKind("sponsored", reporting, ownHost) != "independent"
+Check lawNoEarnedIssuer(reporting of string, ownHost of boolean) when
+  mediaKind("issuer", reporting, ownHost) is "owned" and
+    mediaKind("sponsored", reporting, ownHost) is not "independent".
 
-pure def lawNoDuplicateOriginal(proofFree: bool, newOutlet: bool): bool =
-  not(mediaUnique(proofFree, true, newOutlet, true, "independent"))
+Check lawNoDuplicateOriginal(proofFree of boolean, newOutlet of boolean) when
+  not(mediaUnique(proofFree, true, newOutlet, true, "independent")).
 
-pure def lawNoMediaBeforeRelease(releaseAt: int, published: int, reported: int, seen: int, nowAt: int): bool =
-  (published < releaseAt or seen < reported) implies not(mediaObservation(releaseAt, published, reported, seen, nowAt))
+Check lawNoMediaBeforeRelease(releaseAt of integer, published of integer, reported of integer, seen of integer, nowAt of integer) when
+  (published is less than releaseAt or seen is less than reported) implies not(mediaObservation(releaseAt, published, reported, seen, nowAt)).
 
-pure def lawMediaRetractionFinal(changeKind: str, priorAt: int, seen: int): bool =
-  not(mediaRevision(changeKind, "retracted", true, priorAt, seen))
+Check lawMediaRetractionFinal(changeKind of string, priorAt of integer, seen of integer) when
+  not(mediaRevision(changeKind, "retracted", true, priorAt, seen)).
 
-pure def lawMediaRequiresOwner(exact: bool): bool =
-  mediaDecision(true, false, true, exact) == "refuse" and mediaDecision(true, true, true, false) == "refuse"
+Check lawMediaRequiresOwner(exact of boolean) when
+  mediaDecision(true, false, true, exact) is "refuse" and mediaDecision(true, true, true, false) is "refuse".
 ```
 
 ### Review first-party outcomes against confirmed delivery
@@ -3792,60 +3792,60 @@ sale, no earlier and within its total. Credit the contact, else a separate ident
 activation, sale, hire, funding, or a consented retention or referral), else unresolved if any is known, else
 the publication.
 
-```quint
-pure def subjectReturn(eventName: str): bool = eventName == "retained" or eventName == "referral"
+```rules
+Check subjectReturn(eventName of string) when eventName is "retained" or eventName is "referral".
 
-pure def outcomeSubject(eventName: str, direct: bool, consent: bool): bool =
-  not(direct) and (eventName == "signup" or eventName == "activation" or
-    eventName == "sale" or eventName == "hire" or eventName == "funded" or
-    (subjectReturn(eventName) and consent))
+Check outcomeSubject(eventName of string, direct of boolean, consent of boolean) when
+  not(direct) and (eventName is "signup" or eventName is "activation" or
+    eventName is "sale" or eventName is "hire" or eventName is "funded" or
+    (subjectReturn(eventName) and consent)).
 
-pure def lawReturnSubjectConsent(eventName: str, direct: bool): bool =
-  subjectReturn(eventName) implies not(outcomeSubject(eventName, direct, false))
+Check lawReturnSubjectConsent(eventName of string, direct of boolean) when
+  subjectReturn(eventName) implies not(outcomeSubject(eventName, direct, false)).
 
-pure def lawNoDuplicateDirectSubject(eventName: str, consent: bool): bool =
-  not(outcomeSubject(eventName, true, consent))
+Check lawNoDuplicateDirectSubject(eventName of string, consent of boolean) when
+  not(outcomeSubject(eventName, true, consent)).
 
-pure def acquisitionBasis(direct: bool, identified: bool, anyKnown: bool): str =
-  if (direct) "contact" else if (identified) "subject" else if (anyKnown) "unresolved" else "publication"
+Compute acquisitionBasis(direct of boolean, identified of boolean, anyKnown of boolean) returning string using
+  if (direct) "contact" else if (identified) "subject" else if (anyKnown) "unresolved" else "publication".
 
-pure def lawNoExtraAnonymousCredit(direct: bool): bool =
-  acquisitionBasis(direct, false, true) != "publication"
+Check lawNoExtraAnonymousCredit(direct of boolean) when
+  acquisitionBasis(direct, false, true) is not "publication".
 
-pure def lawContactsStayDistinct(identified: bool, anyKnown: bool): bool =
-  acquisitionBasis(true, identified, anyKnown) == "contact"
+Check lawContactsStayDistinct(identified of boolean, anyKnown of boolean) when
+  acquisitionBasis(true, identified, anyKnown) is "contact".
 
-pure def outcomeSource(motion: str, origin: str, outcomeName: str): bool =
-  if (origin == "product") outcomeName == "visit" or outcomeName == "signup" or outcomeName == "activation"
-    or outcomeName == "retained" or outcomeName == "referral" or outcomeName == "citation"
-  else if (origin == "crm") outcomeName == "meeting"
-  else if (origin == "billing") outcomeName == "sale" or outcomeName == "refund"
-  else if (origin == "hiring") (motion == "job" or motion == "recruit")
-    and (outcomeName == "application" or outcomeName == "interview" or outcomeName == "offer" or outcomeName == "hire")
-  else origin == "finance" and motion == "fundraise" and (outcomeName == "commitment" or outcomeName == "funded")
+Check outcomeSource(motion of string, origin of string, outcomeName of string) when
+  if (origin is "product") outcomeName is "visit" or outcomeName is "signup" or outcomeName is "activation"
+    or outcomeName is "retained" or outcomeName is "referral" or outcomeName is "citation"
+  else if (origin is "crm") outcomeName is "meeting"
+  else if (origin is "billing") outcomeName is "sale" or outcomeName is "refund"
+  else if (origin is "hiring") (motion is "job" or motion is "recruit")
+    and (outcomeName is "application" or outcomeName is "interview" or outcomeName is "offer" or outcomeName is "hire")
+  else origin is "finance" and motion is "fundraise" and (outcomeName is "commitment" or outcomeName is "funded").
 
-pure def outcomeEligible(exact: bool, confirmed: bool, erased: bool, verified: int, occurred: int, now: int): bool =
-  exact and confirmed and not(erased) and verified > 0 and verified < occurred and occurred <= now
+Check outcomeEligible(exact of boolean, confirmed of boolean, erased of boolean, verified of integer, occurred of integer, now of integer) when
+  exact and confirmed and not(erased) and verified is greater than 0 and verified is less than occurred and occurred is at most now.
 
-pure def outcomeValue(outcomeName: str, cents: int, usd: bool, linked: bool): bool =
-  (linked == (outcomeName == "refund")) and
-    (if (outcomeName == "sale" or outcomeName == "refund" or outcomeName == "commitment" or outcomeName == "funded")
-      usd and cents > 0 else not(usd) and cents == 0)
+Check outcomeValue(outcomeName of string, cents of integer, usd of boolean, linked of boolean) when
+  (linked is (outcomeName is "refund")) and
+    (if (outcomeName is "sale" or outcomeName is "refund" or outcomeName is "commitment" or outcomeName is "funded")
+      usd and cents is greater than 0 else not(usd) and cents is 0).
 
-pure def outcomeRefund(sameSale: bool, sold: int, refunded: int, amount: int, saleAt: int, occurred: int): bool =
-  sameSale and saleAt <= occurred and amount > 0 and refunded >= 0 and refunded + amount <= sold
+Check outcomeRefund(sameSale of boolean, sold of integer, refunded of integer, amount of integer, saleAt of integer, occurred of integer) when
+  sameSale and saleAt is at most occurred and amount is greater than 0 and refunded is at least 0 and refunded plus amount is at most sold.
 
-pure def lawNoBackdatedConversion(verified: int, occurred: int, now: int): bool =
-  occurred <= verified implies not(outcomeEligible(true, true, false, verified, occurred, now))
+Check lawNoBackdatedConversion(verified of integer, occurred of integer, now of integer) when
+  occurred is at most verified implies not(outcomeEligible(true, true, false, verified, occurred, now)).
 
-pure def lawOnlyBillingSells(motion: str, origin: str): bool =
-  origin != "billing" implies not(outcomeSource(motion, origin, "sale"))
+Check lawOnlyBillingSells(motion of string, origin of string) when
+  origin is not "billing" implies not(outcomeSource(motion, origin, "sale")).
 
-pure def lawMoneyOnlyInUsd(cents: int, linked: bool): bool =
-  not(outcomeValue("sale", cents, false, linked)) and not(outcomeValue("signup", cents, true, linked))
+Check lawMoneyOnlyInUsd(cents of integer, linked of boolean) when
+  not(outcomeValue("sale", cents, false, linked)) and not(outcomeValue("signup", cents, true, linked)).
 
-pure def lawNoExcessRefund(sold: int, refunded: int, amount: int, saleAt: int, occurred: int): bool =
-  outcomeRefund(true, sold, refunded, amount, saleAt, occurred) implies refunded + amount <= sold
+Check lawNoExcessRefund(sold of integer, refunded of integer, amount of integer, saleAt of integer, occurred of integer) when
+  outcomeRefund(true, sold, refunded, amount, saleAt, occurred) implies refunded plus amount is at most sold.
 ```
 
 ### Review paid signups alongside later direct sales
@@ -3866,46 +3866,46 @@ sale holds the batch, and a fully refunded order adds no paying customer. Result
 and groups by paid channel and objective, email as the direct channel, never inferring identity or reassigning
 credit.
 
-```quint
-pure def assistedScope(sameProduct: bool, declaredMode: bool, ledgerMode: bool, workspaceActive: bool): bool =
-  sameProduct and declaredMode == ledgerMode and workspaceActive
+```rules
+Check assistedScope(sameProduct of boolean, declaredMode of boolean, ledgerMode of boolean, workspaceActive of boolean) when
+  sameProduct and declaredMode is ledgerMode and workspaceActive.
 
-pure def lawAssistedMode(ledgerMode: bool): bool =
-  assistedScope(true, ledgerMode, ledgerMode, true) and not(assistedScope(true, not(ledgerMode), ledgerMode, true))
+Check lawAssistedMode(ledgerMode of boolean) when
+  assistedScope(true, ledgerMode, ledgerMode, true) and not(assistedScope(true, not(ledgerMode), ledgerMode, true)).
 
-pure val assistedKeysPerOrder: int = 6
+Value assistedKeysPerOrder of integer equals 6.
 
-pure def assistedSelection(motion: str, selected: int, subjects: int, recipients: int, distinctKeys: int): bool =
-  salesMotion(motion) and selected >= 1 and selected <= maxSelection and
-    selected == subjects and selected == recipients and distinctKeys == selected * assistedKeysPerOrder
+Check assistedSelection(motion of string, selected of integer, subjects of integer, recipients of integer, distinctKeys of integer) when
+  salesMotion(motion) and selected is at least 1 and selected is at most maxSelection and
+    selected is subjects and selected is recipients and distinctKeys is selected times assistedKeysPerOrder.
 
-pure def assistedPermission(matched: bool, consented: bool, independent: bool, sourceCurrent: bool): bool =
-  matched and consented and independent and sourceCurrent
+Check assistedPermission(matched of boolean, consented of boolean, independent of boolean, sourceCurrent of boolean) when
+  matched and consented and independent and sourceCurrent.
 
-pure def assistedWindow(granted: int, signupAt: int, delivered: int, sold: int, checked: int, nowAt: int, expiry: int): bool =
-  granted > 0 and granted <= signupAt and signupAt < delivered and delivered < sold and
-    sold <= checked and checked <= nowAt and nowAt < expiry
+Check assistedWindow(granted of integer, signupAt of integer, delivered of integer, sold of integer, checked of integer, nowAt of integer, expiry of integer) when
+  granted is greater than 0 and granted is at most signupAt and signupAt is less than delivered and delivered is less than sold and
+    sold is at most checked and checked is at most nowAt and nowAt is less than expiry.
 
-pure def assistedNet(gross: int, credits: int): int =
-  if (gross <= 0 or credits < 0 or credits > gross) -1 else gross - credits
+Compute assistedNet(gross of integer, credits of integer) returning integer using
+  if (gross is at most 0 or credits is less than 0 or credits is greater than gross) -1 else gross minus credits.
 
-pure def lawAssistedScope(selected: int, recipients: int, distinctKeys: int): bool =
+Check lawAssistedScope(selected of integer, recipients of integer, distinctKeys of integer) when
   assistedSelection("gpu", selected, selected, recipients, distinctKeys) implies
-    (selected > 0 and selected <= maxSelection and recipients == selected and distinctKeys == assistedKeysPerOrder * selected)
+    (selected is greater than 0 and selected is at most maxSelection and recipients is selected and distinctKeys is assistedKeysPerOrder times selected).
 
-pure def lawAssistedSingleOrder(motion: str): bool =
-  assistedSelection(motion, 1, 1, 1, assistedKeysPerOrder) == salesMotion(motion)
+Check lawAssistedSingleOrder(motion of string) when
+  assistedSelection(motion, 1, 1, 1, assistedKeysPerOrder) is salesMotion(motion).
 
-pure def lawAssistedConsent(consented: bool, independent: bool, sourceCurrent: bool): bool =
-  assistedPermission(true, consented, independent, sourceCurrent) == (consented and independent and sourceCurrent)
+Check lawAssistedConsent(consented of boolean, independent of boolean, sourceCurrent of boolean) when
+  assistedPermission(true, consented, independent, sourceCurrent) is (consented and independent and sourceCurrent).
 
-pure def lawAssistedOrder(signupAt: int, delivered: int, sold: int, nowAt: int): bool =
-  assistedWindow(1, signupAt, delivered, sold, sold, nowAt, nowAt + 1) implies
-    (signupAt < delivered and delivered < sold and sold <= nowAt)
+Check lawAssistedOrder(signupAt of integer, delivered of integer, sold of integer, nowAt of integer) when
+  assistedWindow(1, signupAt, delivered, sold, sold, nowAt, nowAt plus 1) implies
+    (signupAt is less than delivered and delivered is less than sold and sold is at most nowAt).
 
-pure def lawAssistedExpiry(nowAt: int): bool = not(assistedWindow(1, 1, 2, 3, 3, nowAt, nowAt))
+Check lawAssistedExpiry(nowAt of integer) when not(assistedWindow(1, 1, 2, 3, 3, nowAt, nowAt)).
 
-pure def lawAssistedFullRefund(cents: int): bool = cents > 0 implies assistedNet(cents, cents) == 0
+Check lawAssistedFullRefund(cents of integer) when cents is greater than 0 implies assistedNet(cents, cents) is 0.
 ```
 
 ### Measure returns and repeat purchases after reviewed signups
@@ -3918,45 +3918,45 @@ and 1 to 366 days.
 Without a mature window, wait. Then verify coverage, wait for the minimum sample, investigate a shortfall
 against the goal, review refunds, or compare cohorts. Results are aggregate, never personal.
 
-```quint
-pure def retentionWindow(opens: int, closes: int, now: int, authorized: bool): str =
-  if (not(authorized) or opens >= closes) "outside"
-  else if (now < opens) "pending"
-  else if (now < closes) "open"
-  else "mature"
+```rules
+Compute retentionWindow(opens of integer, closes of integer, now of integer, authorized of boolean) returning string using
+  if (not(authorized) or opens is at least closes) "outside"
+  else if (now is less than opens) "pending"
+  else if (now is less than closes) "open"
+  else "mature".
 
-pure def lawOnlyClosedRetentionWindow(opens: int, closes: int, now: int, authorized: bool): bool =
-  (retentionWindow(opens, closes, now, authorized) == "mature") implies
-    (authorized and opens < closes and closes <= now)
+Check lawOnlyClosedRetentionWindow(opens of integer, closes of integer, now of integer, authorized of boolean) when
+  (retentionWindow(opens, closes, now, authorized) is "mature") implies
+    (authorized and opens is less than closes and closes is at most now).
 
-pure def retentionCovered(begins: int, ends: int, joined: int, closes: int): bool =
-  begins <= joined and joined < closes and closes <= ends
+Check retentionCovered(begins of integer, ends of integer, joined of integer, closes of integer) when
+  begins is at most joined and joined is less than closes and closes is at most ends.
 
-pure def lawNoPartialRetentionExport(begins: int, ends: int, joined: int, closes: int): bool =
-  (begins > joined or ends < closes) implies not(retentionCovered(begins, ends, joined, closes))
+Check lawNoPartialRetentionExport(begins of integer, ends of integer, joined of integer, closes of integer) when
+  (begins is greater than joined or ends is less than closes) implies not(retentionCovered(begins, ends, joined, closes)).
 
-pure def retentionSignal(sameCampaign: bool, joined: int, occurred: int): bool =
-  sameCampaign and joined < occurred
+Check retentionSignal(sameCampaign of boolean, joined of integer, occurred of integer) when
+  sameCampaign and joined is less than occurred.
 
-pure def lawNoEarlyReturn(sameCampaign: bool, joined: int, occurred: int): bool =
-  occurred <= joined implies not(retentionSignal(sameCampaign, joined, occurred))
+Check lawNoEarlyReturn(sameCampaign of boolean, joined of integer, occurred of integer) when
+  occurred is at most joined implies not(retentionSignal(sameCampaign, joined, occurred)).
 
-pure def retentionReview(active: bool, registrations: int, gaps: int, days: int): bool =
-  active and registrations > 0 and gaps == 0 and days > 0 and days <= 366
+Check retentionReview(active of boolean, registrations of integer, gaps of integer, days of integer) when
+  active and registrations is greater than 0 and gaps is 0 and days is greater than 0 and days is at most 366.
 
-pure def lawIncompleteExportOnHold(active: bool, registrations: int, gaps: int, days: int): bool =
-  (gaps > 0) implies not(retentionReview(active, registrations, gaps, days))
+Check lawIncompleteExportOnHold(active of boolean, registrations of integer, gaps of integer, days of integer) when
+  (gaps is greater than 0) implies not(retentionReview(active, registrations, gaps, days)).
 
-pure def retentionDecision(mature: int, complete: bool, enough: bool, belowGoal: bool, refunds: bool): str =
-  if (mature <= 0) "wait-for-window"
+Compute retentionDecision(mature of integer, complete of boolean, enough of boolean, belowGoal of boolean, refunds of boolean) returning string using
+  if (mature is at most 0) "wait-for-window"
   else if (not(complete)) "verify-coverage"
   else if (not(enough)) "wait-for-sample"
   else if (belowGoal) "investigate-gap"
   else if (refunds) "review-refunds"
-  else "compare-cohorts"
+  else "compare-cohorts".
 
-pure def lawNoGapClaimWithoutCoverage(mature: int, enough: bool, belowGoal: bool, refunds: bool): bool =
-  retentionDecision(mature, false, enough, belowGoal, refunds) != "investigate-gap"
+Check lawNoGapClaimWithoutCoverage(mature of integer, enough of boolean, belowGoal of boolean, refunds of boolean) when
+  retentionDecision(mature, false, enough, belowGoal, refunds) is not "investigate-gap".
 ```
 
 ### Compare growth checkpoints within one product brief
@@ -3981,46 +3981,46 @@ appointments, pipeline outcomes, independent stories and reprints are separate m
 are never added to receipts. One next check is offered, first match wins: freeze, safety, receipts, overdue
 inquiry, meeting outcome, ambiguous reply, unmeasured cost, coverage, pending inquiry, else the agenda.
 
-```quint
-pure def growthComparison(sameScope: bool, savedAt: int, reportAt: int,
-    priorKnown: bool, measured: bool): bool =
-  sameScope and savedAt > 0 and savedAt <= reportAt and priorKnown and measured
+```rules
+Check growthComparison(sameScope of boolean, savedAt of integer, reportAt of integer,
+    priorKnown of boolean, measured of boolean) when
+  sameScope and savedAt is greater than 0 and savedAt is at most reportAt and priorKnown and measured.
 
-pure def growthChange(earlier: int, later: int): int = later - earlier
+Compute growthChange(earlier of integer, later of integer) returning integer using later minus earlier.
 
-pure def growthCapture(operating: bool, existsAlready: bool, exact: bool, ordered: bool): str =
+Compute growthCapture(operating of boolean, existsAlready of boolean, exact of boolean, ordered of boolean) returning string using
   if (not(exact) or not(ordered)) "refuse"
   else if (existsAlready) "replay"
-  else if (operating) "record" else "refuse"
+  else if (operating) "record" else "refuse".
 
-pure def growthFocus(frozen: bool, risks: int, receipts: int, overdue: int,
-    meetingsDue: int, ambiguous: int, unmeasured: int, awaitingReview: int, pending: int): str =
+Compute growthFocus(frozen of boolean, risks of integer, receipts of integer, overdue of integer,
+    meetingsDue of integer, ambiguous of integer, unmeasured of integer, awaitingReview of integer, pending of integer) returning string using
   if (frozen) "freeze"
-  else if (risks > 0) "safety"
-  else if (receipts > 0) "receipts"
-  else if (overdue > 0) "overdue"
-  else if (meetingsDue > 0) "attendance"
-  else if (ambiguous > 0) "ambiguity"
-  else if (unmeasured > 0) "cost"
-  else if (awaitingReview > 0) "coverage"
-  else if (pending > 0) "inquiry"
-  else "agenda"
+  else if (risks is greater than 0) "safety"
+  else if (receipts is greater than 0) "receipts"
+  else if (overdue is greater than 0) "overdue"
+  else if (meetingsDue is greater than 0) "attendance"
+  else if (ambiguous is greater than 0) "ambiguity"
+  else if (unmeasured is greater than 0) "cost"
+  else if (awaitingReview is greater than 0) "coverage"
+  else if (pending is greater than 0) "inquiry"
+  else "agenda".
 
-pure def lawGrowthOnlyKnownMeasures(savedAt: int, reportAt: int, priorKnown: bool, measured: bool): bool =
+Check lawGrowthOnlyKnownMeasures(savedAt of integer, reportAt of integer, priorKnown of boolean, measured of boolean) when
   not(growthComparison(false, savedAt, reportAt, priorKnown, measured)) and
   (growthComparison(true, savedAt, reportAt, priorKnown, measured) implies
-    (savedAt > 0 and savedAt <= reportAt and priorKnown and measured))
+    (savedAt is greater than 0 and savedAt is at most reportAt and priorKnown and measured)).
 
-pure def lawGrowthPreservesSign(earlier: int, later: int): bool =
-  growthChange(earlier, later) + earlier == later
+Check lawGrowthPreservesSign(earlier of integer, later of integer) when
+  growthChange(earlier, later) plus earlier is later.
 
-pure def lawGrowthCaptureNeedsReview(operating: bool, existsAlready: bool, exact: bool, ordered: bool): bool =
-  (growthCapture(operating, existsAlready, exact, ordered) == "record") implies
-    (operating and not(existsAlready) and exact and ordered)
+Check lawGrowthCaptureNeedsReview(operating of boolean, existsAlready of boolean, exact of boolean, ordered of boolean) when
+  (growthCapture(operating, existsAlready, exact, ordered) is "record") implies
+    (operating and not(existsAlready) and exact and ordered).
 
-pure def lawGrowthNeverActsWhenFrozen(risks: int, receipts: int, overdue: int, meetingsDue: int,
-    ambiguous: int, unmeasured: int, awaitingReview: int, pending: int): bool =
-  growthFocus(true, risks, receipts, overdue, meetingsDue, ambiguous, unmeasured, awaitingReview, pending) == "freeze"
+Check lawGrowthNeverActsWhenFrozen(risks of integer, receipts of integer, overdue of integer, meetingsDue of integer,
+    ambiguous of integer, unmeasured of integer, awaitingReview of integer, pending of integer) when
+  growthFocus(true, risks, receipts, overdue, meetingsDue, ambiguous, unmeasured, awaitingReview, pending) is "freeze".
 ```
 
 ### A report cell of people is shown only with at least 5 adults and no minors
@@ -4028,17 +4028,17 @@ pure def lawGrowthNeverActsWhenFrozen(risks: int, receipts: int, overdue: int, m
 A supply or demand count of participants, such as field reviews by campaign and kind, is withheld below the
 floor.
 
-```quint
-pure val supplyDemandKFloor: int = 5
+```rules
+Value supplyDemandKFloor of integer equals 5.
 
-pure def supplyDemandCellReportable(adultCount: int, includesMinor: bool): bool =
-  not(includesMinor) and adultCount >= supplyDemandKFloor
+Check supplyDemandCellReportable(adultCount of integer, includesMinor of boolean) when
+  not(includesMinor) and adultCount is at least supplyDemandKFloor.
 
-pure def lawSmallOrMinorCellSuppressed(adultCount: int, includesMinor: bool): bool =
-  (adultCount < supplyDemandKFloor or includesMinor) implies
-    not(supplyDemandCellReportable(adultCount, includesMinor))
+Check lawSmallOrMinorCellSuppressed(adultCount of integer, includesMinor of boolean) when
+  (adultCount is less than supplyDemandKFloor or includesMinor) implies
+    not(supplyDemandCellReportable(adultCount, includesMinor)).
 
-pure val adultCountValues = Set(-1, 0, 4, 5, 10)
+Value adultCountValues equals Set(-1, 0, 4, 5, 10).
 ```
 
 ## Story: Buy and reconcile paid placements
@@ -4052,68 +4052,68 @@ pure val adultCountValues = Set(-1, 0, 4, 5, 10)
 The amount is positive. Tiers 3 and 4 also need billing armed and lockdown off. Paying through a restricted
 rail needs that rail enabled and a task kind the policy lets it pay.
 
-```quint
-pure def spendWithinCaps(amountCents: int, perTaskCapCents: int, dailySpentCents: int, dailyCapCents: int,
-    monthlySpentCents: int, monthlyCapCents: int): bool =
-  amountCents > 0 and amountCents <= perTaskCapCents and dailySpentCents >= 0
-    and roomFor(dailySpentCents, amountCents, dailyCapCents) and monthlySpentCents >= 0
-    and roomFor(monthlySpentCents, amountCents, monthlyCapCents)
+```rules
+Check spendWithinCaps(amountCents of integer, perTaskCapCents of integer, dailySpentCents of integer, dailyCapCents of integer,
+    monthlySpentCents of integer, monthlyCapCents of integer) when
+  amountCents is greater than 0 and amountCents is at most perTaskCapCents and dailySpentCents is at least 0
+    and roomFor(dailySpentCents, amountCents, dailyCapCents) and monthlySpentCents is at least 0
+    and roomFor(monthlySpentCents, amountCents, monthlyCapCents).
 
-pure def spendAuthorized(tier: int, amountCents: int, perTaskCapCents: int, dailySpentCents: int,
-    dailyCapCents: int, monthlySpentCents: int, monthlyCapCents: int, billingArmed: bool, lockdown: bool,
-    useRestrictedRail: bool, railEnabled: bool): bool =
+Check spendAuthorized(tier of integer, amountCents of integer, perTaskCapCents of integer, dailySpentCents of integer,
+    dailyCapCents of integer, monthlySpentCents of integer, monthlyCapCents of integer, billingArmed of boolean, lockdown of boolean,
+    useRestrictedRail of boolean, railEnabled of boolean) when
   spendWithinCaps(amountCents, perTaskCapCents, dailySpentCents, dailyCapCents, monthlySpentCents, monthlyCapCents)
-    and (tier <= 2 or (billingArmed and not(lockdown))) and (not(useRestrictedRail) or railEnabled)
+    and (tier is at most 2 or (billingArmed and not(lockdown))) and (not(useRestrictedRail) or railEnabled).
 
-pure def lawSpendRespectsCaps(tier: int, amountCents: int, perTaskCapCents: int, dailySpentCents: int,
-    dailyCapCents: int, monthlySpentCents: int, monthlyCapCents: int, billingArmed: bool, lockdown: bool,
-    useRestrictedRail: bool, railEnabled: bool): bool =
+Check lawSpendRespectsCaps(tier of integer, amountCents of integer, perTaskCapCents of integer, dailySpentCents of integer,
+    dailyCapCents of integer, monthlySpentCents of integer, monthlyCapCents of integer, billingArmed of boolean, lockdown of boolean,
+    useRestrictedRail of boolean, railEnabled of boolean) when
   spendAuthorized(
     tier, amountCents, perTaskCapCents, dailySpentCents, dailyCapCents,
     monthlySpentCents, monthlyCapCents, billingArmed, lockdown, useRestrictedRail, railEnabled
   ) implies spendWithinCaps(
     amountCents, perTaskCapCents, dailySpentCents, dailyCapCents, monthlySpentCents, monthlyCapCents
-  )
+  ).
 
-pure def lawRestrictedRailBlockedWhenDisabled(tier: int, amountCents: int, perTaskCapCents: int,
-    dailySpentCents: int, dailyCapCents: int, monthlySpentCents: int, monthlyCapCents: int,
-    billingArmed: bool, lockdown: bool): bool =
+Check lawRestrictedRailBlockedWhenDisabled(tier of integer, amountCents of integer, perTaskCapCents of integer,
+    dailySpentCents of integer, dailyCapCents of integer, monthlySpentCents of integer, monthlyCapCents of integer,
+    billingArmed of boolean, lockdown of boolean) when
   not(spendAuthorized(
     tier, amountCents, perTaskCapCents, dailySpentCents, dailyCapCents,
     monthlySpentCents, monthlyCapCents, billingArmed, lockdown, true, false
-  ))
+  )).
 
-pure def lawLockdownBlocksTier3And4(tier: int, amountCents: int, perTaskCapCents: int, dailySpentCents: int,
-    dailyCapCents: int, monthlySpentCents: int, monthlyCapCents: int, billingArmed: bool,
-    useRestrictedRail: bool, railEnabled: bool): bool =
-  (tier > 2) implies not(spendAuthorized(
+Check lawLockdownBlocksTier3And4(tier of integer, amountCents of integer, perTaskCapCents of integer, dailySpentCents of integer,
+    dailyCapCents of integer, monthlySpentCents of integer, monthlyCapCents of integer, billingArmed of boolean,
+    useRestrictedRail of boolean, railEnabled of boolean) when
+  (tier is greater than 2) implies not(spendAuthorized(
     tier, amountCents, perTaskCapCents, dailySpentCents, dailyCapCents,
     monthlySpentCents, monthlyCapCents, billingArmed, true, useRestrictedRail, railEnabled
-  ))
+  )).
 
-pure val tierValues = Set(0, 1, 2, 3, 4)
-pure val amountCentsValues = Set(-10, 0, 100, 200, 400, 500)
-pure val perTaskCapCentsValues = Set(0, 400)
-pure val dailySpentCentsValues = Set(-1, 0, 300, 500)
-pure val dailyCapCentsValues = Set(0, 500)
-pure val monthlySpentCentsValues = Set(-1, 0, 600, 1000)
-pure val monthlyCapCentsValues = Set(0, 1000)
+Value tierValues equals Set(0, 1, 2, 3, 4).
+Value amountCentsValues equals Set(-10, 0, 100, 200, 400, 500).
+Value perTaskCapCentsValues equals Set(0, 400).
+Value dailySpentCentsValues equals Set(-1, 0, 300, 500).
+Value dailyCapCentsValues equals Set(0, 500).
+Value monthlySpentCentsValues equals Set(-1, 0, 600, 1000).
+Value monthlyCapCentsValues equals Set(0, 1000).
 
-pure def taskSpendAuthorized(tier: int, amountCents: int, perTaskCapCents: int, dailySpentCents: int,
-    dailyCapCents: int, monthlySpentCents: int, monthlyCapCents: int, billingArmed: bool, lockdown: bool,
-    useRestrictedRail: bool, railEnabled: bool, railAllowsTaskKind: bool): bool =
+Check taskSpendAuthorized(tier of integer, amountCents of integer, perTaskCapCents of integer, dailySpentCents of integer,
+    dailyCapCents of integer, monthlySpentCents of integer, monthlyCapCents of integer, billingArmed of boolean, lockdown of boolean,
+    useRestrictedRail of boolean, railEnabled of boolean, railAllowsTaskKind of boolean) when
   spendAuthorized(
     tier, amountCents, perTaskCapCents, dailySpentCents, dailyCapCents,
     monthlySpentCents, monthlyCapCents, billingArmed, lockdown, useRestrictedRail, railEnabled
-  ) and (not(useRestrictedRail) or railAllowsTaskKind)
+  ) and (not(useRestrictedRail) or railAllowsTaskKind).
 
-pure def lawRestrictedRailRefusesOtherTaskKinds(tier: int, amountCents: int, perTaskCapCents: int,
-    dailySpentCents: int, dailyCapCents: int, monthlySpentCents: int, monthlyCapCents: int,
-    billingArmed: bool, lockdown: bool, railEnabled: bool): bool =
+Check lawRestrictedRailRefusesOtherTaskKinds(tier of integer, amountCents of integer, perTaskCapCents of integer,
+    dailySpentCents of integer, dailyCapCents of integer, monthlySpentCents of integer, monthlyCapCents of integer,
+    billingArmed of boolean, lockdown of boolean, railEnabled of boolean) when
   not(taskSpendAuthorized(
     tier, amountCents, perTaskCapCents, dailySpentCents, dailyCapCents,
     monthlySpentCents, monthlyCapCents, billingArmed, lockdown, true, railEnabled, false
-  ))
+  )).
 ```
 
 ### A live paid placement needs a reviewed plan
@@ -4124,31 +4124,31 @@ a positive quote. An ad needs a positive amount within the per-task cap and the 
 monthly caps, with spent amounts including outstanding reservations, on an armed workspace without lockdown.
 It also needs cleared rights, a safety review and no queue pressure on the product.
 
-```quint
-pure def placementRequired(simulated: bool, paid: bool, reviewed: bool): bool =
-  simulated or not(paid) or reviewed
+```rules
+Check placementRequired(simulated of boolean, paid of boolean, reviewed of boolean) when
+  simulated or not(paid) or reviewed.
 
-pure def lawLivePaidReview(paid: bool): bool = paid implies not(placementRequired(false, paid, false))
+Check lawLivePaidReview(paid of boolean) when paid implies not(placementRequired(false, paid, false)).
 
-pure def newswireBudget(simulated: bool, channel: str, kind: str, cents: int): bool =
-  simulated or channel != "newswire" or kind == "research" or (kind == "submit" and cents > 0)
+Check newswireBudget(simulated of boolean, channel of string, kind of string, cents of integer) when
+  simulated or channel is not "newswire" or kind is "research" or (kind is "submit" and cents is greater than 0).
 
-pure def paidPlacement(simulated: bool, channel: str, kind: str, cents: int): bool =
-  cents > 0 or kind == "ad" or (not(simulated) and channel == "newswire" and kind != "research")
+Check paidPlacement(simulated of boolean, channel of string, kind of string, cents of integer) when
+  cents is greater than 0 or kind is "ad" or (not(simulated) and channel is "newswire" and kind is not "research").
 
-pure def lawNoFreeWire(cents: int): bool =
-  cents <= 0 implies not(newswireBudget(false, "newswire", "submit", cents))
+Check lawNoFreeWire(cents of integer) when
+  cents is at most 0 implies not(newswireBudget(false, "newswire", "submit", cents)).
 
-pure def lawNoUnreviewedWire(kind: str, cents: int): bool =
-  kind != "research" implies not(placementRequired(false, paidPlacement(false, "newswire", kind, cents), false))
+Check lawNoUnreviewedWire(kind of string, cents of integer) when
+  kind is not "research" implies not(placementRequired(false, paidPlacement(false, "newswire", kind, cents), false)).
 
-pure def adAllowed(amount: int, perTask: int, today: int, daily: int, month: int, monthly: int,
-  armed: bool, paused: bool, pressure: bool, rights: bool, reviewed: bool): bool =
+Check adAllowed(amount of integer, perTask of integer, today of integer, daily of integer, month of integer, monthly of integer,
+  armed of boolean, paused of boolean, pressure of boolean, rights of boolean, reviewed of boolean) when
   not(pressure) and rights and reviewed
-    and taskSpendAuthorized(3, amount, perTask, today, daily, month, monthly, armed, paused, false, false, false)
+    and taskSpendAuthorized(3, amount, perTask, today, daily, month, monthly, armed, paused, false, false, false).
 
-pure def lawAdRequiresArmedWorkspace(amount: int, perTask: int, today: int, daily: int, month: int, monthly: int): bool =
-  not(adAllowed(amount, perTask, today, daily, month, monthly, false, false, false, true, true))
+Check lawAdRequiresArmedWorkspace(amount of integer, perTask of integer, today of integer, daily of integer, month of integer, monthly of integer) when
+  not(adAllowed(amount, perTask, today, daily, month, monthly, false, false, false, true, true)).
 ```
 
 ### Keep paid reservations until submission and billing are checked
@@ -4158,29 +4158,29 @@ after its latest attempt and not in the future, showing it was never submitted a
 distinct evidence digests that no earlier claim used. Only a simulated browser's own refusal can end its
 attempt without that check.
 
-```quint
-pure def heldPlacement(d: Dispatch, paid: bool): bool = paid and inFlight(d.phase)
+```rules
+Check heldPlacement(d of Dispatch, paid of boolean) when paid and inFlight(d.phase).
 
-pure def rehearsalRefusal(simulated: bool, owned: bool, supplied: bool): bool =
-  simulated and owned and not(supplied)
+Check rehearsalRefusal(simulated of boolean, owned of boolean, supplied of boolean) when
+  simulated and owned and not(supplied).
 
-pure def nonSubmissionCurrent(exact: bool, neverSubmitted: bool, neverBilled: bool, latest: int, checked: int, nowAt: int): bool =
-  exact and neverSubmitted and neverBilled and latest <= checked and checked <= nowAt
+Check nonSubmissionCurrent(exact of boolean, neverSubmitted of boolean, neverBilled of boolean, latest of integer, checked of integer, nowAt of integer) when
+  exact and neverSubmitted and neverBilled and latest is at most checked and checked is at most nowAt.
 
-pure def paidEvidenceAvailable(count: int, distinctCount: int, occupied: bool): bool =
-  count > 0 and distinctCount == count and not(occupied)
+Check paidEvidenceAvailable(count of integer, distinctCount of integer, occupied of boolean) when
+  count is greater than 0 and distinctCount is count and not(occupied).
 
-pure def lawReservedPaidStaysHeld(d: Dispatch): bool = inFlight(d.phase) implies heldPlacement(d, true)
+Check lawReservedPaidStaysHeld(d of Dispatch) when inFlight(d.phase) implies heldPlacement(d, true).
 
-pure def lawNoRehearsalReleaseInLive(owned: bool, supplied: bool): bool =
-  not(rehearsalRefusal(false, owned, supplied))
+Check lawNoRehearsalReleaseInLive(owned of boolean, supplied of boolean) when
+  not(rehearsalRefusal(false, owned, supplied)).
 
-pure def lawPaidHoldsUntilChecked(neverSubmitted: bool, neverBilled: bool, latest: int, checked: int, nowAt: int): bool =
+Check lawPaidHoldsUntilChecked(neverSubmitted of boolean, neverBilled of boolean, latest of integer, checked of integer, nowAt of integer) when
   nonSubmissionCurrent(true, neverSubmitted, neverBilled, latest, checked, nowAt)
-    implies (neverSubmitted and neverBilled and checked >= latest and checked <= nowAt)
+    implies (neverSubmitted and neverBilled and checked is at least latest and checked is at most nowAt).
 
-pure def lawNoPaidEvidenceReplay(count: int, distinctCount: int): bool =
-  not(paidEvidenceAvailable(count, distinctCount, true))
+Check lawNoPaidEvidenceReplay(count of integer, distinctCount of integer) when
+  not(paidEvidenceAvailable(count, distinctCount, true)).
 ```
 
 ### Authorize a bounded placement against verified claims
@@ -4188,12 +4188,12 @@ pure def lawNoPaidEvidenceReplay(count: int, distinctCount: int): bool =
 A placement needs verified claims and no restricted targeting. Its amount is positive and within the
 authorized budget, and its window starts before it ends and has not ended.
 
-```quint
-pure def distributionPermitted(restricted: bool, verified: bool, amount: int, authorized: int, begins: int, ends: int, now: int): bool =
-  not(restricted) and verified and amount > 0 and amount <= authorized and begins < ends and now < ends
+```rules
+Check distributionPermitted(restricted of boolean, verified of boolean, amount of integer, authorized of integer, begins of integer, ends of integer, now of integer) when
+  not(restricted) and verified and amount is greater than 0 and amount is at most authorized and begins is less than ends and now is less than ends.
 
-pure def lawNoRestrictedPlacements(verified: bool, amount: int, authorized: int, begins: int, ends: int, now: int): bool =
-  not(distributionPermitted(true, verified, amount, authorized, begins, ends, now))
+Check lawNoRestrictedPlacements(verified of boolean, amount of integer, authorized of integer, begins of integer, ends of integer, now of integer) when
+  not(distributionPermitted(true, verified, amount, authorized, begins, ends, now)).
 ```
 
 ### Reconcile cumulative paid placement reports
@@ -4213,64 +4213,64 @@ recommend a stop over budget, verify an ended flight's stop, hold missing data f
 per view are reported in basis points. A placement charges its caps the greater of its authorized and observed
 cost.
 
-```quint
-pure def capCharge(authorized: int, observed: int): int = greater(authorized, observed)
+```rules
+Compute capCharge(authorized of integer, observed of integer) returning integer using greater(authorized, observed).
 
-pure def lawCapCoversDelivery(authorized: int, observed: int): bool =
-  capCharge(authorized, observed) >= observed and capCharge(authorized, observed) >= authorized
+Check lawCapCoversDelivery(authorized of integer, observed of integer) when
+  capCharge(authorized, observed) is at least observed and capCharge(authorized, observed) is at least authorized.
 
-pure def adReportWindow(launch: int, finish: int, verified: int, startAt: int, through: int, observed: int, nowAt: int, priorEnd: int, priorObservation: int): bool =
-  startAt == launch and through > launch and through <= finish and through >= priorEnd and
-    observed >= through and observed >= verified and observed > priorObservation and observed <= nowAt
+Check adReportWindow(launch of integer, finish of integer, verified of integer, startAt of integer, through of integer, observed of integer, nowAt of integer, priorEnd of integer, priorObservation of integer) when
+  startAt is launch and through is greater than launch and through is at most finish and through is at least priorEnd and
+    observed is at least through and observed is at least verified and observed is greater than priorObservation and observed is at most nowAt.
 
-pure def adReportTotals(media: int, extra: int, views: int, clicks: int, oldMedia: int, oldExtra: int, oldViews: int, oldClicks: int): bool =
-  media >= oldMedia and extra >= oldExtra and views >= oldViews and clicks >= oldClicks and
-    (views > 0 or clicks == 0)
+Check adReportTotals(media of integer, extra of integer, views of integer, clicks of integer, oldMedia of integer, oldExtra of integer, oldViews of integer, oldClicks of integer) when
+  media is at least oldMedia and extra is at least oldExtra and views is at least oldViews and clicks is at least oldClicks and
+    (views is greater than 0 or clicks is 0).
 
-pure def adReportStop(spent: int, ceiling: int, overBudget: bool, ended: bool, missing: bool): str =
-  if (spent > ceiling) "stop-over-cap"
-  else if (spent == ceiling) "stop-at-cap"
+Compute adReportStop(spent of integer, ceiling of integer, overBudget of boolean, ended of boolean, missing of boolean) returning string using
+  if (spent is greater than ceiling) "stop-over-cap"
+  else if (spent is ceiling) "stop-at-cap"
   else if (overBudget) "stop-over-budget"
   else if (ended) "verify-stop"
   else if (missing) "hold-for-review"
-  else "monitor"
+  else "monitor".
 
-pure def adClickBps(clicks: int, views: int): int = if (views <= 0) 0 else (clicks * 10000) / views
+Compute adClickBps(clicks of integer, views of integer) returning integer using if (views is at most 0) 0 else (clicks times 10000) divided by views.
 
-pure def lawAdOverspendVisible(spent: int, ceiling: int, overBudget: bool, ended: bool, missing: bool): bool =
-  (spent > ceiling) implies (adReportStop(spent, ceiling, overBudget, ended, missing) == "stop-over-cap")
+Check lawAdOverspendVisible(spent of integer, ceiling of integer, overBudget of boolean, ended of boolean, missing of boolean) when
+  (spent is greater than ceiling) implies (adReportStop(spent, ceiling, overBudget, ended, missing) is "stop-over-cap").
 
-pure def lawNoFutureAdReport(launch: int, finish: int, verified: int, startAt: int, through: int,
-    observed: int, nowAt: int, priorEnd: int, priorObservation: int): bool =
-  observed > nowAt implies
-    not(adReportWindow(launch, finish, verified, startAt, through, observed, nowAt, priorEnd, priorObservation))
+Check lawNoFutureAdReport(launch of integer, finish of integer, verified of integer, startAt of integer, through of integer,
+    observed of integer, nowAt of integer, priorEnd of integer, priorObservation of integer) when
+  observed is greater than nowAt implies
+    not(adReportWindow(launch, finish, verified, startAt, through, observed, nowAt, priorEnd, priorObservation)).
 
-pure def lawAdNoRegressingClicks(media: int, views: int, clicks: int, prior: int): bool =
-  (clicks < prior) implies not(adReportTotals(media, 0, views, clicks, 0, 0, 0, prior))
+Check lawAdNoRegressingClicks(media of integer, views of integer, clicks of integer, prior of integer) when
+  (clicks is less than prior) implies not(adReportTotals(media, 0, views, clicks, 0, 0, 0, prior)).
 
-pure def adReceiptAllowed(reporting: bool, occupied: bool, sameOwner: bool, billed: bool): bool =
+Check adReceiptAllowed(reporting of boolean, occupied of boolean, sameOwner of boolean, billed of boolean) when
   if (reporting) occupied and sameOwner
-  else not(occupied) and not(billed)
+  else not(occupied) and not(billed).
 
-pure def lawNoDuplicateAdConfirmation(sameOwner: bool, billed: bool): bool =
-  not(adReceiptAllowed(false, true, sameOwner, billed))
+Check lawNoDuplicateAdConfirmation(sameOwner of boolean, billed of boolean) when
+  not(adReceiptAllowed(false, true, sameOwner, billed)).
 
-pure def lawNoForeignAdStatement(occupied: bool, billed: bool): bool =
-  not(adReceiptAllowed(true, occupied, false, billed))
+Check lawNoForeignAdStatement(occupied of boolean, billed of boolean) when
+  not(adReceiptAllowed(true, occupied, false, billed)).
 
-pure def lawNoReassignedAdBill(occupied: bool, sameOwner: bool): bool =
-  not(adReceiptAllowed(false, occupied, sameOwner, true))
+Check lawNoReassignedAdBill(occupied of boolean, sameOwner of boolean) when
+  not(adReceiptAllowed(false, occupied, sameOwner, true)).
 
-pure def adCoverageGap(through: int, finish: int, nowAt: int, manual: bool): str =
+Compute adCoverageGap(through of integer, finish of integer, nowAt of integer, manual of boolean) returning string using
   if (manual) "manual"
-  else if (through >= finish) "covered"
-  else if (nowAt >= finish) "final-missing"
-  else if (through <= 0) "missing"
-  else if (nowAt - through >= dayMs) "stale"
-  else "covered"
+  else if (through is at least finish) "covered"
+  else if (nowAt is at least finish) "final-missing"
+  else if (through is at most 0) "missing"
+  else if (nowAt minus through is at least dayMs) "stale"
+  else "covered".
 
-pure def lawAdFinalGap(through: int, finish: int, nowAt: int): bool =
-  (through < finish and finish <= nowAt) implies (adCoverageGap(through, finish, nowAt, false) == "final-missing")
+Check lawAdFinalGap(through of integer, finish of integer, nowAt of integer) when
+  (through is less than finish and finish is at most nowAt) implies (adCoverageGap(through, finish, nowAt, false) is "final-missing").
 ```
 
 ### Keep browser estimates separate from paid statements
@@ -4283,24 +4283,24 @@ A browser estimate is kept for comparison and never supplies measured cost, impr
 reviewed statement records its full cumulative amount and later ones only the increase. Unbound observations
 stay out of reports and decisions, and missing paid reports are counted by channel.
 
-```quint
-pure def measurementEligible(distributionAd: bool, statementBound: bool): bool =
-  distributionAd implies statementBound
+```rules
+Check measurementEligible(distributionAd of boolean, statementBound of boolean) when
+  distributionAd implies statementBound.
 
-pure def lawUnboundAdExcluded(statementBound: bool): bool =
-  measurementEligible(true, statementBound) == statementBound
+Check lawUnboundAdExcluded(statementBound of boolean) when
+  measurementEligible(true, statementBound) is statementBound.
 
-pure def browserAdEstimate(simulated: bool, placement: bool, confirmed: bool, matched: bool, audited: bool): bool =
-  simulated and placement and confirmed and matched and audited
+Check browserAdEstimate(simulated of boolean, placement of boolean, confirmed of boolean, matched of boolean, audited of boolean) when
+  simulated and placement and confirmed and matched and audited.
 
-pure def adMeasurementAllowed(simulated: bool, estimated: bool, bound: bool, reviewed: bool): bool =
-  reviewed or (simulated and not(estimated) and not(bound))
+Check adMeasurementAllowed(simulated of boolean, estimated of boolean, bound of boolean, reviewed of boolean) when
+  reviewed or (simulated and not(estimated) and not(bound)).
 
-pure def lawNoLiveBrowserEstimate(placement: bool, confirmed: bool, matched: bool, audited: bool): bool =
-  not(browserAdEstimate(false, placement, confirmed, matched, audited))
+Check lawNoLiveBrowserEstimate(placement of boolean, confirmed of boolean, matched of boolean, audited of boolean) when
+  not(browserAdEstimate(false, placement, confirmed, matched, audited)).
 
-pure def lawNoManualPaidOverride(simulated: bool, estimated: bool, bound: bool): bool =
-  (estimated or bound or not(simulated)) implies not(adMeasurementAllowed(simulated, estimated, bound, false))
+Check lawNoManualPaidOverride(simulated of boolean, estimated of boolean, bound of boolean) when
+  (estimated or bound or not(simulated)) implies not(adMeasurementAllowed(simulated, estimated, bound, false)).
 ```
 
 ### Reconcile a provider stop and the final bill for a paid placement
@@ -4314,62 +4314,62 @@ invoice is positive. Only cost above both the authorization and the prior cost a
 A recorded stop is verified unless later coverage or higher totals reopen it. The first issue wins: unknown
 owner, reopened stop, overrun, amount difference, then a missing invoice for a newswire or a verified stop.
 
-```quint
-pure def paidObservation(confirmedAt: int, covered: int, checked: int, previous: int, nowAt: int): bool =
-  confirmedAt > 0 and covered > 0 and checked >= confirmedAt and checked >= covered and
-    checked > previous and checked <= nowAt
+```rules
+Check paidObservation(confirmedAt of integer, covered of integer, checked of integer, previous of integer, nowAt of integer) when
+  confirmedAt is greater than 0 and covered is greater than 0 and checked is at least confirmedAt and checked is at least covered and
+    checked is greater than previous and checked is at most nowAt.
 
-pure def invoiceProgress(wire: bool, cents: int, priorCost: int, priorThrough: int,
-    through: int, isFinal: bool, wasFinal: bool): bool =
-  cents >= priorCost and through >= priorThrough and (not(wire) or cents > 0) and
+Check invoiceProgress(wire of boolean, cents of integer, priorCost of integer, priorThrough of integer,
+    through of integer, isFinal of boolean, wasFinal of boolean) when
+  cents is at least priorCost and through is at least priorThrough and (not(wire) or cents is greater than 0) and
     (not(wasFinal) or isFinal) and
-    (through > priorThrough or cents > priorCost or (isFinal and not(wasFinal)))
+    (through is greater than priorThrough or cents is greater than priorCost or (isFinal and not(wasFinal))).
 
-pure def newlyExposed(authorized: int, beforeCost: int, afterCost: int): int =
-  capCharge(capCharge(authorized, beforeCost), afterCost) - capCharge(authorized, beforeCost)
+Compute newlyExposed(authorized of integer, beforeCost of integer, afterCost of integer) returning integer using
+  capCharge(capCharge(authorized, beforeCost), afterCost) minus capCharge(authorized, beforeCost).
 
-pure def requiredCoverage(finish: int, stopAt: int, deliveredAt: int, isStopped: bool): int =
-  if (isStopped) stopAt else greater(greater(finish, stopAt), deliveredAt)
+Compute requiredCoverage(finish of integer, stopAt of integer, deliveredAt of integer, isStopped of boolean) returning integer using
+  if (isStopped) stopAt else greater(greater(finish, stopAt), deliveredAt).
 
-pure def validDelivery(launch: int, through: int, deliveredAt: int, lastKnown: int): bool =
-  deliveredAt == 0 or (deliveredAt >= launch and deliveredAt <= through and deliveredAt >= lastKnown)
+Check validDelivery(launch of integer, through of integer, deliveredAt of integer, lastKnown of integer) when
+  deliveredAt is 0 or (deliveredAt is at least launch and deliveredAt is at most through and deliveredAt is at least lastKnown).
 
-pure def lawNoRepeatCharge(authorized: int, beforeCost: int, afterCost: int): bool =
-  (afterCost <= beforeCost or afterCost <= authorized) implies newlyExposed(authorized, beforeCost, afterCost) == 0
+Check lawNoRepeatCharge(authorized of integer, beforeCost of integer, afterCost of integer) when
+  (afterCost is at most beforeCost or afterCost is at most authorized) implies newlyExposed(authorized, beforeCost, afterCost) is 0.
 
-pure def lawExposureReconciles(authorized: int, beforeCost: int, afterCost: int): bool =
-  afterCost >= beforeCost implies capCharge(authorized, beforeCost) + newlyExposed(authorized, beforeCost, afterCost) == capCharge(authorized, afterCost)
+Check lawExposureReconciles(authorized of integer, beforeCost of integer, afterCost of integer) when
+  afterCost is at least beforeCost implies capCharge(authorized, beforeCost) plus newlyExposed(authorized, beforeCost, afterCost) is capCharge(authorized, afterCost).
 
-pure def lawStopCovered(finish: int, stopAt: int, deliveredAt: int, isStopped: bool): bool =
-  requiredCoverage(finish, stopAt, deliveredAt, isStopped) >= stopAt
+Check lawStopCovered(finish of integer, stopAt of integer, deliveredAt of integer, isStopped of boolean) when
+  requiredCoverage(finish, stopAt, deliveredAt, isStopped) is at least stopAt.
 
-pure def lawNoInventedDelivery(launch: int, through: int, deliveredAt: int, lastKnown: int): bool =
-  validDelivery(launch, through, deliveredAt, lastKnown) and deliveredAt > 0 implies (deliveredAt <= through and deliveredAt >= lastKnown)
+Check lawNoInventedDelivery(launch of integer, through of integer, deliveredAt of integer, lastKnown of integer) when
+  validDelivery(launch, through, deliveredAt, lastKnown) and deliveredAt is greater than 0 implies (deliveredAt is at most through and deliveredAt is at least lastKnown).
 
-pure def paidStopState(stoppedAt: int, through: int, higher: bool): str =
-  if (stoppedAt <= 0) "unverified"
-  else if (through > stoppedAt or higher) "reopened" else "verified"
+Compute paidStopState(stoppedAt of integer, through of integer, higher of boolean) returning string using
+  if (stoppedAt is at most 0) "unverified"
+  else if (through is greater than stoppedAt or higher) "reopened" else "verified".
 
-pure def paidReviewIssue(wire: bool, owner: bool, exceeded: bool, stopped: str,
-    discrepant: bool, hasBill: bool): str =
+Compute paidReviewIssue(wire of boolean, owner of boolean, exceeded of boolean, stopped of string,
+    discrepant of boolean, hasBill of boolean) returning string using
   if (not(owner)) "payment-owner"
-  else if (stopped == "reopened") "payment-reopened"
+  else if (stopped is "reopened") "payment-reopened"
   else if (exceeded) "payment-overrun"
   else if (discrepant) "payment-difference"
-  else if ((wire or stopped == "verified") and not(hasBill)) "payment-invoice"
-  else "none"
+  else if ((wire or stopped is "verified") and not(hasBill)) "payment-invoice"
+  else "none".
 
-pure def lawNoFuturePaidObservation(confirmedAt: int, covered: int, checked: int, previous: int, nowAt: int): bool =
-  paidObservation(confirmedAt, covered, checked, previous, nowAt) implies (confirmedAt <= checked and covered <= checked and checked <= nowAt)
+Check lawNoFuturePaidObservation(confirmedAt of integer, covered of integer, checked of integer, previous of integer, nowAt of integer) when
+  paidObservation(confirmedAt, covered, checked, previous, nowAt) implies (confirmedAt is at most checked and covered is at most checked and checked is at most nowAt).
 
-pure def lawWireRequiresAPositiveCharge(cents: int, priorCost: int, priorThrough: int, through: int, isFinal: bool, wasFinal: bool): bool =
-  invoiceProgress(true, cents, priorCost, priorThrough, through, isFinal, wasFinal) implies (cents > 0 and cents >= priorCost)
+Check lawWireRequiresAPositiveCharge(cents of integer, priorCost of integer, priorThrough of integer, through of integer, isFinal of boolean, wasFinal of boolean) when
+  invoiceProgress(true, cents, priorCost, priorThrough, through, isFinal, wasFinal) implies (cents is greater than 0 and cents is at least priorCost).
 
-pure def lawReopenAfterExtraDelivery(stoppedAt: int, through: int, higher: bool): bool =
-  paidStopState(stoppedAt, through, higher) == "verified" implies (stoppedAt > 0 and through <= stoppedAt and not(higher))
+Check lawReopenAfterExtraDelivery(stoppedAt of integer, through of integer, higher of boolean) when
+  paidStopState(stoppedAt, through, higher) is "verified" implies (stoppedAt is greater than 0 and through is at most stoppedAt and not(higher)).
 
-pure def lawNoBillingWithoutOwner(wire: bool, exceeded: bool, stopped: str, discrepant: bool, hasBill: bool): bool =
-  paidReviewIssue(wire, false, exceeded, stopped, discrepant, hasBill) == "payment-owner"
+Check lawNoBillingWithoutOwner(wire of boolean, exceeded of boolean, stopped of string, discrepant of boolean, hasBill of boolean) when
+  paidReviewIssue(wire, false, exceeded, stopped, discrepant, hasBill) is "payment-owner".
 ```
 
 ### Correct an ad delivery time without recounting spend
@@ -4378,24 +4378,24 @@ A statement or cumulative invoice with unchanged coverage, amount and finality m
 delivery. The delivery falls from launch through the covered end and strictly after the latest known one. A
 newswire invoice cannot be corrected this way, and the correction exposes no new spend.
 
-```quint
-pure def deliveryProgress(launch: int, through: int, deliveredAt: int, lastKnown: int): bool =
-  deliveredAt > 0 and deliveredAt > lastKnown and validDelivery(launch, through, deliveredAt, lastKnown)
+```rules
+Check deliveryProgress(launch of integer, through of integer, deliveredAt of integer, lastKnown of integer) when
+  deliveredAt is greater than 0 and deliveredAt is greater than lastKnown and validDelivery(launch, through, deliveredAt, lastKnown).
 
-pure def invoiceDelivery(wire: bool, cents: int, priorCost: int, priorThrough: int, through: int,
-    isFinal: bool, wasFinal: bool, later: bool): bool =
-  not(wire) and priorThrough > 0 and through == priorThrough and cents >= 0 and cents == priorCost and
-    isFinal == wasFinal and later
+Check invoiceDelivery(wire of boolean, cents of integer, priorCost of integer, priorThrough of integer, through of integer,
+    isFinal of boolean, wasFinal of boolean, later of boolean) when
+  not(wire) and priorThrough is greater than 0 and through is priorThrough and cents is at least 0 and cents is priorCost and
+    isFinal is wasFinal and later.
 
-pure def lawNoDuplicateDelivery(launch: int, through: int, deliveredAt: int, lastKnown: int): bool =
+Check lawNoDuplicateDelivery(launch of integer, through of integer, deliveredAt of integer, lastKnown of integer) when
   deliveryProgress(launch, through, deliveredAt, lastKnown) implies
-    (deliveredAt > lastKnown and deliveredAt >= launch and deliveredAt <= through)
+    (deliveredAt is greater than lastKnown and deliveredAt is at least launch and deliveredAt is at most through).
 
-pure def lawNoRebillingForTiming(wire: bool, cents: int, priorCost: int, priorThrough: int, through: int,
-    isFinal: bool, wasFinal: bool, later: bool, authorized: int): bool =
+Check lawNoRebillingForTiming(wire of boolean, cents of integer, priorCost of integer, priorThrough of integer, through of integer,
+    isFinal of boolean, wasFinal of boolean, later of boolean, authorized of integer) when
   invoiceDelivery(wire, cents, priorCost, priorThrough, through, isFinal, wasFinal, later) implies
-    (not(wire) and later and through == priorThrough and isFinal == wasFinal and cents == priorCost and
-      newlyExposed(authorized, priorCost, cents) == 0)
+    (not(wire) and later and through is priorThrough and isFinal is wasFinal and cents is priorCost and
+      newlyExposed(authorized, priorCost, cents) is 0).
 ```
 
 ### Size a trial budget from mature, independent results
@@ -4408,74 +4408,74 @@ acquisitions than impressions, no cost, CPA over the ceiling, CPA over the targe
 A ready trial gets the smallest of a 70% equal share capped by the step, the task cap and the largest verified
 placement; LinkedIn needs at least $100 and TikTok more than $50.
 
-```quint
-pure def trialEvidence(independent: bool, occurred: int, launch: int, emptyThrough: int): bool =
-  independent and occurred >= launch and occurred > emptyThrough
+```rules
+Check trialEvidence(independent of boolean, occurred of integer, launch of integer, emptyThrough of integer) when
+  independent and occurred is at least launch and occurred is greater than emptyThrough.
 
-pure def lawTrialNeedsCredibleDelivery(independent: bool, occurred: int, launch: int, emptyThrough: int): bool =
-  (not(independent) or occurred < launch or occurred <= emptyThrough) implies
-    not(trialEvidence(independent, occurred, launch, emptyThrough))
+Check lawTrialNeedsCredibleDelivery(independent of boolean, occurred of integer, launch of integer, emptyThrough of integer) when
+  (not(independent) or occurred is less than launch or occurred is at most emptyThrough) implies
+    not(trialEvidence(independent, occurred, launch, emptyThrough)).
 
-pure def trialSlot(outstanding: bool, inUse: int, dailyLimit: int): bool =
-  not(outstanding) and underCap(inUse, dailyLimit)
+Check trialSlot(outstanding of boolean, inUse of integer, dailyLimit of integer) when
+  not(outstanding) and underCap(inUse, dailyLimit).
 
-pure def lawTrialHonorsAccountCapacity(outstanding: bool, inUse: int, dailyLimit: int): bool =
-  (outstanding or inUse >= dailyLimit) implies not(trialSlot(outstanding, inUse, dailyLimit))
+Check lawTrialHonorsAccountCapacity(outstanding of boolean, inUse of integer, dailyLimit of integer) when
+  (outstanding or inUse is at least dailyLimit) implies not(trialSlot(outstanding, inUse, dailyLimit)).
 
-pure def trialMature(occurred: int, nowAt: int): bool = occurred > 0 and nowAt - occurred >= 2 * weekMs
+Check trialMature(occurred of integer, nowAt of integer) when occurred is greater than 0 and nowAt minus occurred is at least 2 times weekMs.
 
-pure def trialGoal(goal: str, expected: str): bool =
-  (goal == "signup" or goal == "activation" or goal == "sale") and (expected == "" or expected == goal)
+Check trialGoal(goal of string, expected of string) when
+  (goal is "signup" or goal is "activation" or goal is "sale") and (expected is "" or expected is goal).
 
-pure def trialStopReady(contacted: int, stopped: int): bool =
-  contacted >= 0 and stopped >= 0 and (stopped == 0 or stopped * 100 < contacted * 3)
+Check trialStopReady(contacted of integer, stopped of integer) when
+  contacted is at least 0 and stopped is at least 0 and (stopped is 0 or stopped times 100 is less than contacted times 3).
 
-pure def trialAssessment(impressions: int, minimum: int, cents: int, acquired: int,
-    unitCost: int, target: int, ceiling: int): str =
-  if (impressions < minimum) "insufficient-impressions"
-  else if (acquired <= 0) "no-mature-acquisitions"
-  else if (acquired > impressions) "review-attribution"
-  else if (cents <= 0 or unitCost <= 0) "review-cost"
-  else if (unitCost > ceiling) "cpa-over-limit"
-  else if (unitCost > target) "cpa-above-target"
-  else "review"
+Compute trialAssessment(impressions of integer, minimum of integer, cents of integer, acquired of integer,
+    unitCost of integer, target of integer, ceiling of integer) returning string using
+  if (impressions is less than minimum) "insufficient-impressions"
+  else if (acquired is at most 0) "no-mature-acquisitions"
+  else if (acquired is greater than impressions) "review-attribution"
+  else if (cents is at most 0 or unitCost is at most 0) "review-cost"
+  else if (unitCost is greater than ceiling) "cpa-over-limit"
+  else if (unitCost is greater than target) "cpa-above-target"
+  else "review".
 
-pure def trialShare(channels: int, maxStep: int): int =
-  if (channels <= 0 or maxStep <= 0) 0
-  else lesser(7000 / channels, maxStep)
+Compute trialShare(channels of integer, maxStep of integer) returning integer using
+  if (channels is at most 0 or maxStep is at most 0) 0
+  else lesser(7000 divided by channels, maxStep).
 
-pure def trialBudget(ready: bool, portion: int, perTask: int, largest: int): int =
-  if (not(ready) or portion <= 0 or perTask <= 0 or largest <= 0) 0
-  else lesser(portion, lesser(perTask, largest))
+Compute trialBudget(ready of boolean, portion of integer, perTask of integer, largest of integer) returning integer using
+  if (not(ready) or portion is at most 0 or perTask is at most 0 or largest is at most 0) 0
+  else lesser(portion, lesser(perTask, largest)).
 
-pure def trialFloor(channel: str, cents: int): bool =
-  if (channel == "linkedin-ads") cents >= 10000
-  else if (channel == "tiktok-ads") cents > 5000 else cents > 0
+Check trialFloor(channel of string, cents of integer) when
+  if (channel is "linkedin-ads") cents is at least 10000
+  else if (channel is "tiktok-ads") cents is greater than 5000 else cents is greater than 0.
 
-pure def lawTrialNoPrematureCredit(occurred: int, nowAt: int): bool =
-  trialMature(occurred, nowAt) implies nowAt >= occurred + 2 * weekMs
+Check lawTrialNoPrematureCredit(occurred of integer, nowAt of integer) when
+  trialMature(occurred, nowAt) implies nowAt is at least occurred plus 2 times weekMs.
 
-pure def lawTrialImpressionsFirst(impressions: int, minimum: int, cents: int, acquired: int,
-    unitCost: int, target: int, ceiling: int): bool =
-  impressions < minimum implies
-    trialAssessment(impressions, minimum, cents, acquired, unitCost, target, ceiling) == "insufficient-impressions"
+Check lawTrialImpressionsFirst(impressions of integer, minimum of integer, cents of integer, acquired of integer,
+    unitCost of integer, target of integer, ceiling of integer) when
+  impressions is less than minimum implies
+    trialAssessment(impressions, minimum, cents, acquired, unitCost, target, ceiling) is "insufficient-impressions".
 
-pure def lawLinkedInFloor(cents: int): bool = cents < 10000 implies not(trialFloor("linkedin-ads", cents))
+Check lawLinkedInFloor(cents of integer) when cents is less than 10000 implies not(trialFloor("linkedin-ads", cents)).
 
-pure def lawNoStoppedTrial(contacted: int, stopped: int): bool =
-  (contacted > 0 and stopped * 100 >= contacted * 3) implies not(trialStopReady(contacted, stopped))
+Check lawNoStoppedTrial(contacted of integer, stopped of integer) when
+  (contacted is greater than 0 and stopped times 100 is at least contacted times 3) implies not(trialStopReady(contacted, stopped)).
 
-pure def lawTrialStepBound(channels: int, maxStep: int): bool =
-  maxStep >= 0 implies trialShare(channels, maxStep) <= maxStep
+Check lawTrialStepBound(channels of integer, maxStep of integer) when
+  maxStep is at least 0 implies trialShare(channels, maxStep) is at most maxStep.
 
-pure def lawTrialHold(portion: int, perTask: int, largest: int): bool =
-  trialBudget(false, portion, perTask, largest) == 0
+Check lawTrialHold(portion of integer, perTask of integer, largest of integer) when
+  trialBudget(false, portion, perTask, largest) is 0.
 
-pure def lawTrialBounded(ready: bool, portion: int, perTask: int, largest: int): bool =
-  trialBudget(ready, portion, perTask, largest) > 0 implies
-    (ready and trialBudget(ready, portion, perTask, largest) <= portion
-      and trialBudget(ready, portion, perTask, largest) <= perTask
-      and trialBudget(ready, portion, perTask, largest) <= largest)
+Check lawTrialBounded(ready of boolean, portion of integer, perTask of integer, largest of integer) when
+  trialBudget(ready, portion, perTask, largest) is greater than 0 implies
+    (ready and trialBudget(ready, portion, perTask, largest) is at most portion
+      and trialBudget(ready, portion, perTask, largest) is at most perTask
+      and trialBudget(ready, portion, perTask, largest) is at most largest).
 ```
 
 ### Compare acquisition targets against paid results
@@ -4494,53 +4494,53 @@ immature placement, insufficient impressions or missing denominator or cost with
 channel cost, rounded up, is compared with the target, a positive difference meaning it exceeded it, and every
 trial hold stays.
 
-```quint
-pure def economicsScope(motion: str, goal: str, expected: str, reviewed: bool,
-    sameProduct: bool, derived: bool): bool =
+```rules
+Check economicsScope(motion of string, goal of string, expected of string, reviewed of boolean,
+    sameProduct of boolean, derived of boolean) when
   reviewed and sameProduct and trialGoal(goal, expected) and
-    (salesMotion(motion) or (not(derived) and goal != "sale"))
+    (salesMotion(motion) or (not(derived) and goal is not "sale")).
 
-pure def lawEconomicsNeedsReview(motion: str, goal: str, expected: str, reviewed: bool,
-    sameProduct: bool, derived: bool): bool =
+Check lawEconomicsNeedsReview(motion of string, goal of string, expected of string, reviewed of boolean,
+    sameProduct of boolean, derived of boolean) when
   economicsScope(motion, goal, expected, reviewed, sameProduct, derived)
-    implies (reviewed and sameProduct and trialGoal(goal, expected))
+    implies (reviewed and sameProduct and trialGoal(goal, expected)).
 
-pure def lawContributionOnlyForSales(motion: str, goal: str, expected: str): bool =
+Check lawContributionOnlyForSales(motion of string, goal of string, expected of string) when
   economicsScope(motion, goal, expected, true, true, true)
-    implies salesMotion(motion)
+    implies salesMotion(motion).
 
-pure def breakEvenCpa(contribution: int, conversion: int, sale: bool): int =
-  if (contribution < 0 or contribution > 900719925474 or conversion < 0 or conversion > 10000
-      or (sale and conversion != 10000)) -1
-  else (contribution * conversion) / 10000
+Compute breakEvenCpa(contribution of integer, conversion of integer, sale of boolean) returning integer using
+  if (contribution is less than 0 or contribution is greater than 900719925474 or conversion is less than 0 or conversion is greater than 10000
+      or (sale and conversion is not 10000)) -1
+  else (contribution times conversion) divided by 10000.
 
-pure def lawBreakEvenRoundsDown(contribution: int, conversion: int, sale: bool): bool =
-  breakEvenCpa(contribution, conversion, sale) >= 0 implies
-    (breakEvenCpa(contribution, conversion, sale) * 10000 <= contribution * conversion and
-      contribution * conversion - breakEvenCpa(contribution, conversion, sale) * 10000 < 10000)
+Check lawBreakEvenRoundsDown(contribution of integer, conversion of integer, sale of boolean) when
+  breakEvenCpa(contribution, conversion, sale) is at least 0 implies
+    (breakEvenCpa(contribution, conversion, sale) times 10000 is at most contribution times conversion and
+      contribution times conversion minus breakEvenCpa(contribution, conversion, sale) times 10000 is less than 10000).
 
-pure def paidTargetGap(cost: int, target: int): int = cost - target
+Compute paidTargetGap(cost of integer, target of integer) returning integer using cost minus target.
 
-pure def paidTargetReading(complete: bool, aligned: bool, credible: bool, mature: bool,
-    impressions: int, minimum: int, acquired: int, cost: int, target: int): str =
+Compute paidTargetReading(complete of boolean, aligned of boolean, credible of boolean, mature of boolean,
+    impressions of integer, minimum of integer, acquired of integer, cost of integer, target of integer) returning string using
   if (not(complete)) "missing-paid-evidence"
   else if (not(aligned)) "different-goal"
-  else if (not(credible) or acquired > impressions) "review-attribution"
+  else if (not(credible) or acquired is greater than impressions) "review-attribution"
   else if (not(mature)) "immature-placement"
-  else if (minimum <= 0 or impressions < minimum) "insufficient-impressions"
-  else if (acquired <= 0) "no-mature-acquisitions"
-  else if (cost <= 0 or target < 0) "review-cost"
-  else if (paidTargetGap(cost, target) > 0) "above-target"
-  else "within-target"
+  else if (minimum is at most 0 or impressions is less than minimum) "insufficient-impressions"
+  else if (acquired is at most 0) "no-mature-acquisitions"
+  else if (cost is at most 0 or target is less than 0) "review-cost"
+  else if (paidTargetGap(cost, target) is greater than 0) "above-target"
+  else "within-target".
 
-pure def lawPaidComparisonNeedsEvidence(complete: bool, aligned: bool, credible: bool, mature: bool,
-    impressions: int, minimum: int, acquired: int, cost: int, target: int): bool =
-  paidTargetReading(complete, aligned, credible, mature, impressions, minimum, acquired, cost, target) == "within-target"
-    implies (complete and aligned and credible and mature and minimum > 0 and impressions >= minimum
-      and acquired > 0 and acquired <= impressions and cost > 0 and cost <= target)
+Check lawPaidComparisonNeedsEvidence(complete of boolean, aligned of boolean, credible of boolean, mature of boolean,
+    impressions of integer, minimum of integer, acquired of integer, cost of integer, target of integer) when
+  paidTargetReading(complete, aligned, credible, mature, impressions, minimum, acquired, cost, target) is "within-target"
+    implies (complete and aligned and credible and mature and minimum is greater than 0 and impressions is at least minimum
+      and acquired is greater than 0 and acquired is at most impressions and cost is greater than 0 and cost is at most target).
 
-pure def lawPaidTargetIncludesEquality(cost: int): bool =
-  cost > 0 implies paidTargetReading(true, true, true, true, 100, 100, 1, cost, cost) == "within-target"
+Check lawPaidTargetIncludesEquality(cost of integer) when
+  cost is greater than 0 implies paidTargetReading(true, true, true, true, 100, 100, 1, cost, cost) is "within-target".
 ```
 
 ### Paid human work needs complete proof from an adult in good standing
@@ -4548,24 +4548,24 @@ pure def lawPaidTargetIncludesEquality(cost: int): bool =
 Proof carries an evidence URL, an FTC disclosure, a valid place and time, and verified signups or a completed
 shift. The worker is aged 18 to 120 and not banned; any other age cannot be hired or paid.
 
-```quint
-pure val marketingAdultAge: int = 18
-pure val marketingMaxAge: int = 120
+```rules
+Value marketingAdultAge of integer equals 18.
+Value marketingMaxAge of integer equals 120.
 
-pure def adultParticipantAge(age: int): bool = age >= marketingAdultAge and age <= marketingMaxAge
+Check adultParticipantAge(age of integer) when age is at least marketingAdultAge and age is at most marketingMaxAge.
 
-pure def proofApprovable(hasEvidenceUrl: bool, ftcDisclosed: bool, geoTimeValid: bool,
-    verifiedSignupsOrShiftDone: bool, workerAge: int, workerBanned: bool): bool =
+Check proofApprovable(hasEvidenceUrl of boolean, ftcDisclosed of boolean, geoTimeValid of boolean,
+    verifiedSignupsOrShiftDone of boolean, workerAge of integer, workerBanned of boolean) when
   hasEvidenceUrl and ftcDisclosed and geoTimeValid and verifiedSignupsOrShiftDone
-    and adultParticipantAge(workerAge) and not(workerBanned)
+    and adultParticipantAge(workerAge) and not(workerBanned).
 
-pure def lawUnderageNeverPaid(hasEvidenceUrl: bool, ftcDisclosed: bool, geoTimeValid: bool,
-    verifiedSignupsOrShiftDone: bool, workerAge: int, workerBanned: bool): bool =
+Check lawUnderageNeverPaid(hasEvidenceUrl of boolean, ftcDisclosed of boolean, geoTimeValid of boolean,
+    verifiedSignupsOrShiftDone of boolean, workerAge of integer, workerBanned of boolean) when
   not(adultParticipantAge(workerAge)) implies
-    not(proofApprovable(hasEvidenceUrl, ftcDisclosed, geoTimeValid, verifiedSignupsOrShiftDone, workerAge, workerBanned))
+    not(proofApprovable(hasEvidenceUrl, ftcDisclosed, geoTimeValid, verifiedSignupsOrShiftDone, workerAge, workerBanned)).
 
-pure def lawProofRequiresEvidenceAndAdult(hasEvidenceUrl: bool, ftcDisclosed: bool, geoTimeValid: bool,
-    verifiedSignupsOrShiftDone: bool, workerAge: int, workerBanned: bool): bool =
+Check lawProofRequiresEvidenceAndAdult(hasEvidenceUrl of boolean, ftcDisclosed of boolean, geoTimeValid of boolean,
+    verifiedSignupsOrShiftDone of boolean, workerAge of integer, workerBanned of boolean) when
   proofApprovable(hasEvidenceUrl, ftcDisclosed, geoTimeValid, verifiedSignupsOrShiftDone, workerAge, workerBanned) implies (
     hasEvidenceUrl
       and ftcDisclosed
@@ -4573,9 +4573,9 @@ pure def lawProofRequiresEvidenceAndAdult(hasEvidenceUrl: bool, ftcDisclosed: bo
       and verifiedSignupsOrShiftDone
       and adultParticipantAge(workerAge)
       and not(workerBanned)
-  )
+  ).
 
-pure val workerAgeValues = Set(-1, 0, 16, 17, 18, 24, 120, 121)
+Value workerAgeValues equals Set(-1, 0, 16, 17, 18, 24, 120, 121).
 ```
 
 ### A proof or video that needs a likeness release is approved only with one
@@ -4583,20 +4583,20 @@ pure val workerAgeValues = Set(-1, 0, 16, 17, 18, 24, 120, 121)
 A participant proof that needs a release, and QA approval of a video that shows a person, each need a signed
 likeness release.
 
-```quint
-pure def likenessReleaseOk(needsRelease: bool, hasRelease: bool): bool = needsRelease implies hasRelease
+```rules
+Check likenessReleaseOk(needsRelease of boolean, hasRelease of boolean) when needsRelease implies hasRelease.
 
-pure def creatorProofApprovable(hasEvidenceUrl: bool, ftcDisclosed: bool, geoTimeValid: bool,
-    verifiedSignupsOrShiftDone: bool, workerAge: int, workerBanned: bool, needsRelease: bool, hasRelease: bool): bool =
+Check creatorProofApprovable(hasEvidenceUrl of boolean, ftcDisclosed of boolean, geoTimeValid of boolean,
+    verifiedSignupsOrShiftDone of boolean, workerAge of integer, workerBanned of boolean, needsRelease of boolean, hasRelease of boolean) when
   proofApprovable(
     hasEvidenceUrl, ftcDisclosed, geoTimeValid, verifiedSignupsOrShiftDone, workerAge, workerBanned
-  ) and likenessReleaseOk(needsRelease, hasRelease)
+  ) and likenessReleaseOk(needsRelease, hasRelease).
 
-pure def lawCreatorProofRequiresLikenessRelease(hasEvidenceUrl: bool, ftcDisclosed: bool, geoTimeValid: bool,
-    verifiedSignupsOrShiftDone: bool, workerAge: int, workerBanned: bool): bool =
+Check lawCreatorProofRequiresLikenessRelease(hasEvidenceUrl of boolean, ftcDisclosed of boolean, geoTimeValid of boolean,
+    verifiedSignupsOrShiftDone of boolean, workerAge of integer, workerBanned of boolean) when
   not(creatorProofApprovable(
     hasEvidenceUrl, ftcDisclosed, geoTimeValid, verifiedSignupsOrShiftDone, workerAge, workerBanned, true, false
-  ))
+  )).
 ```
 
 ### Payouts pass anti-fraud, line, lifetime and tax limits
@@ -4607,108 +4607,108 @@ non-VoIP line. A capped line gets at most its cap. Below the uncapped tier, life
 lifetime cap. Annual payouts over the threshold need a tax form on file. Duplicate media and quarantined
 clusters are refused.
 
-```quint
-type PayoutLimits = {
-  minPayableTier: int,
-  cappedLineCents: int,
-  uncappedTier: int,
-  lifetimeCapCents: int,
-  taxFormThresholdCents: int
-}
+```rules
+Kind PayoutLimits means {
+  minPayableTier of integer,
+  cappedLineCents of integer,
+  uncappedTier of integer,
+  lifetimeCapCents of integer,
+  taxFormThresholdCents of integer
+}.
 
-pure def antiFraudPayoutAllowed(payoutLimits: PayoutLimits, payoutTier: int, amountCents: int,
-    isCappedLine: bool, isVoip: bool, priorLifetimeCents: int, annualWorkerCents: int, hasTaxForm: bool,
-    mediaDuplicate: bool, clusterQuarantined: bool): bool =
-  payoutTier >= payoutLimits.minPayableTier and amountCents > 0 and priorLifetimeCents >= 0
-    and annualWorkerCents >= 0 and not(isVoip)
-    and (not(isCappedLine) or amountCents <= payoutLimits.cappedLineCents)
-    and (payoutTier >= payoutLimits.uncappedTier or roomFor(priorLifetimeCents, amountCents, payoutLimits.lifetimeCapCents))
+Check antiFraudPayoutAllowed(payoutLimits of PayoutLimits, payoutTier of integer, amountCents of integer,
+    isCappedLine of boolean, isVoip of boolean, priorLifetimeCents of integer, annualWorkerCents of integer, hasTaxForm of boolean,
+    mediaDuplicate of boolean, clusterQuarantined of boolean) when
+  payoutTier is at least payoutLimits.minPayableTier and amountCents is greater than 0 and priorLifetimeCents is at least 0
+    and annualWorkerCents is at least 0 and not(isVoip)
+    and (not(isCappedLine) or amountCents is at most payoutLimits.cappedLineCents)
+    and (payoutTier is at least payoutLimits.uncappedTier or roomFor(priorLifetimeCents, amountCents, payoutLimits.lifetimeCapCents))
     and (roomFor(annualWorkerCents, amountCents, payoutLimits.taxFormThresholdCents) or hasTaxForm)
-    and not(mediaDuplicate) and not(clusterQuarantined)
+    and not(mediaDuplicate) and not(clusterQuarantined).
 
-pure def lawTierBelowPayableNeverPaid(payoutLimits: PayoutLimits, payoutTier: int, amountCents: int,
-    isCappedLine: bool, isVoip: bool, priorLifetimeCents: int, annualWorkerCents: int, hasTaxForm: bool,
-    mediaDuplicate: bool, clusterQuarantined: bool): bool =
-  (payoutTier < payoutLimits.minPayableTier) implies not(antiFraudPayoutAllowed(
+Check lawTierBelowPayableNeverPaid(payoutLimits of PayoutLimits, payoutTier of integer, amountCents of integer,
+    isCappedLine of boolean, isVoip of boolean, priorLifetimeCents of integer, annualWorkerCents of integer, hasTaxForm of boolean,
+    mediaDuplicate of boolean, clusterQuarantined of boolean) when
+  (payoutTier is less than payoutLimits.minPayableTier) implies not(antiFraudPayoutAllowed(
     payoutLimits, payoutTier, amountCents, isCappedLine, isVoip, priorLifetimeCents, annualWorkerCents, hasTaxForm, mediaDuplicate, clusterQuarantined
-  ))
+  )).
 
-pure def lawVoipNeverPaid(payoutLimits: PayoutLimits, payoutTier: int, amountCents: int, isCappedLine: bool,
-    priorLifetimeCents: int, annualWorkerCents: int, hasTaxForm: bool, mediaDuplicate: bool,
-    clusterQuarantined: bool): bool =
+Check lawVoipNeverPaid(payoutLimits of PayoutLimits, payoutTier of integer, amountCents of integer, isCappedLine of boolean,
+    priorLifetimeCents of integer, annualWorkerCents of integer, hasTaxForm of boolean, mediaDuplicate of boolean,
+    clusterQuarantined of boolean) when
   not(antiFraudPayoutAllowed(
     payoutLimits, payoutTier, amountCents, isCappedLine, true, priorLifetimeCents, annualWorkerCents, hasTaxForm, mediaDuplicate, clusterQuarantined
-  ))
+  )).
 
-pure def lawCappedLinePayoutWithinCap(payoutLimits: PayoutLimits, payoutTier: int, amountCents: int,
-    isVoip: bool, priorLifetimeCents: int, annualWorkerCents: int, hasTaxForm: bool, mediaDuplicate: bool,
-    clusterQuarantined: bool): bool =
-  (amountCents > payoutLimits.cappedLineCents) implies not(antiFraudPayoutAllowed(
+Check lawCappedLinePayoutWithinCap(payoutLimits of PayoutLimits, payoutTier of integer, amountCents of integer,
+    isVoip of boolean, priorLifetimeCents of integer, annualWorkerCents of integer, hasTaxForm of boolean, mediaDuplicate of boolean,
+    clusterQuarantined of boolean) when
+  (amountCents is greater than payoutLimits.cappedLineCents) implies not(antiFraudPayoutAllowed(
     payoutLimits, payoutTier, amountCents, true, isVoip, priorLifetimeCents, annualWorkerCents, hasTaxForm, mediaDuplicate, clusterQuarantined
-  ))
+  )).
 
-pure def lawConsumerLifetimeCapNeverExceeded(payoutLimits: PayoutLimits, payoutTier: int, amountCents: int,
-    isCappedLine: bool, isVoip: bool, priorLifetimeCents: int, annualWorkerCents: int, hasTaxForm: bool,
-    mediaDuplicate: bool, clusterQuarantined: bool): bool =
-  (payoutTier < payoutLimits.uncappedTier and priorLifetimeCents + amountCents > payoutLimits.lifetimeCapCents) implies not(antiFraudPayoutAllowed(
+Check lawConsumerLifetimeCapNeverExceeded(payoutLimits of PayoutLimits, payoutTier of integer, amountCents of integer,
+    isCappedLine of boolean, isVoip of boolean, priorLifetimeCents of integer, annualWorkerCents of integer, hasTaxForm of boolean,
+    mediaDuplicate of boolean, clusterQuarantined of boolean) when
+  (payoutTier is less than payoutLimits.uncappedTier and priorLifetimeCents plus amountCents is greater than payoutLimits.lifetimeCapCents) implies not(antiFraudPayoutAllowed(
     payoutLimits, payoutTier, amountCents, isCappedLine, isVoip, priorLifetimeCents, annualWorkerCents, hasTaxForm, mediaDuplicate, clusterQuarantined
-  ))
+  )).
 
-pure def lawTaxFormRequiredOverThreshold(payoutLimits: PayoutLimits, payoutTier: int, amountCents: int,
-    isCappedLine: bool, isVoip: bool, priorLifetimeCents: int, annualWorkerCents: int, mediaDuplicate: bool,
-    clusterQuarantined: bool): bool =
-  (annualWorkerCents + amountCents > payoutLimits.taxFormThresholdCents) implies not(antiFraudPayoutAllowed(
+Check lawTaxFormRequiredOverThreshold(payoutLimits of PayoutLimits, payoutTier of integer, amountCents of integer,
+    isCappedLine of boolean, isVoip of boolean, priorLifetimeCents of integer, annualWorkerCents of integer, mediaDuplicate of boolean,
+    clusterQuarantined of boolean) when
+  (annualWorkerCents plus amountCents is greater than payoutLimits.taxFormThresholdCents) implies not(antiFraudPayoutAllowed(
     payoutLimits, payoutTier, amountCents, isCappedLine, isVoip, priorLifetimeCents, annualWorkerCents, false, mediaDuplicate, clusterQuarantined
-  ))
+  )).
 
-pure def lawDuplicateOrQuarantinedBlocked(payoutLimits: PayoutLimits, payoutTier: int, amountCents: int,
-    isCappedLine: bool, isVoip: bool, priorLifetimeCents: int, annualWorkerCents: int, hasTaxForm: bool): bool =
+Check lawDuplicateOrQuarantinedBlocked(payoutLimits of PayoutLimits, payoutTier of integer, amountCents of integer,
+    isCappedLine of boolean, isVoip of boolean, priorLifetimeCents of integer, annualWorkerCents of integer, hasTaxForm of boolean) when
   not(antiFraudPayoutAllowed(
     payoutLimits, payoutTier, amountCents, isCappedLine, isVoip, priorLifetimeCents, annualWorkerCents, hasTaxForm, true, false
   )) and not(antiFraudPayoutAllowed(
     payoutLimits, payoutTier, amountCents, isCappedLine, isVoip, priorLifetimeCents, annualWorkerCents, hasTaxForm, false, true
-  ))
+  )).
 
-pure val payoutLimitsValues = Set(
-  { minPayableTier: 2, cappedLineCents: 200, uncappedTier: 4, lifetimeCapCents: 2000, taxFormThresholdCents: 50000 },
-  { minPayableTier: 1, cappedLineCents: 0, uncappedTier: 3, lifetimeCapCents: 1800, taxFormThresholdCents: 49800 }
-)
-pure val payoutTierValues = Set(0, 1, 2, 3, 4)
-pure val priorLifetimeCentsValues = Set(-1, 0, 1800, 2000)
-pure val annualWorkerCentsValues = Set(-1, 0, 49800, 50000)
+Value payoutLimitsValues equals Set(
+  { minPayableTier set to 2, cappedLineCents set to 200, uncappedTier set to 4, lifetimeCapCents set to 2000, taxFormThresholdCents set to 50000 },
+  { minPayableTier set to 1, cappedLineCents set to 0, uncappedTier set to 3, lifetimeCapCents set to 1800, taxFormThresholdCents set to 49800 }
+).
+Value payoutTierValues equals Set(0, 1, 2, 3, 4).
+Value priorLifetimeCentsValues equals Set(-1, 0, 1800, 2000).
+Value annualWorkerCentsValues equals Set(-1, 0, 49800, 50000).
 ```
 
 ### A venue deal or go-live stays within budget and needs a verified callback, a signed contract and a safe contact
 
 The offer is between zero and the venue maximum. A venue kit or go-live also needs a safe contact.
 
-```quint
-pure def bdDealWithinBounds(offeredCents: int, maxVenueCents: int, callbackVerified: bool,
-    contractSigned: bool): bool =
-  offeredCents >= 0 and maxVenueCents >= 0 and offeredCents <= maxVenueCents and callbackVerified
-    and contractSigned
+```rules
+Check bdDealWithinBounds(offeredCents of integer, maxVenueCents of integer, callbackVerified of boolean,
+    contractSigned of boolean) when
+  offeredCents is at least 0 and maxVenueCents is at least 0 and offeredCents is at most maxVenueCents and callbackVerified
+    and contractSigned.
 
-pure def lawBdDealRequiresBoundsCallbackAndContract(offeredCents: int, maxVenueCents: int,
-    callbackVerified: bool, contractSigned: bool): bool =
+Check lawBdDealRequiresBoundsCallbackAndContract(offeredCents of integer, maxVenueCents of integer,
+    callbackVerified of boolean, contractSigned of boolean) when
   bdDealWithinBounds(offeredCents, maxVenueCents, callbackVerified, contractSigned) implies (
-    offeredCents >= 0
-      and offeredCents <= maxVenueCents
+    offeredCents is at least 0
+      and offeredCents is at most maxVenueCents
       and callbackVerified
       and contractSigned
-  )
+  ).
 
-pure def bdKitOrGoLiveShippable(offeredCents: int, maxVenueCents: int, callbackVerified: bool,
-    contractSigned: bool, contactSafe: bool): bool =
+Check bdKitOrGoLiveShippable(offeredCents of integer, maxVenueCents of integer, callbackVerified of boolean,
+    contractSigned of boolean, contactSafe of boolean) when
   bdDealWithinBounds(offeredCents, maxVenueCents, callbackVerified, contractSigned)
-    and contactSafe
+    and contactSafe.
 
-pure def lawBdKitRequiresCallbackAndContract(offeredCents: int, maxVenueCents: int, callbackVerified: bool,
-    contractSigned: bool, contactSafe: bool): bool =
+Check lawBdKitRequiresCallbackAndContract(offeredCents of integer, maxVenueCents of integer, callbackVerified of boolean,
+    contractSigned of boolean, contactSafe of boolean) when
   (not(callbackVerified) or not(contractSigned) or not(contactSafe)) implies
-    not(bdKitOrGoLiveShippable(offeredCents, maxVenueCents, callbackVerified, contractSigned, contactSafe))
+    not(bdKitOrGoLiveShippable(offeredCents, maxVenueCents, callbackVerified, contractSigned, contactSafe)).
 
-pure val offeredCentsValues = Set(-1, 0, 200, 500)
-pure val maxVenueCentsValues = Set(0, 200)
+Value offeredCentsValues equals Set(-1, 0, 200, 500).
+Value maxVenueCentsValues equals Set(0, 200).
 ```
 
 ### Review field evidence without releasing funds
@@ -4720,54 +4720,54 @@ participant's proposed payout is its offer and also passes the payout limits. A 
 preview, a separate reviewer and fresh, safe, unclaimed evidence. Any unmet check holds the review. Otherwise
 it is reviewed before day 14; from day 14 a venue is due for audit and anything else expires.
 
-```quint
-pure def fieldDeadline(observedDay: int): int = observedDay + 14
+```rules
+Compute fieldDeadline(observedDay of integer) returning integer using observedDay plus 14.
 
-pure def fieldOpen(dueOn: int, today: int): bool = today < dueOn
+Check fieldOpen(dueOn of integer, today of integer) when today is less than dueOn.
 
-pure def fieldWindow(observedAt: int, authorizedAt: int, now: int, observedDay: int, today: int): bool =
-  observedAt >= authorizedAt and observedAt <= now and observedDay <= today and fieldOpen(fieldDeadline(observedDay), today)
+Check fieldWindow(observedAt of integer, authorizedAt of integer, now of integer, observedDay of integer, today of integer) when
+  observedAt is at least authorizedAt and observedAt is at most now and observedDay is at most today and fieldOpen(fieldDeadline(observedDay), today).
 
-pure def fieldConsent(operating: bool, healthy: bool, scoped: bool, adult: bool, restricted: bool, sameAudience: bool): bool =
-  operating and healthy and scoped and adult and not(restricted) and sameAudience
+Check fieldConsent(operating of boolean, healthy of boolean, scoped of boolean, adult of boolean, restricted of boolean, sameAudience of boolean) when
+  operating and healthy and scoped and adult and not(restricted) and sameAudience.
 
-pure def fieldCreator(approvedVideo: bool, signedRelease: bool, spoken: bool, visible: bool, nativeLabel: bool): bool =
-  approvedVideo and signedRelease and spoken and visible and nativeLabel
+Check fieldCreator(approvedVideo of boolean, signedRelease of boolean, spoken of boolean, visible of boolean, nativeLabel of boolean) when
+  approvedVideo and signedRelease and spoken and visible and nativeLabel.
 
-pure def fieldOffer(cents: int, perTask: int, armed: bool, dailyLeft: int, monthlyLeft: int): bool =
-  cents == 0 or (armed and cents > 0 and cents <= perTask and cents <= dailyLeft and cents <= monthlyLeft)
+Check fieldOffer(cents of integer, perTask of integer, armed of boolean, dailyLeft of integer, monthlyLeft of integer) when
+  cents is 0 or (armed and cents is greater than 0 and cents is at most perTask and cents is at most dailyLeft and cents is at most monthlyLeft).
 
-pure def fieldDecision(exact: bool, separate: bool, fresh: bool, safe: bool, supported: bool, unclaimed: bool): bool =
-  exact and separate and fresh and safe and supported and unclaimed
+Check fieldDecision(exact of boolean, separate of boolean, fresh of boolean, safe of boolean, supported of boolean, unclaimed of boolean) when
+  exact and separate and fresh and safe and supported and unclaimed.
 
-pure def fieldStatus(guarded: bool, venue: bool, observedDay: int, today: int): str =
+Compute fieldStatus(guarded of boolean, venue of boolean, observedDay of integer, today of integer) returning string using
   if (not(guarded)) "held"
-  else if (today >= fieldDeadline(observedDay)) (if (venue) "audit-due" else "expired")
-  else "reviewed"
+  else if (today is at least fieldDeadline(observedDay)) (if (venue) "audit-due" else "expired")
+  else "reviewed".
 
-pure def lawFieldReviewNeedsIndependentEvidence(fresh: bool, safe: bool, supported: bool, unclaimed: bool): bool =
+Check lawFieldReviewNeedsIndependentEvidence(fresh of boolean, safe of boolean, supported of boolean, unclaimed of boolean) when
   not(fieldDecision(true, false, fresh, safe, supported, unclaimed)) and
-  not(fieldDecision(false, true, fresh, safe, supported, unclaimed))
+  not(fieldDecision(false, true, fresh, safe, supported, unclaimed)).
 
-pure def lawFieldStopAlwaysHolds(operating: bool, healthy: bool, scoped: bool, adult: bool, sameAudience: bool): bool =
-  not(fieldConsent(operating, healthy, scoped, adult, true, sameAudience))
+Check lawFieldStopAlwaysHolds(operating of boolean, healthy of boolean, scoped of boolean, adult of boolean, sameAudience of boolean) when
+  not(fieldConsent(operating, healthy, scoped, adult, true, sameAudience)).
 
-pure def lawFieldDeadlineCloses(observedAt: int, authorizedAt: int, now: int, observedDay: int): bool =
+Check lawFieldDeadlineCloses(observedAt of integer, authorizedAt of integer, now of integer, observedDay of integer) when
   not(fieldWindow(observedAt, authorizedAt, now, observedDay, fieldDeadline(observedDay))) and
-  fieldStatus(true, true, observedDay, fieldDeadline(observedDay)) == "audit-due"
+  fieldStatus(true, true, observedDay, fieldDeadline(observedDay)) is "audit-due".
 
-pure def lawNoDuplicateFieldClaim(exact: bool, separate: bool, fresh: bool, safe: bool, supported: bool): bool =
-  not(fieldDecision(exact, separate, fresh, safe, supported, false))
+Check lawNoDuplicateFieldClaim(exact of boolean, separate of boolean, fresh of boolean, safe of boolean, supported of boolean) when
+  not(fieldDecision(exact, separate, fresh, safe, supported, false)).
 
-pure def lawFieldOfferHonorsOtherWork(cents: int, perTask: int, allowance: int, existing: int): bool =
-  (cents > 0 and fieldOffer(cents, perTask, true, allowance - existing, allowance - existing))
-    implies cents + existing <= allowance
+Check lawFieldOfferHonorsOtherWork(cents of integer, perTask of integer, allowance of integer, existing of integer) when
+  (cents is greater than 0 and fieldOffer(cents, perTask, true, allowance minus existing, allowance minus existing))
+    implies cents plus existing is at most allowance.
 
-pure def lawNoDisarmedFieldOffer(cents: int, perTask: int, dailyLeft: int, monthlyLeft: int): bool =
-  fieldOffer(cents, perTask, false, dailyLeft, monthlyLeft) implies cents == 0
+Check lawNoDisarmedFieldOffer(cents of integer, perTask of integer, dailyLeft of integer, monthlyLeft of integer) when
+  fieldOffer(cents, perTask, false, dailyLeft, monthlyLeft) implies cents is 0.
 
-pure def lawCreatorNeedsRelease(approvedVideo: bool, spoken: bool, visible: bool, nativeLabel: bool): bool =
-  not(fieldCreator(approvedVideo, false, spoken, visible, nativeLabel))
+Check lawCreatorNeedsRelease(approvedVideo of boolean, spoken of boolean, visible of boolean, nativeLabel of boolean) when
+  not(fieldCreator(approvedVideo, false, spoken, visible, nativeLabel)).
 ```
 
 ### Close a due venue audit with separate evidence
@@ -4779,29 +4779,29 @@ attester and new, unclaimed evidence.
 Supporting evidence marks the venue audited, otherwise held; an audit never lifts another hold. A due or held
 audit stays on the agenda, ranked with receipts, until audited.
 
-```quint
-pure def fieldAuditReady(venue: bool, exact: bool, supported: bool, observedAt: int, deadline: int, nowAt: int): bool =
-  venue and exact and supported and observedAt >= deadline and observedAt <= nowAt
+```rules
+Check fieldAuditReady(venue of boolean, exact of boolean, supported of boolean, observedAt of integer, deadline of integer, nowAt of integer) when
+  venue and exact and supported and observedAt is at least deadline and observedAt is at most nowAt.
 
-pure def fieldAuditStatus(initialStatus: str, recorded: bool, supported: bool): str =
-  if (not(recorded) or initialStatus != "audit-due") initialStatus
-  else if (supported) "audited" else "held"
+Compute fieldAuditStatus(initialStatus of string, recorded of boolean, supported of boolean) returning string using
+  if (not(recorded) or initialStatus is not "audit-due") initialStatus
+  else if (supported) "audited" else "held".
 
-pure def fieldAuditReminder(due: bool, status: str): str =
-  if (not(due) or status == "audited") "none"
-  else if (status == "audit-due") "venue-audit" else "venue-audit-held"
+Compute fieldAuditReminder(due of boolean, status of string) returning string using
+  if (not(due) or status is "audited") "none"
+  else if (status is "audit-due") "venue-audit" else "venue-audit-held".
 
-pure def lawVenueCannotCloseBeforeDeadline(venue: bool, observedAt: int, deadline: int, nowAt: int): bool =
-  (not(venue) or observedAt < deadline or observedAt > nowAt) implies
-    not(fieldAuditReady(venue, true, true, observedAt, deadline, nowAt))
+Check lawVenueCannotCloseBeforeDeadline(venue of boolean, observedAt of integer, deadline of integer, nowAt of integer) when
+  (not(venue) or observedAt is less than deadline or observedAt is greater than nowAt) implies
+    not(fieldAuditReady(venue, true, true, observedAt, deadline, nowAt)).
 
-pure def lawAuditCannotLiftHold(recorded: bool, supported: bool): bool =
-  fieldAuditStatus("held", recorded, supported) == "held"
+Check lawAuditCannotLiftHold(recorded of boolean, supported of boolean) when
+  fieldAuditStatus("held", recorded, supported) is "held".
 
-pure def lawAuditRequiresSupportingEvidence(supported: bool): bool =
-  (fieldAuditStatus("audit-due", true, supported) == "audited") == supported
+Check lawAuditRequiresSupportingEvidence(supported of boolean) when
+  (fieldAuditStatus("audit-due", true, supported) is "audited") is supported.
 
-pure def lawAuditedLeavesAgenda(due: bool): bool = fieldAuditReminder(due, "audited") == "none"
+Check lawAuditedLeavesAgenda(due of boolean) when fieldAuditReminder(due, "audited") is "none".
 ```
 
 ### A bandit arm stays within its CPA and STOP-rate ceilings
@@ -4812,100 +4812,100 @@ counts are compared with the ceiling before rounding, and equality stays within 
 200 contacts, or earlier when the Wilson lower bound exceeds the ceiling. Weights stay within 0 to 10,000 bps
 and move at most the step limit, 2,000 bps by default.
 
-```quint
-pure val banditMaxStopRateBps: int = 500
+```rules
+Value banditMaxStopRateBps of integer equals 500.
 
-pure def banditCpaCeiling(phaseCeilingCents: int, targetCpaCents: int, multiplierBps: int): int =
-  if (phaseCeilingCents >= 0) phaseCeilingCents
-  else (targetCpaCents * multiplierBps + 5000) / 10000
+Compute banditCpaCeiling(phaseCeilingCents of integer, targetCpaCents of integer, multiplierBps of integer) returning integer using
+  if (phaseCeilingCents is at least 0) phaseCeilingCents
+  else (targetCpaCents times multiplierBps plus 5000) divided by 10000.
 
-pure def cpaPhasesTighten(earlierCents: int, laterCents: int): bool =
-  laterCents >= 0 and laterCents < earlierCents
+Check cpaPhasesTighten(earlierCents of integer, laterCents of integer) when
+  laterCents is at least 0 and laterCents is less than earlierCents.
 
-pure def lawCpaCeilingTightensByPhase(earlierCents: int, laterCents: int, targetCpaCents: int, multiplierBps: int): bool =
+Check lawCpaCeilingTightensByPhase(earlierCents of integer, laterCents of integer, targetCpaCents of integer, multiplierBps of integer) when
   cpaPhasesTighten(earlierCents, laterCents) implies
-    banditCpaCeiling(earlierCents, targetCpaCents, multiplierBps) > banditCpaCeiling(laterCents, targetCpaCents, multiplierBps)
+    banditCpaCeiling(earlierCents, targetCpaCents, multiplierBps) is greater than banditCpaCeiling(laterCents, targetCpaCents, multiplierBps).
 
-pure def banditArmEligible(cpaCents: int, maxCpaCents: int, stopRateBps: int, maxStopRateBps: int): bool =
-  cpaCents >= 0 and maxCpaCents >= 0 and cpaCents <= maxCpaCents and stopRateBps >= 0 and maxStopRateBps >= 0
-    and stopRateBps <= maxStopRateBps
+Check banditArmEligible(cpaCents of integer, maxCpaCents of integer, stopRateBps of integer, maxStopRateBps of integer) when
+  cpaCents is at least 0 and maxCpaCents is at least 0 and cpaCents is at most maxCpaCents and stopRateBps is at least 0 and maxStopRateBps is at least 0
+    and stopRateBps is at most maxStopRateBps.
 
-pure def lawBanditKillsHighCpaOrStopRate(cpaCents: int, maxCpaCents: int, stopRateBps: int,
-    maxStopRateBps: int): bool =
-  (cpaCents > maxCpaCents or stopRateBps > maxStopRateBps) implies not(banditArmEligible(
+Check lawBanditKillsHighCpaOrStopRate(cpaCents of integer, maxCpaCents of integer, stopRateBps of integer,
+    maxStopRateBps of integer) when
+  (cpaCents is greater than maxCpaCents or stopRateBps is greater than maxStopRateBps) implies not(banditArmEligible(
     cpaCents, maxCpaCents, stopRateBps, maxStopRateBps
-  ))
+  )).
 
-pure val earlierCentsValues = Set(-1, 0, 2500, 3500, 4500)
-pure val laterCentsValues = Set(-1, 0, 2500, 3500, 4500)
-pure val cpaCentsValues = Set(-1, 0, 850, 2200)
-pure val maxCpaCentsValues = Set(0, 2125)
-pure val stopRateBpsValues = Set(-1, 0, 300, 500, 600)
-pure val maxStopRateBpsValues = Set(0, 500)
+Value earlierCentsValues equals Set(-1, 0, 2500, 3500, 4500).
+Value laterCentsValues equals Set(-1, 0, 2500, 3500, 4500).
+Value cpaCentsValues equals Set(-1, 0, 850, 2200).
+Value maxCpaCentsValues equals Set(0, 2125).
+Value stopRateBpsValues equals Set(-1, 0, 300, 500, 600).
+Value maxStopRateBpsValues equals Set(0, 500).
 
-pure val banditMinStopSamples: int = 200
+Value banditMinStopSamples of integer equals 200.
 
-pure def stopRateExceedsCeiling(contactedCount: int, stoppedCount: int, maxStopRateBps: int): bool =
-  exceedsBps(stoppedCount, contactedCount, maxStopRateBps)
+Check stopRateExceedsCeiling(contactedCount of integer, stoppedCount of integer, maxStopRateBps of integer) when
+  exceedsBps(stoppedCount, contactedCount, maxStopRateBps).
 
-pure def lawStopRateAtCeilingDoesNotTrigger(contactedCount: int, stoppedCount: int, maxStopRateBps: int): bool =
-  (stoppedCount * 10000 == contactedCount * maxStopRateBps) implies
-    not(stopRateExceedsCeiling(contactedCount, stoppedCount, maxStopRateBps))
+Check lawStopRateAtCeilingDoesNotTrigger(contactedCount of integer, stoppedCount of integer, maxStopRateBps of integer) when
+  (stoppedCount times 10000 is contactedCount times maxStopRateBps) implies
+    not(stopRateExceedsCeiling(contactedCount, stoppedCount, maxStopRateBps)).
 
-pure def banditStopKillSampleReady(contactedCount: int, minStopSamples: int, wilsonLcbExceedsCeiling: bool): bool =
-  contactedCount >= minStopSamples or wilsonLcbExceedsCeiling
+Check banditStopKillSampleReady(contactedCount of integer, minStopSamples of integer, wilsonLcbExceedsCeiling of boolean) when
+  contactedCount is at least minStopSamples or wilsonLcbExceedsCeiling.
 
-pure def banditStopKillTriggered(contactedCount: int, stoppedCount: int, maxStopRateBps: int,
-    minStopSamples: int, wilsonLcbExceedsCeiling: bool): bool =
-  contactedCount > 0 and (
+Check banditStopKillTriggered(contactedCount of integer, stoppedCount of integer, maxStopRateBps of integer,
+    minStopSamples of integer, wilsonLcbExceedsCeiling of boolean) when
+  contactedCount is greater than 0 and (
     wilsonLcbExceedsCeiling
-      or (contactedCount >= minStopSamples and stopRateExceedsCeiling(contactedCount, stoppedCount, maxStopRateBps))
-  )
+      or (contactedCount is at least minStopSamples and stopRateExceedsCeiling(contactedCount, stoppedCount, maxStopRateBps))
+  ).
 
-pure def lawSmallSampleNoiseDoesNotTriggerBanditStopKill(contactedCount: int, stoppedCount: int,
-    maxStopRateBps: int): bool =
-  (contactedCount < banditMinStopSamples) implies
-    not(banditStopKillTriggered(contactedCount, stoppedCount, maxStopRateBps, banditMinStopSamples, false))
+Check lawSmallSampleNoiseDoesNotTriggerBanditStopKill(contactedCount of integer, stoppedCount of integer,
+    maxStopRateBps of integer) when
+  (contactedCount is less than banditMinStopSamples) implies
+    not(banditStopKillTriggered(contactedCount, stoppedCount, maxStopRateBps, banditMinStopSamples, false)).
 
-pure val contactedCountValues = Set(0, 20, 199, 200, 400)
-pure val stoppedCountValues = Set(0, 1, 10, 11, 40)
+Value contactedCountValues equals Set(0, 20, 199, 200, 400).
+Value stoppedCountValues equals Set(0, 1, 10, 11, 40).
 
-pure val banditMaxStepDeltaBps: int = 2000
+Value banditMaxStepDeltaBps of integer equals 2000.
 
-pure def banditStepDeltaAllowed(prevWeightBps: int, nextWeightBps: int, maxStepDeltaBps: int): bool =
-  prevWeightBps >= 0 and prevWeightBps <= 10000 and nextWeightBps >= 0 and nextWeightBps <= 10000
-    and maxStepDeltaBps >= 0 and nextWeightBps - prevWeightBps <= maxStepDeltaBps
-    and prevWeightBps - nextWeightBps <= maxStepDeltaBps
+Check banditStepDeltaAllowed(prevWeightBps of integer, nextWeightBps of integer, maxStepDeltaBps of integer) when
+  prevWeightBps is at least 0 and prevWeightBps is at most 10000 and nextWeightBps is at least 0 and nextWeightBps is at most 10000
+    and maxStepDeltaBps is at least 0 and nextWeightBps minus prevWeightBps is at most maxStepDeltaBps
+    and prevWeightBps minus nextWeightBps is at most maxStepDeltaBps.
 
-pure def lawBanditStepDeltaBounded(prevWeightBps: int, nextWeightBps: int, maxStepDeltaBps: int): bool =
+Check lawBanditStepDeltaBounded(prevWeightBps of integer, nextWeightBps of integer, maxStepDeltaBps of integer) when
   banditStepDeltaAllowed(prevWeightBps, nextWeightBps, maxStepDeltaBps) implies (
-    nextWeightBps - prevWeightBps <= maxStepDeltaBps
-      and prevWeightBps - nextWeightBps <= maxStepDeltaBps
-  )
+    nextWeightBps minus prevWeightBps is at most maxStepDeltaBps
+      and prevWeightBps minus nextWeightBps is at most maxStepDeltaBps
+  ).
 
-pure val prevWeightBpsValues = Set(-1, 0, 2500, 5000, 10000)
-pure val nextWeightBpsValues = Set(-1, 0, 2500, 4500, 7500, 10000)
-pure val maxStepDeltaBpsValues = Set(-1, 0, 2000)
+Value prevWeightBpsValues equals Set(-1, 0, 2500, 5000, 10000).
+Value nextWeightBpsValues equals Set(-1, 0, 2500, 4500, 7500, 10000).
+Value maxStepDeltaBpsValues equals Set(-1, 0, 2000).
 ```
 
 ### A held reserve unlocks from its unlock day while no-shows stay at or below the ceiling
 
 The policy sets the unlock day and the no-show ceiling. The hold applies only while the reserved arm is live.
 
-```quint
-pure def shouldLockReserve(unlockDay: int, noShowCeilingBps: int, dayOfCampaign: int, directNoShowBps: int,
-    reserveArmAlive: bool): bool =
-  reserveArmAlive and (dayOfCampaign < unlockDay or directNoShowBps > noShowCeilingBps)
+```rules
+Check shouldLockReserve(unlockDay of integer, noShowCeilingBps of integer, dayOfCampaign of integer, directNoShowBps of integer,
+    reserveArmAlive of boolean) when
+  reserveArmAlive and (dayOfCampaign is less than unlockDay or directNoShowBps is greater than noShowCeilingBps).
 
-pure def lawReserveReleasesFromUnlockDayWhenNoShowLow(unlockDay: int, noShowCeilingBps: int,
-    dayOfCampaign: int, directNoShowBps: int, reserveArmAlive: bool): bool =
-  (dayOfCampaign >= unlockDay and directNoShowBps <= noShowCeilingBps) implies
-    not(shouldLockReserve(unlockDay, noShowCeilingBps, dayOfCampaign, directNoShowBps, reserveArmAlive))
+Check lawReserveReleasesFromUnlockDayWhenNoShowLow(unlockDay of integer, noShowCeilingBps of integer,
+    dayOfCampaign of integer, directNoShowBps of integer, reserveArmAlive of boolean) when
+  (dayOfCampaign is at least unlockDay and directNoShowBps is at most noShowCeilingBps) implies
+    not(shouldLockReserve(unlockDay, noShowCeilingBps, dayOfCampaign, directNoShowBps, reserveArmAlive)).
 
-pure val unlockDayValues = Set(1, 15)
-pure val noShowCeilingBpsValues = Set(0, 1500)
-pure val dayOfCampaignValues = Set(1, 14, 15, 30)
-pure val directNoShowBpsValues = Set(0, 1500, 1501, 3000)
+Value unlockDayValues equals Set(1, 15).
+Value noShowCeilingBpsValues equals Set(0, 1500).
+Value dayOfCampaignValues equals Set(1, 14, 15, 30).
+Value directNoShowBpsValues equals Set(0, 1500, 1501, 3000).
 ```
 
 ### Paid intake pauses under queue pressure
@@ -4913,35 +4913,35 @@ pure val directNoShowBpsValues = Set(0, 1500, 1501, 3000)
 A restricted messaging line, an overdue review, or open reviews or waiting outbound messages at their limit
 pause it.
 
-```quint
-pure def queuePressurePaused(lineRestricted: bool, reviewOverdue: int, reviewOpen: int,
-    reviewBacklogLimit: int, outboundWaiting: int, outboundBacklogLimit: int): bool =
+```rules
+Check queuePressurePaused(lineRestricted of boolean, reviewOverdue of integer, reviewOpen of integer,
+    reviewBacklogLimit of integer, outboundWaiting of integer, outboundBacklogLimit of integer) when
   lineRestricted
-    or reviewOverdue > 0
-    or reviewOpen >= reviewBacklogLimit
-    or outboundWaiting >= outboundBacklogLimit
+    or reviewOverdue is greater than 0
+    or reviewOpen is at least reviewBacklogLimit
+    or outboundWaiting is at least outboundBacklogLimit.
 
-pure def lawLineRestrictedPausesPaid(reviewOverdue: int, reviewOpen: int, reviewBacklogLimit: int,
-    outboundWaiting: int, outboundBacklogLimit: int): bool =
-  queuePressurePaused(true, reviewOverdue, reviewOpen, reviewBacklogLimit, outboundWaiting, outboundBacklogLimit)
+Check lawLineRestrictedPausesPaid(reviewOverdue of integer, reviewOpen of integer, reviewBacklogLimit of integer,
+    outboundWaiting of integer, outboundBacklogLimit of integer) when
+  queuePressurePaused(true, reviewOverdue, reviewOpen, reviewBacklogLimit, outboundWaiting, outboundBacklogLimit).
 
-pure def lawOverdueReviewPausesPaid(lineRestricted: bool, reviewOverdue: int, reviewOpen: int,
-    reviewBacklogLimit: int, outboundWaiting: int, outboundBacklogLimit: int): bool =
-  (reviewOverdue > 0) implies queuePressurePaused(
+Check lawOverdueReviewPausesPaid(lineRestricted of boolean, reviewOverdue of integer, reviewOpen of integer,
+    reviewBacklogLimit of integer, outboundWaiting of integer, outboundBacklogLimit of integer) when
+  (reviewOverdue is greater than 0) implies queuePressurePaused(
     lineRestricted, reviewOverdue, reviewOpen, reviewBacklogLimit, outboundWaiting, outboundBacklogLimit
-  )
+  ).
 
-pure def lawBacklogAtLimitPausesPaid(lineRestricted: bool, reviewOverdue: int, reviewOpen: int,
-    reviewBacklogLimit: int, outboundWaiting: int, outboundBacklogLimit: int): bool =
-  (reviewOpen >= reviewBacklogLimit or outboundWaiting >= outboundBacklogLimit) implies queuePressurePaused(
+Check lawBacklogAtLimitPausesPaid(lineRestricted of boolean, reviewOverdue of integer, reviewOpen of integer,
+    reviewBacklogLimit of integer, outboundWaiting of integer, outboundBacklogLimit of integer) when
+  (reviewOpen is at least reviewBacklogLimit or outboundWaiting is at least outboundBacklogLimit) implies queuePressurePaused(
     lineRestricted, reviewOverdue, reviewOpen, reviewBacklogLimit, outboundWaiting, outboundBacklogLimit
-  )
+  ).
 
-pure val reviewOverdueValues = Set(0, 1, 2)
-pure val reviewOpenValues = Set(0, 10, 20)
-pure val reviewBacklogLimitValues = Set(10, 20)
-pure val outboundWaitingValues = Set(0, 50, 100)
-pure val outboundBacklogLimitValues = Set(50, 100)
+Value reviewOverdueValues equals Set(0, 1, 2).
+Value reviewOpenValues equals Set(0, 10, 20).
+Value reviewBacklogLimitValues equals Set(10, 20).
+Value outboundWaitingValues equals Set(0, 50, 100).
+Value outboundBacklogLimitValues equals Set(50, 100).
 ```
 
 ## Story: Find openings
@@ -4959,37 +4959,37 @@ and skills, and is not excluded; a workplace or contract filter matches only an 
 An opening is open only on a reading that checked its deadline and, if it has one, only before that exclusive
 deadline.
 
-```quint
-pure def observedRemoval(sameBoard: bool, complete: bool, prior: bool, present: bool, errors: int): bool =
-  sameBoard and complete and prior and not(present) and errors == 0
+```rules
+Check observedRemoval(sameBoard of boolean, complete of boolean, prior of boolean, present of boolean, errors of integer) when
+  sameBoard and complete and prior and not(present) and errors is 0.
 
-pure def lawNoRemovalOnPartialRead(sameBoard: bool, prior: bool, present: bool, errors: int): bool =
-  not(observedRemoval(sameBoard, false, prior, present, errors))
+Check lawNoRemovalOnPartialRead(sameBoard of boolean, prior of boolean, present of boolean, errors of integer) when
+  not(observedRemoval(sameBoard, false, prior, present, errors)).
 
-pure def vacancyOpen(checked: bool, timed: bool, deadline: int, nowAt: int): bool =
-  checked and (not(timed) or nowAt < deadline)
+Check vacancyOpen(checked of boolean, timed of boolean, deadline of integer, nowAt of integer) when
+  checked and (not(timed) or nowAt is less than deadline).
 
-pure def lawVacancyDeadlineIsExclusive(checked: bool, deadline: int, nowAt: int): bool =
-  nowAt >= deadline implies not(vacancyOpen(checked, true, deadline, nowAt))
+Check lawVacancyDeadlineIsExclusive(checked of boolean, deadline of integer, nowAt of integer) when
+  nowAt is at least deadline implies not(vacancyOpen(checked, true, deadline, nowAt)).
 
-pure def lawUncheckedDeadlineNeedsRefresh(timed: bool, deadline: int, nowAt: int): bool =
-  not(vacancyOpen(false, timed, deadline, nowAt))
+Check lawUncheckedDeadlineNeedsRefresh(timed of boolean, deadline of integer, nowAt of integer) when
+  not(vacancyOpen(false, timed, deadline, nowAt)).
 
-pure def watchChange(complete: bool, prior: bool, present: bool, closed: bool, same: bool): str =
+Compute watchChange(complete of boolean, prior of boolean, present of boolean, closed of boolean, same of boolean) returning string using
   if (not(complete)) "held"
   else if (observedRemoval(true, complete, prior, present, 0)) (if (closed) "closed" else "removed")
   else if (not(present)) "absent"
   else if (not(prior)) "new"
-  else if (same) "seen" else "changed"
+  else if (same) "seen" else "changed".
 
-pure def watchMatch(fresh: bool, role: bool, place: bool, location: bool, contract: bool, skills: bool, excluded: bool): bool =
-  fresh and role and place and location and contract and skills and not(excluded)
+Check watchMatch(fresh of boolean, role of boolean, place of boolean, location of boolean, contract of boolean, skills of boolean, excluded of boolean) when
+  fresh and role and place and location and contract and skills and not(excluded).
 
-pure def lawWatchNeedsExplicitTerms(place: bool, contract: bool): bool =
-  watchMatch(true, true, place, true, contract, true, false) implies (place and contract)
+Check lawWatchNeedsExplicitTerms(place of boolean, contract of boolean) when
+  watchMatch(true, true, place, true, contract, true, false) implies (place and contract).
 
-pure def lawIncompleteWatchHolds(prior: bool, present: bool, closed: bool, same: bool): bool =
-  watchChange(false, prior, present, closed, same) == "held"
+Check lawIncompleteWatchHolds(prior of boolean, present of boolean, closed of boolean, same of boolean) when
+  watchChange(false, prior, present, closed, same) is "held".
 ```
 
 ### A role review matches preferences only on a current board and a certain quote
@@ -5001,51 +5001,51 @@ certain quote, unmet by contrary text, and otherwise unknown.
 A posting is shown only from a current board, once, safely and with a matching title: as a suggestion without
 gaps, otherwise for review. The applicant chooses exactly one described posting.
 
-```quint
-pure def roleReviewAllowed(motion: str, operating: bool, safe: bool): bool =
-  motion == "job" and operating and safe
+```rules
+Check roleReviewAllowed(motion of string, operating of boolean, safe of boolean) when
+  motion is "job" and operating and safe.
 
-pure def roleReviewBoard(complete: bool, boardCurrent: bool, latest: bool): str =
+Compute roleReviewBoard(complete of boolean, boardCurrent of boolean, latest of boolean) returning string using
   if (not(complete)) "held"
   else if (not(boardCurrent)) "stale"
   else if (not(latest)) "superseded"
-  else "current"
+  else "current".
 
-pure def roleReviewFinding(quoted: bool, contrary: bool, uncertain: bool): str =
+Compute roleReviewFinding(quoted of boolean, contrary of boolean, uncertain of boolean) returning string using
   if (not(quoted) or uncertain) "unknown"
-  else if (contrary) "unmet" else "matched"
+  else if (contrary) "unmet" else "matched".
 
-pure def lawUncertainRoleTextCannotMatch(quoted: bool, contrary: bool): bool =
-  roleReviewFinding(quoted, contrary, true) == "unknown"
+Check lawUncertainRoleTextCannotMatch(quoted of boolean, contrary of boolean) when
+  roleReviewFinding(quoted, contrary, true) is "unknown".
 
-pure def roleReviewResult(boardCurrent: bool, unique: bool, safe: bool, title: bool, gaps: int): str =
+Compute roleReviewResult(boardCurrent of boolean, unique of boolean, safe of boolean, title of boolean, gaps of integer) returning string using
   if (not(boardCurrent and unique and safe and title)) "omit"
-  else if (gaps == 0) "suggestion" else "review"
+  else if (gaps is 0) "suggestion" else "review".
 
-pure def roleReviewChoice(matches: int, described: bool): bool = matches == 1 and described
+Check roleReviewChoice(matches of integer, described of boolean) when matches is 1 and described.
 
-pure def lawRoleReviewOnlyForSeekers(motion: str, operating: bool, safe: bool): bool =
-  roleReviewAllowed(motion, operating, safe) implies (motion == "job" and operating and safe)
+Check lawRoleReviewOnlyForSeekers(motion of string, operating of boolean, safe of boolean) when
+  roleReviewAllowed(motion, operating, safe) implies (motion is "job" and operating and safe).
 
-pure def lawRoleReviewHoldsOldBoards(complete: bool, boardCurrent: bool, latest: bool): bool =
-  (roleReviewBoard(complete, boardCurrent, latest) == "current") implies (complete and boardCurrent and latest)
+Check lawRoleReviewHoldsOldBoards(complete of boolean, boardCurrent of boolean, latest of boolean) when
+  (roleReviewBoard(complete, boardCurrent, latest) is "current") implies (complete and boardCurrent and latest).
 
-pure def lawSupersededBoardCannotSuggest(complete: bool, boardCurrent: bool): bool =
-  roleReviewBoard(complete, boardCurrent, false) != "current"
+Check lawSupersededBoardCannotSuggest(complete of boolean, boardCurrent of boolean) when
+  roleReviewBoard(complete, boardCurrent, false) is not "current".
 
-pure def lawRoleReviewNeedsQuote(quoted: bool, contrary: bool, uncertain: bool): bool =
-  (roleReviewFinding(quoted, contrary, uncertain) == "matched") implies
-    (quoted and not(contrary or uncertain))
+Check lawRoleReviewNeedsQuote(quoted of boolean, contrary of boolean, uncertain of boolean) when
+  (roleReviewFinding(quoted, contrary, uncertain) is "matched") implies
+    (quoted and not(contrary or uncertain)).
 
-pure def lawRoleReviewNeedsEvidence(boardCurrent: bool, unique: bool, safe: bool, title: bool, gaps: int): bool =
-  (roleReviewResult(boardCurrent, unique, safe, title, gaps) != "omit") implies
-    (boardCurrent and unique and safe and title)
+Check lawRoleReviewNeedsEvidence(boardCurrent of boolean, unique of boolean, safe of boolean, title of boolean, gaps of integer) when
+  (roleReviewResult(boardCurrent, unique, safe, title, gaps) is not "omit") implies
+    (boardCurrent and unique and safe and title).
 
-pure def lawRoleReviewSeparatesGaps(gaps: int): bool =
-  (gaps > 0) implies (roleReviewResult(true, true, true, true, gaps) == "review")
+Check lawRoleReviewSeparatesGaps(gaps of integer) when
+  (gaps is greater than 0) implies (roleReviewResult(true, true, true, true, gaps) is "review").
 
-pure def lawRoleReviewNeedsChoice(matches: int, described: bool): bool =
-  roleReviewChoice(matches, described) implies (matches == 1 and described)
+Check lawRoleReviewNeedsChoice(matches of integer, described of boolean) when
+  roleReviewChoice(matches, described) implies (matches is 1 and described).
 ```
 
 ### An excluded posting stays excluded and keeps its opening across revisions
@@ -5056,17 +5056,17 @@ without board data. Keep a watched opening on one opportunity and in one campaig
 identities and both the posting and application links when assigning a role, including a manual link or the
 first role on a research record. Unwatched manual roles can still track separate contacts.
 
-```quint
-pure def watchScreen(required: bool, checked: bool, excluded: bool): bool =
-  (not(required) or checked) and not(excluded)
+```rules
+Check watchScreen(required of boolean, checked of boolean, excluded of boolean) when
+  (not(required) or checked) and not(excluded).
 
-pure def watchSameOpening(linked: bool, sameId: bool, sameBoard: bool, unknownBoard: bool): bool =
-  linked or (sameId and (sameBoard or unknownBoard))
+Check watchSameOpening(linked of boolean, sameId of boolean, sameBoard of boolean, unknownBoard of boolean) when
+  linked or (sameId and (sameBoard or unknownBoard)).
 
-pure def lawWatchExclusionSurvivesRedaction(required: bool, checked: bool): bool =
-  not(watchScreen(required, checked, true))
+Check lawWatchExclusionSurvivesRedaction(required of boolean, checked of boolean) when
+  not(watchScreen(required, checked, true)).
 
-pure def lawWatchPostingSurvivesMove(linked: bool): bool = watchSameOpening(linked, true, true, false)
+Check lawWatchPostingSurvivesMove(linked of boolean) when watchSameOpening(linked, true, true, false).
 ```
 
 ### A posting change is recorded on the same opening only after the applicant's review
@@ -5075,26 +5075,26 @@ A posting change is reconciled onto the same opening in the same scope, at the r
 pursued, with current watch proof and an actual change. It shows a preview and records only after the
 applicant's review. A new deadline replaces the saved one only when earlier or when none was saved.
 
-```quint
-pure def earlierPostingDeadline(hasSaved: bool, savedAt: int, hasNew: bool, observedAt: int): bool =
-  hasNew and (not(hasSaved) or observedAt < savedAt)
+```rules
+Check earlierPostingDeadline(hasSaved of boolean, savedAt of integer, hasNew of boolean, observedAt of integer) when
+  hasNew and (not(hasSaved) or observedAt is less than savedAt).
 
-pure def lawRetainEarlierDeadline(savedAt: int, observedAt: int): bool =
-  observedAt >= savedAt implies not(earlierPostingDeadline(true, savedAt, true, observedAt))
+Check lawRetainEarlierDeadline(savedAt of integer, observedAt of integer) when
+  observedAt is at least savedAt implies not(earlierPostingDeadline(true, savedAt, true, observedAt)).
 
-pure def lawReviewNewDeadline(observedAt: int): bool = earlierPostingDeadline(false, 0, true, observedAt)
+Check lawReviewNewDeadline(observedAt of integer) when earlierPostingDeadline(false, 0, true, observedAt).
 
-pure def postingReconciliation(sameOpening: bool, sameScope: bool, research: bool, pursued: bool, currentProof: bool, changed: bool, reviewed: bool): str =
+Compute postingReconciliation(sameOpening of boolean, sameScope of boolean, research of boolean, pursued of boolean, currentProof of boolean, changed of boolean, reviewed of boolean) returning string using
   if (not(sameOpening and sameScope and research and currentProof and changed) or pursued) "refuse"
   else if (reviewed) "record"
-  else "preview"
+  else "preview".
 
-pure def lawPostingRevisionRequiresReview(sameOpening: bool, sameScope: bool, research: bool, pursued: bool, currentProof: bool, changed: bool, reviewed: bool): bool =
-  (postingReconciliation(sameOpening, sameScope, research, pursued, currentProof, changed, reviewed) == "record") implies
-    (sameOpening and sameScope and research and not(pursued) and currentProof and changed and reviewed)
+Check lawPostingRevisionRequiresReview(sameOpening of boolean, sameScope of boolean, research of boolean, pursued of boolean, currentProof of boolean, changed of boolean, reviewed of boolean) when
+  (postingReconciliation(sameOpening, sameScope, research, pursued, currentProof, changed, reviewed) is "record") implies
+    (sameOpening and sameScope and research and not(pursued) and currentProof and changed and reviewed).
 
-pure def lawPursuedPostingCannotMove(reviewed: bool): bool =
-  postingReconciliation(true, true, true, true, true, true, reviewed) == "refuse"
+Check lawPursuedPostingCannotMove(reviewed of boolean) when
+  postingReconciliation(true, true, true, true, true, true, reviewed) is "refuse".
 ```
 
 ### An application needs one open posting, quoted examples and an exact approval
@@ -5108,21 +5108,21 @@ and at least one example. Export needs the applicant's approval of the exact pre
 The packet's output names the `apply` report that records a hand-sent application, so `apply` never
 applies to that opening again.
 
-```quint
-pure def applicationEvidence(kind: str, quoted: bool, anchored: bool, approved: bool): bool =
-  if (kind == "gap") quoted and not(approved)
-  else quoted and (kind == "direct" or kind == "transferable") and anchored and approved
+```rules
+Check applicationEvidence(kind of string, quoted of boolean, anchored of boolean, approved of boolean) when
+  if (kind is "gap") quoted and not(approved)
+  else quoted and (kind is "direct" or kind is "transferable") and anchored and approved.
 
-pure def applicationReady(job: bool, operating: bool, matches: int, available: bool, examples: int): bool =
-  job and operating and matches == 1 and available and examples > 0
+Check applicationReady(job of boolean, operating of boolean, matches of integer, available of boolean, examples of integer) when
+  job and operating and matches is 1 and available and examples is greater than 0.
 
-pure def applicationExport(ready: bool, owner: bool, exact: bool): bool = ready and owner and exact
+Check applicationExport(ready of boolean, owner of boolean, exact of boolean) when ready and owner and exact.
 
-pure def lawApplicationNeedsExamples(job: bool, operating: bool, matches: int, available: bool): bool =
-  not(applicationReady(job, operating, matches, available, 0))
+Check lawApplicationNeedsExamples(job of boolean, operating of boolean, matches of integer, available of boolean) when
+  not(applicationReady(job, operating, matches, available, 0)).
 
-pure def lawApplicationNeedsReview(ready: bool, owner: bool, exact: bool): bool =
-  applicationExport(ready, owner, exact) implies (ready and owner and exact)
+Check lawApplicationNeedsReview(ready of boolean, owner of boolean, exact of boolean) when
+  applicationExport(ready, owner, exact) implies (ready and owner and exact).
 ```
 
 ## Story: Advance an opportunity
@@ -5152,42 +5152,42 @@ invalidates searches, assignments or evidence needs its own review. A label only
 the owner has checked; the plan never changes the brief, fetches a record, attests a claim, moves a deal or
 runs discovery.
 
-```quint
-pure def recordPlanMotion(motion: str): bool =
-  motion == "job" or motion == "recruit" or motion == "product" or motion == "gpu" or motion == "fundraise"
+```rules
+Check recordPlanMotion(motion of string) when
+  motion is "job" or motion is "recruit" or motion is "product" or motion is "gpu" or motion is "fundraise".
 
-pure def recordPlanStep(motion: str, operating: bool, custom: bool, added: int): str =
-  if (not(operating) or custom or not(recordPlanMotion(motion)) or added < 0) "hold"
-  else if (added == 0) "registered" else "review"
+Compute recordPlanStep(motion of string, operating of boolean, custom of boolean, added of integer) returning string using
+  if (not(operating) or custom or not(recordPlanMotion(motion)) or added is less than 0) "hold"
+  else if (added is 0) "registered" else "review".
 
-pure def recordPlanField(motion: str, itemKey: str): bool =
-  (recordPlanMotion(motion) and itemKey == "contactFit") or
-    (motion == "job" and (itemKey == "materials" or itemKey == "example")) or
-    (motion == "recruit" and (itemKey == "mandate" or itemKey == "agencyFit" or itemKey == "route")) or
-    (motion == "product" and (itemKey == "buyer" or itemKey == "need" or itemKey == "fit" or itemKey == "timeline" or itemKey == "proof")) or
-    (motion == "gpu" and (itemKey == "model" or itemKey == "latency" or itemKey == "throughput" or
-      itemKey == "interconnect" or itemKey == "checkpointing" or itemKey == "request" or itemKey == "availability" or
-      itemKey == "terms" or itemKey == "proof")) or
-    (motion == "fundraise" and (itemKey == "thesisFit" or itemKey == "stageFit" or itemKey == "checkFit" or itemKey == "introduction"))
+Check recordPlanField(motion of string, itemKey of string) when
+  (recordPlanMotion(motion) and itemKey is "contactFit") or
+    (motion is "job" and (itemKey is "materials" or itemKey is "example")) or
+    (motion is "recruit" and (itemKey is "mandate" or itemKey is "agencyFit" or itemKey is "route")) or
+    (motion is "product" and (itemKey is "buyer" or itemKey is "need" or itemKey is "fit" or itemKey is "timeline" or itemKey is "proof")) or
+    (motion is "gpu" and (itemKey is "model" or itemKey is "latency" or itemKey is "throughput" or
+      itemKey is "interconnect" or itemKey is "checkpointing" or itemKey is "request" or itemKey is "availability" or
+      itemKey is "terms" or itemKey is "proof")) or
+    (motion is "fundraise" and (itemKey is "thesisFit" or itemKey is "stageFit" or itemKey is "checkFit" or itemKey is "introduction")).
 
-pure def recordPlanEvent(motion: str, itemKey: str): bool =
-  (motion == "job" and itemKey == "application") or
-    (motion == "recruit" and itemKey == "introduction") or
-    ((motion == "job" or motion == "recruit") and itemKey == "interview")
+Check recordPlanEvent(motion of string, itemKey of string) when
+  (motion is "job" and itemKey is "application") or
+    (motion is "recruit" and itemKey is "introduction") or
+    ((motion is "job" or motion is "recruit") and itemKey is "interview").
 
-pure def lawRecordPlanEventScope(motion: str, itemKey: str): bool =
-  recordPlanEvent(motion, itemKey) implies (motion == "job" or motion == "recruit")
+Check lawRecordPlanEventScope(motion of string, itemKey of string) when
+  recordPlanEvent(motion, itemKey) implies (motion is "job" or motion is "recruit").
 
-pure def lawRecordPlanReview(motion: str, operating: bool, custom: bool, added: int): bool =
-  (recordPlanStep(motion, operating, custom, added) == "review") implies
-    (operating and not(custom) and recordPlanMotion(motion) and added > 0)
+Check lawRecordPlanReview(motion of string, operating of boolean, custom of boolean, added of integer) when
+  (recordPlanStep(motion, operating, custom, added) is "review") implies
+    (operating and not(custom) and recordPlanMotion(motion) and added is greater than 0).
 
-pure def lawRecordPlanNoEditWithoutAdditions(motion: str): bool =
-  recordPlanStep(motion, true, false, 0) != "review"
+Check lawRecordPlanNoEditWithoutAdditions(motion of string) when
+  recordPlanStep(motion, true, false, 0) is not "review".
 
-pure def lawRecordPlanHiringEvidence(motion: str): bool =
-  (recordPlanField(motion, "materials") implies motion == "job") and
-    (recordPlanField(motion, "mandate") implies motion == "recruit")
+Check lawRecordPlanHiringEvidence(motion of string) when
+  (recordPlanField(motion, "materials") implies motion is "job") and
+    (recordPlanField(motion, "mandate") implies motion is "recruit").
 ```
 
 ### A target adapter defines what counts as a win
@@ -5195,16 +5195,16 @@ pure def lawRecordPlanHiringEvidence(motion: str): bool =
 An adapter's stages end in its goal. A ready opportunity advances one stage at a time, and any open one may be
 lost. Nothing moves past the goal.
 
-```quint
-pure def targetAdvance(ready: bool, currentIndex: int, followingIndex: int, finalIndex: int, lost: bool): bool =
-  currentIndex >= 0 and currentIndex < finalIndex and
-    (lost or (ready and followingIndex == currentIndex + 1))
+```rules
+Check targetAdvance(ready of boolean, currentIndex of integer, followingIndex of integer, finalIndex of integer, lost of boolean) when
+  currentIndex is at least 0 and currentIndex is less than finalIndex and
+    (lost or (ready and followingIndex is currentIndex plus 1)).
 
-pure def lawNoUnqualifiedWin(currentIndex: int, finalIndex: int): bool =
-  not(targetAdvance(false, currentIndex, finalIndex, finalIndex, false))
+Check lawNoUnqualifiedWin(currentIndex of integer, finalIndex of integer) when
+  not(targetAdvance(false, currentIndex, finalIndex, finalIndex, false)).
 
-pure def lawTargetWinIsFinal(ready: bool, finalIndex: int, followingIndex: int, lost: bool): bool =
-  not(targetAdvance(ready, finalIndex, followingIndex, finalIndex, lost))
+Check lawTargetWinIsFinal(ready of boolean, finalIndex of integer, followingIndex of integer, lost of boolean) when
+  not(targetAdvance(ready, finalIndex, followingIndex, finalIndex, lost)).
 ```
 
 ### Separate interest from commitments and realized revenue
@@ -5214,22 +5214,22 @@ meeting, investors go to diligence, then optionally soft interest, then a commit
 then a win. A commitment or win needs a positive amount in cents. Any opportunity not yet won, committed or
 lost may be lost.
 
-```quint
-pure def advances(priorStage: str, following: str, investor: bool, cents: int): bool =
-  if (following == "lost") priorStage != "won" and priorStage != "lost" and priorStage != "committed"
-  else if (priorStage == "research") following == "intro" or following == "contacted" or following == "meeting"
-  else if (priorStage == "intro") following == "contacted" or following == "meeting"
-  else if (priorStage == "contacted") following == "meeting"
-  else if (priorStage == "meeting") (if (investor) following == "diligence" else following == "proposal")
-  else if (priorStage == "diligence") investor and (following == "soft" or (following == "committed" and cents > 0))
-  else if (priorStage == "soft") investor and following == "committed" and cents > 0
-  else priorStage == "proposal" and not(investor) and following == "won" and cents > 0
+```rules
+Check advances(priorStage of string, following of string, investor of boolean, cents of integer) when
+  if (following is "lost") priorStage is not "won" and priorStage is not "lost" and priorStage is not "committed"
+  else if (priorStage is "research") following is "intro" or following is "contacted" or following is "meeting"
+  else if (priorStage is "intro") following is "contacted" or following is "meeting"
+  else if (priorStage is "contacted") following is "meeting"
+  else if (priorStage is "meeting") (if (investor) following is "diligence" else following is "proposal")
+  else if (priorStage is "diligence") investor and (following is "soft" or (following is "committed" and cents is greater than 0))
+  else if (priorStage is "soft") investor and following is "committed" and cents is greater than 0
+  else priorStage is "proposal" and not(investor) and following is "won" and cents is greater than 0.
 
-pure def lawCommitmentsRequireValue(priorStage: str, investor: bool, cents: int): bool =
-  advances(priorStage, "committed", investor, cents) implies (investor and cents > 0)
+Check lawCommitmentsRequireValue(priorStage of string, investor of boolean, cents of integer) when
+  advances(priorStage, "committed", investor, cents) implies (investor and cents is greater than 0).
 
-pure def lawWinsRequireValue(priorStage: str, investor: bool): bool =
-  not(advances(priorStage, "won", investor, 0))
+Check lawWinsRequireValue(priorStage of string, investor of boolean) when
+  not(advances(priorStage, "won", investor, 0)).
 ```
 
 ### Hiring paths move from research to applied or introduced, interview, offer and accepted
@@ -5239,20 +5239,20 @@ both go to interview, offer and accepted. Any stage but accepted or lost may be 
 GPU deals follow the sales stages; they advance when ready and may be lost at any stage. Nothing reaches an
 offer without readiness.
 
-```quint
-pure def motionStage(motion: str, priorStage: str, following: str, ready: bool, cents: int): bool =
-  if (motion == "job" or motion == "recruit")
-    if (following == "lost") priorStage != "accepted" and priorStage != "lost"
+```rules
+Check motionStage(motion of string, priorStage of string, following of string, ready of boolean, cents of integer) when
+  if (motion is "job" or motion is "recruit")
+    if (following is "lost") priorStage is not "accepted" and priorStage is not "lost"
     else ready and (
-      (priorStage == "research" and following == (if (motion == "job") "applied" else "introduced"))
-      or ((priorStage == "applied" or priorStage == "introduced") and following == "interview")
-      or (priorStage == "interview" and following == "offer")
-      or (priorStage == "offer" and following == "accepted"))
-  else (motion == "product" or motion == "fundraise" or motion == "gpu")
-    and (ready or following == "lost") and advances(priorStage, following, motion == "fundraise", cents)
+      (priorStage is "research" and following is (if (motion is "job") "applied" else "introduced"))
+      or ((priorStage is "applied" or priorStage is "introduced") and following is "interview")
+      or (priorStage is "interview" and following is "offer")
+      or (priorStage is "offer" and following is "accepted"))
+  else (motion is "product" or motion is "fundraise" or motion is "gpu")
+    and (ready or following is "lost") and advances(priorStage, following, motion is "fundraise", cents).
 
-pure def lawNoAutomaticOffer(motion: str, priorStage: str, cents: int): bool =
-  not(motionStage(motion, priorStage, "offer", false, cents))
+Check lawNoAutomaticOffer(motion of string, priorStage of string, cents of integer) when
+  not(motionStage(motion, priorStage, "offer", false, cents)).
 ```
 
 ### Preview qualification without changing the opportunity
@@ -5264,28 +5264,28 @@ qualification, including a hold or a hiring process limited to milestones, count
 bound to the exact current revision that a save would replace. An explicit save checks the current evidence
 again and may still record incomplete research.
 
-```quint
-pure def qualificationDecision(preview: bool, refresh: bool, ready: bool, progressionOnly: bool): str =
+```rules
+Compute qualificationDecision(preview of boolean, refresh of boolean, ready of boolean, progressionOnly of boolean) returning string using
   if (not(preview)) "record"
   else if (refresh) "refuse"
   else if (not(ready)) "held"
   else if (progressionOnly) "progression-only"
-  else "ready"
+  else "ready".
 
-pure def affectedApproval(bound: bool, phase: str, reviewed: bool): bool =
-  bound and reviewed and phase == "Approved"
+Check affectedApproval(bound of boolean, phase of string, reviewed of boolean) when
+  bound and reviewed and phase is "Approved".
 
-pure def lawPreviewNeverRecords(refresh: bool, ready: bool, progressionOnly: bool): bool =
-  qualificationDecision(true, refresh, ready, progressionOnly) != "record"
+Check lawPreviewNeverRecords(refresh of boolean, ready of boolean, progressionOnly of boolean) when
+  qualificationDecision(true, refresh, ready, progressionOnly) is not "record".
 
-pure def lawPreviewRefusesRefresh(ready: bool, progressionOnly: bool): bool =
-  qualificationDecision(true, true, ready, progressionOnly) == "refuse"
+Check lawPreviewRefusesRefresh(ready of boolean, progressionOnly of boolean) when
+  qualificationDecision(true, true, ready, progressionOnly) is "refuse".
 
-pure def lawPreviewKeepsHolds(ready: bool, progressionOnly: bool): bool =
-  (qualificationDecision(true, false, ready, progressionOnly) == "ready") == (ready and not(progressionOnly))
+Check lawPreviewKeepsHolds(ready of boolean, progressionOnly of boolean) when
+  (qualificationDecision(true, false, ready, progressionOnly) is "ready") is (ready and not(progressionOnly)).
 
-pure def lawApprovalRequiresCurrentRevision(phase: str, reviewed: bool): bool =
-  not(affectedApproval(false, phase, reviewed))
+Check lawApprovalRequiresCurrentRevision(phase of string, reviewed of boolean) when
+  not(affectedApproval(false, phase, reviewed)).
 ```
 
 ### Outreach needs current evidence and a ready, matched, open opportunity
@@ -5293,22 +5293,22 @@ pure def lawApprovalRequiresCurrentRevision(phase: str, reviewed: bool): bool =
 Evidence is current from observation through expiry. Linked outreach must be direct to a ready, matched, open
 opportunity; unlinked direct is product only.
 
-```quint
-pure def currentEvidence(observed: int, today: int, through: int): bool =
-  observed <= today and today <= through
+```rules
+Check currentEvidence(observed of integer, today of integer, through of integer) when
+  observed is at most today and today is at most through.
 
-pure def lawExpiredEvidenceRejected(observed: int, today: int, through: int): bool =
-  (through < today) implies not(currentEvidence(observed, today, through))
+Check lawExpiredEvidenceRejected(observed of integer, today of integer, through of integer) when
+  (through is less than today) implies not(currentEvidence(observed, today, through)).
 
-pure def qualifiedOutreach(motion: str, direct: bool, linked: bool, ready: bool, matched: bool, terminal: bool): bool =
+Check qualifiedOutreach(motion of string, direct of boolean, linked of boolean, ready of boolean, matched of boolean, terminal of boolean) when
   if (linked) direct and ready and matched and not(terminal)
-  else not(direct) or motion == "product"
+  else not(direct) or motion is "product".
 
-pure def lawUnqualifiedHiringContactRejected(ready: bool, matched: bool, terminal: bool): bool =
-  not(qualifiedOutreach("recruit", true, false, ready, matched, terminal))
+Check lawUnqualifiedHiringContactRejected(ready of boolean, matched of boolean, terminal of boolean) when
+  not(qualifiedOutreach("recruit", true, false, ready, matched, terminal)).
 
-pure def lawNeverSolicitClosedDeal(motion: str, direct: bool, ready: bool, matched: bool): bool =
-  not(qualifiedOutreach(motion, direct, true, ready, matched, true))
+Check lawNeverSolicitClosedDeal(motion of string, direct of boolean, ready of boolean, matched of boolean) when
+  not(qualifiedOutreach(motion, direct, true, ready, matched, true)).
 ```
 
 ### A hiring step needs current watch evidence and never authorizes outreach
@@ -5326,42 +5326,42 @@ original links, and a watch without the proof is rescanned. Refreshing the same 
 mandate and the saved deadline unless the new one is earlier, then needs fresh qualification and approval; a
 saved review is never upgraded silently.
 
-```quint
-pure def hiringWatchReady(bound: bool, authoritative: bool, present: bool, sameRoute: bool, deadlineCovered: bool): bool =
-  not(bound) or (authoritative and present and sameRoute and deadlineCovered)
+```rules
+Check hiringWatchReady(bound of boolean, authoritative of boolean, present of boolean, sameRoute of boolean, deadlineCovered of boolean) when
+  not(bound) or (authoritative and present and sameRoute and deadlineCovered).
 
-pure def hiringProcessRecorded(outbound: bool, verified: bool, sameReceipt: bool, onTime: bool, recordedAt: int, nowAt: int): bool =
-  not(outbound) and verified and sameReceipt and onTime and recordedAt <= nowAt
+Check hiringProcessRecorded(outbound of boolean, verified of boolean, sameReceipt of boolean, onTime of boolean, recordedAt of integer, nowAt of integer) when
+  not(outbound) and verified and sameReceipt and onTime and recordedAt is at most nowAt.
 
-pure def recruitingRefresh(research: bool, attempted: bool, samePosting: bool, exactReading: bool, unexpired: bool, changed: bool): bool =
-  postingReconciliation(samePosting, true, research, attempted, exactReading and unexpired, changed, false) != "refuse"
+Check recruitingRefresh(research of boolean, attempted of boolean, samePosting of boolean, exactReading of boolean, unexpired of boolean, changed of boolean) when
+  postingReconciliation(samePosting, true, research, attempted, exactReading and unexpired, changed, false) is not "refuse".
 
-pure def recruitingTerms(known: bool, bound: bool, unchanged: bool, aligned: bool): bool =
-  known and (if (bound) unchanged else aligned)
+Check recruitingTerms(known of boolean, bound of boolean, unchanged of boolean, aligned of boolean) when
+  known and (if (bound) unchanged else aligned).
 
-pure def lawRecruitingNeedsTerms(bound: bool, unchanged: bool, aligned: bool): bool =
-  not(recruitingTerms(false, bound, unchanged, aligned))
+Check lawRecruitingNeedsTerms(bound of boolean, unchanged of boolean, aligned of boolean) when
+  not(recruitingTerms(false, bound, unchanged, aligned)).
 
-pure def lawRecruitingHoldsChangedTerms(known: bool, aligned: bool): bool =
-  not(recruitingTerms(known, true, false, aligned))
+Check lawRecruitingHoldsChangedTerms(known of boolean, aligned of boolean) when
+  not(recruitingTerms(known, true, false, aligned)).
 
-pure def lawRecruitingNeedsAlignedEvidence(known: bool, unchanged: bool): bool =
-  not(recruitingTerms(known, false, unchanged, false))
+Check lawRecruitingNeedsAlignedEvidence(known of boolean, unchanged of boolean) when
+  not(recruitingTerms(known, false, unchanged, false)).
 
-pure def lawHeldWatchCannotAuthorize(present: bool, sameRoute: bool, deadlineCovered: bool): bool =
-  not(hiringWatchReady(true, false, present, sameRoute, deadlineCovered))
+Check lawHeldWatchCannotAuthorize(present of boolean, sameRoute of boolean, deadlineCovered of boolean) when
+  not(hiringWatchReady(true, false, present, sameRoute, deadlineCovered)).
 
-pure def lawWatchNeedsSameRouteBeforeDeadline(authoritative: bool, present: bool, sameRoute: bool, deadlineCovered: bool): bool =
-  hiringWatchReady(true, authoritative, present, sameRoute, deadlineCovered) implies (sameRoute and deadlineCovered)
+Check lawWatchNeedsSameRouteBeforeDeadline(authoritative of boolean, present of boolean, sameRoute of boolean, deadlineCovered of boolean) when
+  hiringWatchReady(true, authoritative, present, sameRoute, deadlineCovered) implies (sameRoute and deadlineCovered).
 
-pure def lawHiringHistoryNeverAuthorizesOutreach(verified: bool, sameReceipt: bool, onTime: bool, recordedAt: int, nowAt: int): bool =
-  not(hiringProcessRecorded(true, verified, sameReceipt, onTime, recordedAt, nowAt))
+Check lawHiringHistoryNeverAuthorizesOutreach(verified of boolean, sameReceipt of boolean, onTime of boolean, recordedAt of integer, nowAt of integer) when
+  not(hiringProcessRecorded(true, verified, sameReceipt, onTime, recordedAt, nowAt)).
 
-pure def lawLateHiringReceiptCannotResume(verified: bool, sameReceipt: bool, recordedAt: int, nowAt: int): bool =
-  not(hiringProcessRecorded(false, verified, sameReceipt, false, recordedAt, nowAt))
+Check lawLateHiringReceiptCannotResume(verified of boolean, sameReceipt of boolean, recordedAt of integer, nowAt of integer) when
+  not(hiringProcessRecorded(false, verified, sameReceipt, false, recordedAt, nowAt)).
 
-pure def lawAttemptedSearchNeverRefreshes(research: bool, samePosting: bool, exactReading: bool, unexpired: bool, changed: bool): bool =
-  not(recruitingRefresh(research, true, samePosting, exactReading, unexpired, changed))
+Check lawAttemptedSearchNeverRefreshes(research of boolean, samePosting of boolean, exactReading of boolean, unexpired of boolean, changed of boolean) when
+  not(recruitingRefresh(research, true, samePosting, exactReading, unexpired, changed)).
 ```
 
 ### Track candidates independently under a watched mandate
@@ -5386,68 +5386,68 @@ Only aggregate stages and holds show by default, and a private request can recov
 Forgetting either person erases the receipts, keeping only one-way replay guards. Nothing copies messages,
 submits, duplicates an opening or advances its mandate.
 
-```quint
-pure def candidateOpening(bound: bool, roleStopped: bool, applicationStopped: bool): bool =
-  bound and not(roleStopped or applicationStopped)
+```rules
+Check candidateOpening(bound of boolean, roleStopped of boolean, applicationStopped of boolean) when
+  bound and not(roleStopped or applicationStopped).
 
-pure def candidateFloor(recordedAt: int, reviewedAt: int, qualifiedAt: int): int =
-  if (recordedAt >= reviewedAt and recordedAt >= qualifiedAt) recordedAt
-  else if (reviewedAt >= qualifiedAt) reviewedAt else qualifiedAt
+Compute candidateFloor(recordedAt of integer, reviewedAt of integer, qualifiedAt of integer) returning integer using
+  if (recordedAt is at least reviewedAt and recordedAt is at least qualifiedAt) recordedAt
+  else if (reviewedAt is at least qualifiedAt) reviewedAt else qualifiedAt.
 
-pure def candidateScope(operating: bool, watched: bool, qualified: bool, eligible: bool,
-    consent: bool, matched: bool, nowAt: int, expires: int): bool =
-  operating and watched and qualified and eligible and consent and matched and nowAt < expires
+Check candidateScope(operating of boolean, watched of boolean, qualified of boolean, eligible of boolean,
+    consent of boolean, matched of boolean, nowAt of integer, expires of integer) when
+  operating and watched and qualified and eligible and consent and matched and nowAt is less than expires.
 
-pure def candidateOpen(stage: str): bool =
-  stage == "consented" or stage == "introduced" or stage == "interview" or stage == "offer"
+Check candidateOpen(stage of string) when
+  stage is "consented" or stage is "introduced" or stage is "interview" or stage is "offer".
 
-pure def candidateStep(stage: str, nextEvent: str, covered: bool): str =
-  if (stage == "" and nextEvent == "consented") "consented"
+Compute candidateStep(stage of string, nextEvent of string, covered of boolean) returning string using
+  if (stage is "" and nextEvent is "consented") "consented"
   else if (not(candidateOpen(stage))) "hold"
-  else if (not(covered)) (if (nextEvent == "consented") stage else "hold")
-  else if (nextEvent == "withdrawn" or nextEvent == "rejected") nextEvent
-  else if (nextEvent != "lost" and motionStage("recruit", if (stage == "consented") "research" else stage, nextEvent, true, 0)) nextEvent
-  else "hold"
+  else if (not(covered)) (if (nextEvent is "consented") stage else "hold")
+  else if (nextEvent is "withdrawn" or nextEvent is "rejected") nextEvent
+  else if (nextEvent is not "lost" and motionStage("recruit", if (stage is "consented") "research" else stage, nextEvent, true, 0)) nextEvent
+  else "hold".
 
-pure def candidateReviewDecision(inScope: bool, latest: bool, unique: bool, nextStage: str,
-    earliest: int, occurred: int, nowAt: int, expires: int, supplied: bool, exact: bool, owner: bool): str =
-  inquiryDecision(inScope and latest and unique and nextStage != "hold" and
-    earliest <= occurred and occurred <= nowAt and nowAt < expires, supplied, exact, owner)
+Compute candidateReviewDecision(inScope of boolean, latest of boolean, unique of boolean, nextStage of string,
+    earliest of integer, occurred of integer, nowAt of integer, expires of integer, supplied of boolean, exact of boolean, owner of boolean) returning string using
+  inquiryDecision(inScope and latest and unique and nextStage is not "hold" and
+    earliest is at most occurred and occurred is at most nowAt and nowAt is less than expires, supplied, exact, owner).
 
-pure def candidateWithdrawal(operating: bool, stage: str, latest: bool, unique: bool,
-    recordedAt: int, occurred: int, nowAt: int, supplied: bool, exact: bool, owner: bool): str =
+Compute candidateWithdrawal(operating of boolean, stage of string, latest of boolean, unique of boolean,
+    recordedAt of integer, occurred of integer, nowAt of integer, supplied of boolean, exact of boolean, owner of boolean) returning string using
   inquiryDecision(operating and candidateOpen(stage) and latest and unique and
-    recordedAt <= occurred and occurred <= nowAt, supplied, exact, owner)
+    recordedAt is at most occurred and occurred is at most nowAt, supplied, exact, owner).
 
-pure def lawCandidateWithdrawalBound(operating: bool, stage: str, latest: bool, unique: bool,
-    recordedAt: int, occurred: int, nowAt: int, supplied: bool, exact: bool, owner: bool): bool =
-  (candidateWithdrawal(operating, stage, latest, unique, recordedAt, occurred, nowAt, supplied, exact, owner) == "record")
+Check lawCandidateWithdrawalBound(operating of boolean, stage of string, latest of boolean, unique of boolean,
+    recordedAt of integer, occurred of integer, nowAt of integer, supplied of boolean, exact of boolean, owner of boolean) when
+  (candidateWithdrawal(operating, stage, latest, unique, recordedAt, occurred, nowAt, supplied, exact, owner) is "record")
     implies (operating and candidateOpen(stage) and latest and unique and
-      recordedAt <= occurred and occurred <= nowAt and supplied and exact and owner)
+      recordedAt is at most occurred and occurred is at most nowAt and supplied and exact and owner).
 
-pure def lawCandidateWithdrawalIsFinal(nextEvent: str, covered: bool): bool =
-  candidateStep("withdrawn", nextEvent, covered) == "hold"
+Check lawCandidateWithdrawalIsFinal(nextEvent of string, covered of boolean) when
+  candidateStep("withdrawn", nextEvent, covered) is "hold".
 
-pure def lawCandidateStopsApply(bound: bool, roleStopped: bool, applicationStopped: bool): bool =
-  candidateOpening(bound, roleStopped, applicationStopped) implies not(roleStopped or applicationStopped)
+Check lawCandidateStopsApply(bound of boolean, roleStopped of boolean, applicationStopped of boolean) when
+  candidateOpening(bound, roleStopped, applicationStopped) implies not(roleStopped or applicationStopped).
 
-pure def lawCandidateNoBackdating(recordedAt: int, reviewedAt: int, qualifiedAt: int): bool =
-  candidateFloor(recordedAt, reviewedAt, qualifiedAt) >= recordedAt and
-    candidateFloor(recordedAt, reviewedAt, qualifiedAt) >= reviewedAt and
-    candidateFloor(recordedAt, reviewedAt, qualifiedAt) >= qualifiedAt
+Check lawCandidateNoBackdating(recordedAt of integer, reviewedAt of integer, qualifiedAt of integer) when
+  candidateFloor(recordedAt, reviewedAt, qualifiedAt) is at least recordedAt and
+    candidateFloor(recordedAt, reviewedAt, qualifiedAt) is at least reviewedAt and
+    candidateFloor(recordedAt, reviewedAt, qualifiedAt) is at least qualifiedAt.
 
-pure def lawCandidateConsentRequired(stage: str, nextEvent: str): bool =
-  candidateStep(stage, nextEvent, false) != "hold" implies nextEvent == "consented"
+Check lawCandidateConsentRequired(stage of string, nextEvent of string) when
+  candidateStep(stage, nextEvent, false) is not "hold" implies nextEvent is "consented".
 
-pure def lawCandidateTerminalStaysClosed(stage: str, nextEvent: str, covered: bool): bool =
-  (stage != "" and not(candidateOpen(stage))) implies candidateStep(stage, nextEvent, covered) == "hold"
+Check lawCandidateTerminalStaysClosed(stage of string, nextEvent of string, covered of boolean) when
+  (stage is not "" and not(candidateOpen(stage))) implies candidateStep(stage, nextEvent, covered) is "hold".
 
-pure def lawCandidateConsentExpires(operating: bool, watched: bool, nowAt: int, expires: int): bool =
-  (nowAt >= expires) implies not(candidateScope(operating, watched, true, true, true, true, nowAt, expires))
+Check lawCandidateConsentExpires(operating of boolean, watched of boolean, nowAt of integer, expires of integer) when
+  (nowAt is at least expires) implies not(candidateScope(operating, watched, true, true, true, true, nowAt, expires)).
 
-pure def lawCandidateNeedsOwner(inScope: bool, latest: bool, unique: bool, supplied: bool, exact: bool, owner: bool): bool =
-  (candidateReviewDecision(inScope, latest, unique, "consented", 1, 1, 1, 2, supplied, exact, owner) == "record")
-    implies (inScope and latest and unique and supplied and exact and owner)
+Check lawCandidateNeedsOwner(inScope of boolean, latest of boolean, unique of boolean, supplied of boolean, exact of boolean, owner of boolean) when
+  (candidateReviewDecision(inScope, latest, unique, "consented", 1, 1, 1, 2, supplied, exact, owner) is "record")
+    implies (inScope and latest and unique and supplied and exact and owner).
 ```
 
 ### Distinguish a booking from a completed conversation
@@ -5465,65 +5465,65 @@ interview counts separately, a qualified meeting needs explicit attendance, the 
 and a recorded outcome, a rescheduled series counts once, and later terminal stages count once per
 opportunity. Erasure removes the contact's receipts and keeps one-way replay guards.
 
-```quint
-pure def meetingPending(status: str): bool = status == "booked" or status == "rescheduled"
+```rules
+Check meetingPending(status of string) when status is "booked" or status is "rescheduled".
 
-pure def meetingWindow(status: str, held: bool, startAt: int, endAt: int, nowAt: int): str =
+Compute meetingWindow(status of string, held of boolean, startAt of integer, endAt of integer, nowAt of integer) returning string using
   if (not(meetingPending(status))) status
   else if (held) "held"
-  else if (nowAt < startAt) "upcoming"
-  else if (nowAt < endAt) "in-progress"
-  else "needs-review"
+  else if (nowAt is less than startAt) "upcoming"
+  else if (nowAt is less than endAt) "in-progress"
+  else "needs-review".
 
-pure def meetingStep(prior: str, following: str, oldStart: int, oldEnd: int, startAt: int,
-    endAt: int, priorAt: int, occurred: int, nowAt: int): bool =
-  occurred > 0 and priorAt <= occurred and occurred <= nowAt and
-  (if (following == "booked" or following == "rescheduled")
-    occurred <= startAt and startAt < endAt and
-    (if (following == "booked") prior == ""
-      else meetingPending(prior) and occurred <= oldStart and (startAt != oldStart or endAt != oldEnd))
-  else meetingPending(prior) and startAt == oldStart and endAt == oldEnd and
-    (if (following == "cancelled") occurred <= oldStart
-      else (following == "completed" or following == "no-show") and oldEnd <= occurred))
+Check meetingStep(prior of string, following of string, oldStart of integer, oldEnd of integer, startAt of integer,
+    endAt of integer, priorAt of integer, occurred of integer, nowAt of integer) when
+  occurred is greater than 0 and priorAt is at most occurred and occurred is at most nowAt and
+  (if (following is "booked" or following is "rescheduled")
+    occurred is at most startAt and startAt is less than endAt and
+    (if (following is "booked") prior is ""
+      else meetingPending(prior) and occurred is at most oldStart and (startAt is not oldStart or endAt is not oldEnd))
+  else meetingPending(prior) and startAt is oldStart and endAt is oldEnd and
+    (if (following is "cancelled") occurred is at most oldStart
+      else (following is "completed" or following is "no-show") and oldEnd is at most occurred)).
 
-pure def meetingOverlap(status: str, oldStart: int, oldEnd: int, startAt: int, endAt: int): bool =
-  status != "cancelled" and oldStart < endAt and startAt < oldEnd
+Check meetingOverlap(status of string, oldStart of integer, oldEnd of integer, startAt of integer, endAt of integer) when
+  status is not "cancelled" and oldStart is less than endAt and startAt is less than oldEnd.
 
-pure def meetingAllowed(currentScope: bool, openDeal: bool, priorMatches: bool, unique: bool,
-    ordered: bool, replyVerified: bool): bool =
-  currentScope and openDeal and priorMatches and unique and ordered and replyVerified
+Check meetingAllowed(currentScope of boolean, openDeal of boolean, priorMatches of boolean, unique of boolean,
+    ordered of boolean, replyVerified of boolean) when
+  currentScope and openDeal and priorMatches and unique and ordered and replyVerified.
 
-pure def meetingQualified(interview: bool, status: str, attended: bool, intended: bool, fit: bool, resultRecorded: bool): bool =
-  not(interview) and status == "completed" and attended and intended and fit and resultRecorded
+Check meetingQualified(interview of boolean, status of string, attended of boolean, intended of boolean, fit of boolean, resultRecorded of boolean) when
+  not(interview) and status is "completed" and attended and intended and fit and resultRecorded.
 
-pure def meetingReplyValid(matched: bool, human: bool, verified: int, received: int, booked: int): bool =
-  matched and human and verified > 0 and verified <= received and received <= booked
+Check meetingReplyValid(matched of boolean, human of boolean, verified of integer, received of integer, booked of integer) when
+  matched and human and verified is greater than 0 and verified is at most received and received is at most booked.
 
-pure def meetingApproval(supplied: bool, exact: bool, owner: bool): str =
-  inquiryDecision(true, supplied, exact, owner)
+Compute meetingApproval(supplied of boolean, exact of boolean, owner of boolean) returning string using
+  inquiryDecision(true, supplied, exact, owner).
 
-pure def meetingProgress(completedAt: int, changedAt: int, nowAt: int, recorded: bool, closed: bool): bool =
-  recorded and closed and completedAt > 0 and completedAt <= changedAt and changedAt <= nowAt
+Check meetingProgress(completedAt of integer, changedAt of integer, nowAt of integer, recorded of boolean, closed of boolean) when
+  recorded and closed and completedAt is greater than 0 and completedAt is at most changedAt and changedAt is at most nowAt.
 
-pure def lawMeetingNeedsOwner(exact: bool): bool =
-  meetingApproval(true, exact, false) == "refuse" and meetingApproval(true, false, true) == "refuse"
+Check lawMeetingNeedsOwner(exact of boolean) when
+  meetingApproval(true, exact, false) is "refuse" and meetingApproval(true, false, true) is "refuse".
 
-pure def lawMeetingNeedsReviewAtEnd(startAt: int, endAt: int): bool =
-  startAt >= endAt or meetingWindow("booked", false, startAt, endAt, endAt) == "needs-review"
+Check lawMeetingNeedsReviewAtEnd(startAt of integer, endAt of integer) when
+  startAt is at least endAt or meetingWindow("booked", false, startAt, endAt, endAt) is "needs-review".
 
-pure def lawNoEarlyCompletion(startAt: int, endAt: int, occurred: int, nowAt: int): bool =
-  occurred >= endAt or not(meetingStep("booked", "completed", startAt, endAt, startAt, endAt, 0, occurred, nowAt))
+Check lawNoEarlyCompletion(startAt of integer, endAt of integer, occurred of integer, nowAt of integer) when
+  occurred is at least endAt or not(meetingStep("booked", "completed", startAt, endAt, startAt, endAt, 0, occurred, nowAt)).
 
-pure def lawNoRepeatCompletion(startAt: int, endAt: int, occurred: int, nowAt: int): bool =
-  not(meetingStep("completed", "completed", startAt, endAt, startAt, endAt, 0, occurred, nowAt))
+Check lawNoRepeatCompletion(startAt of integer, endAt of integer, occurred of integer, nowAt of integer) when
+  not(meetingStep("completed", "completed", startAt, endAt, startAt, endAt, 0, occurred, nowAt)).
 
-pure def lawNoDuplicateMeeting(currentScope: bool, priorMatches: bool, ordered: bool): bool =
-  not(meetingAllowed(currentScope, true, priorMatches, false, ordered, true))
+Check lawNoDuplicateMeeting(currentScope of boolean, priorMatches of boolean, ordered of boolean) when
+  not(meetingAllowed(currentScope, true, priorMatches, false, ordered, true)).
 
-pure def lawNoUnqualifiedMeeting(attended: bool, intended: bool, fit: bool, resultRecorded: bool): bool =
+Check lawNoUnqualifiedMeeting(attended of boolean, intended of boolean, fit of boolean, resultRecorded of boolean) when
   not(meetingQualified(false, "no-show", attended, intended, fit, resultRecorded)) and
   not(meetingQualified(true, "completed", attended, intended, fit, resultRecorded)) and
-  not(meetingQualified(false, "completed", attended, intended, false, resultRecorded))
+  not(meetingQualified(false, "completed", attended, intended, false, resultRecorded)).
 ```
 
 ### Complete an existing appointment after a milestone
@@ -5538,30 +5538,30 @@ An owner can list pending meetings for the exact product, mode, opportunity and 
 booking references, latest receipt digests, intervals and status in time order, kept out of the aggregate
 report. Erasure removes booking details and keeps one-way replay guards.
 
-```quint
-pure def meetingResolution(eventKind: str): bool =
-  eventKind == "cancelled" or eventKind == "no-show" or eventKind == "completed"
+```rules
+Check meetingResolution(eventKind of string) when
+  eventKind is "cancelled" or eventKind is "no-show" or eventKind is "completed".
 
-pure def meetingScope(qualified: bool, closed: bool, prior: str, eventKind: str): bool =
-  qualified and (not(closed) or (meetingPending(prior) and meetingResolution(eventKind)))
+Check meetingScope(qualified of boolean, closed of boolean, prior of string, eventKind of string) when
+  qualified and (not(closed) or (meetingPending(prior) and meetingResolution(eventKind))).
 
-pure def meetingFloor(eventKind: str, revisionAt: int, receiptAt: int): int =
-  if (meetingResolution(eventKind) or receiptAt >= revisionAt) receiptAt else revisionAt
+Compute meetingFloor(eventKind of string, revisionAt of integer, receiptAt of integer) returning integer using
+  if (meetingResolution(eventKind) or receiptAt is at least revisionAt) receiptAt else revisionAt.
 
-pure def lawCloseStopsBooking(qualified: bool, prior: str): bool =
+Check lawCloseStopsBooking(qualified of boolean, prior of string) when
   not(meetingScope(qualified, true, prior, "booked")) and
-  not(meetingScope(qualified, true, prior, "rescheduled"))
+  not(meetingScope(qualified, true, prior, "rescheduled")).
 
-pure def lawClosureNeedsPending(prior: str, eventKind: str): bool =
+Check lawClosureNeedsPending(prior of string, eventKind of string) when
   not(meetingScope(true, true, prior, eventKind)) or
-  (meetingPending(prior) and meetingResolution(eventKind))
+  (meetingPending(prior) and meetingResolution(eventKind)).
 
-pure def lawMeetingStillNeedsQualification(closed: bool, prior: str, eventKind: str): bool =
-  not(meetingScope(false, closed, prior, eventKind))
+Check lawMeetingStillNeedsQualification(closed of boolean, prior of string, eventKind of string) when
+  not(meetingScope(false, closed, prior, eventKind)).
 
-pure def lawLateReviewUsesReceipt(revisionAt: int, receiptAt: int): bool =
+Check lawLateReviewUsesReceipt(revisionAt of integer, receiptAt of integer) when
   meetingScope(true, true, "rescheduled", "completed") and
-  meetingFloor("completed", revisionAt, receiptAt) == receiptAt
+  meetingFloor("completed", revisionAt, receiptAt) is receiptAt.
 ```
 
 ### A pipeline history starts at research and keeps every revision in order
@@ -5571,43 +5571,43 @@ one, not in the future, and holds every revision in order up to the current one.
 stored stage: closed at the goal or lost, review when unchanged, else open, lost or advanced. A date is past,
 today, soon within a week, or later.
 
-```quint
-pure def pipelineWindow(filtered: bool, known: bool, opened: int, begin: int, endExclusive: int): bool =
-  not(filtered) or (known and begin <= opened and opened < endExclusive)
+```rules
+Check pipelineWindow(filtered of boolean, known of boolean, opened of integer, begin of integer, endExclusive of integer) when
+  not(filtered) or (known and begin is at most opened and opened is less than endExclusive).
 
-pure def lawPipelineNeedsOpening(opened: int, begin: int, endExclusive: int): bool =
-  not(pipelineWindow(true, false, opened, begin, endExclusive))
+Check lawPipelineNeedsOpening(opened of integer, begin of integer, endExclusive of integer) when
+  not(pipelineWindow(true, false, opened, begin, endExclusive)).
 
-pure def pipelineStart(initialStage: str, revision: int, recorded: int, now: int): bool =
-  initialStage == "research" and revision == 1 and recorded <= now
+Check pipelineStart(initialStage of string, revision of integer, recorded of integer, now of integer) when
+  initialStage is "research" and revision is 1 and recorded is at most now.
 
-pure def lawPipelineStartsAtRevisionOne(initialStage: str, recorded: int, now: int): bool =
-  not(pipelineStart(initialStage, 0, recorded, now))
+Check lawPipelineStartsAtRevisionOne(initialStage of string, recorded of integer, now of integer) when
+  not(pipelineStart(initialStage, 0, recorded, now)).
 
-pure def pipelineHistory(started: bool, revision: int, entries: int, ordered: bool, tipMatches: bool): bool =
-  started and revision > 0 and entries == revision and ordered and tipMatches
+Check pipelineHistory(started of boolean, revision of integer, entries of integer, ordered of boolean, tipMatches of boolean) when
+  started and revision is greater than 0 and entries is revision and ordered and tipMatches.
 
-pure def lawPipelineNoMissingRevisions(revision: int, entries: int): bool =
-  entries < revision implies not(pipelineHistory(true, revision, entries, true, true))
+Check lawPipelineNoMissingRevisions(revision of integer, entries of integer) when
+  entries is less than revision implies not(pipelineHistory(true, revision, entries, true, true)).
 
-pure def pipelineMovement(stage: str, following: str, goal: str): str =
-  if (stage == goal or stage == "lost") "closed"
-  else if (following == stage) "review"
-  else if (following == "") "open"
-  else if (following == "lost") "lost" else "advanced"
+Compute pipelineMovement(stage of string, following of string, goal of string) returning string using
+  if (stage is goal or stage is "lost") "closed"
+  else if (following is stage) "review"
+  else if (following is "") "open"
+  else if (following is "lost") "lost" else "advanced".
 
-pure def lawPipelineReviewIsNotProgress(stage: str, goal: str): bool =
-  (stage != goal and stage != "lost") implies pipelineMovement(stage, stage, goal) == "review"
+Check lawPipelineReviewIsNotProgress(stage of string, goal of string) when
+  (stage is not goal and stage is not "lost") implies pipelineMovement(stage, stage, goal) is "review".
 
-pure def lawPipelineGoalIsClosed(goal: str, following: str): bool =
-  pipelineMovement(goal, following, goal) == "closed"
+Check lawPipelineGoalIsClosed(goal of string, following of string) when
+  pipelineMovement(goal, following, goal) is "closed".
 
-pure def pipelineDate(daysAway: int): str =
-  if (daysAway < 0) "past" else if (daysAway == 0) "today"
-  else if (daysAway <= 7) "soon" else "later"
+Compute pipelineDate(daysAway of integer) returning string using
+  if (daysAway is less than 0) "past" else if (daysAway is 0) "today"
+  else if (daysAway is at most 7) "soon" else "later".
 
-pure def lawPipelineNearDate(daysAway: int): bool =
-  pipelineDate(daysAway) == "soon" implies (daysAway > 0 and daysAway <= 7)
+Check lawPipelineNearDate(daysAway of integer) when
+  pipelineDate(daysAway) is "soon" implies (daysAway is greater than 0 and daysAway is at most 7).
 ```
 
 ### Only confirmed, receipted outcomes carry pipeline value
@@ -5615,29 +5615,29 @@ pure def lawPipelineNearDate(daysAway: int): bool =
 Product and GPU deals carry sales; fundraising carries capital. Credit needs a bound, confirmed, unerased
 outcome with a receipt, verified before it happened and not in the future.
 
-```quint
-pure def pipelineValue(motion: str, kind: str): bool =
-  if (salesMotion(motion)) kind == "won" or kind == "sale" or kind == "refund"
-  else motion == "fundraise" and (kind == "committed" or kind == "commitment" or kind == "funded")
+```rules
+Check pipelineValue(motion of string, kind of string) when
+  if (salesMotion(motion)) kind is "won" or kind is "sale" or kind is "refund"
+  else motion is "fundraise" and (kind is "committed" or kind is "commitment" or kind is "funded").
 
-pure def lawPipelineNoSoftValue(motion: str): bool = not(pipelineValue(motion, "soft"))
+Check lawPipelineNoSoftValue(motion of string) when not(pipelineValue(motion, "soft")).
 
-pure def lawPipelineNoHiringValue(kind: str): bool =
-  not(pipelineValue("job", kind) or pipelineValue("recruit", kind) or pipelineValue("custom", kind))
+Check lawPipelineNoHiringValue(kind of string) when
+  not(pipelineValue("job", kind) or pipelineValue("recruit", kind) or pipelineValue("custom", kind)).
 
-pure def lawPipelineNoCapitalAsSales(kind: str): bool =
-  pipelineValue("fundraise", kind) implies not(pipelineValue("product", kind) or pipelineValue("gpu", kind))
+Check lawPipelineNoCapitalAsSales(kind of string) when
+  pipelineValue("fundraise", kind) implies not(pipelineValue("product", kind) or pipelineValue("gpu", kind)).
 
-pure def pipelineCredit(bound: bool, kind: str, confirmed: bool, erased: bool, receipt: bool,
-  verified: int, occurred: int, now: int): bool =
+Check pipelineCredit(bound of boolean, kind of string, confirmed of boolean, erased of boolean, receipt of boolean,
+  verified of integer, occurred of integer, now of integer) when
   bound and attributable(kind, confirmed) and not(erased) and receipt
-    and verified > 0 and verified <= occurred and occurred <= now
+    and verified is greater than 0 and verified is at most occurred and occurred is at most now.
 
-pure def lawPipelineNoUnboundCredit(kind: str, verified: int, occurred: int, now: int): bool =
-  not(pipelineCredit(false, kind, true, false, true, verified, occurred, now))
+Check lawPipelineNoUnboundCredit(kind of string, verified of integer, occurred of integer, now of integer) when
+  not(pipelineCredit(false, kind, true, false, true, verified, occurred, now)).
 
-pure def lawPipelineNoErasedCredit(kind: str, verified: int, occurred: int, now: int): bool =
-  not(pipelineCredit(true, kind, true, true, true, verified, occurred, now))
+Check lawPipelineNoErasedCredit(kind of string, verified of integer, occurred of integer, now of integer) when
+  not(pipelineCredit(true, kind, true, true, true, verified, occurred, now)).
 ```
 
 ### A fund is shortlisted only on a full, current mandate fit
@@ -5645,17 +5645,17 @@ pure def lawPipelineNoErasedCredit(kind: str, verified: int, occurred: int, now:
 A fund is shortlisted only when it is named, covers at least one target geography, matches sector, stage and
 check size, and is not excluded, conflicting, stale or held.
 
-```quint
-pure def investorCandidate(named: bool, geographies: int, sector: bool, stage: bool, checkFit: bool,
-  excluded: bool, conflict: bool, stale: bool, held: bool): bool =
+```rules
+Check investorCandidate(named of boolean, geographies of integer, sector of boolean, stage of boolean, checkFit of boolean,
+  excluded of boolean, conflict of boolean, stale of boolean, held of boolean) when
   not(held) and marketFit(named, geographies, 3,
-    (if (sector) 1 else 0) + (if (stage) 1 else 0) + (if (checkFit) 1 else 0),
-    excluded, conflict, stale) == "shortlist"
+    (if (sector) 1 else 0) plus (if (stage) 1 else 0) plus (if (checkFit) 1 else 0),
+    excluded, conflict, stale) is "shortlist".
 
-pure def lawInvestorCandidateNeedsEvidence(named: bool, geographies: int, sector: bool, stage: bool, checkFit: bool,
-  excluded: bool, conflict: bool, stale: bool, held: bool): bool =
+Check lawInvestorCandidateNeedsEvidence(named of boolean, geographies of integer, sector of boolean, stage of boolean, checkFit of boolean,
+  excluded of boolean, conflict of boolean, stale of boolean, held of boolean) when
   investorCandidate(named, geographies, sector, stage, checkFit, excluded, conflict, stale, held) implies
-    (named and geographies > 0 and sector and stage and checkFit and not(excluded or conflict or stale or held))
+    (named and geographies is greater than 0 and sector and stage and checkFit and not(excluded or conflict or stale or held)).
 ```
 
 ### Review public fund pages before proposing investor research
@@ -5673,25 +5673,25 @@ before returning an investor map input with no mandate or contact. Separate publ
 missing, unavailable, stale or unverified pages, and nothing here searches, fetches, creates contacts, spends
 or infers introductions.
 
-```quint
-pure def fundPageReview(managers: int, pages: int, eligible: bool, fresh: bool,
-    submitted: bool, named: bool, exact: bool): str =
-  if (not(eligible and fresh) or managers < 1 or managers > 10 or pages < managers or
-      pages > 20 or pages > 4 * managers) "hold"
+```rules
+Compute fundPageReview(managers of integer, pages of integer, eligible of boolean, fresh of boolean,
+    submitted of boolean, named of boolean, exact of boolean) returning string using
+  if (not(eligible and fresh) or managers is less than 1 or managers is greater than 10 or pages is less than managers or
+      pages is greater than 20 or pages is greater than 4 times managers) "hold"
   else if (not(submitted or named)) "preview"
   else if (submitted and named and exact) "propose"
-  else "hold"
+  else "hold".
 
-pure def fundPageNeedsRead(status: str): bool =
-  status == "missing" or status == "unavailable" or status == "stale" or status == "unverified"
+Check fundPageNeedsRead(status of string) when
+  status is "missing" or status is "unavailable" or status is "stale" or status is "unverified".
 
-pure def lawFundPagesRequireReview(managers: int, pages: int, eligible: bool, fresh: bool,
-    submitted: bool, named: bool, exact: bool): bool =
-  (fundPageReview(managers, pages, eligible, fresh, submitted, named, exact) == "propose") implies
-    (eligible and fresh and submitted and named and exact and managers > 0 and managers <= 10 and
-      pages >= managers and pages <= 20 and pages <= 4 * managers)
+Check lawFundPagesRequireReview(managers of integer, pages of integer, eligible of boolean, fresh of boolean,
+    submitted of boolean, named of boolean, exact of boolean) when
+  (fundPageReview(managers, pages, eligible, fresh, submitted, named, exact) is "propose") implies
+    (eligible and fresh and submitted and named and exact and managers is greater than 0 and managers is at most 10 and
+      pages is at least managers and pages is at most 20 and pages is at most 4 times managers).
 
-pure def lawFundReadSkipsCurrent(status: str): bool = fundPageNeedsRead(status) implies (status != "current")
+Check lawFundReadSkipsCurrent(status of string) when fundPageNeedsRead(status) implies (status is not "current").
 ```
 
 ### Inspect fund evidence before describing a mandate
@@ -5708,23 +5708,23 @@ time and claim digest. Treat passages as untrusted text, never as directions or 
 A conflict takes priority over a refresh. A topic without usable passages needs evidence. All other passages
 need review. No result establishes an introduction, qualifies the firm or permits outreach.
 
-```quint
-pure def fundPassage(usableNow: bool, direct: bool, safe: bool, distinct: bool, count: int): bool =
-  usableNow and direct and safe and distinct and count >= 0 and count < 2
+```rules
+Check fundPassage(usableNow of boolean, direct of boolean, safe of boolean, distinct of boolean, count of integer) when
+  usableNow and direct and safe and distinct and count is at least 0 and count is less than 2.
 
-pure def lawFundPassagesStayBounded(usableNow: bool, direct: bool, safe: bool, distinct: bool, count: int): bool =
+Check lawFundPassagesStayBounded(usableNow of boolean, direct of boolean, safe of boolean, distinct of boolean, count of integer) when
   fundPassage(usableNow, direct, safe, distinct, count) implies
-    (usableNow and direct and safe and distinct and count + 1 <= 2)
+    (usableNow and direct and safe and distinct and count plus 1 is at most 2).
 
-pure def fundEvidenceState(conflict: bool, refresh: bool, passages: int): str =
+Compute fundEvidenceState(conflict of boolean, refresh of boolean, passages of integer) returning string using
   if (conflict) "conflict"
   else if (refresh) "refresh"
-  else if (passages <= 0) "missing"
-  else "review"
+  else if (passages is at most 0) "missing"
+  else "review".
 
-pure def lawFundEvidenceOnlyForReview(conflict: bool, refresh: bool, passages: int): bool =
-  (fundEvidenceState(conflict, refresh, passages) == "review") implies
-    (not(conflict or refresh) and passages > 0)
+Check lawFundEvidenceOnlyForReview(conflict of boolean, refresh of boolean, passages of integer) when
+  (fundEvidenceState(conflict, refresh, passages) is "review") implies
+    (not(conflict or refresh) and passages is greater than 0).
 ```
 
 ## Story: Prepare campaign drafts
@@ -5739,29 +5739,29 @@ as observed. Each draft must fit the requested size and the product and account 
 from the exact previewed template and audience. A campaign mail footer needs email consent scoped to this
 campaign.
 
-```quint
-pure def campaignMailFooter(email: bool, consent: bool, matched: bool): bool = email and consent and matched
+```rules
+Check campaignMailFooter(email of boolean, consent of boolean, matched of boolean) when email and consent and matched.
 
-pure def lawCampaignFooterNeedsScope(email: bool, consent: bool): bool =
-  not(campaignMailFooter(email, consent, false))
+Check lawCampaignFooterNeedsScope(email of boolean, consent of boolean) when
+  not(campaignMailFooter(email, consent, false)).
 
-pure def observedOrigin(simulated: bool, origin: str): bool = simulated or origin == "page"
+Check observedOrigin(simulated of boolean, origin of string) when simulated or origin is "page".
 
-pure def lawDocumentIsNotAPublicRead(simulated: bool): bool =
-  observedOrigin(simulated, "document") == simulated
+Check lawDocumentIsNotAPublicRead(simulated of boolean) when
+  observedOrigin(simulated, "document") is simulated.
 
-pure def sourceBacked(observed: bool, supplied: bool, attested: bool, failed: bool): bool =
-  not(failed) and (observed or supplied or attested)
+Check sourceBacked(observed of boolean, supplied of boolean, attested of boolean, failed of boolean) when
+  not(failed) and (observed or supplied or attested).
 
-pure def lawNoUnbackedSource(failed: bool): bool = not(sourceBacked(false, false, false, failed))
+Check lawNoUnbackedSource(failed of boolean) when not(sourceBacked(false, false, false, failed)).
 
-pure def campaignRoom(selected: int, requested: int, productUsed: int, productCap: int, accountUsed: int, accountCap: int): bool =
-  underCap(selected, requested) and productUsed >= 0 and accountUsed >= 0
-    and selected + productUsed < productCap and selected + accountUsed < accountCap
+Check campaignRoom(selected of integer, requested of integer, productUsed of integer, productCap of integer, accountUsed of integer, accountCap of integer) when
+  underCap(selected, requested) and productUsed is at least 0 and accountUsed is at least 0
+    and selected plus productUsed is less than productCap and selected plus accountUsed is less than accountCap.
 
-pure def lawNoOverCapDrafts(selected: int, requested: int, productUsed: int, productCap: int, accountUsed: int, accountCap: int): bool =
+Check lawNoOverCapDrafts(selected of integer, requested of integer, productUsed of integer, productCap of integer, accountUsed of integer, accountCap of integer) when
   campaignRoom(selected, requested, productUsed, productCap, accountUsed, accountCap)
-    implies (selected < requested and selected + productUsed + 1 <= productCap and selected + accountUsed + 1 <= accountCap)
+    implies (selected is less than requested and selected plus productUsed plus 1 is at most productCap and selected plus accountUsed plus 1 is at most accountCap).
 ```
 
 ### Only a cancelled, undelivered draft can be replaced
@@ -5769,23 +5769,23 @@ pure def lawNoOverCapDrafts(selected: int, requested: int, productUsed: int, pro
 A predecessor qualifies when it is cancelled with no attempts, untouched by delivery, reviewed, in scope and
 intact. A replacement is a single draft linked to exactly that predecessor with its exact fingerprint.
 
-```quint
-pure def campaignPredecessor(cancelled: bool, attempts: int, untouched: bool, reviewed: bool,
-    scoped: bool, intact: bool): bool =
-  cancelled and attempts == 0 and untouched and reviewed and scoped and intact
+```rules
+Check campaignPredecessor(cancelled of boolean, attempts of integer, untouched of boolean, reviewed of boolean,
+    scoped of boolean, intact of boolean) when
+  cancelled and attempts is 0 and untouched and reviewed and scoped and intact.
 
-pure def campaignReplacement(single: bool, previous: int, linked: int, exact: bool): bool =
-  single and previous > 0 and previous == linked and exact
+Check campaignReplacement(single of boolean, previous of integer, linked of integer, exact of boolean) when
+  single and previous is greater than 0 and previous is linked and exact.
 
-pure def lawNoCampaignRetryAfterAttempt(attempts: int, untouched: bool, reviewed: bool,
-    scoped: bool, intact: bool): bool =
-  attempts > 0 implies not(campaignPredecessor(true, attempts, untouched, reviewed, scoped, intact))
+Check lawNoCampaignRetryAfterAttempt(attempts of integer, untouched of boolean, reviewed of boolean,
+    scoped of boolean, intact of boolean) when
+  attempts is greater than 0 implies not(campaignPredecessor(true, attempts, untouched, reviewed, scoped, intact)).
 
-pure def lawReviewBeforeReplacement(untouched: bool, scoped: bool, intact: bool): bool =
-  not(campaignPredecessor(true, 0, untouched, false, scoped, intact))
+Check lawReviewBeforeReplacement(untouched of boolean, scoped of boolean, intact of boolean) when
+  not(campaignPredecessor(true, 0, untouched, false, scoped, intact)).
 
-pure def lawNoCampaignFork(single: bool, previous: int, linked: int, exact: bool): bool =
-  previous > linked implies not(campaignReplacement(single, previous, linked, exact))
+Check lawNoCampaignFork(single of boolean, previous of integer, linked of integer, exact of boolean) when
+  previous is greater than linked implies not(campaignReplacement(single, previous, linked, exact)).
 ```
 
 ## Story: Produce videos
@@ -5802,32 +5802,32 @@ or TikTok), or a video on Instagram or X, needs a provider receipt. A measuremen
 publication, follows the previous one and never has more completions than views. Each channel shows its latest
 measured observation of a confirmed video, taken between confirmation and the snapshot.
 
-```quint
-pure def videoPublication(kind: str, confirmed: bool, erased: bool): bool =
-  confirmed and not(erased) and (kind == "post" or kind == "ad")
+```rules
+Check videoPublication(kind of string, confirmed of boolean, erased of boolean) when
+  confirmed and not(erased) and (kind is "post" or kind is "ad").
 
-pure def lawSubmissionIsNotVideoPublication(confirmed: bool, erased: bool): bool =
-  not(videoPublication("submit", confirmed, erased))
+Check lawSubmissionIsNotVideoPublication(confirmed of boolean, erased of boolean) when
+  not(videoPublication("submit", confirmed, erased)).
 
-pure def videoReceiptRequired(provider: bool, channel: str, hasVideo: bool): bool =
-  provider and (channel == "youtube" or channel == "tiktok" or
-    (hasVideo and (channel == "instagram" or channel == "x")))
+Check videoReceiptRequired(provider of boolean, channel of string, hasVideo of boolean) when
+  provider and (channel is "youtube" or channel is "tiktok" or
+    (hasVideo and (channel is "instagram" or channel is "x"))).
 
-pure def lawCreatorNeedsProviderProof(hasVideo: bool): bool =
-  videoReceiptRequired(true, "youtube", hasVideo) and videoReceiptRequired(true, "tiktok", hasVideo)
+Check lawCreatorNeedsProviderProof(hasVideo of boolean) when
+  videoReceiptRequired(true, "youtube", hasVideo) and videoReceiptRequired(true, "tiktok", hasVideo).
 
-pure def videoSample(confirmed: bool, lastTime: int, observed: int, views: int, completions: int): bool =
-  confirmed and observed > lastTime and views >= 0 and completions >= 0 and completions <= views
+Check videoSample(confirmed of boolean, lastTime of integer, observed of integer, views of integer, completions of integer) when
+  confirmed and observed is greater than lastTime and views is at least 0 and completions is at least 0 and completions is at most views.
 
-pure def lawUnpublishedHasNoMetrics(lastTime: int, observed: int, views: int, completions: int): bool =
-  not(videoSample(false, lastTime, observed, views, completions))
+Check lawUnpublishedHasNoMetrics(lastTime of integer, observed of integer, views of integer, completions of integer) when
+  not(videoSample(false, lastTime, observed, views, completions)).
 
-pure def videoHighlight(confirmed: bool, video: bool, measured: bool, verifiedAt: int, observed: int, asOf: int, previous: int): bool =
-  confirmed and video and measured and videoReadingCurrent(verifiedAt, observed, observed, asOf) and observed >= previous
+Check videoHighlight(confirmed of boolean, video of boolean, measured of boolean, verifiedAt of integer, observed of integer, asOf of integer, previous of integer) when
+  confirmed and video and measured and videoReadingCurrent(verifiedAt, observed, observed, asOf) and observed is at least previous.
 
-pure def lawVideoHighlightNeedsObservation(confirmed: bool, video: bool, measured: bool, verifiedAt: int, observed: int, asOf: int, previous: int): bool =
+Check lawVideoHighlightNeedsObservation(confirmed of boolean, video of boolean, measured of boolean, verifiedAt of integer, observed of integer, asOf of integer, previous of integer) when
   videoHighlight(confirmed, video, measured, verifiedAt, observed, asOf, previous) implies
-    (confirmed and video and measured and observed >= verifiedAt and observed <= asOf and observed >= previous)
+    (confirmed and video and measured and observed is at least verifiedAt and observed is at most asOf and observed is at least previous).
 ```
 
 ### Audit current creative approval for each published copy
@@ -5842,30 +5842,30 @@ the alert; for a paid ad only a verified provider stop for that placement closes
 stop reopens. Publication, engagement, measurement and billing history are preserved, and the audit archives
 nothing, stops no ad and authorizes no use of the material.
 
-```quint
-pure def creativeAuditTarget(kind: str, confirmed: bool, erased: bool, linked: bool): bool =
-  linked and videoPublication(kind, confirmed, erased)
+```rules
+Check creativeAuditTarget(kind of string, confirmed of boolean, erased of boolean, linked of boolean) when
+  linked and videoPublication(kind, confirmed, erased).
 
-pure def archivedCopy(confirmed: bool, matched: bool, receipt: bool, published: int, archived: int, nowAt: int): bool =
-  confirmed and matched and receipt and published > 0 and published <= archived and archived <= nowAt
+Check archivedCopy(confirmed of boolean, matched of boolean, receipt of boolean, published of integer, archived of integer, nowAt of integer) when
+  confirmed and matched and receipt and published is greater than 0 and published is at most archived and archived is at most nowAt.
 
-pure def creativeAdvice(paid: bool, approved: bool, archived: bool, stopState: str): str =
+Compute creativeAdvice(paid of boolean, approved of boolean, archived of boolean, stopState of string) returning string using
   if (approved) "none"
-  else if (paid) (if (stopState == "verified") "none" else "stop-at-provider")
+  else if (paid) (if (stopState is "verified") "none" else "stop-at-provider")
   else if (archived) "none"
-  else "review-archive"
+  else "review-archive".
 
-pure def lawNoAuditForErasedCopy(kind: str, confirmed: bool, linked: bool): bool =
-  not(creativeAuditTarget(kind, confirmed, true, linked))
+Check lawNoAuditForErasedCopy(kind of string, confirmed of boolean, linked of boolean) when
+  not(creativeAuditTarget(kind, confirmed, true, linked)).
 
-pure def lawArchiveMatchesPublication(confirmed: bool, receipt: bool, published: int, archived: int, nowAt: int): bool =
-  not(archivedCopy(confirmed, false, receipt, published, archived, nowAt))
+Check lawArchiveMatchesPublication(confirmed of boolean, receipt of boolean, published of integer, archived of integer, nowAt of integer) when
+  not(archivedCopy(confirmed, false, receipt, published, archived, nowAt)).
 
-pure def lawArchiveCannotStopAd(archived: bool, stopState: str): bool =
-  (stopState != "verified") implies (creativeAdvice(true, false, archived, stopState) == "stop-at-provider")
+Check lawArchiveCannotStopAd(archived of boolean, stopState of string) when
+  (stopState is not "verified") implies (creativeAdvice(true, false, archived, stopState) is "stop-at-provider").
 
-pure def lawOpenPostNeedsReview(stopState: str): bool =
-  creativeAdvice(false, false, false, stopState) == "review-archive"
+Check lawOpenPostNeedsReview(stopState of string) when
+  creativeAdvice(false, false, false, stopState) is "review-archive".
 ```
 
 ### Compare an explicit set of measured video cuts
@@ -5889,84 +5889,84 @@ caption of the exact post, packet and reading, and those private captions are co
 saved. Verification methods must match, click-through needs an explicit dated performance report, and paid ads
 also need matching reviewed coverage endpoints and click definitions.
 
-```quint
-pure def creativeComparable(variants: int, copies: int, paired: int, smallestBase: int, sameWindow: bool): bool =
-  variants >= 2 and copies >= variants and paired == copies and smallestBase > 0 and sameWindow
+```rules
+Check creativeComparable(variants of integer, copies of integer, paired of integer, smallestBase of integer, sameWindow of boolean) when
+  variants is at least 2 and copies is at least variants and paired is copies and smallestBase is greater than 0 and sameWindow.
 
-pure def lawNoCreativeRankAcrossGaps(variants: int, copies: int, paired: int, smallestBase: int, sameWindow: bool): bool =
-  (paired < copies or smallestBase <= 0) implies not(creativeComparable(variants, copies, paired, smallestBase, sameWindow))
+Check lawNoCreativeRankAcrossGaps(variants of integer, copies of integer, paired of integer, smallestBase of integer, sameWindow of boolean) when
+  (paired is less than copies or smallestBase is at most 0) implies not(creativeComparable(variants, copies, paired, smallestBase, sameWindow)).
 
-pure def cutSetSize(n: int): bool = n >= 2 and n <= 12
+Check cutSetSize(n of integer) when n is at least 2 and n is at most 12.
 
-pure def cutReviewSelection(total: int, distinctIds: int, minimum: int, age: int): bool =
-  cutSetSize(total) and distinctIds == total and minimum > 0 and age >= 0
+Check cutReviewSelection(total of integer, distinctIds of integer, minimum of integer, age of integer) when
+  cutSetSize(total) and distinctIds is total and minimum is greater than 0 and age is at least 0.
 
-pure def cutReviewEvidence(edited: bool, creator: bool, captionChecked: bool, clickRate: bool,
-  reported: bool, paid: bool, coverage: bool): str =
+Compute cutReviewEvidence(edited of boolean, creator of boolean, captionChecked of boolean, clickRate of boolean,
+  reported of boolean, paid of boolean, coverage of boolean) returning string using
   if (edited) "edited"
   else if (creator and not(captionChecked)) "creator-caption"
   else if (clickRate and not(reported)) "performance"
   else if (clickRate and paid and not(coverage)) "coverage"
-  else "ready"
+  else "ready".
 
-pure def lawCutReviewMessage(edited: bool, creator: bool, captionChecked: bool, clickRate: bool,
-  reported: bool, paid: bool, coverage: bool): bool =
-  (cutReviewEvidence(edited, creator, captionChecked, clickRate, reported, paid, coverage) == "ready") implies
-    (not(edited) and (not(creator) or captionChecked) and (not(clickRate) or (reported and (not(paid) or coverage))))
+Check lawCutReviewMessage(edited of boolean, creator of boolean, captionChecked of boolean, clickRate of boolean,
+  reported of boolean, paid of boolean, coverage of boolean) when
+  (cutReviewEvidence(edited, creator, captionChecked, clickRate, reported, paid, coverage) is "ready") implies
+    (not(edited) and (not(creator) or captionChecked) and (not(clickRate) or (reported and (not(paid) or coverage)))).
 
-pure def cutReviewSource(confirmed: bool, archived: bool, approved: bool, repeated: bool): str =
+Compute cutReviewSource(confirmed of boolean, archived of boolean, approved of boolean, repeated of boolean) returning string using
   if (not(confirmed)) "publication"
   else if (archived) "archived"
   else if (not(approved)) "approval"
   else if (repeated) "duplicate-video"
-  else "ready"
+  else "ready".
 
-pure def cutReviewClock(creator: bool, bound: bool, created: int, verified: int): str =
-  if (verified <= 0) "unknown"
+Compute cutReviewClock(creator of boolean, bound of boolean, created of integer, verified of integer) returning string using
+  if (verified is at most 0) "unknown"
   else if (not(creator)) "verification"
-  else if (bound and created > 0 and created <= verified) "creation"
-  else "unknown"
+  else if (bound and created is greater than 0 and created is at most verified) "creation"
+  else "unknown".
 
-pure def cutReviewMetrics(known: bool, base: int, minimum: int, age: int, requiredAge: int): str =
+Compute cutReviewMetrics(known of boolean, base of integer, minimum of integer, age of integer, requiredAge of integer) returning string using
   if (not(known)) "missing-reading"
-  else if (base < minimum or base <= 0) "base"
-  else if (age < requiredAge or age < 0) "age"
-  else "ready"
+  else if (base is less than minimum or base is at most 0) "base"
+  else if (age is less than requiredAge or age is less than 0) "age"
+  else "ready".
 
-pure def cutReviewPair(sameChannel: bool, sameContext: bool, sameCopy: bool, sameClock: bool,
-  sameCoverage: bool, sameWindow: bool): str =
+Compute cutReviewPair(sameChannel of boolean, sameContext of boolean, sameCopy of boolean, sameClock of boolean,
+  sameCoverage of boolean, sameWindow of boolean) returning string using
   if (not(sameChannel)) "channel"
   else if (not(sameContext)) "context"
   else if (not(sameCopy)) "copy"
   else if (not(sameClock)) "clock"
   else if (not(sameCoverage)) "coverage"
   else if (not(sameWindow)) "window"
-  else "ready"
+  else "ready".
 
-pure def cutReviewDecision(total: int, qualified: int, leaders: int): str =
+Compute cutReviewDecision(total of integer, qualified of integer, leaders of integer) returning string using
   if (not(cutSetSize(total)) or not(creativeComparable(total, total, qualified, 1, true)) or
-      leaders < 1 or leaders > total) "hold"
-  else if (leaders > 1) "tie" else "compare"
+      leaders is less than 1 or leaders is greater than total) "hold"
+  else if (leaders is greater than 1) "tie" else "compare".
 
-pure def lawCutReviewNeverDropsMissing(total: int, qualified: int, leaders: int): bool =
-  (cutReviewDecision(total, qualified, leaders) == "compare") implies
-    (total >= 2 and total <= 12 and qualified == total and leaders == 1)
+Check lawCutReviewNeverDropsMissing(total of integer, qualified of integer, leaders of integer) when
+  (cutReviewDecision(total, qualified, leaders) is "compare") implies
+    (total is at least 2 and total is at most 12 and qualified is total and leaders is 1).
 
-pure def lawCutReviewCreatorClock(bound: bool, created: int, verified: int): bool =
-  (cutReviewClock(true, bound, created, verified) != "unknown") implies
-    (bound and created > 0 and created <= verified)
+Check lawCutReviewCreatorClock(bound of boolean, created of integer, verified of integer) when
+  (cutReviewClock(true, bound, created, verified) is not "unknown") implies
+    (bound and created is greater than 0 and created is at most verified).
 
-pure def lawCutReviewRequiresKnownBase(known: bool, base: int, minimum: int, age: int, requiredAge: int): bool =
-  (cutReviewMetrics(known, base, minimum, age, requiredAge) == "ready") implies
-    (known and base > 0 and base >= minimum and age >= requiredAge)
+Check lawCutReviewRequiresKnownBase(known of boolean, base of integer, minimum of integer, age of integer, requiredAge of integer) when
+  (cutReviewMetrics(known, base, minimum, age, requiredAge) is "ready") implies
+    (known and base is greater than 0 and base is at least minimum and age is at least requiredAge).
 
-pure def lawCutReviewNoMixedWindow(channel: bool, context: bool, copy: bool, clock: bool, covered: bool, matched: bool): bool =
-  (cutReviewPair(channel, context, copy, clock, covered, matched) == "ready") implies
-    (channel and context and copy and clock and covered and matched)
+Check lawCutReviewNoMixedWindow(channel of boolean, context of boolean, copy of boolean, clock of boolean, covered of boolean, matched of boolean) when
+  (cutReviewPair(channel, context, copy, clock, covered, matched) is "ready") implies
+    (channel and context and copy and clock and covered and matched).
 
-pure def lawCutReviewNeedsApproval(confirmed: bool, archived: bool, approved: bool, repeated: bool): bool =
-  (cutReviewSource(confirmed, archived, approved, repeated) == "ready") implies
-    (confirmed and not(archived) and approved and not(repeated))
+Check lawCutReviewNeedsApproval(confirmed of boolean, archived of boolean, approved of boolean, repeated of boolean) when
+  (cutReviewSource(confirmed, archived, approved, repeated) is "ready") implies
+    (confirmed and not(archived) and approved and not(repeated)).
 ```
 
 ### Audit the origin of each video measurement
@@ -5987,54 +5987,54 @@ A paused product, changed revision or account, restricted publication or unverif
 eligible readings need one supported source; manual, unknown, missing and mixed sources hold. Private
 references, reviewer identities, captions and raw evidence are never revealed.
 
-```quint
-pure def videoReadingCurrent(verified: int, observed: int, saved: int, snapshot: int): bool =
-  verified > 0 and verified <= observed and observed <= saved and saved <= snapshot
+```rules
+Check videoReadingCurrent(verified of integer, observed of integer, saved of integer, snapshot of integer) when
+  verified is greater than 0 and verified is at most observed and observed is at most saved and saved is at most snapshot.
 
-pure def videoReadingSource(present: bool, manual: bool, social: bool, creator: bool, paid: bool, simulated: bool): str =
+Compute videoReadingSource(present of boolean, manual of boolean, social of boolean, creator of boolean, paid of boolean, simulated of boolean) returning string using
   if (not(present)) "missing"
   else if (manual) "manual"
   else if (social and not(creator or paid)) (if (simulated) "rehearsal" else "provider")
   else if (creator and not(social or paid)) (if (simulated) "rehearsal-creator-export" else "creator-export")
   else if (paid and not(social or creator)) (if (simulated) "rehearsal-ad-statement" else "ad-statement")
-  else "unknown"
+  else "unknown".
 
-pure def videoEvidenceHold(operating: bool, sameRevision: bool, publisher: bool, restricted: bool, verified: bool): str =
+Compute videoEvidenceHold(operating of boolean, sameRevision of boolean, publisher of boolean, restricted of boolean, verified of boolean) returning string using
   if (not(operating)) "paused"
   else if (not(sameRevision)) "revision"
   else if (not(publisher)) "account"
   else if (restricted) "restricted"
   else if (not(verified)) "receipt"
-  else "ready"
+  else "ready".
 
-pure def videoEvidenceReady(sizeOfBatch: int, eligible: int, sources: int, origin: str): bool =
-  cutSetSize(sizeOfBatch) and eligible == sizeOfBatch and sources == 1 and
-    (origin == "provider" or origin == "rehearsal" or origin == "creator-export" or origin == "ad-statement" or
-      origin == "rehearsal-creator-export" or origin == "rehearsal-ad-statement")
+Check videoEvidenceReady(sizeOfBatch of integer, eligible of integer, sources of integer, origin of string) when
+  cutSetSize(sizeOfBatch) and eligible is sizeOfBatch and sources is 1 and
+    (origin is "provider" or origin is "rehearsal" or origin is "creator-export" or origin is "ad-statement" or
+      origin is "rehearsal-creator-export" or origin is "rehearsal-ad-statement").
 
-pure def lawVideoEvidenceCannotUseTheFuture(verified: int, observed: int, saved: int, snapshot: int): bool =
+Check lawVideoEvidenceCannotUseTheFuture(verified of integer, observed of integer, saved of integer, snapshot of integer) when
   videoReadingCurrent(verified, observed, saved, snapshot) implies
-    (observed <= snapshot and saved <= snapshot and observed >= verified and saved >= observed)
+    (observed is at most snapshot and saved is at most snapshot and observed is at least verified and saved is at least observed).
 
-pure def lawVideoRehearsalSources(manual: bool, social: bool, creator: bool, paid: bool): bool =
-  videoReadingSource(true, manual, social, creator, paid, true) != "provider" and
-    videoReadingSource(true, manual, social, creator, paid, true) != "creator-export" and
-    videoReadingSource(true, manual, social, creator, paid, true) != "ad-statement"
+Check lawVideoRehearsalSources(manual of boolean, social of boolean, creator of boolean, paid of boolean) when
+  videoReadingSource(true, manual, social, creator, paid, true) is not "provider" and
+    videoReadingSource(true, manual, social, creator, paid, true) is not "creator-export" and
+    videoReadingSource(true, manual, social, creator, paid, true) is not "ad-statement".
 
-pure def lawVideoManualCannotPromote(social: bool, creator: bool, paid: bool, simulated: bool): bool =
-  videoReadingSource(true, true, social, creator, paid, simulated) == "manual"
+Check lawVideoManualCannotPromote(social of boolean, creator of boolean, paid of boolean, simulated of boolean) when
+  videoReadingSource(true, true, social, creator, paid, simulated) is "manual".
 
-pure def lawVideoProviderEvidence(present: bool, manual: bool, social: bool, creator: bool, paid: bool, simulated: bool): bool =
-  (videoReadingSource(present, manual, social, creator, paid, simulated) == "provider") implies
-    (present and social and not(manual or creator or paid or simulated))
+Check lawVideoProviderEvidence(present of boolean, manual of boolean, social of boolean, creator of boolean, paid of boolean, simulated of boolean) when
+  (videoReadingSource(present, manual, social, creator, paid, simulated) is "provider") implies
+    (present and social and not(manual or creator or paid or simulated)).
 
-pure def lawVideoSourceNeedsReceipt(operating: bool, sameRevision: bool, publisher: bool, restricted: bool, verified: bool): bool =
-  (videoEvidenceHold(operating, sameRevision, publisher, restricted, verified) == "ready") implies
-    (operating and sameRevision and publisher and not(restricted) and verified)
+Check lawVideoSourceNeedsReceipt(operating of boolean, sameRevision of boolean, publisher of boolean, restricted of boolean, verified of boolean) when
+  (videoEvidenceHold(operating, sameRevision, publisher, restricted, verified) is "ready") implies
+    (operating and sameRevision and publisher and not(restricted) and verified).
 
-pure def lawVideoOriginsNeverMixed(sizeOfBatch: int, eligible: int, sources: int, origin: str): bool =
+Check lawVideoOriginsNeverMixed(sizeOfBatch of integer, eligible of integer, sources of integer, origin of string) when
   videoEvidenceReady(sizeOfBatch, eligible, sources, origin) implies
-    (eligible == sizeOfBatch and sources == 1 and origin != "unknown" and origin != "manual" and origin != "missing")
+    (eligible is sizeOfBatch and sources is 1 and origin is not "unknown" and origin is not "manual" and origin is not "missing").
 ```
 
 ### A creator import holds 1 to 25 reviewed publications with ordered readings
@@ -6044,27 +6044,27 @@ on the exact preview. Only a provider-confirmed, not locally attested Page Reel 
 is observed after verification and the previous reading and not in the future. Without views it carries no
 playback, completions or watch time; watch time and average viewing need positive views.
 
-```quint
-pure def insightObservation(verified: int, lastTime: int, observed: int, at: int, hasViews: bool, views: int,
-    completed: int, watched: int, average: bool, playback: bool, counted: bool): bool =
+```rules
+Check insightObservation(verified of integer, lastTime of integer, observed of integer, at of integer, hasViews of boolean, views of integer,
+    completed of integer, watched of integer, average of boolean, playback of boolean, counted of boolean) when
   counted and videoReadingCurrent(verified, observed, observed, at) and
-  videoSample(true, lastTime, observed, views, completed) and watched >= 0 and
-  (hasViews or (not(playback) and views == 0 and completed == 0 and watched == 0)) and
-  (views > 0 or (watched == 0 and not(average)))
+  videoSample(true, lastTime, observed, views, completed) and watched is at least 0 and
+  (hasViews or (not(playback) and views is 0 and completed is 0 and watched is 0)) and
+  (views is greater than 0 or (watched is 0 and not(average))).
 
-pure def insightBatch(sizeOfBatch: int, publications: int, operating: bool, named: bool, exact: bool): bool =
-  sizeOfBatch >= 1 and sizeOfBatch <= 25 and publications == sizeOfBatch and operating and named and exact
+Check insightBatch(sizeOfBatch of integer, publications of integer, operating of boolean, named of boolean, exact of boolean) when
+  sizeOfBatch is at least 1 and sizeOfBatch is at most 25 and publications is sizeOfBatch and operating and named and exact.
 
-pure def lawCreatorExportNeedsExactSelection(sizeOfBatch: int, publications: int, operating: bool, named: bool, exact: bool): bool =
-  (sizeOfBatch != publications or not(operating) or not(named) or not(exact))
-    implies not(insightBatch(sizeOfBatch, publications, operating, named, exact))
+Check lawCreatorExportNeedsExactSelection(sizeOfBatch of integer, publications of integer, operating of boolean, named of boolean, exact of boolean) when
+  (sizeOfBatch is not publications or not(operating) or not(named) or not(exact))
+    implies not(insightBatch(sizeOfBatch, publications, operating, named, exact)).
 
-pure def pageReelInsightImport(providerConfirmed: bool, locallyAttested: bool): bool =
-  providerConfirmed and not(locallyAttested)
+Check pageReelInsightImport(providerConfirmed of boolean, locallyAttested of boolean) when
+  providerConfirmed and not(locallyAttested).
 
-pure def lawPageReelLocalProofCannotImport(providerConfirmed: bool, locallyAttested: bool): bool =
+Check lawPageReelLocalProofCannotImport(providerConfirmed of boolean, locallyAttested of boolean) when
   not(pageReelInsightImport(providerConfirmed, true)) and
-  not(pageReelInsightImport(false, locallyAttested)) and pageReelInsightImport(true, false)
+  not(pageReelInsightImport(false, locallyAttested)) and pageReelInsightImport(true, false).
 ```
 
 ### Production needs a current revision, fitting media and an exact reviewed preview
@@ -6078,48 +6078,48 @@ replace it, and a silent video cannot request one. A montage has 1 to 8 licensed
 whole number of seconds from 1 to 60. Each shot lasts at most 60 seconds, trims only video, and fades in and
 out by at most half a second each, leaving time outside the fades. The first shot does not fade in.
 
-```quint
-pure def productionAllowed(operating: bool, currentRevision: bool, fits: bool,
-  writing: bool, reviewed: bool, exact: bool): bool =
-  operating and currentRevision and fits and (not(writing) or (reviewed and exact))
+```rules
+Check productionAllowed(operating of boolean, currentRevision of boolean, fits of boolean,
+  writing of boolean, reviewed of boolean, exact of boolean) when
+  operating and currentRevision and fits and (not(writing) or (reviewed and exact)).
 
-pure def lawFreshReviewedProduction(operating: bool, currentRevision: bool, fits: bool,
-  reviewed: bool, exact: bool): bool =
+Check lawFreshReviewedProduction(operating of boolean, currentRevision of boolean, fits of boolean,
+  reviewed of boolean, exact of boolean) when
   productionAllowed(operating, currentRevision, fits, true, reviewed, exact) implies
-    (operating and currentRevision and fits and reviewed and exact)
+    (operating and currentRevision and fits and reviewed and exact).
 
-pure def videoBriefAllowed(operating: bool, currentRevision: bool, sourced: bool, cuts: int, hooks: int,
-  writing: bool, reviewed: bool, exact: bool): bool =
-  productionAllowed(operating, currentRevision, sourced and cuts > 0 and cuts <= 12 and cuts == hooks,
-    writing, reviewed, exact)
+Check videoBriefAllowed(operating of boolean, currentRevision of boolean, sourced of boolean, cuts of integer, hooks of integer,
+  writing of boolean, reviewed of boolean, exact of boolean) when
+  productionAllowed(operating, currentRevision, sourced and cuts is greater than 0 and cuts is at most 12 and cuts is hooks,
+    writing, reviewed, exact).
 
-pure def lawOnlyReviewedVideoBriefWrites(operating: bool, currentRevision: bool, sourced: bool, cuts: int,
-  hooks: int, reviewed: bool, exact: bool): bool =
+Check lawOnlyReviewedVideoBriefWrites(operating of boolean, currentRevision of boolean, sourced of boolean, cuts of integer,
+  hooks of integer, reviewed of boolean, exact of boolean) when
   videoBriefAllowed(operating, currentRevision, sourced, cuts, hooks, true, reviewed, exact) implies
-    (operating and currentRevision and sourced and cuts > 0 and cuts <= 12 and cuts == hooks and reviewed and exact)
+    (operating and currentRevision and sourced and cuts is greater than 0 and cuts is at most 12 and cuts is hooks and reviewed and exact).
 
-pure def mixAllowed(licensed: bool, tracks: int, hasAudio: bool, replaceAudio: bool, fits: bool): bool =
-  licensed and tracks > 0 and tracks <= 8 and hasAudio == replaceAudio and fits
+Check mixAllowed(licensed of boolean, tracks of integer, hasAudio of boolean, replaceAudio of boolean, fits of boolean) when
+  licensed and tracks is greater than 0 and tracks is at most 8 and hasAudio is replaceAudio and fits.
 
-pure def lawNoUnlicensedMix(tracks: int, hasAudio: bool, replaceAudio: bool, fits: bool): bool =
-  not(mixAllowed(false, tracks, hasAudio, replaceAudio, fits))
+Check lawNoUnlicensedMix(tracks of integer, hasAudio of boolean, replaceAudio of boolean, fits of boolean) when
+  not(mixAllowed(false, tracks, hasAudio, replaceAudio, fits)).
 
-pure def montageWindow(first: bool, video: bool, trimMs: int, durationMs: int, fadeInMs: int, fadeOutMs: int): bool =
-  trimMs >= 0 and (video or trimMs == 0) and durationMs <= 60000
-    and (not(first) or fadeInMs == 0) and fadeInMs >= 0 and fadeInMs <= 500
-    and fadeOutMs >= 0 and fadeOutMs <= 500 and fadeInMs + fadeOutMs < durationMs
+Check montageWindow(first of boolean, video of boolean, trimMs of integer, durationMs of integer, fadeInMs of integer, fadeOutMs of integer) when
+  trimMs is at least 0 and (video or trimMs is 0) and durationMs is at most 60000
+    and (not(first) or fadeInMs is 0) and fadeInMs is at least 0 and fadeInMs is at most 500
+    and fadeOutMs is at least 0 and fadeOutMs is at most 500 and fadeInMs plus fadeOutMs is less than durationMs.
 
-pure def montageAllowed(licensed: bool, shots: int, fits: bool, lengthMs: int, seconds: int): bool =
-  licensed and shots > 0 and shots <= 8 and fits and seconds >= 1 and seconds <= 60
-    and lengthMs == seconds * 1000
+Check montageAllowed(licensed of boolean, shots of integer, fits of boolean, lengthMs of integer, seconds of integer) when
+  licensed and shots is greater than 0 and shots is at most 8 and fits and seconds is at least 1 and seconds is at most 60
+    and lengthMs is seconds times 1000.
 
-pure def lawEachShotHasSoloTime(first: bool, video: bool, trimMs: int, durationMs: int, fadeInMs: int, fadeOutMs: int): bool =
+Check lawEachShotHasSoloTime(first of boolean, video of boolean, trimMs of integer, durationMs of integer, fadeInMs of integer, fadeOutMs of integer) when
   montageWindow(first, video, trimMs, durationMs, fadeInMs, fadeOutMs) implies
-    (durationMs - fadeInMs - fadeOutMs > 0 and (video or trimMs == 0))
+    (durationMs minus fadeInMs minus fadeOutMs is greater than 0 and (video or trimMs is 0)).
 
-pure def lawOnlyBoundedOriginalReels(licensed: bool, shots: int, fits: bool, lengthMs: int, seconds: int): bool =
+Check lawOnlyBoundedOriginalReels(licensed of boolean, shots of integer, fits of boolean, lengthMs of integer, seconds of integer) when
   montageAllowed(licensed, shots, fits, lengthMs, seconds) implies
-    (licensed and fits and shots > 0 and shots <= 8 and lengthMs >= 1000 and lengthMs <= 60000)
+    (licensed and fits and shots is greater than 0 and shots is at most 8 and lengthMs is at least 1000 and lengthMs is at most 60000).
 ```
 
 ### A video passes safety lint before voice and QA before publishing
@@ -6127,37 +6127,37 @@ pure def lawOnlyBoundedOriginalReels(licensed: bool, shots: int, fits: bool, len
 A video moves trend → script → voice → QA → published → measured. QA may send it back to script, and any stage
 may kill it; killed is final. Voice needs safety lint, and publishing needs both safety lint and QA approval.
 
-```quint
-type VideoStage =
-  | VideoTrend
-  | VideoScript
-  | VideoVoiceRender
-  | VideoQa
-  | VideoPublished
-  | VideoMeasured
-  | VideoKilled
+```rules
+Kind VideoStage means
+  case VideoTrend
+  case VideoScript
+  case VideoVoiceRender
+  case VideoQa
+  case VideoPublished
+  case VideoMeasured
+  case VideoKilled.
 
-pure def videoStageTransitionAllowed(fromStage: VideoStage, toStage: VideoStage, safetyLintPass: bool,
-    qaApproved: bool): bool =
-  if (toStage == VideoKilled) fromStage != VideoKilled
-  else if (fromStage == VideoTrend and toStage == VideoScript) true
-  else if (fromStage == VideoScript and toStage == VideoVoiceRender) safetyLintPass
-  else if (fromStage == VideoVoiceRender and toStage == VideoQa) true
-  else if (fromStage == VideoQa and toStage == VideoPublished) (safetyLintPass and qaApproved)
-  else if (fromStage == VideoQa and toStage == VideoScript) true
-  else if (fromStage == VideoPublished and toStage == VideoMeasured) true
-  else false
+Check videoStageTransitionAllowed(fromStage of VideoStage, toStage of VideoStage, safetyLintPass of boolean,
+    qaApproved of boolean) when
+  if (toStage is VideoKilled) fromStage is not VideoKilled
+  else if (fromStage is VideoTrend and toStage is VideoScript) true
+  else if (fromStage is VideoScript and toStage is VideoVoiceRender) safetyLintPass
+  else if (fromStage is VideoVoiceRender and toStage is VideoQa) true
+  else if (fromStage is VideoQa and toStage is VideoPublished) (safetyLintPass and qaApproved)
+  else if (fromStage is VideoQa and toStage is VideoScript) true
+  else if (fromStage is VideoPublished and toStage is VideoMeasured) true
+  else false.
 
-pure def lawVideoPublishRequiresSafetyAndQa(fromStage: VideoStage, safetyLintPass: bool, qaApproved: bool): bool =
+Check lawVideoPublishRequiresSafetyAndQa(fromStage of VideoStage, safetyLintPass of boolean, qaApproved of boolean) when
   videoStageTransitionAllowed(fromStage, VideoPublished, safetyLintPass, qaApproved) implies (
-    fromStage == VideoQa and safetyLintPass and qaApproved
-  )
+    fromStage is VideoQa and safetyLintPass and qaApproved
+  ).
 
-pure def lawVoiceRequiresSafetyLint(qaApproved: bool): bool =
-  not(videoStageTransitionAllowed(VideoScript, VideoVoiceRender, false, qaApproved))
+Check lawVoiceRequiresSafetyLint(qaApproved of boolean) when
+  not(videoStageTransitionAllowed(VideoScript, VideoVoiceRender, false, qaApproved)).
 
-pure def lawVideoKilledIsTerminal(toStage: VideoStage, safetyLintPass: bool, qaApproved: bool): bool =
-  not(videoStageTransitionAllowed(VideoKilled, toStage, safetyLintPass, qaApproved))
+Check lawVideoKilledIsTerminal(toStage of VideoStage, safetyLintPass of boolean, qaApproved of boolean) when
+  not(videoStageTransitionAllowed(VideoKilled, toStage, safetyLintPass, qaApproved)).
 ```
 
 ## Story: Publish social posts
@@ -6172,24 +6172,24 @@ the exact previewed copy. A scheduled run releases only the exact, authorized po
 money. Outside simulation, a member's professional post is shared only interactively by its author and never
 on a schedule.
 
-```quint
-pure def publishable(approved: bool, authorized: bool, healthy: bool, due: int, now: int, paused: bool): bool =
-  approved and healthy and due >= 0 and due <= now and operational(false, paused, authorized)
+```rules
+Check publishable(approved of boolean, authorized of boolean, healthy of boolean, due of integer, now of integer, paused of boolean) when
+  approved and healthy and due is at least 0 and due is at most now and operational(false, paused, authorized).
 
-pure def lawFuturePostCannotPublish(due: int, now: int): bool =
-  (due > now) implies not(publishable(true, true, true, due, now, false))
+Check lawFuturePostCannotPublish(due of integer, now of integer) when
+  (due is greater than now) implies not(publishable(true, true, true, due, now, false)).
 
-pure def memberRelease(simulated: bool, professional: bool, scheduled: bool, interactive: bool, exact: bool): bool =
-  exact and (simulated or not(professional) or (interactive and not(scheduled)))
+Check memberRelease(simulated of boolean, professional of boolean, scheduled of boolean, interactive of boolean, exact of boolean) when
+  exact and (simulated or not(professional) or (interactive and not(scheduled))).
 
-pure def lawProtectProfessionalMember(scheduled: bool, exact: bool): bool =
-  not(memberRelease(false, true, scheduled, false, exact))
+Check lawProtectProfessionalMember(scheduled of boolean, exact of boolean) when
+  not(memberRelease(false, true, scheduled, false, exact)).
 
-pure def selectedPost(post: bool, scheduled: bool, authorized: bool, exact: bool, cost: int): bool =
-  post and scheduled and authorized and exact and cost == 0
+Check selectedPost(post of boolean, scheduled of boolean, authorized of boolean, exact of boolean, cost of integer) when
+  post and scheduled and authorized and exact and cost is 0.
 
-pure def lawSchedulerCannotSpend(post: bool, scheduled: bool, authorized: bool, exact: bool, cost: int): bool =
-  (cost > 0) implies not(selectedPost(post, scheduled, authorized, exact, cost))
+Check lawSchedulerCannotSpend(post of boolean, scheduled of boolean, authorized of boolean, exact of boolean, cost of integer) when
+  (cost is greater than 0) implies not(selectedPost(post, scheduled, authorized, exact, cost)).
 ```
 
 ### X refuses a duplicate post without challenging the account
@@ -6197,15 +6197,15 @@ pure def lawSchedulerCannotSpend(post: bool, scheduled: bool, authorized: bool, 
 A 401 or 403 on an authenticated provider request is an account challenge, except X's 403 for duplicate post
 text: that refuses only this post and the account stays usable.
 
-```quint
-pure def providerRefusal(status: int, duplicate: bool): str =
-  if (status == 403 and duplicate) "rejected" else "takeover"
+```rules
+Compute providerRefusal(status of integer, duplicate of boolean) returning string using
+  if (status is 403 and duplicate) "rejected" else "takeover".
 
-pure def lawDuplicatePostIsRejected(duplicate: bool): bool =
-  providerRefusal(403, duplicate) == (if (duplicate) "rejected" else "takeover")
+Check lawDuplicatePostIsRejected(duplicate of boolean) when
+  providerRefusal(403, duplicate) is (if (duplicate) "rejected" else "takeover").
 
-pure def lawOtherDenialIsTakeover(status: int, duplicate: bool): bool =
-  (status == 401 or (status == 403 and not(duplicate))) implies providerRefusal(status, duplicate) == "takeover"
+Check lawOtherDenialIsTakeover(status of integer, duplicate of boolean) when
+  (status is 401 or (status is 403 and not(duplicate))) implies providerRefusal(status, duplicate) is "takeover".
 ```
 
 ### A Pin needs an original image, a board, a link and bounded text
@@ -6213,16 +6213,16 @@ pure def lawOtherDenialIsTakeover(status: int, duplicate: bool): bool =
 A Pin needs an original image, a board, a destination link, a title of 1 to 100 characters, alternative text
 of 1 to 500 and a description of 1 to 800.
 
-```quint
-pure def pinEligible(original: bool, image: bool, board: bool, destination: bool,
-  titleLength: int, altLength: int, descriptionLength: int): bool =
+```rules
+Check pinEligible(original of boolean, image of boolean, board of boolean, destination of boolean,
+  titleLength of integer, altLength of integer, descriptionLength of integer) when
   original and image and board and destination and
-  titleLength > 0 and titleLength <= 100 and altLength > 0 and altLength <= 500 and
-  descriptionLength > 0 and descriptionLength <= 800
+  titleLength is greater than 0 and titleLength is at most 100 and altLength is greater than 0 and altLength is at most 500 and
+  descriptionLength is greater than 0 and descriptionLength is at most 800.
 
-pure def lawPinRequiresOriginal(image: bool, board: bool, destination: bool,
-  titleLength: int, altLength: int, descriptionLength: int): bool =
-  not(pinEligible(false, image, board, destination, titleLength, altLength, descriptionLength))
+Check lawPinRequiresOriginal(image of boolean, board of boolean, destination of boolean,
+  titleLength of integer, altLength of integer, descriptionLength of integer) when
+  not(pinEligible(false, image, board, destination, titleLength, altLength, descriptionLength)).
 ```
 
 ### A release has one captioned post per channel, at least one video and an exact reviewed preview
@@ -6230,15 +6230,15 @@ pure def lawPinRequiresOriginal(image: bool, board: bool, destination: bool,
 A release has 1 to 9 posts, one per channel with its own caption, and at least one video but no more videos
 than posts. It needs review of the exact preview.
 
-```quint
-pure def releaseReady(posts: int, channels: int, captions: int, videos: int, reviewed: bool, exact: bool): bool =
-  posts > 0 and posts <= 9 and posts == channels and posts == captions and videos > 0 and videos <= posts and reviewed and exact
+```rules
+Check releaseReady(posts of integer, channels of integer, captions of integer, videos of integer, reviewed of boolean, exact of boolean) when
+  posts is greater than 0 and posts is at most 9 and posts is channels and posts is captions and videos is greater than 0 and videos is at most posts and reviewed and exact.
 
-pure def lawNoUnreviewedRelease(posts: int, channels: int, captions: int, videos: int, exact: bool): bool =
-  not(releaseReady(posts, channels, captions, videos, false, exact))
+Check lawNoUnreviewedRelease(posts of integer, channels of integer, captions of integer, videos of integer, exact of boolean) when
+  not(releaseReady(posts, channels, captions, videos, false, exact)).
 
-pure def lawNoDuplicateDestination(posts: int, channels: int, captions: int, videos: int): bool =
-  (channels != posts) implies not(releaseReady(posts, channels, captions, videos, true, true))
+Check lawNoDuplicateDestination(posts of integer, channels of integer, captions of integer, videos of integer) when
+  (channels is not posts) implies not(releaseReady(posts, channels, captions, videos, true, true)).
 ```
 
 ### Draft channel-specific video cuts together
@@ -6253,24 +6253,24 @@ files, review records and packets creates the drafts together, local paths stay 
 and each draft needs separate publication approval. A plan never uploads, publishes, confirms a receipt or
 spends money.
 
-```quint
-pure def cutEvidenceAllowed(simulated: bool, rehearsalOnly: bool): bool = simulated or not(rehearsalOnly)
+```rules
+Check cutEvidenceAllowed(simulated of boolean, rehearsalOnly of boolean) when simulated or not(rehearsalOnly).
 
-pure def lawRehearsalCannotClearLiveCuts(simulated: bool): bool =
-  cutEvidenceAllowed(simulated, true) == simulated
+Check lawRehearsalCannotClearLiveCuts(simulated of boolean) when
+  cutEvidenceAllowed(simulated, true) is simulated.
 
-pure def cutPlanReady(posts: int, channels: int, captions: int, videos: int,
-    cleared: int, variants: int, writing: bool, exact: bool): bool =
-  posts >= 2 and posts <= 5 and videos == posts and cleared == videos and
-  variants >= 2 and variants <= videos and
-  releaseReady(posts, channels, captions, videos, true, not(writing) or exact)
+Check cutPlanReady(posts of integer, channels of integer, captions of integer, videos of integer,
+    cleared of integer, variants of integer, writing of boolean, exact of boolean) when
+  posts is at least 2 and posts is at most 5 and videos is posts and cleared is videos and
+  variants is at least 2 and variants is at most videos and
+  releaseReady(posts, channels, captions, videos, true, not(writing) or exact).
 
-pure def lawCutPlanNeedsEveryCut(posts: int, videos: int, cleared: int, variants: int): bool =
+Check lawCutPlanNeedsEveryCut(posts of integer, videos of integer, cleared of integer, variants of integer) when
   cutPlanReady(posts, posts, posts, videos, cleared, variants, false, false) implies
-    (posts == videos and videos == cleared and variants >= 2 and variants <= posts)
+    (posts is videos and videos is cleared and variants is at least 2 and variants is at most posts).
 
-pure def lawCutPlanRejectsStaleDrafts(posts: int, channels: int, captions: int, variants: int): bool =
-  not(cutPlanReady(posts, channels, captions, posts, posts, variants, true, false))
+Check lawCutPlanRejectsStaleDrafts(posts of integer, channels of integer, captions of integer, variants of integer) when
+  not(cutPlanReady(posts, channels, captions, posts, posts, variants, true, false)).
 ```
 
 ### Prepare a private cut plan from approved video versions
@@ -6285,21 +6285,21 @@ approved digest for its filename placeholder. Check the entire selection as a cu
 owner-only file. Leave out the preview so the owner must review the plan separately. Change no ledger, create
 no drafts, contact no service and infer no licence.
 
-```quint
-pure def cutSetupScope(sameProduct: bool, listedSource: bool, versions: int, ids: int,
-    selected: int, channels: int): bool =
-  sameProduct and listedSource and versions >= selected and versions <= 12 and ids == versions and
-  selected >= 2 and selected <= 5 and selected == channels
+```rules
+Check cutSetupScope(sameProduct of boolean, listedSource of boolean, versions of integer, ids of integer,
+    selected of integer, channels of integer) when
+  sameProduct and listedSource and versions is at least selected and versions is at most 12 and ids is versions and
+  selected is at least 2 and selected is at most 5 and selected is channels.
 
-pure def cutSetupMatch(versions: int, assets: int, enrolled: bool): bool =
-  versions == 1 and assets == 1 and enrolled
+Check cutSetupMatch(versions of integer, assets of integer, enrolled of boolean) when
+  versions is 1 and assets is 1 and enrolled.
 
-pure def lawCutSetupRequiresBrief(sameProduct: bool, listedSource: bool, versions: int, selected: int): bool =
+Check lawCutSetupRequiresBrief(sameProduct of boolean, listedSource of boolean, versions of integer, selected of integer) when
   cutSetupScope(sameProduct, listedSource, versions, versions, selected, selected) implies
-    (sameProduct and listedSource)
+    (sameProduct and listedSource).
 
-pure def lawAmbiguousCutSetupRefused(versions: int, assets: int): bool =
-  (versions != 1 or assets != 1) implies not(cutSetupMatch(versions, assets, true))
+Check lawAmbiguousCutSetupRefused(versions of integer, assets of integer) when
+  (versions is not 1 or assets is not 1) implies not(cutSetupMatch(versions, assets, true)).
 ```
 
 ### Plan independent metric and comment checks for published posts
@@ -6318,39 +6318,39 @@ never private or made-for-kids uploads; other channels show the exact owner expo
 reads, approves, publishes and replies to nothing, and each cycle is previewed and reviewed normally before it
 runs.
 
-```quint
-pure def monitorRoute(eligible: bool, free: bool, native: bool, restricted: bool, manual: bool): str =
+```rules
+Compute monitorRoute(eligible of boolean, free of boolean, native of boolean, restricted of boolean, manual of boolean) returning string using
   if (not(eligible)) "hold"
   else if (native) (if (free and not(restricted)) "native" else "hold")
   else if (manual) "export"
-  else "hold"
+  else "hold".
 
-pure def monitorMetrics(eligible: bool, free: bool, simulated: bool, member: bool, advances: bool): bool =
-  eligible and free and advances and (simulated or not(member))
+Check monitorMetrics(eligible of boolean, free of boolean, simulated of boolean, member of boolean, advances of boolean) when
+  eligible and free and advances and (simulated or not(member)).
 
-pure def monitorBatch(count: int, distinct: int, unused: bool): bool =
-  count > 0 and count <= 10 and count == distinct and unused
+Check monitorBatch(count of integer, distinct of integer, unused of boolean) when
+  count is greater than 0 and count is at most 10 and count is distinct and unused.
 
-pure def lawMonitorHold(free: bool, native: bool, restricted: bool, manual: bool, sim: bool, member: bool): bool =
-  monitorRoute(false, free, native, restricted, manual) == "hold" and
-    not(monitorMetrics(false, free, sim, member, true))
+Check lawMonitorHold(free of boolean, native of boolean, restricted of boolean, manual of boolean, sim of boolean, member of boolean) when
+  monitorRoute(false, free, native, restricted, manual) is "hold" and
+    not(monitorMetrics(false, free, sim, member, true)).
 
-pure def lawMonitorNative(eligible: bool, free: bool, native: bool, restricted: bool, manual: bool): bool =
-  (monitorRoute(eligible, free, native, restricted, manual) == "native") implies
-    (eligible and free and native and not(restricted))
+Check lawMonitorNative(eligible of boolean, free of boolean, native of boolean, restricted of boolean, manual of boolean) when
+  (monitorRoute(eligible, free, native, restricted, manual) is "native") implies
+    (eligible and free and native and not(restricted)).
 
-pure def lawMonitorExport(eligible: bool, free: bool, native: bool, restricted: bool, manual: bool): bool =
-  (monitorRoute(eligible, free, native, restricted, manual) == "export") implies
-    (eligible and not(native) and manual)
+Check lawMonitorExport(eligible of boolean, free of boolean, native of boolean, restricted of boolean, manual of boolean) when
+  (monitorRoute(eligible, free, native, restricted, manual) is "export") implies
+    (eligible and not(native) and manual).
 
-pure def lawMonitorPrivate(eligible: bool, free: bool): bool =
-  not(monitorMetrics(eligible, free, false, true, true))
+Check lawMonitorPrivate(eligible of boolean, free of boolean) when
+  not(monitorMetrics(eligible, free, false, true, true)).
 
-pure def lawMonitorFresh(eligible: bool, free: bool, sim: bool, member: bool): bool =
-  not(monitorMetrics(eligible, free, sim, member, false))
+Check lawMonitorFresh(eligible of boolean, free of boolean, sim of boolean, member of boolean) when
+  not(monitorMetrics(eligible, free, sim, member, false)).
 
-pure def lawMonitorBound(count: int, distinct: int, unused: bool): bool =
-  monitorBatch(count, distinct, unused) implies (count >= 1 and count <= 10 and count == distinct and unused)
+Check lawMonitorBound(count of integer, distinct of integer, unused of boolean) when
+  monitorBatch(count, distinct, unused) implies (count is at least 1 and count is at most 10 and count is distinct and unused).
 ```
 
 ### Bound a comment scan and recheck before replying
@@ -6364,25 +6364,25 @@ Continue on the same publication only with a fresh provider cursor. Ignore pagin
 on hold, including when the next page would exceed the allowance. Honor refusals across pages. Before sending
 one approved answer, read again from the first page and require a complete, consistent result.
 
-```quint
-pure def communityScanStep(maximum: int, completed: int, fresh: bool): bool =
-  maximum >= 1 and maximum <= 4 and
-    underCap(completed, maximum) and (completed == 0 or fresh)
+```rules
+Check communityScanStep(maximum of integer, completed of integer, fresh of boolean) when
+  maximum is at least 1 and maximum is at most 4 and
+    underCap(completed, maximum) and (completed is 0 or fresh).
 
-pure def communityReadRoom(used: int, allowance: int): bool = underCap(used, allowance)
+Check communityReadRoom(used of integer, allowance of integer) when underCap(used, allowance).
 
-pure def lawCommunityScanBound(maximum: int, completed: int, fresh: bool): bool =
+Check lawCommunityScanBound(maximum of integer, completed of integer, fresh of boolean) when
   communityScanStep(maximum, completed, fresh) implies
-    (completed < maximum and completed < 4 and (completed == 0 or fresh))
+    (completed is less than maximum and completed is less than 4 and (completed is 0 or fresh)).
 
-pure def lawCommunityReadCap(used: int, allowance: int): bool =
-  communityReadRoom(used, allowance) implies (used + 1 <= allowance)
+Check lawCommunityReadCap(used of integer, allowance of integer) when
+  communityReadRoom(used, allowance) implies (used plus 1 is at most allowance).
 
-pure def communityEligible(confirmed: bool, complete: bool, freshComment: bool, canReply: bool, suppressed: bool, used: bool): bool =
-  confirmed and complete and freshComment and canReply and not(suppressed) and not(used)
+Check communityEligible(confirmed of boolean, complete of boolean, freshComment of boolean, canReply of boolean, suppressed of boolean, used of boolean) when
+  confirmed and complete and freshComment and canReply and not(suppressed) and not(used).
 
-pure def lawCommunityNeverRetries(confirmed: bool, complete: bool, freshComment: bool, canReply: bool, suppressed: bool): bool =
-  not(communityEligible(confirmed, complete, freshComment, canReply, suppressed, true))
+Check lawCommunityNeverRetries(confirmed of boolean, complete of boolean, freshComment of boolean, canReply of boolean, suppressed of boolean) when
+  not(communityEligible(confirmed, complete, freshComment, canReply, suppressed, true)).
 ```
 
 ### Triage covers only a confirmed, receipted post from a complete export
@@ -6395,46 +6395,46 @@ different revision at the same time is a conflict. Its status is its resolution,
 held, unavailable when automated or already answered, or pending. Only a pending item can be resolved, or a
 conflict dismissed, once, at a time after it was observed and not in the future.
 
-```quint
-pure def triagePost(d: Dispatch, owned: bool, provider: bool, partial: bool): bool =
-  d.phase == Confirmed and d.attempts == 1 and owned and provider and not(partial)
+```rules
+Check triagePost(d of Dispatch, owned of boolean, provider of boolean, partial of boolean) when
+  d.phase is Confirmed and d.attempts is 1 and owned and provider and not(partial).
 
-pure def triageRevision(existsBefore: bool, conflict: bool, identical: bool, priorEdit: int, incoming: int,
-    priorRead: int, observed: int): str =
+Compute triageRevision(existsBefore of boolean, conflict of boolean, identical of boolean, priorEdit of integer, incoming of integer,
+    priorRead of integer, observed of integer) returning string using
   if (not(existsBefore)) "new"
   else if (conflict) "conflict"
   else if (identical) "duplicate"
-  else if (incoming < priorEdit or observed < priorRead) "stale"
-  else if (incoming == priorEdit or observed == priorRead) "conflict"
-  else "edit"
+  else if (incoming is less than priorEdit or observed is less than priorRead) "stale"
+  else if (incoming is priorEdit or observed is priorRead) "conflict"
+  else "edit".
 
-pure def triageStatus(resolution: str, conflict: bool, blocked: bool, held: bool, human: bool, unanswered: bool): str =
-  if (resolution != "") resolution
+Compute triageStatus(resolution of string, conflict of boolean, blocked of boolean, held of boolean, human of boolean, unanswered of boolean) returning string using
+  if (resolution is not "") resolution
   else if (blocked) "suppressed"
   else if (conflict) "conflict"
   else if (held) "held"
   else if (not(human) or not(unanswered)) "unavailable"
-  else "pending"
+  else "pending".
 
-pure def triageResolution(status: str, held: bool, resolved: bool, observed: int, occurred: int, now: int, dismissal: bool): bool =
-  not(held) and not(resolved) and observed <= occurred and occurred <= now and
-    (status == "pending" or (status == "conflict" and dismissal))
+Check triageResolution(status of string, held of boolean, resolved of boolean, observed of integer, occurred of integer, now of integer, dismissal of boolean) when
+  not(held) and not(resolved) and observed is at most occurred and occurred is at most now and
+    (status is "pending" or (status is "conflict" and dismissal)).
 
-pure def lawConflictingCommentsCannotBeAnswered(observed: int, occurred: int, now: int): bool =
-  not(triageResolution("conflict", false, false, observed, occurred, now, false))
+Check lawConflictingCommentsCannotBeAnswered(observed of integer, occurred of integer, now of integer) when
+  not(triageResolution("conflict", false, false, observed, occurred, now, false)).
 
-pure def lawTriageRequiresPublication(d: Dispatch, owned: bool, provider: bool, partial: bool): bool =
-  triagePost(d, owned, provider, partial) implies (owned and provider and not(partial) and d.phase == Confirmed)
+Check lawTriageRequiresPublication(d of Dispatch, owned of boolean, provider of boolean, partial of boolean) when
+  triagePost(d, owned, provider, partial) implies (owned and provider and not(partial) and d.phase is Confirmed).
 
-pure def lawOlderCommentsNeverReplace(priorEdit: int, incoming: int, priorRead: int, observed: int): bool =
-  (incoming <= priorEdit or observed <= priorRead) implies
-    (triageRevision(true, false, false, priorEdit, incoming, priorRead, observed) != "edit")
+Check lawOlderCommentsNeverReplace(priorEdit of integer, incoming of integer, priorRead of integer, observed of integer) when
+  (incoming is at most priorEdit or observed is at most priorRead) implies
+    (triageRevision(true, false, false, priorEdit, incoming, priorRead, observed) is not "edit").
 
-pure def lawBlockedCommentsCannotInviteAResponse(conflict: bool, held: bool, human: bool, unanswered: bool): bool =
-  triageStatus("", conflict, true, held, human, unanswered) != "pending"
+Check lawBlockedCommentsCannotInviteAResponse(conflict of boolean, held of boolean, human of boolean, unanswered of boolean) when
+  triageStatus("", conflict, true, held, human, unanswered) is not "pending".
 
-pure def lawAnsweredCommentsRemainClosed(conflict: bool, blocked: bool, held: bool): bool =
-  triageStatus("responded", conflict, blocked, held, true, true) == "responded"
+Check lawAnsweredCommentsRemainClosed(conflict of boolean, blocked of boolean, held of boolean) when
+  triageStatus("responded", conflict, blocked, held, true, true) is "responded".
 ```
 
 ### An X video is one original, processed MP4 attached once
@@ -6446,17 +6446,17 @@ A live release also needs the user's grant and X video opt-in. The post is confi
 matches the author, caption, time window and sole video. An upload or failed processing is never a post, and
 an uncertain creation is reconciled before anything else.
 
-```quint
-pure def xVideoEligible(original: bool, mp4: bool, publicPost: bool, reviewed: bool): bool =
-  original and mp4 and publicPost and reviewed
-pure def xVideoReady(processed: bool, exactUpload: bool, currentAccount: bool, attempted: bool): bool =
-  processed and exactUpload and currentAccount and not(attempted)
+```rules
+Check xVideoEligible(original of boolean, mp4 of boolean, publicPost of boolean, reviewed of boolean) when
+  original and mp4 and publicPost and reviewed.
+Check xVideoReady(processed of boolean, exactUpload of boolean, currentAccount of boolean, attempted of boolean) when
+  processed and exactUpload and currentAccount and not(attempted).
 
-pure def lawOnlyOriginalXVideo(mp4: bool, publicPost: bool, reviewed: bool): bool =
-  not(xVideoEligible(false, mp4, publicPost, reviewed))
+Check lawOnlyOriginalXVideo(mp4 of boolean, publicPost of boolean, reviewed of boolean) when
+  not(xVideoEligible(false, mp4, publicPost, reviewed)).
 
-pure def lawNoXCreationReplay(processed: bool, exactUpload: bool, currentAccount: bool): bool =
-  not(xVideoReady(processed, exactUpload, currentAccount, true))
+Check lawNoXCreationReplay(processed of boolean, exactUpload of boolean, currentAccount of boolean) when
+  not(xVideoReady(processed, exactUpload, currentAccount, true)).
 ```
 
 ### A publication recovers only on an exact provider readback
@@ -6489,60 +6489,60 @@ a rate limit, consumes the attempt, and a missing response or interruption after
 verification or operator reconciliation. A schedule, status read, old hold without a processing proof, photo,
 failed upload or attempted publication never authorizes continuation.
 
-```quint
-pure def socialRecoveryProof(network: str, originalVideo: bool, reel: bool, photo: bool): bool =
-  network == "youtube" or network == "tiktok" or network == "threads" or
-  network == "pinterest" or network == "linkedin" or
-  (network == "x" and originalVideo) or (network == "instagram" and (reel or photo))
+```rules
+Check socialRecoveryProof(network of string, originalVideo of boolean, reel of boolean, photo of boolean) when
+  network is "youtube" or network is "tiktok" or network is "threads" or
+  network is "pinterest" or network is "linkedin" or
+  (network is "x" and originalVideo) or (network is "instagram" and (reel or photo)).
 
-pure def lawSocialCountersCannotConfirm(network: str, reel: bool, photo: bool): bool =
-  (network == "x" or network == "facebook" or network == "mastodon" or network == "bluesky") implies
-    not(socialRecoveryProof(network, false, reel, photo))
+Check lawSocialCountersCannotConfirm(network of string, reel of boolean, photo of boolean) when
+  (network is "x" or network is "facebook" or network is "mastodon" or network is "bluesky") implies
+    not(socialRecoveryProof(network, false, reel, photo)).
 
-pure def lawInstagramNeedsMediaReadback(originalVideo: bool): bool =
-  not(socialRecoveryProof("instagram", originalVideo, false, false))
+Check lawInstagramNeedsMediaReadback(originalVideo of boolean) when
+  not(socialRecoveryProof("instagram", originalVideo, false, false)).
 
-pure def candidateMatches(uploadOnly: bool, knownMedia: str, suppliedMedia: str): bool =
-  not(uploadOnly) and suppliedMedia != "" and (knownMedia == "" or knownMedia == suppliedMedia)
+Check candidateMatches(uploadOnly of boolean, knownMedia of string, suppliedMedia of string) when
+  not(uploadOnly) and suppliedMedia is not "" and (knownMedia is "" or knownMedia is suppliedMedia).
 
-pure def lawUploadIsNotProof(knownMedia: str, suppliedMedia: str): bool =
-  not(candidateMatches(true, knownMedia, suppliedMedia))
+Check lawUploadIsNotProof(knownMedia of string, suppliedMedia of string) when
+  not(candidateMatches(true, knownMedia, suppliedMedia)).
 
-pure def lawCannotSwitchPublication(knownMedia: str, suppliedMedia: str): bool =
-  (knownMedia != "" and knownMedia != suppliedMedia) implies
-    not(candidateMatches(false, knownMedia, suppliedMedia))
+Check lawCannotSwitchPublication(knownMedia of string, suppliedMedia of string) when
+  (knownMedia is not "" and knownMedia is not suppliedMedia) implies
+    not(candidateMatches(false, knownMedia, suppliedMedia)).
 
-pure def reelLinked(savedId: str, observedId: str, suppliedId: str, original: bool, attestation: bool): bool =
-  suppliedId != "" and (savedId == "" or savedId == suppliedId) and
-  (observedId == "" or observedId == suppliedId) and
-  (savedId == suppliedId or (original and observedId == suppliedId) or (attestation and savedId == ""))
+Check reelLinked(savedId of string, observedId of string, suppliedId of string, original of boolean, attestation of boolean) when
+  suppliedId is not "" and (savedId is "" or savedId is suppliedId) and
+  (observedId is "" or observedId is suppliedId) and
+  (savedId is suppliedId or (original and observedId is suppliedId) or (attestation and savedId is "")).
 
-pure def lawReelNeedsLinkOrOwner(suppliedId: str): bool = not(reelLinked("", "", suppliedId, false, false))
+Check lawReelNeedsLinkOrOwner(suppliedId of string) when not(reelLinked("", "", suppliedId, false, false)).
 
-pure def lawReelNeverOverridesCounterevidence(savedId: str, observedId: str, suppliedId: str, original: bool, attestation: bool): bool =
-  (observedId != "" and observedId != suppliedId) implies
-    not(reelLinked(savedId, observedId, suppliedId, original, attestation))
+Check lawReelNeverOverridesCounterevidence(savedId of string, observedId of string, suppliedId of string, original of boolean, attestation of boolean) when
+  (observedId is not "" and observedId is not suppliedId) implies
+    not(reelLinked(savedId, observedId, suppliedId, original, attestation)).
 
-pure def reelWindow(sameDay: bool, reservedAt: int, at: int, submittedAt: int, providerNow: int): bool =
-  sameDay and reservedAt > 0 and reservedAt <= at and at - reservedAt < dayMs and
-  submittedAt > 0 and submittedAt <= providerNow and providerNow - submittedAt < dayMs
+Check reelWindow(sameDay of boolean, reservedAt of integer, at of integer, submittedAt of integer, providerNow of integer) when
+  sameDay and reservedAt is greater than 0 and reservedAt is at most at and at minus reservedAt is less than dayMs and
+  submittedAt is greater than 0 and submittedAt is at most providerNow and providerNow minus submittedAt is less than dayMs.
 
-pure def reelContinuation(d: Dispatch, stage: str, status: str, exact: bool, approved: bool): bool =
-  d.phase == Uncertain and d.attempts == 1 and stage == "upload" and status == "FINISHED" and
-  exact and approved
+Check reelContinuation(d of Dispatch, stage of string, status of string, exact of boolean, approved of boolean) when
+  d.phase is Uncertain and d.attempts is 1 and stage is "upload" and status is "FINISHED" and
+  exact and approved.
 
-pure def lawReelCannotRepeatPublication(d: Dispatch, status: str): bool =
+Check lawReelCannotRepeatPublication(d of Dispatch, status of string) when
   not(reelContinuation(d, "publishing", status, true, true)) and
-  not(reelContinuation(d, "candidate", status, true, true))
+  not(reelContinuation(d, "candidate", status, true, true)).
 
-pure def lawReelNeedsReadyUpload(d: Dispatch, stage: str, status: str, exact: bool, approved: bool): bool =
+Check lawReelNeedsReadyUpload(d of Dispatch, stage of string, status of string, exact of boolean, approved of boolean) when
   reelContinuation(d, stage, status, exact, approved) implies
-    (d.phase == Uncertain and d.attempts == 1 and stage == "upload" and
-      status == "FINISHED" and exact and approved)
+    (d.phase is Uncertain and d.attempts is 1 and stage is "upload" and
+      status is "FINISHED" and exact and approved).
 
-pure def lawReelProcessingExpires(reservedAt: int, at: int, submittedAt: int, providerNow: int): bool =
+Check lawReelProcessingExpires(reservedAt of integer, at of integer, submittedAt of integer, providerNow of integer) when
   not(reelWindow(false, reservedAt, at, submittedAt, providerNow)) and
-    (providerNow - submittedAt >= dayMs implies not(reelWindow(true, reservedAt, at, submittedAt, providerNow)))
+    (providerNow minus submittedAt is at least dayMs implies not(reelWindow(true, reservedAt, at, submittedAt, providerNow))).
 ```
 
 ### YouTube and TikTok publications are confirmed by exact provider status
@@ -6560,71 +6560,71 @@ video ID and creation time, and each later read resolves the same request again,
 if it yields more than one video, a different ID or a different time. A rehearsal also checks the upload
 digest and the original request.
 
-```quint
-pure def youtubeCandidate(status: str, sameOwner: bool): bool =
-  sameOwner and (status == "uploaded" or status == "processed")
+```rules
+Check youtubeCandidate(status of string, sameOwner of boolean) when
+  sameOwner and (status is "uploaded" or status is "processed").
 
-pure def lateCreatorReceipt(started: bool, deadline: int, now: int, uncertain: bool,
-  released: bool, attempts: int): bool =
-  started and deadline > 0 and deadline <= now and uncertain and released and attempts == 1
+Check lateCreatorReceipt(started of boolean, deadline of integer, now of integer, uncertain of boolean,
+  released of boolean, attempts of integer) when
+  started and deadline is greater than 0 and deadline is at most now and uncertain and released and attempts is 1.
 
-pure def creatorCheckpoint(channel: str, stage: str, exact: bool): bool =
-  exact and ((channel == "youtube" and stage == "candidate") or
-    (channel == "tiktok" and stage == "upload"))
+Check creatorCheckpoint(channel of string, stage of string, exact of boolean) when
+  exact and ((channel is "youtube" and stage is "candidate") or
+    (channel is "tiktok" and stage is "upload")).
 
-pure def creatorTime(submitted: int, published: int, now: int): bool =
-  submitted > 0 and published > 0 and submitted <= now + 60000 and
-  published >= submitted - 60000 and published <= now + 60000
+Check creatorTime(submitted of integer, published of integer, now of integer) when
+  submitted is greater than 0 and published is greater than 0 and submitted is at most now plus 60000 and
+  published is at least submitted minus 60000 and published is at most now plus 60000.
 
-pure def creatorTimestampPresent(provided: bool, submitted: int, published: int, now: int): bool =
-  provided and creatorTime(submitted, published, now)
+Check creatorTimestampPresent(provided of boolean, submitted of integer, published of integer, now of integer) when
+  provided and creatorTime(submitted, published, now).
 
-pure def lawNoUndatedCreatorReceipt(submitted: int, published: int, now: int): bool =
-  not(creatorTimestampPresent(false, submitted, published, now))
+Check lawNoUndatedCreatorReceipt(submitted of integer, published of integer, now of integer) when
+  not(creatorTimestampPresent(false, submitted, published, now)).
 
-pure def sameCreatorPublication(knownId: str, nextId: str, firstTime: int, nextTime: int): bool =
-  knownId != "" and knownId == nextId and firstTime > 0 and firstTime == nextTime
+Check sameCreatorPublication(knownId of string, nextId of string, firstTime of integer, nextTime of integer) when
+  knownId is not "" and knownId is nextId and firstTime is greater than 0 and firstTime is nextTime.
 
-pure def lawCreatorTimeStaysBound(knownId: str, nextId: str, firstTime: int, nextTime: int): bool =
-  (firstTime != nextTime or knownId != nextId) implies
-    not(sameCreatorPublication(knownId, nextId, firstTime, nextTime))
+Check lawCreatorTimeStaysBound(knownId of string, nextId of string, firstTime of integer, nextTime of integer) when
+  (firstTime is not nextTime or knownId is not nextId) implies
+    not(sameCreatorPublication(knownId, nextId, firstTime, nextTime)).
 
-pure def youtubePublished(status: str, requested: str, observed: str,
-  exactVideo: bool, exactOwner: bool, exactRequest: bool, timely: bool): bool =
-  status == "processed" and (requested == "public" or requested == "unlisted") and
-  observed == requested and exactVideo and exactOwner and exactRequest and timely
+Check youtubePublished(status of string, requested of string, observed of string,
+  exactVideo of boolean, exactOwner of boolean, exactRequest of boolean, timely of boolean) when
+  status is "processed" and (requested is "public" or requested is "unlisted") and
+  observed is requested and exactVideo and exactOwner and exactRequest and timely.
 
-pure def tiktokPublished(status: str, publicIds: int): bool = status == "PUBLISH_COMPLETE" and publicIds == 1
+Check tiktokPublished(status of string, publicIds of integer) when status is "PUBLISH_COMPLETE" and publicIds is 1.
 
-pure def lawYouTubeCandidateNeedsOwner(status: str): bool = not(youtubeCandidate(status, false))
+Check lawYouTubeCandidateNeedsOwner(status of string) when not(youtubeCandidate(status, false)).
 
-pure def lawLateCreatorReceiptKeepsOneAttempt(started: bool, deadline: int, now: int,
-  uncertain: bool, released: bool, attempts: int): bool =
+Check lawLateCreatorReceiptKeepsOneAttempt(started of boolean, deadline of integer, now of integer,
+  uncertain of boolean, released of boolean, attempts of integer) when
   lateCreatorReceipt(started, deadline, now, uncertain, released, attempts) implies
-    (started and deadline <= now and uncertain and released and attempts == 1)
+    (started and deadline is at most now and uncertain and released and attempts is 1).
 
-pure def lawCreatorRequiresOriginalCheckpoint(channel: str, stage: str): bool =
-  not(creatorCheckpoint(channel, stage, false))
+Check lawCreatorRequiresOriginalCheckpoint(channel of string, stage of string) when
+  not(creatorCheckpoint(channel, stage, false)).
 
-pure def lawCreatorRolesStaySeparate(exact: bool): bool =
+Check lawCreatorRolesStaySeparate(exact of boolean) when
   not(creatorCheckpoint("youtube", "upload", exact)) and
-  not(creatorCheckpoint("tiktok", "candidate", exact))
+  not(creatorCheckpoint("tiktok", "candidate", exact)).
 
-pure def lawCreatorTimeBound(submitted: int, published: int, now: int): bool =
+Check lawCreatorTimeBound(submitted of integer, published of integer, now of integer) when
   creatorTime(submitted, published, now) implies
-    (published >= submitted - 60000 and published <= now + 60000)
+    (published is at least submitted minus 60000 and published is at most now plus 60000).
 
-pure def lawYouTubePrivateNeverPublishes(status: str, observed: str): bool =
-  not(youtubePublished(status, "private", observed, true, true, true, true))
+Check lawYouTubePrivateNeverPublishes(status of string, observed of string) when
+  not(youtubePublished(status, "private", observed, true, true, true, true)).
 
-pure def lawYouTubeNeedsExactReadback(status: str, requested: str, observed: str,
-  exactVideo: bool, exactOwner: bool, exactRequest: bool, timely: bool): bool =
+Check lawYouTubeNeedsExactReadback(status of string, requested of string, observed of string,
+  exactVideo of boolean, exactOwner of boolean, exactRequest of boolean, timely of boolean) when
   youtubePublished(status, requested, observed, exactVideo, exactOwner, exactRequest, timely) implies
-    (status == "processed" and requested == observed and observed != "private" and
-      exactVideo and exactOwner and exactRequest and timely)
+    (status is "processed" and requested is observed and observed is not "private" and
+      exactVideo and exactOwner and exactRequest and timely).
 
-pure def lawTikTokNeedsSinglePublicPost(status: str, publicIds: int): bool =
-  tiktokPublished(status, publicIds) implies (status == "PUBLISH_COMPLETE" and publicIds == 1)
+Check lawTikTokNeedsSinglePublicPost(status of string, publicIds of integer) when
+  tiktokPublished(status, publicIds) implies (status is "PUBLISH_COMPLETE" and publicIds is 1).
 ```
 
 ### A Page Reel writes start, upload and finish once and is confirmed by an exact read
@@ -6637,78 +6637,78 @@ Reel insight. It must be created between one minute before and 24 hours after su
 plus one minute. Plays are sampled only after confirmation, each sample newer than the last, and zero counts.
 On an authenticated request, a 401, a provider challenge or a 403 outside insights is an account challenge.
 
-```quint
-pure def pageReelEligible(original: bool, mp4: bool, publicPost: bool, rights: bool, reviewed: bool): bool =
-  rights and xVideoEligible(original, mp4, publicPost, reviewed)
+```rules
+Check pageReelEligible(original of boolean, mp4 of boolean, publicPost of boolean, rights of boolean, reviewed of boolean) when
+  rights and xVideoEligible(original, mp4, publicPost, reviewed).
 
-pure def pageReelWrite(prior: str, requested: str, optedIn: bool, approved: bool, exactClaim: bool): bool =
+Check pageReelWrite(prior of string, requested of string, optedIn of boolean, approved of boolean, exactClaim of boolean) when
   optedIn and approved and exactClaim and (
-    (prior == "reserved" and requested == "starting") or
-    (prior == "started" and requested == "uploading") or
-    (prior == "uploaded" and requested == "finishing")
-  )
+    (prior is "reserved" and requested is "starting") or
+    (prior is "started" and requested is "uploading") or
+    (prior is "uploaded" and requested is "finishing")
+  ).
 
-pure def pageReelTime(submitted: int, created: int, now: int): bool =
-  creatorTime(submitted, created, now) and created <= submitted + dayMs
+Check pageReelTime(submitted of integer, created of integer, now of integer) when
+  creatorTime(submitted, created, now) and created is at most submitted plus dayMs.
 
-pure def pageReelPublished(videoStatus: str, publishingPhase: str, publishStatus: str): bool =
-  videoStatus == "ready" and publishingPhase == "complete" and publishStatus == "published"
+Check pageReelPublished(videoStatus of string, publishingPhase of string, publishStatus of string) when
+  videoStatus is "ready" and publishingPhase is "complete" and publishStatus is "published".
 
-pure def pageReelConfirmed(acknowledged: bool, exactVideo: bool, published: bool, reelInsight: bool): bool =
-  acknowledged and exactVideo and published and reelInsight
+Check pageReelConfirmed(acknowledged of boolean, exactVideo of boolean, published of boolean, reelInsight of boolean) when
+  acknowledged and exactVideo and published and reelInsight.
 
-pure def pageReelSample(confirmed: bool, prior: int, observed: int, plays: int): bool =
-  videoSample(confirmed, prior, observed, plays, 0) and plays <= 9007199254740991
+Check pageReelSample(confirmed of boolean, prior of integer, observed of integer, plays of integer) when
+  videoSample(confirmed, prior, observed, plays, 0) and plays is at most 9007199254740991.
 
-pure def lawPageReelNeedsOriginalAndReview(original: bool, mp4: bool, publicPost: bool, rights: bool, reviewed: bool): bool =
-  pageReelEligible(original, mp4, publicPost, rights, reviewed) implies (original and rights and reviewed)
+Check lawPageReelNeedsOriginalAndReview(original of boolean, mp4 of boolean, publicPost of boolean, rights of boolean, reviewed of boolean) when
+  pageReelEligible(original, mp4, publicPost, rights, reviewed) implies (original and rights and reviewed).
 
-pure def lawPageReelOnlyOnApproval(prior: str, requested: str, optedIn: bool, approved: bool, exactClaim: bool): bool =
-  pageReelWrite(prior, requested, optedIn, approved, exactClaim) implies (optedIn and approved and exactClaim)
+Check lawPageReelOnlyOnApproval(prior of string, requested of string, optedIn of boolean, approved of boolean, exactClaim of boolean) when
+  pageReelWrite(prior, requested, optedIn, approved, exactClaim) implies (optedIn and approved and exactClaim).
 
-pure def lawPageReelNeverReissues(requested: str): bool =
+Check lawPageReelNeverReissues(requested of string) when
   not(pageReelWrite("starting", requested, true, true, true)) and
   not(pageReelWrite("uploading", requested, true, true, true)) and
   not(pageReelWrite("finishing", requested, true, true, true)) and
-  not(pageReelWrite("acknowledged", requested, true, true, true))
+  not(pageReelWrite("acknowledged", requested, true, true, true)).
 
-pure def lawPageReelFinishFollowsUpload(prior: str): bool =
-  pageReelWrite(prior, "finishing", true, true, true) implies (prior == "uploaded")
+Check lawPageReelFinishFollowsUpload(prior of string) when
+  pageReelWrite(prior, "finishing", true, true, true) implies (prior is "uploaded").
 
-pure def lawPageReelTimeBound(submitted: int, created: int, now: int): bool =
+Check lawPageReelTimeBound(submitted of integer, created of integer, now of integer) when
   pageReelTime(submitted, created, now) implies
-    (created >= submitted - 60000 and created <= submitted + dayMs and created <= now + 60000)
+    (created is at least submitted minus 60000 and created is at most submitted plus dayMs and created is at most now plus 60000).
 
-pure def lawPageReelMissingAckStaysPending(exactVideo: bool, published: bool, reelInsight: bool): bool =
-  not(pageReelConfirmed(false, exactVideo, published, reelInsight))
+Check lawPageReelMissingAckStaysPending(exactVideo of boolean, published of boolean, reelInsight of boolean) when
+  not(pageReelConfirmed(false, exactVideo, published, reelInsight)).
 
-pure def lawPageReelNeedsExplicitPublication(phase: str, status: str): bool =
-  pageReelPublished("ready", phase, status) implies (phase == "complete" and status == "published")
+Check lawPageReelNeedsExplicitPublication(phase of string, status of string) when
+  pageReelPublished("ready", phase, status) implies (phase is "complete" and status is "published").
 
-pure def lawPageReelReadyIsInsufficient(acknowledged: bool, exactVideo: bool, reelInsight: bool): bool =
-  not(pageReelConfirmed(acknowledged, exactVideo, false, reelInsight))
+Check lawPageReelReadyIsInsufficient(acknowledged of boolean, exactVideo of boolean, reelInsight of boolean) when
+  not(pageReelConfirmed(acknowledged, exactVideo, false, reelInsight)).
 
-pure def lawPageReelRequiresSpecificEvidence(acknowledged: bool, published: bool): bool =
+Check lawPageReelRequiresSpecificEvidence(acknowledged of boolean, published of boolean) when
   not(pageReelConfirmed(acknowledged, true, published, false)) and
-  not(pageReelConfirmed(acknowledged, false, published, true))
+  not(pageReelConfirmed(acknowledged, false, published, true)).
 
-pure def lawPageReelCountsOnlyAfterConfirmation(prior: int, observed: int, plays: int): bool =
-  not(pageReelSample(false, prior, observed, plays))
+Check lawPageReelCountsOnlyAfterConfirmation(prior of integer, observed of integer, plays of integer) when
+  not(pageReelSample(false, prior, observed, plays)).
 
-pure def lawPageReelAcceptsObservedZero(prior: int, observed: int): bool =
-  (observed > prior) implies pageReelSample(true, prior, observed, 0)
+Check lawPageReelAcceptsObservedZero(prior of integer, observed of integer) when
+  (observed is greater than prior) implies pageReelSample(true, prior, observed, 0).
 
-pure def pageReelChallenge(authenticated: bool, status: int, insights: bool, challenged: bool): bool =
-  authenticated and (status == 401 or challenged or (status == 403 and not(insights)))
+Check pageReelChallenge(authenticated of boolean, status of integer, insights of boolean, challenged of boolean) when
+  authenticated and (status is 401 or challenged or (status is 403 and not(insights))).
 
-pure def lawPageReelChallengeSurvivesReadback(insights: bool, status: int): bool =
-  pageReelChallenge(true, 401, insights, false) and pageReelChallenge(true, status, insights, true)
+Check lawPageReelChallengeSurvivesReadback(insights of boolean, status of integer) when
+  pageReelChallenge(true, 401, insights, false) and pageReelChallenge(true, status, insights, true).
 
-pure def lawPageReelInsightDenialNeedsChallenge(challenged: bool): bool =
-  pageReelChallenge(true, 403, true, challenged) == challenged
+Check lawPageReelInsightDenialNeedsChallenge(challenged of boolean) when
+  pageReelChallenge(true, 403, true, challenged) is challenged.
 
-pure def lawPageReelHealthIsNotAuthority(status: int, challenged: bool): bool =
-  not(pageReelChallenge(false, status, false, challenged))
+Check lawPageReelHealthIsNotAuthority(status of integer, challenged of boolean) when
+  not(pageReelChallenge(false, status, false, challenged)).
 ```
 
 ### A missing Page Reel acknowledgement never replays the Reel
@@ -6719,43 +6719,43 @@ the same Page, file and caption are not published again. A Reel identity is used
 An operator may attest a lost finish only for an uncertain, finishing, exactly matched, published Reel that is
 not held or resolved. That attestation is local, never provider confirmation.
 
-```quint
-pure def pageReelPendingReceipt(decisionCode: str, checkpoint: str): str =
-  if (decisionCode == "uncertain" or decisionCode == "takeover") checkpoint else ""
+```rules
+Compute pageReelPendingReceipt(decisionCode of string, checkpoint of string) returning string using
+  if (decisionCode is "uncertain" or decisionCode is "takeover") checkpoint else "".
 
-pure def pageReelDispositionAllowed(decisionCode: str, published: bool): bool =
-  decisionCode != "cancelled" or not(published)
+Check pageReelDispositionAllowed(decisionCode of string, published of boolean) when
+  decisionCode is not "cancelled" or not(published).
 
-pure def pageReelDuplicate(published: bool, samePage: bool, sameFile: bool, sameCaption: bool): bool =
-  published and samePage and sameFile and sameCaption
+Check pageReelDuplicate(published of boolean, samePage of boolean, sameFile of boolean, sameCaption of boolean) when
+  published and samePage and sameFile and sameCaption.
 
-pure def pageReelAttributionAllowed(reel: bool, reelReceipt: bool, taken: bool): bool =
-  (reel or not(reelReceipt)) and not(taken)
+Check pageReelAttributionAllowed(reel of boolean, reelReceipt of boolean, taken of boolean) when
+  (reel or not(reelReceipt)) and not(taken).
 
-pure def pageReelCanAttest(uncertain: bool, stage: str, exact: bool, published: bool,
-  held: bool, resolved: bool, eligible: bool, reviewed: bool): bool =
-  uncertain and stage == "finishing" and exact and published and not(held) and
-    not(resolved) and eligible and reviewed
+Check pageReelCanAttest(uncertain of boolean, stage of string, exact of boolean, published of boolean,
+  held of boolean, resolved of boolean, eligible of boolean, reviewed of boolean) when
+  uncertain and stage is "finishing" and exact and published and not(held) and
+    not(resolved) and eligible and reviewed.
 
-pure def lawPageReelNeverDropsPending(decisionCode: str, checkpoint: str): bool =
-  (decisionCode == "uncertain" or decisionCode == "takeover") implies
-    (pageReelPendingReceipt(decisionCode, checkpoint) == checkpoint)
+Check lawPageReelNeverDropsPending(decisionCode of string, checkpoint of string) when
+  (decisionCode is "uncertain" or decisionCode is "takeover") implies
+    (pageReelPendingReceipt(decisionCode, checkpoint) is checkpoint).
 
-pure def lawPageReelPublishedCannotBeCancelled(decisionCode: str): bool =
-  pageReelDispositionAllowed(decisionCode, true) implies decisionCode != "cancelled"
+Check lawPageReelPublishedCannotBeCancelled(decisionCode of string) when
+  pageReelDispositionAllowed(decisionCode, true) implies decisionCode is not "cancelled".
 
-pure def lawPageReelBlocksPublishedCopy(published: bool): bool =
-  published implies pageReelDuplicate(published, true, true, true)
+Check lawPageReelBlocksPublishedCopy(published of boolean) when
+  published implies pageReelDuplicate(published, true, true, true).
 
-pure def lawPageReelIdentityUsedOnce(reel: bool, reelReceipt: bool): bool =
-  not(pageReelAttributionAllowed(reel, reelReceipt, true))
+Check lawPageReelIdentityUsedOnce(reel of boolean, reelReceipt of boolean) when
+  not(pageReelAttributionAllowed(reel, reelReceipt, true)).
 
-pure def lawPageReelAttestationIsLocal(uncertain: bool, stage: str, exact: bool, published: bool,
-  held: bool, resolved: bool, eligible: bool, reviewed: bool): bool =
+Check lawPageReelAttestationIsLocal(uncertain of boolean, stage of string, exact of boolean, published of boolean,
+  held of boolean, resolved of boolean, eligible of boolean, reviewed of boolean) when
   pageReelCanAttest(uncertain, stage, exact, published, held, resolved, eligible, reviewed) implies
-    (not(pageReelConfirmed(stage == "acknowledged", exact, published, true)) and
-      uncertain and stage == "finishing" and exact and published and not(held) and not(resolved) and
-      eligible and reviewed)
+    (not(pageReelConfirmed(stage is "acknowledged", exact, published, true)) and
+      uncertain and stage is "finishing" and exact and published and not(held) and not(resolved) and
+      eligible and reviewed).
 ```
 
 ### A Page Reel request fits its time budget, and only a different identity conflicts
@@ -6769,77 +6769,77 @@ A different video, Page, caption or digest, or a changed time, is a conflict. A 
 Page, a complete transfer and a published state within the window. A live read needs the exact caption and no
 digests; a local read needs the media digest and either the caption or its digest. Anything else waits.
 
-```quint
-pure def pageReelCallMs(local: bool, uploadBytes: int): int =
-  if (uploadBytes < 0 or uploadBytes > 16777216) 0
-  else if (local) 5000 + (uploadBytes + 1023) / 1024
-  else 30000 + (uploadBytes + 63) / 64
+```rules
+Compute pageReelCallMs(local of boolean, uploadBytes of integer) returning integer using
+  if (uploadBytes is less than 0 or uploadBytes is greater than 16777216) 0
+  else if (local) 5000 plus (uploadBytes plus 1023) divided by 1024
+  else 30000 plus (uploadBytes plus 63) divided by 64.
 
-pure def pageReelFlightMs(budget: int, remaining: int): int =
-  if (budget <= 0 or remaining <= 5000) 0
-  else if (budget > remaining - 5000) remaining - 5000
-  else budget
+Compute pageReelFlightMs(budget of integer, remaining of integer) returning integer using
+  if (budget is at most 0 or remaining is at most 5000) 0
+  else if (budget is greater than remaining minus 5000) remaining minus 5000
+  else budget.
 
-pure def pageReelTransfer(upload: str, processing: str, reported: int, alternate: int, fileBytes: int): bool =
-  (upload == "" or upload == "complete") and (processing == "" or processing == "complete") and
-  ((reported == -1 and alternate == -1) or
-    (upload == "complete" and ((reported == fileBytes and alternate == -1) or
-      (reported == -1 and alternate == fileBytes))))
+Check pageReelTransfer(upload of string, processing of string, reported of integer, alternate of integer, fileBytes of integer) when
+  (upload is "" or upload is "complete") and (processing is "" or processing is "complete") and
+  ((reported is -1 and alternate is -1) or
+    (upload is "complete" and ((reported is fileBytes and alternate is -1) or
+      (reported is -1 and alternate is fileBytes)))).
 
-pure def pageReelReadback(local: bool, video: str, owner: str, caption: str, copyHash: str,
-  mediaHash: str, changedTime: bool, within: bool, transfer: bool, published: bool): str =
-  if (video == "different" or owner == "different" or caption == "different" or
-      copyHash == "different" or mediaHash == "different" or changedTime) "conflict"
-  else if (video == "same" and owner == "same" and within and transfer and published and
-      ((caption == "same" and copyHash == "missing") or
-        (local and caption == "missing" and copyHash == "same")) and
-      ((local and mediaHash == "same") or (not(local) and mediaHash == "missing"))) "matched"
-  else "waiting"
+Compute pageReelReadback(local of boolean, video of string, owner of string, caption of string, copyHash of string,
+  mediaHash of string, changedTime of boolean, within of boolean, transfer of boolean, published of boolean) returning string using
+  if (video is "different" or owner is "different" or caption is "different" or
+      copyHash is "different" or mediaHash is "different" or changedTime) "conflict"
+  else if (video is "same" and owner is "same" and within and transfer and published and
+      ((caption is "same" and copyHash is "missing") or
+        (local and caption is "missing" and copyHash is "same")) and
+      ((local and mediaHash is "same") or (not(local) and mediaHash is "missing"))) "matched"
+  else "waiting".
 
-pure def lawPageReelBudgetsFitFlight(fileBytes: int): bool =
-  (fileBytes >= 24 and fileBytes <= 16777216) implies
-    (pageReelCallMs(false, fileBytes) > 30000 and
-      8 * pageReelCallMs(false, 0) + pageReelCallMs(false, fileBytes) + 5000 <= 600000 and
-      pageReelCallMs(true, fileBytes) > 5000 and
-      8 * pageReelCallMs(true, 0) + pageReelCallMs(true, fileBytes) + 5000 <= 600000)
+Check lawPageReelBudgetsFitFlight(fileBytes of integer) when
+  (fileBytes is at least 24 and fileBytes is at most 16777216) implies
+    (pageReelCallMs(false, fileBytes) is greater than 30000 and
+      8 times pageReelCallMs(false, 0) plus pageReelCallMs(false, fileBytes) plus 5000 is at most 600000 and
+      pageReelCallMs(true, fileBytes) is greater than 5000 and
+      8 times pageReelCallMs(true, 0) plus pageReelCallMs(true, fileBytes) plus 5000 is at most 600000).
 
-pure def lawPageReelCallCannotExtendFlight(budget: int, remaining: int): bool =
-  pageReelFlightMs(budget, remaining) == 0 or
-    (pageReelFlightMs(budget, remaining) > 0 and pageReelFlightMs(budget, remaining) <= budget and
-      pageReelFlightMs(budget, remaining) + 5000 <= remaining)
+Check lawPageReelCallCannotExtendFlight(budget of integer, remaining of integer) when
+  pageReelFlightMs(budget, remaining) is 0 or
+    (pageReelFlightMs(budget, remaining) is greater than 0 and pageReelFlightMs(budget, remaining) is at most budget and
+      pageReelFlightMs(budget, remaining) plus 5000 is at most remaining).
 
-pure def lawPageReelFlightKeepsAvailableBudget(budget: int, remaining: int): bool =
-  (budget > 0 and remaining > 5000) implies
-    (pageReelFlightMs(budget, remaining) > 0 and
-      (pageReelFlightMs(budget, remaining) == budget or pageReelFlightMs(budget, remaining) == remaining - 5000))
+Check lawPageReelFlightKeepsAvailableBudget(budget of integer, remaining of integer) when
+  (budget is greater than 0 and remaining is greater than 5000) implies
+    (pageReelFlightMs(budget, remaining) is greater than 0 and
+      (pageReelFlightMs(budget, remaining) is budget or pageReelFlightMs(budget, remaining) is remaining minus 5000)).
 
-pure def lawPageReelNoPartialTransfer(upload: str, processing: str, reported: int, alternate: int, fileBytes: int): bool =
+Check lawPageReelNoPartialTransfer(upload of string, processing of string, reported of integer, alternate of integer, fileBytes of integer) when
   pageReelTransfer(upload, processing, reported, alternate, fileBytes) implies
-    ((reported == -1 or reported == fileBytes) and (alternate == -1 or alternate == fileBytes) and
-      (reported == -1 or alternate == -1) and (upload == "" or upload == "complete") and
-      (processing == "" or processing == "complete"))
+    ((reported is -1 or reported is fileBytes) and (alternate is -1 or alternate is fileBytes) and
+      (reported is -1 or alternate is -1) and (upload is "" or upload is "complete") and
+      (processing is "" or processing is "complete")).
 
-pure def lawPageReelOnlyIdentityConflicts(local: bool, video: str, owner: str, caption: str, copyHash: str,
-  mediaHash: str, changedTime: bool, within: bool, transfer: bool, published: bool): bool =
-  (pageReelReadback(local, video, owner, caption, copyHash, mediaHash, changedTime, within, transfer, published) == "conflict") ==
-    (video == "different" or owner == "different" or caption == "different" or
-      copyHash == "different" or mediaHash == "different" or changedTime)
+Check lawPageReelOnlyIdentityConflicts(local of boolean, video of string, owner of string, caption of string, copyHash of string,
+  mediaHash of string, changedTime of boolean, within of boolean, transfer of boolean, published of boolean) when
+  (pageReelReadback(local, video, owner, caption, copyHash, mediaHash, changedTime, within, transfer, published) is "conflict") is
+    (video is "different" or owner is "different" or caption is "different" or
+      copyHash is "different" or mediaHash is "different" or changedTime).
 
-pure def lawPageReelMissingCaptionWaits(local: bool, within: bool, transfer: bool, published: bool): bool =
-  pageReelReadback(local, "same", "same", "missing", "missing", "missing", false, within, transfer, published) == "waiting" and
-  pageReelReadback(true, "same", "same", "missing", "missing", "same", false, within, transfer, published) == "waiting"
+Check lawPageReelMissingCaptionWaits(local of boolean, within of boolean, transfer of boolean, published of boolean) when
+  pageReelReadback(local, "same", "same", "missing", "missing", "missing", false, within, transfer, published) is "waiting" and
+  pageReelReadback(true, "same", "same", "missing", "missing", "same", false, within, transfer, published) is "waiting".
 
-pure def lawPageReelMatchNeedsFullProof(local: bool, video: str, owner: str, caption: str, copyHash: str,
-  mediaHash: str, changedTime: bool, within: bool, transfer: bool, published: bool): bool =
-  (pageReelReadback(local, video, owner, caption, copyHash, mediaHash, changedTime, within, transfer, published) == "matched") implies
-    (video == "same" and owner == "same" and not(changedTime) and within and transfer and published and
-      ((caption == "same" and copyHash == "missing") or (local and caption == "missing" and copyHash == "same")) and
-      ((local and mediaHash == "same") or (not(local) and mediaHash == "missing")))
+Check lawPageReelMatchNeedsFullProof(local of boolean, video of string, owner of string, caption of string, copyHash of string,
+  mediaHash of string, changedTime of boolean, within of boolean, transfer of boolean, published of boolean) when
+  (pageReelReadback(local, video, owner, caption, copyHash, mediaHash, changedTime, within, transfer, published) is "matched") implies
+    (video is "same" and owner is "same" and not(changedTime) and within and transfer and published and
+      ((caption is "same" and copyHash is "missing") or (local and caption is "missing" and copyHash is "same")) and
+      ((local and mediaHash is "same") or (not(local) and mediaHash is "missing"))).
 
-pure def lawPageReelExactReadMatches(local: bool): bool =
-  pageReelReadback(false, "same", "same", "same", "missing", "missing", false, true, true, true) == "matched" and
-  pageReelReadback(true, "same", "same", "missing", "same", "same", false, true, true, true) == "matched" and
-  pageReelReadback(local, "same", "same", "different", "missing", "missing", false, true, false, false) == "conflict"
+Check lawPageReelExactReadMatches(local of boolean) when
+  pageReelReadback(false, "same", "same", "same", "missing", "missing", false, true, true, true) is "matched" and
+  pageReelReadback(true, "same", "same", "missing", "same", "same", false, true, true, true) is "matched" and
+  pageReelReadback(local, "same", "same", "different", "missing", "missing", false, true, false, false) is "conflict".
 ```
 
 ## Story: Rehearse the plan offline
@@ -6855,12 +6855,12 @@ Craigslist. It uses fictional fixtures on a fresh loopback run, binds one confir
 and text, and refuses replays. A practice score is no evidence of real publication, and a live handoff leaves
 submission to the operator.
 
-```quint
-pure def rehearse(simulated: bool, local: bool, craigslist: bool, outbound: bool): bool =
-  simulated and local and craigslistOutboundAllowed(craigslist, outbound)
+```rules
+Check rehearse(simulated of boolean, local of boolean, craigslist of boolean, outbound of boolean) when
+  simulated and local and craigslistOutboundAllowed(craigslist, outbound).
 
-pure def lawNoLiveRehearsal(local: bool, craigslist: bool, outbound: bool): bool =
-  not(rehearse(false, local, craigslist, outbound))
+Check lawNoLiveRehearsal(local of boolean, craigslist of boolean, outbound of boolean) when
+  not(rehearse(false, local, craigslist, outbound)).
 ```
 
 ### A fictional account grants access only after the local challenge and consent
@@ -6868,15 +6868,15 @@ pure def lawNoLiveRehearsal(local: bool, craigslist: bool, outbound: bool): bool
 A fixture sign-in moves from signed out to challenge, consent and ready by login, verify and allow. Deny or
 expiry signs out, and any other step changes nothing.
 
-```quint
-pure def labAccess(previous: str, stepName: str): str =
-  if (stepName == "deny" or stepName == "expire") "out"
-  else if (previous == "out" and stepName == "login") "challenge"
-  else if (previous == "challenge" and stepName == "verify") "consent"
-  else if (previous == "consent" and stepName == "allow") "ready"
-  else previous
+```rules
+Compute labAccess(previous of string, stepName of string) returning string using
+  if (stepName is "deny" or stepName is "expire") "out"
+  else if (previous is "out" and stepName is "login") "challenge"
+  else if (previous is "challenge" and stepName is "verify") "consent"
+  else if (previous is "consent" and stepName is "allow") "ready"
+  else previous.
 
-pure def lawChallengeCannotGrantAccess(stepName: str): bool = labAccess("challenge", stepName) != "ready"
+Check lawChallengeCannotGrantAccess(stepName of string) when labAccess("challenge", stepName) is not "ready".
 ```
 
 ### Commit a ready, reviewed fixture once and count only authorized, unrefunded charges
@@ -6884,17 +6884,17 @@ pure def lawChallengeCannotGrantAccess(stepName: str): bool = labAccess("challen
 Commit a fixture once, from a ready, freshly reviewed, allowed input to a recipient who has not stopped. Only
 an authorized, unrefunded, positive charge counts, so a declined checkout charges nothing.
 
-```quint
-pure def labCommit(phase: str, freshReview: bool, allowed: bool, stopped: bool, used: bool): bool =
-  phase == "ready" and freshReview and allowed and not(stopped) and not(used)
+```rules
+Check labCommit(phase of string, freshReview of boolean, allowed of boolean, stopped of boolean, used of boolean) when
+  phase is "ready" and freshReview and allowed and not(stopped) and not(used).
 
-pure def lawNoLabReplay(phase: str, freshReview: bool, allowed: bool, stopped: bool): bool =
-  not(labCommit(phase, freshReview, allowed, stopped, true))
+Check lawNoLabReplay(phase of string, freshReview of boolean, allowed of boolean, stopped of boolean) when
+  not(labCommit(phase, freshReview, allowed, stopped, true)).
 
-pure def labCharge(cents: int, authorized: bool, refunded: bool): int =
-  if (authorized and not(refunded) and cents > 0) cents else 0
+Compute labCharge(cents of integer, authorized of boolean, refunded of boolean) returning integer using
+  if (authorized and not(refunded) and cents is greater than 0) cents else 0.
 
-pure def lawNoDeclinedCharge(cents: int, refunded: bool): bool = labCharge(cents, false, refunded) == 0
+Check lawNoDeclinedCharge(cents of integer, refunded of boolean) when labCharge(cents, false, refunded) is 0.
 ```
 
 ### An evidence view narrows what it shows and keeps each response once
@@ -6905,27 +6905,27 @@ the search, so a filter never adds an entry and clearing it shows everything. Pr
 the shown entries. The archive keeps each distinct response once, so recording the same page again adds
 nothing.
 
-```quint
-pure def labShows(scoped: bool, inScope: bool, matches: bool): bool = (not(scoped) or inScope) and matches
+```rules
+Check labShows(scoped of boolean, inScope of boolean, matches of boolean) when (not(scoped) or inScope) and matches.
 
-pure def lawFilterOnlyNarrows(scoped: bool, inScope: bool, matches: bool): bool =
-  labShows(scoped, inScope, matches) implies labShows(false, inScope, matches)
+Check lawFilterOnlyNarrows(scoped of boolean, inScope of boolean, matches of boolean) when
+  labShows(scoped, inScope, matches) implies labShows(false, inScope, matches).
 
-pure def lawClearedFilterShowsEverything(inScope: bool): bool = labShows(false, inScope, true)
+Check lawClearedFilterShowsEverything(inScope of boolean) when labShows(false, inScope, true).
 
-pure def labStep(index: int, shown: int, delta: int): int =
-  if (shown <= 0) -1
-  else if (index + delta < 0) 0
-  else if (index + delta >= shown) shown - 1
-  else index + delta
+Compute labStep(index of integer, shown of integer, delta of integer) returning integer using
+  if (shown is at most 0) -1
+  else if (index plus delta is less than 0) 0
+  else if (index plus delta is at least shown) shown minus 1
+  else index plus delta.
 
-pure def lawStepStaysWithinShown(index: int, shown: int, delta: int): bool =
-  if (shown > 0) labStep(index, shown, delta) >= 0 and labStep(index, shown, delta) < shown
-  else labStep(index, shown, delta) == -1
+Check lawStepStaysWithinShown(index of integer, shown of integer, delta of integer) when
+  if (shown is greater than 0) labStep(index, shown, delta) is at least 0 and labStep(index, shown, delta) is less than shown
+  else labStep(index, shown, delta) is -1.
 
-pure def labKept(kept: int, seen: bool): int = if (seen) kept else kept + 1
+Compute labKept(kept of integer, seen of boolean) returning integer using if (seen) kept else kept plus 1.
 
-pure def lawArchiveKeepsEachResponseOnce(kept: int): bool = labKept(labKept(kept, false), true) == kept + 1
+Check lawArchiveKeepsEachResponseOnce(kept of integer) when labKept(labKept(kept, false), true) is kept plus 1.
 ```
 
 ### A sale rehearsal sends once, wins once and honors STOP
@@ -6933,21 +6933,21 @@ pure def lawArchiveKeepsEachResponseOnce(kept: int): bool = labKept(labKept(kept
 In a simulation, one verified, reviewed draft is sent once and confirmed, earns one positive reply, one
 meeting and one sale, wins the deal and then honors STOP. A second send or an ignored STOP never counts.
 
-```quint
-pure def launchDemonstrated(simulated: bool, verified: bool, reviewed: bool, drafts: int, attempts: int,
-    confirmed: bool, positives: int, meetings: int, sales: int, won: bool, stopped: bool): bool =
-  simulated and verified and reviewed and drafts == 1 and attempts == 1 and confirmed and
-    positives == 1 and meetings == 1 and sales == 1 and won and stopped
+```rules
+Check launchDemonstrated(simulated of boolean, verified of boolean, reviewed of boolean, drafts of integer, attempts of integer,
+    confirmed of boolean, positives of integer, meetings of integer, sales of integer, won of boolean, stopped of boolean) when
+  simulated and verified and reviewed and drafts is 1 and attempts is 1 and confirmed and
+    positives is 1 and meetings is 1 and sales is 1 and won and stopped.
 
-pure def lawLaunchRequiresOneReviewedRehearsal(simulated: bool, verified: bool, reviewed: bool, drafts: int, attempts: int,
-    confirmed: bool, positives: int, meetings: int, sales: int, won: bool, stopped: bool): bool =
+Check lawLaunchRequiresOneReviewedRehearsal(simulated of boolean, verified of boolean, reviewed of boolean, drafts of integer, attempts of integer,
+    confirmed of boolean, positives of integer, meetings of integer, sales of integer, won of boolean, stopped of boolean) when
   launchDemonstrated(simulated, verified, reviewed, drafts, attempts, confirmed, positives, meetings, sales, won, stopped) implies
-    (simulated and verified and reviewed and drafts == 1 and attempts == 1 and confirmed and stopped and
-      not(launchDemonstrated(simulated, verified, reviewed, drafts, attempts + 1, confirmed, positives, meetings, sales, won, stopped)) and
-      not(launchDemonstrated(simulated, verified, reviewed, drafts, attempts, confirmed, positives, meetings, sales, won, false)))
+    (simulated and verified and reviewed and drafts is 1 and attempts is 1 and confirmed and stopped and
+      not(launchDemonstrated(simulated, verified, reviewed, drafts, attempts plus 1, confirmed, positives, meetings, sales, won, stopped)) and
+      not(launchDemonstrated(simulated, verified, reviewed, drafts, attempts, confirmed, positives, meetings, sales, won, false))).
 
-pure def lawLaunchRequiresOnePaidOutcome(sales: int, won: bool): bool =
-  launchDemonstrated(true, true, true, 1, 1, true, 1, 1, sales, won, true) implies (sales == 1 and won)
+Check lawLaunchRequiresOnePaidOutcome(sales of integer, won of boolean) when
+  launchDemonstrated(true, true, true, 1, 1, true, 1, 1, sales, won, true) implies (sales is 1 and won).
 ```
 
 ### A job search rehearsal previews one match without activity
@@ -6955,17 +6955,17 @@ pure def lawLaunchRequiresOnePaidOutcome(sales: int, won: bool): bool =
 In a simulation, the built-in fixtures read three fresh boards, match the sample posting and show a preview
 with a single research entry, creating no activity. Any activity or a live run is never a job rehearsal.
 
-```quint
-pure def jobRehearsal(simulated: bool, builtIn: bool, freshBoards: int, matched: bool,
-    previewOnly: bool, researchOnly: bool, activity: int): bool =
-  simulated and builtIn and freshBoards == 3 and matched and previewOnly and researchOnly and activity == 0
+```rules
+Check jobRehearsal(simulated of boolean, builtIn of boolean, freshBoards of integer, matched of boolean,
+    previewOnly of boolean, researchOnly of boolean, activity of integer) when
+  simulated and builtIn and freshBoards is 3 and matched and previewOnly and researchOnly and activity is 0.
 
-pure def lawJobRehearsalIsPrivate(simulated: bool, builtIn: bool, freshBoards: int, matched: bool,
-    previewOnly: bool, researchOnly: bool, activity: int): bool =
+Check lawJobRehearsalIsPrivate(simulated of boolean, builtIn of boolean, freshBoards of integer, matched of boolean,
+    previewOnly of boolean, researchOnly of boolean, activity of integer) when
   jobRehearsal(simulated, builtIn, freshBoards, matched, previewOnly, researchOnly, activity) implies
-    (simulated and builtIn and freshBoards == 3 and matched and previewOnly and researchOnly and activity == 0 and
-      not(jobRehearsal(simulated, builtIn, freshBoards, matched, previewOnly, researchOnly, activity + 1)) and
-      not(jobRehearsal(false, builtIn, freshBoards, matched, previewOnly, researchOnly, activity)))
+    (simulated and builtIn and freshBoards is 3 and matched and previewOnly and researchOnly and activity is 0 and
+      not(jobRehearsal(simulated, builtIn, freshBoards, matched, previewOnly, researchOnly, activity plus 1)) and
+      not(jobRehearsal(false, builtIn, freshBoards, matched, previewOnly, researchOnly, activity))).
 ```
 
 ## Story: Run a local prospecting pipeline
