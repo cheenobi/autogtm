@@ -6,7 +6,7 @@ module impl {
   import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
-  import { afterEach, describe, expect, test } from "vitest";
+  import { afterEach, describe, expect, test, vi } from "vitest";
   import { vibelangRegister } from "./cli-paths.vibe";
   import { checkRecipient, isSuppressed } from "../src/contacts.vibe";
   import { cuaHandoffCommand } from "../src/cua-handoff.vibe";
@@ -20,6 +20,7 @@ module impl {
     signGtmBridgeHeaders,
     verifyGtmBridgeAuth,
   } from "../src/network-bridge-crypto.vibe";
+  import { readNetwork } from "../src/network-doors.vibe";
   import { networkSync } from "../src/network-sync.vibe";
   import { outcomes } from "../src/outcomes.vibe";
   import { schedule } from "../src/schedule.vibe";
@@ -910,6 +911,18 @@ module impl {
         w.close();
       }
     });
+  });
+
+  test("prepared replies use the owner's own sites and refuse a malformed setting", () => {
+    const own = { name: "North Rooms", sms: "+12025550199", ntwrk: "rooms.example", friendship: "pals.example", love: "pairs.example", career: "work.example" };
+    try {
+      vi.stubEnv("AUTOGTM_NETWORK", JSON.stringify(own));
+      expect(readNetwork(__metaUrl)).toEqual(own);
+      vi.stubEnv("AUTOGTM_NETWORK", JSON.stringify({ ...own, career: "https://work.example/" }));
+      expect(() => readNetwork(__metaUrl)).toThrow(/AUTOGTM_NETWORK/u);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
   }
 }

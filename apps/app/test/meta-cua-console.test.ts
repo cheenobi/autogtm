@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   defaultEngineMainPath,
   sharedNodeCompileCacheDir,
@@ -447,6 +447,19 @@ describe("Meta & CUA operator console server endpoints", () => {
   }, 120_000);
 
   // spec/app/index.md, "Story: Browse the workspace"
+  it("shows the owner's own sites when they are configured", async () => {
+    vi.stubEnv("AUTOGTM_NETWORK", JSON.stringify({ name: "North Rooms", sms: "+12025550199", ntwrk: "rooms.example", friendship: "pals.example", love: "pairs.example", career: "work.example" }));
+    vi.resetModules();
+    try {
+      const reader = await import("../server/meta-cua-reader.ts");
+      expect(reader.META_DOOR_DOMAINS.career).toBe("work.example");
+      expect(reader.sanitizeZeroPiiText("Text +12025550199 or +12025550143")).toBe("Text +12025550199 or [redacted-phone]");
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
   it("generates zero-PII 4-door + sms:+12025550143 handoff links and rejects PII context hints", async () => {
     if (!server) throw new Error("Server not started");
 
