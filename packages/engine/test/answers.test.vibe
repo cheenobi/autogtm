@@ -41,7 +41,7 @@ module t {
       };
       const call = (value: unknown) => applications(w, product, value, { site, planner: planner(w, product) });
       const add = (id: string, employer: string, fields: FormField[], extra: Record<string, unknown> = {}) => {
-        const url = "https://jobs.example.test/" + id;
+        const url = typeof extra.url === "string" ? extra.url : "https://jobs.example.test/" + id;
         pages.set(url, { url, fields, hasSubmit: true });
         return call({ op: "add", id, kind: "job", url, employer, role: "Product Designer", source: "greenhouse",
           titleBps: 10000, descriptionBps: 10000, resumeBps: 10000, ...extra });
@@ -280,6 +280,26 @@ module t {
           approved: { kind: "reply", employer: "Initech", text: "I would be glad to talk. [add 2-3 times]" } });
         expect(submits).toEqual([]);
         expect(() => run({ op: "draft", kind: "reply", target: "unknown", text: "Hello." })).toThrow(/opening on record/u);
+      });
+
+      // spec/engine/applications.md, "A drafted answer, letter or reply is used only once the owner approves exactly that text"
+      // spec/engine/applications.md, "Pay is quoted from the posted range by the owner's strategy and never below the floor"
+      it("keeps the approved letter and the pay quoted for an opening saved before its link kept the route", async () => {
+        const { add, call, goLive, row, submits } = shell();
+        const url = "https://careers.example.test/#/jobs/101";
+        await add("routed", "Example Studio", [field("Resume", "file", true, [], { upload: "resume" }), field("Cover letter", "textarea", true),
+          field("Salary expectations", "text", true)], { url, payText: "$120,000 - $150,000 a year" });
+        w.store.transaction(() => openingStore(w.store, productId).rows
+          .put("routed", { ...row("routed"), canonical: "https://careers.example.test" }, 0, "saved before routes were kept"));
+        run({ op: "draft", kind: "letter", target: "routed", text: "Your transit work is why I am writing." });
+        at({ op: "approve", id: waiting()[0].id, version: 1 });
+        const letter = (link: string) => coverLetter(w, productId, { employer: "Example Studio", role: "Product Designer", url: link })?.text;
+        expect(letter(url)).toBe("Your transit work is why I am writing.");
+        expect(letter("https://careers.example.test/#/jobs/202")).toBe("Dear Example Studio team, I would like to join as Product Designer.");
+        await goLive();
+        await call({ op: "run" });
+        expect(submits).toMatchObject([{ url, values: { "cover-letter": "Your transit work is why I am writing." } }]);
+        expect(quotePay(w, productId, { employer: "Example Studio", payText: "$200,000 - $240,000 a year" })).toMatchObject({ basis: "prior quote to this employer" });
       });
     });
 
