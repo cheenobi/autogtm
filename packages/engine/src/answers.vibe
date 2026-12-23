@@ -11,7 +11,7 @@ module impl {
   import type { Workspace } from "./engine.vibe";
   import type { Filled, FilledValue, FormField, FormPage, Plan, Planner } from "./form-site.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
-  import { canonicalUrl, employerKey, openingStore } from "./opening-store.vibe";
+  import { canonicalUrl, employerKey, openingStore, sameLink } from "./opening-store.vibe";
   import { looksPrivate } from "./privacy.vibe";
   import { amount, id, label, text } from "./records.vibe";
   import { chosenCountries, eligibilityMatch, ownerFacts, ownerProfile, recordFacts, setupAnswer, type OwnerProfile } from "./setup.vibe";
@@ -349,10 +349,10 @@ module impl {
     const profile = book.profile();
     const posted = parsePay(input.payText);
     const employer = employerKey(input.employer);
-    const sent = openingStore(w.store, productId).rows.list().filter(row => row.sentBy === "agent" && row.state.sent > 0).map(row => row.canonical);
+    const sent = openingStore(w.store, productId).rows.list().filter(row => row.sentBy === "agent" && row.state.sent > 0);
     const priorIn = (u: "hour" | "year") => [
       ...[book.quotes.find(employer + "-" + u)].flatMap(row => row ? [row] : []),
-      ...book.offers.list().filter(row => row.unit === u && employerKey(row.employer) === employer && sent.includes(row.url)),
+      ...book.offers.list().filter(row => row.unit === u && employerKey(row.employer) === employer && sent.some(opening => sameLink(opening, row.url))),
     ].sort((a, b) => b.at - a.at).at(0)?.amount ?? 0;
     const floors = profile.payFloors ?? {};
     const single = floors.hour && !floors.year ? "hour" : floors.year && !floors.hour ? "year" : undefined;
@@ -410,9 +410,9 @@ module impl {
     const prior = book.questions.find(key);
     if (prior) return prior;
     return book.questions.put(key, {
-      id: key, question: question.trim().slice(0, 2000), normalized, scope, ...(scopeValue ? { scopeValue } : {}),
-      ...(field ? { kind: field.kind } : {}), options: (field?.options ?? []).slice(0, 50).map(o => o.slice(0, 320)).filter(Boolean),
-      asked: at, ...(suggestion ? { suggestion: suggestion.slice(0, 2000) } : {}),
+      id: key, question: question.trim().slice(0, 2000).trimEnd(), normalized, scope, ...(scopeValue ? { scopeValue } : {}),
+      ...(field ? { kind: field.kind } : {}), options: (field?.options ?? []).slice(0, 50).map(o => o.trim().slice(0, 320).trimEnd()).filter(Boolean),
+      asked: at, ...(suggestion ? { suggestion: suggestion.trim().slice(0, 2000).trimEnd() } : {}),
     }, at, "question asked");
   }
 
@@ -436,7 +436,7 @@ module impl {
   function letterFor(w: Workspace, productId: string, opening: { employer: string; role: string; url: string }) {
     const book = answerBook(w, productId);
     const url = canonicalUrl(opening.url);
-    const row = openingStore(w.store, productId).rows.list().find(r => r.canonical === url);
+    const row = openingStore(w.store, productId).rows.list().find(r => sameLink(r, url));
     // spec/engine/applications.md, "A drafted answer, letter or reply is used only once the owner approves exactly that text"
     const body = (row && book.drafts.find(draftId("letter", row.id))?.approved?.text) ??
       book.profile().coverLetter?.replaceAll("[Company]", opening.employer).replaceAll("[Role]", opening.role);
@@ -603,7 +603,7 @@ module impl {
           const wanted = /\b(hour|hourly)\b/u.test(n) ? "hour" : /\b(annual|year|yearly)\b/u.test(n) ? "year" : undefined;
           const decided = quotePay(w, productId, { employer: opening.employer, ...(opening.payText ? { payText: opening.payText } : {}),
             ...(wanted ? { unit: wanted } : {}) });
-          const stored = openingStore(w.store, productId).rows.list().find(r => r.canonical === canonicalUrl(opening.url))?.payCents;
+          const stored = openingStore(w.store, productId).rows.list().find(r => sameLink(r, opening.url))?.payCents;
           if (decided.action === "quote" && decided.amount && decided.unit) {
             payCents = decided.amount * 100;
             const url = canonicalUrl(opening.url);

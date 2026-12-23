@@ -205,6 +205,13 @@ module t {
           expect(reads.slice(-2)).toEqual(["https://job-boards.greenhouse.io/northwindpayroll/jobs/7002", "https://job-boards.greenhouse.io/northwindpayroll/jobs/7004"]);
           expect(row("payroll").state).toMatchObject({ stage: "NeedsAnswers", backed: false });
           for (const id of ["benefits", "taxes", "fabrikam", "contoso", "tailspin"]) expect(row(id).state.stage).toBe("ForOwner");
+          const again = { kind: "job", employer: "Northwind", source: "greenhouse", titleBps: 9000, descriptionBps: 8000, resumeBps: 7000 };
+          expect(await apply({ op: "add", id: "again", url: "https://job-boards.greenhouse.io/northwindpayroll/jobs/7002?gh_src=x", role: "Designer, Staff", ...again }))
+            .toEqual({ op: "add", added: false, duplicateOf: "northwind" });
+          expect(await apply({ op: "add", id: "another", url: "https://job-boards.greenhouse.io/northwindpayroll/jobs/7003", role: "Designer, Staff", ...again }))
+            .toMatchObject({ added: true });
+          expect(await apply({ op: "report", url: "https://job-boards.greenhouse.io/northwindpayroll/jobs/7004", employer: "Northwind", role: "Payroll Designer" }))
+            .toMatchObject({ id: "payroll", recorded: true, created: false });
         } finally {
           w.close();
           rmSync(dir, { recursive: true, force: true });
