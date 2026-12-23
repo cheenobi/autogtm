@@ -14,21 +14,46 @@ module impl {
   const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
   const did = "(?<=\\b(?:i|we|team|studio|have|has|had|['’]ve)\\s)";
   const price = "(?:price|pricing|rate|fee|cost|quote|scope|budget|bid|timeline|deadline|schedule|date|turnaround)s?";
+  const defect = "(?:bugs?|issues?|errors?|problems?|defects?|crash(?:es)?|glitch(?:es)?)";
+  const few = "(?:\\d+[\\s-]+(?:minute|hour|day|week|month)[\\s-]+)?" +
+    "(?:(?!(?:the|an?|your|our|my|their|its|his|her|all|some|every|up)\\s)\\p{L}+[\\s-]+){0,2}";
+  const term = "(?:packages?|retainers?|hours|amounts?|payment|charges?|salary|sum|total|terms|plans?|tiers?|durations?|periods?|working days|" +
+    "slots?|sprints?|milestones?|deposit|call|session|meeting|availability|delivery|deliverables)";
+  const termEnd = "(?=\\s*(?:[.,;:!?)–—]|$)|\\s+(?:of|per|from|each|every|start(?:s|ing)?|and|or|only|no|is|are|available|agreed|before|until|including|" +
+    "within|for(?!\\s+(?:\\d|over\\b|more\\b)))(?!\\p{L}))";
+  const settled = "(?<!\\b(?:an?|the|your|our|my|their|its|no|any|or|with|for|by|of|to|at|on|in|as|per|under|pays?|works?|charges?|offers?|" +
+    "provides?|quotes?|prefers?|needs?|wants?|uses?|follows?|keeps?|do|sets?|accepts?|includes?|one|either|" + price + ":?)\\s|" +
+    "\\b(?:needs?|wants?|like)\\s(?:(?!(?:who|that|which|what|and|but|as|was|were|he|she|they)\\s)[\\p{L}\\p{N}'’-]+\\s){1,4}|" +
+    "(?<!(?<!\\p{L})" + defect + "\\s(?:[^.!?]*\\s)?)(?<!\\p{L})(?:is|are|be|gets?|stays?|remains?)\\s(?:(?:\\p{L}+ly|always|never|not|also|all|still|" +
+    "\\p{L}+\\s(?:and|or|but))\\s)?)";
+  const fixedTerms = "[\\s-]+" + few + "(?:" + price + "(?![\\p{L}\\p{N}]|\\s+(?:" + defect + "|limit\\p{L}*))|" + term + termEnd +
+    "|(?:number|amount|set|list|range|maximum)\\s+of(?!\\p{L}))|(?:,\\s+\\p{L}+){1,3}\\s+" + price + "(?!\\p{L})|" +
+    "\\s+at\\s+(?:[$€£\\d]|(?:one|two|three|four|five|six)(?!\\p{L}))|" +
+    "\\s+(?:US|CA|AU)?[$€£]\\s?\\d[\\d,.]*(?![\\d,.]|\\s*(?:k|m|thousand|million|billion)(?!\\p{L})|\\s+(?:in|of|worth)(?!\\p{L}))|" +
+    "\\s+(?:the|our|my)\\s+" + price + "\\s+at(?!\\p{L})|\\s+(?:is|works|(?:or|and)\\s+(?:hourly|flat|flexible|monthly|weekly|daily))(?!\\p{L})|\\s*\\?";
+  const request = "(?:posts?|postings?|listings?|descriptions?|briefs?|requests?|requirements?|messages?|notes|files?|documents?|attachments?|ad|" +
+    "specs?|specifications?|scope|details|references?)";
+  const theirs = "(?:\\s+and\\s+\\p{L}+)?\\s+(?:(?:by|with)\\s+you(?!\\p{L})|it(?!\\p{L})|(?:(?:all|both|most|some|each)\\s+(?:of\\s+)?)?(?:" +
+    "(?:your|the client['’]s)(?!\\p{L})|(?:everything|what)\\s+(?:you|the client)(?!\\p{L})|(?:the|this|these|those)\\s+" +
+    "(?:(?:attached|full|whole|entire|job|project|gig|role|design|creative|original|client|linked|shared|updated)\\s+){0,2}" + request +
+    "(?!\\p{L}|\\s+(?:of|for|from|at|by)\\s+(?:\\d|over\\b|more\\b|many\\b|dozens\\b|hundreds\\b))))";
+  const paid = "(?<!(?<!\\p{L})(?:payments?|funds?|money|escrow|deposit|balance|milestones?)\\s(?:is|are|gets?|(?:can|will)\\sbe)\\s(?:only\\s)?)";
+  const noun = "(?<!\\b(?:an?|one|two|three|each|every|per|single|first|final|hero|product|group|wide|up|the|your)\\s)";
   const verbs = ["achieved", "administered", "advised", "analysed", "analyzed", "animated", "architected", "assembled", "audited", "authored",
     "automated", "boosted", "branded", "brought", "built", "coached", "coded", "collaborated", "completed", "composed", "conducted", "configured",
     "consulted", "contributed", "coordinated", "crafted", "created", "curated", "customised", "customized", "debugged", "delivered", "deployed",
     "designed", "developed", "did", "directed", "done", "doubled", "drafted", "(?<!hand[-\\s])drawn", "drew", "drove", "earned", "edited",
     "engineered", "established", "executed", "filmed", "finished",
-    did + "fixed", "(?<!\\b" + price + "\\s(?:is|are|stays?)\\s)fixed(?![\\s-]+(?:(?!(?:the|an?|your|our|my|their|its|his|her|all|some|every|up)\\s)\\p{L}+[\\s-]+){0,2}" +
-      price + "(?![\\p{L}\\p{N}]|\\s+(?:bugs?|issues?|errors?|problems?|limit\\p{L}*)))",
+    did + "(?<!\\b(?:have|has)\\s(?=fixed[\\s-]+" + few + "(?:" + price + "|" + term + ")" + termEnd + "))fixed",
+    settled + "fixed(?!" + fixedTerms + ")",
     "founded", "gained", "gave", "generated", "got", "graduated", "grew", "handled", "helped", "hired", "hosted", "illustrated", "implemented",
     "improved", "increased", "installed", "integrated", "interned", "interviewed", "invented", "joined", "landed", "launched", "learned", "learnt",
     "led", "made", "maintained", "managed", "marketed", "mastered", "mentored", "migrated", "modeled", "modelled", "moderated", "modernized",
-    "negotiated", "optimised", "optimized", "organised", "organized", "oversaw", "owned", "painted", "partnered", "photographed", "pioneered",
+    "(?<!\\bbe\\s)negotiated", "optimised", "optimized", "organised", "organized", "oversaw", "owned", "painted", "partnered", "photographed", "pioneered",
     "presented", "printed", "produced", "programmed", "promoted", "prototyped", "published", "raised", "ran", "rebranded", "rebuilt", "recorded",
-    "redesigned", "redrawn", "redrew", "reduced", "refactored", "relaunched", "released", "renovated", "repaired", "researched", "resolved",
-    "restored", "revamped", "reviewed(?!\\s+(?:your|the client['’]s)\\s+(?:site|website|product|app|store|page))", "rewritten", "rewrote", "saved",
-    "scaled", "secured", "served", "shipped", did + "shot", "shot(?=\\s+(?:the|an?|over|more|\\d))",
+    "redesigned", "redrawn", "redrew", "reduced", "refactored", "relaunched", paid + "released", "renovated", "repaired", "researched", "resolved",
+    "restored", "revamped", "reviewed(?!" + theirs + ")", "rewritten", "rewrote", "saved",
+    "scaled", "secured", "served", "shipped", did + "shot(?!\\s+lists?\\b)", noun + "shot(?=\\s+(?:the|an?|over|more|\\d))",
     "sketched", "sold", "solved", "spearheaded", "spent", "spoke", "started", "streamlined", "studied", "supervised", "supported", "surveyed",
     "taught", "tested", "took", "trained", "transcribed", "transformed", "translated", "tripled", "turned", "tutored", "upgraded", "used", "won",
     "worked", "wrote", "written"];
