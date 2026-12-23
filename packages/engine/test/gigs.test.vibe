@@ -103,6 +103,8 @@ module t {
     "The files were released in May.", "We installed analytics on 20 sites.", "The store had to be upgraded in a week.",
     "Do you know Jane customized the storefront?", "Do you want the team that upgraded 40 stores?", "Is it useful that we customized 40 themes?",
     "Would you like a studio who installed the shop?", "Reviewed the video pipeline of a hospital.", "Issues are resolved within 24 hours.",
+    "Jane restored 200 photos.", "Our designers customized the storefront for a bank.", "Resolved outages for two banks.", "Fixed bugs in 12 apps.",
+    "I can do it fast; fixed 300 bugs last year.", "We've drawn mascots for sports teams.", "The store was upgraded in a week.", "Reviewed code for a bank.",
   ];
   const offers = [
     "Branding, marketing copy and video editing.", "I will be designing the logo first.",
@@ -139,6 +141,16 @@ module t {
     "Rights are released to you on payment.", "Do you have WordPress installed?", "Is the theme already installed?",
     "Is Stripe already configured?", "Do you need the copy rewritten?", "Packages can be customized.",
     "Everything can be customised to your brand.", "The files can be printed at any size.", "Files ready to be printed.", "€600 fixed for the whole job.",
+    "One question before I start: Do you have WordPress installed?", "Hi Jane, do you have WordPress installed?", "Quick question: do you have WordPress installed?",
+    "Also, is the theme already installed?", "Which theme is installed right now?", "Can this be printed?", "I will build a fully customized Shopify store.",
+    "I will create customized illustrations.", "Every design is customized to your needs.", "All designs are fully customized.",
+    "I will make sure all issues are fixed before launch.", "I can start once the script is drafted.", "I'll make sure everything is configured correctly.",
+    "I'll keep you posted until the issue is resolved.", "I'll check which plugins are installed.", "All work is reviewed before delivery.",
+    "Need your resume rewritten?", "Proposed price: $600 fixed for five pages.", "$600 fixed with two revisions.", "$600 fixed including two revisions.",
+    "$1,200 fixed for five pages.", "Payment type: fixed.", "Estimated timeline: 5 days, fixed.", "Price and scope are both fixed.", "Fixed 500 USD.",
+    "Fixed monthly subscription.", "Fixed header and sticky footer.", "Fixed-layout EPUB formatting.", "Final files released after payment.",
+    "The source code is released to you after final payment.", "I've reviewed the script and it is about 1,200 words.", "I've reviewed the article.",
+    "I have reviewed the PDF.", "I've reviewed the repo.", "I've reviewed the API documentation.", "Has your developer installed the theme?",
   ];
 
   // spec/engine/gigs.md, "Story: Find a gig once and score it"
@@ -379,6 +391,10 @@ module t {
     expect(run({ op: "check", text }).unsupported.map(u => u.sentence)).toEqual([
       "Harbor Labs trusted the team with the launch.", "Over 10 years of experience in brand design.", ...invented.filter(u => u !== "5 years." && u !== "Up 40%.")]);
     expect(run({ op: "check", text: "I redesigned the checkout for Harbor Labs" }).unsupported).toEqual([]);
+    add("I redesigned https://www.harborbakery.com for Harbor Bakery in 2024.", "Contract file", "contract");
+    expect(run({ op: "check", text: ["harborbakery.com", "www.harborbakery.com", "https://harborbakery.com", "nike.com"]
+      .map(site => "I redesigned " + site + " for Harbor Bakery in 2024.").join("\n") }).unsupported.map(u => u.sentence))
+      .toEqual(["I redesigned nike.com for Harbor Bakery in 2024."]);
     add("I bring 15 years of design work, listed at harbor.studio/work, to every brand.", "Portfolio", "general");
     const altered = ["I redesigned the checkout for airbnb.com.", "I redesigned the checkout for 日本航空.", "I redesigned nike.com.",
       "5 years of design work.", "I bring 15 years of design work, listed at nike.com, to every brand."];
@@ -480,7 +496,15 @@ module t {
     expect(asked("I built 40 apps for Google. Want one too?")).toMatchObject({ ready: false,
       unsupported: [{ field: "faq 1 question", sentence: "I built 40 apps for Google." }] });
     expect(run({ op: "ready", ...where }).listing.status).toBe("draft");
-    expect(asked("Which files?")).toMatchObject({ ready: true, unsupported: [] });
+    for (const q of ["Do you know Jane customized the storefront?", "Did you know we built 40 apps?", "Would you like the studio that built Stripe's checkout?",
+      "Can I hire the designer who worked at Google?"]) {
+      expect(asked(q), q).toMatchObject({ ready: false, unsupported: [{ field: "faq 1 question", sentence: q }] });
+    }
+    for (const q of ["What do you need to get started?", "How do we get started?", "How will the files be delivered?", "How are revisions handled?",
+      "How is the store built?", "What is delivered?", "Do I own the finished design?", "Can the menu be printed?", "Have you worked with restaurants?",
+      "Which files?"]) {
+      expect(asked(q), q).toMatchObject({ ready: true, unsupported: [] });
+    }
     expect(run({ op: "ready", ...where }).listing.status).toBe("ready");
     expect(() => run({ op: "publish", by: "owner", ...where, liveUrl: "https://northwind.example/logo", confirmed: true })).toThrow("fiverr.com");
     expect(() => run({ op: "publish", by: "owner", ...where, liveUrl: "https://www.fiverr.com/northwind/logo", confirmed: false })).toThrow("confirmation");
@@ -580,7 +604,8 @@ module t {
     for (const line of ["Call me at +1 415 555 0134.", "WhatsApp 415-555-0134", "My number is (415) 555.0134", "Ring 07700 900123", "Call 98765 43210",
       "+44 (0)20 7946 0958", "Telegram @jane_d", "I am @jane_d on Telegram", "Telegram (@jane_d)", "My Telegram is @jane_d", "Telegram handle: @jane_d",
       "@jane_d (Telegram)", "My number is 98765 43210", "Mobile: 98765 43210", "Text me on 98765 43210", "WhatsApp - 98765 43210", "Cell 415 555 0134",
-      "415–555–0134", "415 555-0134", "0151 23456789", "00442079460958", "0044 20 7946 0958", "06.12.34.56.78", "+34 612 345 678"]) {
+      "415–555–0134", "415 555-0134", "0151 23456789", "00442079460958", "0044 20 7946 0958", "06.12.34.56.78", "+34 612 345 678", "4155550134",
+      "WhatsApp id 4155550134", "Mobile: 360 390 4144"]) {
       expect(() => run({ op: "revise", id: open.id, body: line }), line).toThrow("contact details");
     }
     for (const line of ["I have not reviewed your website yet.", "I will have reviewed your site by Friday.", "From 2026-01-05 10 concepts at 1920x1080.", "Dates 2026-01-05 10 1920.",
@@ -588,7 +613,8 @@ module t {
       "Let's have a call on 2026-01-05 10:00.", "A call on 12.01.2026 10:30 works", "Delivery 01.05.26 - 10.06.26", "Delivery 05.01 - 10.02.26",
       "A call on 05.01 - 10.02.26", "Sizes 300 600 1200", "In packs of 250 500 1000 words", "Up to 100-150 1000 word articles", "For 200 500-1000 word articles",
       "Aim for +10 000 000 views", "Colors 000000 333333", "I have not looked closely at your website yet.", "I have reviewed your post about the website.",
-      "I looked at your overall approach."]) {
+      "I looked at your overall approach.", "I will clean up Google Ads account 123-456-7890.", "I will retouch the photos of Etsy listing 1234567890.",
+      "I will design the cover for ISBN 0306406152.", "Breakpoints for mobile: 360 390 414 430 pixels.", "Order number 1234567890, UPC 012345678905."]) {
       expect(run({ op: "revise", id: open.id, body: line }).proposal.body, line).toBe(line);
     }
     const phoned = (url: string) => run({ op: "propose", gig: run({ op: "add", url, text: "Need a logo, call me on +1 415 555 0134. " + brandPost }).gig.id }).proposal;
