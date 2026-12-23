@@ -7,7 +7,7 @@ module t {
   import { gigs } from "../src/gigs.vibe";
   import { openingStore } from "../src/opening-store.vibe";
   import { setupCommand } from "../src/setup-command.vibe";
-  import { ownerFacts, ownerProfile, setupGigs, setupNeeds } from "../src/setup.vibe";
+  import { ownerFacts, ownerProfile, recordFacts, setupGigs, setupNeeds } from "../src/setup.vibe";
 
   const product = "job-search";
   const brief = { id: product, motion: "job", name: "Pat Search", url: "https://pat.example/", description: "A job search.",
@@ -83,6 +83,25 @@ module t {
   });
 
   // spec/engine/setup.md, "An answer is checked, kept with its history and changed only by the owner"
+  // spec/engine/setup.md, "A setup answer is the one record the agents read"
+  it("saves pasted names, lists and links only in a shape the owner's facts can be read back in", () => {
+    const { w, run, item } = setup();
+    const long = "https://pat.example/" + "a".repeat(320);
+    expect(() => run({ op: "answer", id: "portfolio", value: long })).toThrow(/up to 320 characters/u);
+    expect(() => run({ op: "answer", id: "business_website", value: long })).toThrow(/up to 320 characters/u);
+    expect(item("portfolio")).not.toHaveProperty("value");
+    run({ op: "answer", id: "legal_first", value: "Pat\nLee" });
+    run({ op: "answer", id: "home_country", value: "Germany" });
+    run({ op: "answer", id: "home_state", value: "Upper\tBavaria" });
+    run({ op: "answer", id: "phone", value: "+1 555\t010 9999" });
+    run({ op: "answer", id: "avoid_employers", value: ["Acme\tInc", "Acme Inc", "Globex"] });
+    run({ op: "answer", id: "portfolio", value: long.slice(0, 320) });
+    run({ op: "answer", id: "cover_letter", value: "Dear [Company],\n\nI want the [Role] job." });
+    expect(ownerFacts(w, product)).toMatchObject({ firstName: "Pat Lee", state: "Upper Bavaria", phone: "+1 555 010 9999",
+      avoidEmployers: ["Acme Inc", "Globex"], portfolio: long.slice(0, 320), coverLetter: "Dear [Company],\n\nI want the [Role] job." });
+  });
+
+  // spec/engine/setup.md, "An answer is checked, kept with its history and changed only by the owner"
   it("keeps every change in the history without reopening the question", () => {
     const { run, item } = setup();
     run({ op: "answer", id: "current_title", value: "Designer" });
@@ -142,6 +161,60 @@ module t {
     expect(run({ op: "history", id: "authorized_us" })).toMatchObject([{ value: true, via: "carried from us_citizen" }]);
   });
 
+  // spec/engine/setup.md, "A shared answer fills the other side only where it is unanswered"
+  // spec/engine/setup.md, "A question is open only while its answer is missing and the records still need it"
+  it("leaves a portfolio and an eligibility fact the profile already held when a shared answer arrives", () => {
+    const { w, run, item } = setup();
+    w.store.transaction(() => w.store.collection(product, "answer-profile", ownerProfile)
+      .put("profile", { portfolio: "https://old.example/me", needsSponsorship: true }, w.now(), "owner profile updated"));
+    run({ op: "answer", id: "work_countries", value: "United States" });
+    expect(run({ op: "answer", id: "business_website", value: "https://studio.example" })).toMatchObject({ carried: ["resources"] });
+    expect(item("portfolio")).toMatchObject({ value: "https://old.example/me", fromRecords: true });
+    expect(run({ op: "answer", id: "us_citizen", value: "yes" })).toMatchObject({ carried: ["authorized_us"] });
+    expect(ownerFacts(w, product)).toMatchObject({ portfolio: "https://old.example/me",
+      eligibility: { "united states": { workAuthorized: true, needsSponsorship: true, citizen: true } } });
+    const { w: both, run: ask } = setup();
+    for (const id of ["studio", "agency"]) both.create({ brief: { ...brief, id, motion: "product", name: id } });
+    both.store.transaction(() => both.store.collection(product, "answer-profile", ownerProfile)
+      .put("profile", { portfolio: "https://old.example/me", needsSponsorship: true }, both.now(), "owner profile updated"));
+    ask({ op: "answer", id: "work_countries", value: "United States" });
+    expect(ask({ op: "answer", id: "business_website", value: "https://studio.example" }, "studio")).toMatchObject({ carried: ["resources"] });
+    expect(ask({ op: "answer", id: "us_citizen", value: "yes" }, "studio")).toMatchObject({ carried: ["authorized_us"] });
+    expect(ownerFacts(both, product)).toMatchObject({ portfolio: "https://old.example/me",
+      eligibility: { "united states": { workAuthorized: true, needsSponsorship: true, citizen: true } } });
+    both.store.transaction(() => both.store.collection(product, "answer-profile", ownerProfile).put("profile", {}, both.now(), "owner profile updated"));
+    expect(ask({ op: "answer", id: "business_website", value: "https://agency.example" }, "agency")).toMatchObject({ carried: ["portfolio", "resources"] });
+    expect(ownerFacts(both, product)).toMatchObject({ portfolio: "https://agency.example" });
+  });
+
+  // spec/engine/setup.md, "A shared answer fills the other side only where it is unanswered"
+  // spec/engine/setup.md, "A question is open only while its answer is missing and the records still need it"
+  it("withdraws what a yes on citizenship filled in once it is no longer yes, and keeps what the owner answered", () => {
+    const { w, run, item } = setup();
+    run({ op: "answer", id: "work_countries", value: "United States\nCanada" });
+    run({ op: "skip", id: "sponsorship_future" });
+    run({ op: "answer", id: "us_citizen", value: "yes" });
+    run({ op: "answer", id: "us_citizen@canada", value: "yes" });
+    run({ op: "answer", id: "sponsorship_now", value: "no" });
+    expect(run({ op: "answer", id: "us_citizen", value: "no" })).toMatchObject({ carried: [], withdrawn: ["authorized_us", "sponsorship_future"] });
+    expect(item("authorized_us")).toMatchObject({ status: "open" });
+    expect(item("authorized_us")).not.toHaveProperty("value");
+    expect(setupNeeds(w, product).items.map(question => question.id)).toContain("authorized_us");
+    expect(item("sponsorship_future")).toMatchObject({ status: "answered" });
+    expect(item("sponsorship_future")).not.toHaveProperty("value");
+    expect(item("sponsorship_now")).toMatchObject({ status: "answered", value: false });
+    expect(ownerFacts(w, product).eligibility).toEqual({ "united states": { citizen: false },
+      canada: { workAuthorized: true, needsSponsorship: false, citizen: true } });
+    expect(run({ op: "answer", id: "us_citizen@canada", value: "" })).toMatchObject({
+      withdrawn: ["authorized_us@canada", "sponsorship_now@canada", "sponsorship_future@canada"] });
+    expect(run({ op: "finish" })).toMatchObject({ skipped: expect.arrayContaining(["authorized_us", "authorized_us@canada"]) });
+    expect(run({ op: "history", id: "authorized_us" })).toMatchObject([{ status: "answered", value: true, via: "carried from us_citizen" },
+      { status: "open", via: "withdrawn with us_citizen" }, { status: "skipped", via: "finished" }]);
+    recordFacts(w, product, { eligibility: { US: { citizen: true, workAuthorized: true } } });
+    recordFacts(w, product, { eligibility: { US: { citizen: false } } });
+    expect(ownerFacts(w, product).eligibility).toMatchObject({ "united states": { workAuthorized: true, citizen: false } });
+  });
+
   // spec/engine/setup.md, "No secret is ever asked or kept"
   it("refuses an answer that looks private and keeps nothing of it", () => {
     const { run, item } = setup();
@@ -152,6 +225,23 @@ module t {
       expect(item(id).status).toBe("open");
       expect(run({ op: "history", id })).toEqual([]);
     }
+  });
+
+  // spec/engine/setup.md, "No secret is ever asked or kept"
+  // spec/engine/setup.md, "Eligibility is asked for each country the owner chooses, and the address follows the owner's country"
+  it("keeps a postal code, an application email and a pay floor made of many digits, and still refuses a secret in their place", () => {
+    const { w, run, item } = setup();
+    recordFacts(w, product, { country: "India", city: "Bengaluru", postalCode: "560001" });
+    expect(item("home_zip")).toMatchObject({ status: "answered", value: "560001" });
+    const kept: [string, string, string][] = [["home_zip", "01310-100", "01310-100"], ["home_zip", "sw1a 1aa", "SW1A 1AA"],
+      ["app_email", "1234567890@qq.com", "1234567890@qq.com"], ["app_email", "jane.doe19900312@example.com", "jane.doe19900312@example.com"],
+      ["floor_yearly", "150000", "150000.00"]];
+    for (const [id, value, stored] of kept) expect(run({ op: "answer", id, value })).toMatchObject({ value: stored });
+    for (const [id, value] of [["home_zip", "123-45-6789"], ["home_zip", "123456789"], ["home_zip", "PIN 4829"], ["home_zip", "04-12-1989"],
+      ["app_email", "https://user:pw@example.com"]] as const) {
+      expect(() => run({ op: "answer", id, value })).toThrow(/private/u);
+    }
+    expect(item("home_zip")).toMatchObject({ value: "SW1A 1AA" });
   });
 
   // spec/engine/setup.md, "An answer is checked, kept with its history and changed only by the owner"
@@ -301,6 +391,8 @@ module t {
     expect(item("per_day")).toMatchObject({ value: "3" });
     expect(() => run({ op: "answer", id: "per_day", value: "0" })).toThrow(/1 to 200/u);
     expect(openingStore(w.store, product).switches().dailyLimit).toBe(3);
+    await applications(w, product, { op: "switch", limit: 2 });
+    expect(item("per_day")).toMatchObject({ value: "2", fromRecords: true });
   });
 
   // spec/engine/setup.md, "A freelancer's marketplace profiles, rates and limits feed the gigs settings"
@@ -341,6 +433,12 @@ module t {
     gigs(w, "studio", { op: "settings", by: "owner", monthlyLimitCents: 10000 });
     expect(item("spend_monthly", "studio")).toMatchObject({ status: "answered", value: "100.00", fromRecords: true });
     expect(gigs(w, "studio", { op: "status" })).toMatchObject({ settings: { ...fromSetup, monthlyLimitCents: 10000 } });
+    gigs(w, "studio", { op: "settings", by: "owner", monthlyLimitCents: 0, upworkFeeBps: 1000, platformLimitsCents: { upwork: 0 } });
+    expect(item("spend_monthly", "studio")).toMatchObject({ status: "answered", value: "0.00", fromRecords: true });
+    expect(item("upwork_fee", "studio")).toMatchObject({ status: "answered", value: "10", fromRecords: true });
+    expect(item("spend_per_marketplace", "studio")).toMatchObject({ value: "25.00" });
+    gigs(w, "studio", { op: "settings", by: "owner", platformLimitsCents: { fiverr: 0, contra: 0 } });
+    expect(item("spend_per_marketplace", "studio")).toMatchObject({ value: "0.00", fromRecords: true });
     expect(setupGigs(w, product)).toEqual({ settings: {}, profiles: {}, services: [] });
   });
   export const loaded = true;

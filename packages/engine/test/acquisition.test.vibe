@@ -75,6 +75,31 @@ module t {
     expect(() => run({ op: "import", by: "owner", rows: [] })).toThrow();
   });
 
+  // spec/engine/acquisition.md, "An import keeps out people the brief excludes and the owner's own accounts"
+  it("imports rows with real Apollo ids and digit-heavy emails, and names each row it refuses and why", () => {
+    const { w, run, stored } = setup();
+    const path = join(mkdtempSync(join(tmpdir(), "autogtm-network-")), "apollo.csv");
+    onTestFinished(() => rmSync(join(path, ".."), { recursive: true, force: true }));
+    writeFileSync(path, header +
+      "5f7b1c2d3e4f5a6b7c8d9e0f,Noa,Levi,Creative Director,Acme,Austin,TX,United States,https://www.linkedin.com/in/noa-levi,noa@acme.example,Director\n" +
+      ",Wei,Chen,CEO,Globex,,,,,12345678@qq.com,\n" +
+      "a7," + "x".repeat(321) + ",Long,CEO,Acme,,,,https://www.linkedin.com/in/long-name,,\n" +
+      "a8,Two,Lines,\"Head of\nBrand\",Acme,,,,https://www.linkedin.com/in/two-lines,,\n" +
+      "sk-live-abcdefghijklmnop,Key,Row,CEO,Acme,,,,https://www.linkedin.com/in/key-row,,\n" +
+      "5f7b1c2d3e4f5a6b7c8d9e1f,Pin,Row,CEO,my pin is 4829,,,,https://www.linkedin.com/in/pin-row,,\n" +
+      "a9,Mail,Row,CEO,Acme,,,,https://www.linkedin.com/in/mail-row,password is hunter22,\n");
+    expect(run({ op: "import", by: "owner", path })).toMatchObject({ added: 2, matched: 0, refused: 5, refusedRows: [
+      { row: 3, reason: expect.stringMatching(/first name .*320 characters/u) }, { row: 4, reason: expect.stringMatching(/title .*line break/u) },
+      { row: 5, reason: expect.stringMatching(/looks private/u) }, { row: 6, reason: expect.stringMatching(/looks private/u) },
+      { row: 7, reason: expect.stringMatching(/looks private/u) }] });
+    expect(stored("Noa")).toMatchObject({ sourceId: "5f7b1c2d3e4f5a6b7c8d9e0f", email: "noa@acme.example" });
+    expect(stored("Wei")).toMatchObject({ email: "12345678@qq.com" });
+    expect(run({ op: "import", by: "owner", rows: [{ firstName: "Max", title: "x".repeat(320), linkedinUrl: "https://www.linkedin.com/in/max-roe" },
+      { firstName: "Ola", company: "Acme\nInc", linkedinUrl: "https://www.linkedin.com/in/ola-roe" }] }))
+      .toMatchObject({ added: 1, refusedRows: [{ row: 2, reason: expect.stringMatching(/company name/u) }] });
+    expect(w.store.collection(product, "acquisition-contact", S.Json).list()).toHaveLength(7);
+  });
+
   // spec/engine/acquisition.md, "An invite is recorded only within the product's own gates"
   it("records invites only within the daily limit, the block, the pause and the owner's permission", () => {
     const { w, run, contact, queue, stored } = setup();
@@ -216,6 +241,11 @@ module t {
     expect(() => run({ op: "settings", by: "owner", note: "Hi {first}, a quick call about pricing?" })).toThrow(/no pitch/u);
     run({ op: "settings", by: "owner", note: "Hi {first}, Pat here from the studio. Glad to connect." });
     expect(queue()[1].suggestedNote).toBe("Hi Jane, Pat here from the studio. Glad to connect.");
+    run({ op: "import", by: "owner", rows: [{ firstName: "Christopher", linkedinUrl: "https://www.linkedin.com/in/christopher-roe" }] });
+    run({ op: "settings", by: "owner", note: "Hi {first}, " + "x".repeat(190) });
+    const suggested = queue().map(item => item.suggestedNote);
+    expect(suggested.map(note => note.slice(0, 9))).toEqual(["Hi Sam, x", "Hi Jane, ", "Hi there,"]);
+    expect(saved(run({ op: "invite", by: "owner", id: contact("Christopher"), outcome: "sent", note: suggested[2] }))).toMatchObject({ status: "invite_sent" });
     expect(saved(invite("x".repeat(200)))).toMatchObject({ status: "invite_sent" });
     expect(saved(run({ op: "invite", by: "owner", id: contact("Sam"), outcome: "sent", note: "Hi Sam, feel free to say hi." })))
       .toMatchObject({ status: "invite_sent" });
@@ -233,6 +263,16 @@ module t {
     expect(() => run({ op: "post", by: "agent", id: post.id, linkedinDraft, xDraft: "x".repeat(281) })).toThrow(/281 characters/u);
     expect(() => run({ op: "post", by: "agent", id: post.id, linkedinDraft, xDraft: "Three things a one week brand audit usually finds" }))
       .toThrow(/apart from the LinkedIn draft/u);
+    const russian = "Что показывает аудит бренда за неделю.";
+    expect(() => run({ op: "post", by: "agent", idea: "Аудит", linkedinDraft: russian, xDraft: "Что показывает аудит бренда за неделю!" }))
+      .toThrow(/apart from the LinkedIn draft/u);
+    for (const [first, second] of [["🎉", "🎉"], ["❤️", "❤️"], ["Big news!", "Big news! 🚀"], ["Big news!", "Big news! ❤️"], ["1 big idea", "1️⃣ big idea"]]) {
+      expect(() => run({ op: "post", by: "agent", idea: "Party", linkedinDraft: first, xDraft: second })).toThrow(/apart from the LinkedIn draft/u);
+    }
+    for (const [first, second] of [[russian, "Мы опубликовали новую работу."], ["ブランド監査でわかること", "新しい事例を公開しました"], ["🎉", "🚀"], ["❤️", "✈️"],
+      ["हिंदी", "हदी"]]) {
+      expect(saved(run({ op: "post", by: "agent", idea: "Аудит", linkedinDraft: first, xDraft: second })).status).toBe("drafted");
+    }
     expect(saved(run({ op: "post", by: "agent", id: post.id, linkedinDraft, xDraft: "x".repeat(280) })).status).toBe("drafted");
     expect(() => act("approve")).toThrow(/cannot be moved by approve/u);
     expect(act("submit", "agent").status).toBe("in_review");

@@ -10,7 +10,7 @@ import { block, canonical, day, employerDomain, excluded, isSuppressed, linkAlia
 import type { Workspace } from "./engine.vibe";
 import { fingerprint, parse, requireThat } from "./ledger.vibe";
 import { parseOp } from "./op-input.vibe";
-import { looksPrivate, privacyNotice } from "./privacy.vibe";
+import { looksPrivate, plainEmail, privacyNotice } from "./privacy.vibe";
 import { boundedCsv } from "./prospect-csv.vibe";
 import { amount, id, label, text } from "./records.vibe";
 import { setupAnswer } from "./setup.vibe";
@@ -61,9 +61,9 @@ type Contact = typeof contactRecord.Type;
 type Post = typeof postRecord.Type;
 type Settings = typeof settingsRecord.Type;
 const row = S.Struct({
-  sourceId: S.optionalKey(short), firstName: S.optionalKey(short), lastName: S.optionalKey(short), title: S.optionalKey(short),
-  company: S.optionalKey(short), city: S.optionalKey(short), state: S.optionalKey(short), country: S.optionalKey(short),
-  linkedinUrl: S.optionalKey(short), email: S.optionalKey(short),
+  sourceId: S.optionalKey(S.String), firstName: S.optionalKey(S.String), lastName: S.optionalKey(S.String), title: S.optionalKey(S.String),
+  company: S.optionalKey(S.String), city: S.optionalKey(S.String), state: S.optionalKey(S.String), country: S.optionalKey(S.String),
+  linkedinUrl: S.optionalKey(S.String), email: S.optionalKey(S.String),
 });
 type Row = typeof row.Type;
 
@@ -108,7 +108,9 @@ const emailKey = (email: string) => {
   const key = email ? canonical("email", email) : "";
   return key.startsWith("email:") ? key : "";
 };
-const plain = (value: string) => value.replace(/\W+/gu, " ").trim().toLowerCase();
+const plain = (value: string) => value.normalize("NFKC").replace(/[\p{Variation_Selector}\p{Me}]/gu, "")
+  .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim().toLowerCase();
+const sameDraft = (a: string, b: string) => a.trim() === b.trim() || (plain(a) !== "" && plain(a) === plain(b));
 const webPage = (value: string) => {
   const page = URL.parse(value);
   return !!page && /^https?:$/u.test(page.protocol) && !page.username && !page.password;
@@ -215,7 +217,12 @@ function defaultNote(w: Workspace, productId: string, saved: Settings) {
   return full.length <= 180 && !pitch.test(full) ? full : "Hi {first}, I'm " + named + ". Glad to connect.";
 }
 
-const noteFor = (note: string, c: Contact) => c.inviteNote ?? note.replaceAll("{first}", c.firstName.split(/\s+/u)[0] || "there");
+// spec/engine/acquisition.md, "A connection note introduces the owner in at most 200 characters with no pitch"
+function noteFor(note: string, c: Contact) {
+  if (c.inviteNote) return c.inviteNote;
+  const named = note.replaceAll("{first}", c.firstName.split(/\s+/u)[0] || "there");
+  return inviteNoteOk(named.length, pitch.test(named)) ? named : note.replaceAll("{first}", "there");
+}
 
 function csvRows(path: string): Row[] {
   const { head, data } = boundedCsv(path, 1000);
@@ -224,6 +231,11 @@ function csvRows(path: string): Row[] {
     "Use an export with Person Linkedin Url, Email or Apollo Contact Id");
   return data.map(cells => Object.fromEntries(keys.flatMap((key, i) => key && cells[i] ? [[key, cells[i]]] : [])));
 }
+
+const fits = S.is(short);
+const columnName = (field: keyof Row) => Object.keys(columns).find(name => columns[name] === field) ?? field;
+const recordId = (field: keyof Row, value: string) =>
+  field === "email" ? plainEmail.test(value) : field === "sourceId" && /^[0-9a-f]{24}$/iu.test(value);
 
 // spec/engine/acquisition.md, "A second import keeps every status, note and history"
 // spec/engine/acquisition.md, "An import keeps out people the brief excludes and the owner's own accounts"
@@ -243,7 +255,13 @@ function importRows(w: Workspace, productId: string, r: Records, input: Extract<
       const mail = emailKey(next.email);
       if (!key) next.linkedinUrl = "";
       if (!mail) next.email = "";
-      const secret = looksPrivate(Object.values(next));
+      const unfit = fields.find(field => !fits(next[field]));
+      if (unfit) {
+        refusedRows.push({ row: index + 1, reason: "The " + columnName(unfit) + " in this row has a line break or more than 320 characters. " +
+          "Shorten it to one line and import the row again" });
+        continue;
+      }
+      const secret = looksPrivate(fields.filter(field => !recordId(field, next[field])).map(field => next[field]));
       const route = !!(key || mail || next.sourceId);
       const barred = !secret && r.excludedByBrief(next);
       const own = !secret && r.ownAccount(next);
@@ -410,7 +428,7 @@ function savePost(w: Workspace, r: Records, input: Extract<Input, { op: "post" }
     requireThat(idea, "A post starts with an idea: one line on what it says and for whom");
     const linkedinDraft = input.linkedinDraft ?? prior?.linkedinDraft;
     const xDraft = input.xDraft ?? prior?.xDraft;
-    if (xDraft) requireThat(xDraftOk(xDraft.length, !!linkedinDraft && plain(linkedinDraft) === plain(xDraft)),
+    if (xDraft) requireThat(xDraftOk(xDraft.length, !!linkedinDraft && sameDraft(linkedinDraft, xDraft)),
       xDraft.length > 280 ? "The X draft has " + xDraft.length + " characters; a post on X holds 280" : "Write the X draft apart from the LinkedIn draft");
     const resourceId = input.resourceId ?? prior?.resourceId;
     if (resourceId) r.resources.get(resourceId);
