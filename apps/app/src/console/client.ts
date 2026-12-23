@@ -26,6 +26,15 @@ import {
   prospectSocialItem,
   prospectSocialQueue,
 } from "./types.ts";
+import {
+  decodeAccountRosterEntry,
+  decodeAccountRosterResponse,
+  decodeDomainCheckResponse,
+  decodeDomainsAuditResponse,
+  decodeGojiberrySnapshot,
+  decodeHqPlaybooksSnapshot,
+  decodeSyncedMeetingsResponse,
+} from "./gojiberry-client.ts";
 import { decodeMetaCuaSnapshot, decodeMetaHandoffResponse } from "./meta-client.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -313,6 +322,12 @@ function decodeAssets(raw: unknown): CreativeAsset[] {
       streamUrl: str(item.streamUrl),
       gates,
       linkedDraftIds: strList(item.linkedDraftIds),
+      studio: optStr(item.studio),
+      aspect: optStr(item.aspect),
+      firstReplyText: optStr(item.firstReplyText),
+      soundOffCaptionedPath: optStr(item.soundOffCaptionedPath),
+      srtPath: optStr(item.srtPath),
+      posterPath: optStr(item.posterPath),
     });
   }
   return assets;
@@ -454,6 +469,7 @@ function decodeProductDetail(raw: unknown): ProductDetail {
     suppressions: decodeSuppressions(doc.suppressions),
     channelRules: decodeChannelRules(doc.channelRules),
     metaCua: decodeMetaCuaSnapshot(doc.metaCua),
+    gojiberry: decodeGojiberrySnapshot(doc.gojiberry),
   };
 }
 
@@ -587,6 +603,69 @@ export function createHttpConsoleClient(baseUrl = ""): ConsoleClient {
     async generateMetaHandoffLink(productId, input) {
       const path = `/api/console/products/${encodeURIComponent(productId)}/meta/handoff-link`;
       return decodeMetaHandoffResponse(await post(path, { ...input }));
+    },
+    async approveGojiberryItem(productId, kind, itemId, fingerprint, reviewer) {
+      const path = `/api/console/products/${encodeURIComponent(productId)}/gojiberry/approval/${encodeURIComponent(kind)}/${encodeURIComponent(itemId)}/approve`;
+      return decodeMutation(await post(path, { fingerprint, reviewer }));
+    },
+    async skipGojiberryItem(productId, kind, itemId, fingerprint, reviewer, reason) {
+      const path = `/api/console/products/${encodeURIComponent(productId)}/gojiberry/approval/${encodeURIComponent(kind)}/${encodeURIComponent(itemId)}/skip`;
+      return decodeMutation(await post(path, { fingerprint, reviewer, ...(reason ? { reason } : {}) }));
+    },
+    async loadAccounts(projectId) {
+      const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
+      return decodeAccountRosterResponse(await fetchJson(`${baseUrl}/api/console/accounts${query}`));
+    },
+    async upsertAccount(input) {
+      const raw = await post("/api/console/accounts", { op: "upsert", ...input });
+      const base = decodeAccountRosterResponse(raw);
+      const doc = isRecord(raw) ? raw : {};
+      const entry = decodeAccountRosterEntry(doc.entry) ?? base.accounts[0] ?? {
+        id: input.id ?? "acc-saved",
+        projectId: input.projectId,
+        platform: input.platform,
+        label: input.label,
+        handleOrEmail: input.handleOrEmail,
+        chromeProfile: input.chromeProfile,
+        owner: input.owner,
+        loginStatus: input.loginStatus,
+        status: input.loginStatus,
+        vaultRef: input.vaultRef,
+        notes: input.notes ?? null,
+        updatedAt: Date.now(),
+      };
+      return { ...base, entry };
+    },
+    async loadDomains(options) {
+      const query = options?.refresh ? "?refresh=1" : "";
+      return decodeDomainsAuditResponse(await fetchJson(`${baseUrl}/api/console/domains${query}`));
+    },
+    async checkDomain(domain) {
+      return decodeDomainCheckResponse(await post("/api/console/domains/check", { domain }));
+    },
+    async loadMeetings() {
+      return decodeSyncedMeetingsResponse(await fetchJson(`${baseUrl}/api/console/meetings`));
+    },
+    async loadPlaybooks() {
+      return decodeHqPlaybooksSnapshot(await fetchJson(`${baseUrl}/api/console/playbooks`));
+    },
+    async exportSharedState() {
+      const raw = await fetchJson(`${baseUrl}/api/console/gojiberry/export`);
+      return isRecord(raw) ? raw : {};
+    },
+    async importSharedState(snapshot) {
+      const raw = await post("/api/console/gojiberry/import", { snapshot });
+      const doc = isRecord(raw) ? raw : {};
+      return {
+        ok: true,
+        armed: false,
+        autoSend: false,
+        liveSends: 0,
+        projectsTotal: num(doc.projectsTotal),
+        projectsCreated: num(doc.projectsCreated),
+        signalsImported: num(doc.signalsImported),
+        portfolio: decodePortfolio(doc.portfolio),
+      };
     },
   };
 }

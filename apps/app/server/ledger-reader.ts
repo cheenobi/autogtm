@@ -174,7 +174,7 @@ export function resolveVerifiedMediaFile(
   for (const dir of dirs) {
     const prefix = dir.endsWith(sep) ? dir : dir + sep;
     for (const ext of exts) {
-      for (const name of [assetId + ext, expectedDigest + ext]) {
+      for (const name of [assetId + ext, assetId + "-" + expectedDigest.slice(0, 12) + ext, expectedDigest + ext]) {
         const candidate = resolve(dir, name);
         if (!candidate.startsWith(prefix)) continue;
         const checked = readAndHashCandidate(candidate);
@@ -363,6 +363,17 @@ export function readProductLedgerRecords(
       creativeEvents.set(key, list);
     }
 
+    const generationRows = db
+      .prepare("SELECT key, data FROM documents WHERE scope=? AND collection='video-generation'")
+      .all(productId);
+    const generationMap = new Map<string, Record<string, unknown>>();
+    for (const row of generationRows) {
+      if (!isRecord(row)) continue;
+      const key = str(row.key);
+      const doc = parseDocData(row.data);
+      if (key && doc) generationMap.set(key, doc);
+    }
+
     const mediaRows = db.prepare("SELECT key, data FROM documents WHERE scope=? AND collection='media' ORDER BY key").all(productId);
     const assets: CreativeAsset[] = [];
     for (const row of mediaRows) {
@@ -371,6 +382,7 @@ export function readProductLedgerRecords(
       const mediaDoc = parseDocData(row.data);
       if (!key || !mediaDoc) continue;
       const creativeDoc = creativeMap.get(key);
+      const genDoc = generationMap.get(key);
       const digest = str(mediaDoc.digest);
       const format = str(mediaDoc.format);
       const stage = str(creativeDoc?.stage, "VideoTrend");
@@ -411,6 +423,12 @@ export function readProductLedgerRecords(
         streamUrl: `/api/console/products/${encodeURIComponent(productId)}/assets/${encodeURIComponent(key)}/stream`,
         gates,
         linkedDraftIds: draftsByAsset.get(key) ?? [],
+        studio: optStr(genDoc?.studio),
+        aspect: optStr(genDoc?.aspect),
+        firstReplyText: optStr(genDoc?.firstReplyText),
+        soundOffCaptionedPath: optStr(genDoc?.soundOffCaptionedPath),
+        srtPath: optStr(genDoc?.srtPath),
+        posterPath: optStr(genDoc?.posterPath),
       });
     }
 

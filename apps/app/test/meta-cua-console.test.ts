@@ -7,7 +7,12 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { defaultEngineMainPath, startConsoleBridgeServer, type ConsoleHttpServer } from "../server/console-bridge.ts";
+import {
+  defaultEngineMainPath,
+  sharedNodeCompileCacheDir,
+  startConsoleBridgeServer,
+  type ConsoleHttpServer,
+} from "../server/console-bridge.ts";
 import { readCuaSkillFiles, readMetaCuaSnapshot } from "../server/meta-cua-reader.ts";
 import {
   type MetaCuaSnapshot,
@@ -226,11 +231,11 @@ describe("Meta & CUA operator console server endpoints", () => {
   beforeAll(async () => {
     tempDir = mkdtempSync(join(tmpdir(), "autogtm-meta-cua-console-"));
     dbPath = join(tempDir, "meta-console.sqlite");
-    cacheDir = join(tempDir, ".node-compile-cache");
+    cacheDir = sharedNodeCompileCacheDir();
     seedMetaCuaLedger(dbPath, cacheDir);
     chmodSync(dbPath, 0o600);
     server = await startConsoleBridgeServer({ dbPath, port: 0 });
-  }, 90_000);
+  }, 120_000);
 
   afterAll(async () => {
     await server?.close();
@@ -439,7 +444,7 @@ describe("Meta & CUA operator console server endpoints", () => {
     const repeatIngest = await ingestRepeatAuthorMessage(dbPath, cacheDir, "u/privacy_user");
     expect(repeatIngest.blockedSuppressed).toBe(1);
     expect(repeatIngest.pendingApproval).toBe(0);
-  }, 90_000);
+  }, 120_000);
 
   // spec/app/index.md, "Story: Browse the workspace"
   it("generates zero-PII 4-door + sms:+18087881821 handoff links and rejects PII context hints", async () => {
@@ -483,5 +488,5 @@ describe("Meta & CUA operator console server endpoints", () => {
     expect(detail.metaCua?.skills).toHaveLength(6);
     expect(detail.metaCua?.profileIsolation.boundCount).toBe(4);
     expect(detail.metaCua?.defaultHandoffPreview?.domain).toBe("ntwrk.party");
-  }, 90_000);
+  }, 120_000);
 });

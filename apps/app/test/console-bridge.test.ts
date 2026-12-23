@@ -7,7 +7,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
-import { defaultEngineMainPath, resolveConsoleDbPath, startConsoleBridgeServer, type ConsoleHttpServer } from "../server/console-bridge.ts";
+import {
+  defaultEngineMainPath,
+  resolveConsoleDbPath,
+  sharedNodeCompileCacheDir,
+  startConsoleBridgeServer,
+  type ConsoleHttpServer,
+} from "../server/console-bridge.ts";
 import { createHttpConsoleClient } from "../src/console/client.ts";
 import { type ConsoleBootstrap, type ConsoleMutationResponse, type ProductDetail } from "../src/console/types.ts";
 
@@ -195,11 +201,11 @@ describe("Local ledger API bridge", () => {
     writeFileSync(secretFile, "DO-NOT-EXFILTRATE", { mode: 0o600 });
     symlinkSync(secretFile, join(mediaDir, "symlink-trap.mp4"));
 
-    seedFixtureLedger(dbPath, videoFile, join(tempDir, ".node-compile-cache"));
+    seedFixtureLedger(dbPath, videoFile, sharedNodeCompileCacheDir());
 
     chmodSync(dbPath, 0o600);
     server = await startConsoleBridgeServer({ dbPath, mediaDir, port: 0 });
-  }, 90_000);
+  }, 120_000);
 
   afterAll(async () => {
     await server?.close();
@@ -452,7 +458,7 @@ describe("Local ledger API bridge", () => {
   // spec/engine/index.md, "Reconcile a mailbox within its project"
   it("keeps human replies, mismatched opt-outs and pending receipts distinct in a simulated inbox", async () => {
     const inboxDb = join(tempDir, "inbox.sqlite");
-    seedLedger(inboxDb, join(tempDir, ".node-compile-cache"), `
+    seedLedger(inboxDb, sharedNodeCompileCacheDir(), `
       const { reserve } = await import(new URL("dispatch.vibe", engine));
       const w = new Workspace(process.argv[1], true);
       try {

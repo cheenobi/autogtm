@@ -11,6 +11,7 @@ module impl {
   import { forgetProspectSocial } from "./prospect-social.vibe";
   import { socialTriage, forgetSocialTriage } from "./social-triage.vibe";
   import { forgetAnalytics } from "./analytics.vibe";
+  import { forgetPixelEvents } from "./pixel-intent.vibe";
   import { forgetCoverage } from "./coverage.vibe";
   import { forgetInquiries, inquiryCandidate } from "./inquiries.vibe";
   import { forgetCandidates } from "./candidate-review.vibe";
@@ -336,6 +337,7 @@ module impl {
             // spec/engine/index.md, "Review distinct editorial coverage and republication"
             forgetCoverage(this, productId, related, at);
             forgetAnalytics(tables,contactId,at);
+            forgetPixelEvents(this.store, productId, contactId, at);
             // spec/engine/index.md, "Review first-party inquiries without granting permission"
             forgetInquiries(this, productId, contactId, at);
             // spec/engine/index.md, "Distinguish a booking from a completed conversation"

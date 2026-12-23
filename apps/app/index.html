@@ -3,7 +3,18 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Workspace overview · AutoGTM</title>
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        var savedScheme = localStorage.getItem("color-scheme");
+        if (savedScheme === "dark" || savedScheme === "light") {
+          var schemeMeta = document.querySelector('meta[name="color-scheme"]');
+          if (schemeMeta) schemeMeta.setAttribute("content", savedScheme);
+          document.documentElement.classList.add(savedScheme);
+        }
+      } catch (_err) {}
+    </script>
+    <title>HQ · AutoGTM</title>
   </head>
   <body>
     <div id="root"></div>

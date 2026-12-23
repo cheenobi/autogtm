@@ -1,15 +1,20 @@
 import { useState } from "react";
 import { ApprovalQueuePanel } from "./ApprovalQueuePanel.tsx";
+import { CleanHqConsole } from "./CleanHqConsole.tsx";
 import { ConnectionsDrawer } from "./ConnectionsDrawer.tsx";
 import { compactPath, formatTimestamp } from "./format.ts";
+import { GojiberryPipelinePanel } from "./GojiberryPipelinePanel.tsx";
 import { MetaCuaPanel } from "./MetaCuaPanel.tsx";
 import { OverviewTasksPanel } from "./OverviewTasksPanel.tsx";
 import { ProspectingPanel } from "./ProspectingPanel.tsx";
 import {
   type ConsoleBootstrap,
   type ConsoleClient,
+  type DomainAuditItem,
   type DraftAction,
   type GenerateMetaHandoffInput,
+  type GojiberryApprovalItem,
+  type HqPlaybooksSnapshot,
   type MetaCuaSnapshot,
   type MetaHandoffLinkPreview,
   type MetaTriageItem,
@@ -17,6 +22,7 @@ import {
   type ProductDetail,
   type ProspectingInput,
   type ProspectingView,
+  type SyncedFounderMeeting,
 } from "./types.ts";
 import { VideoScreeningPanel } from "./VideoScreeningPanel.tsx";
 
@@ -28,7 +34,7 @@ const SAFETY_REASONS = [
   "Rehearsal safety check",
 ] as const;
 
-type ConsoleTab = "approvals" | "video" | "overview" | "meta" | "prospecting";
+type ConsoleTab = "pipeline" | "approvals" | "video" | "overview" | "meta" | "prospecting";
 
 // spec/engine/index.md, "Story: Run a local prospecting pipeline"
 function useProspecting(client: ConsoleClient, setBusyKey: (value: string | null) => void) {
@@ -89,6 +95,10 @@ function fallbackMetaSnapshot(productId: string): MetaCuaSnapshot {
 export interface OperatorConsoleProps {
   initialBootstrap: ConsoleBootstrap;
   initialProduct: ProductDetail | null;
+  initialPlaybooks?: HqPlaybooksSnapshot | null;
+  initialDomains?: DomainAuditItem[] | null;
+  initialMeetings?: SyncedFounderMeeting[] | null;
+  defaultView?: "hq" | "classic";
   client: ConsoleClient;
   onShowDemo?: () => void;
 }
@@ -109,6 +119,7 @@ interface ConsoleHeaderProps {
   onToggleLockdown: () => void;
   onOpenDrawer: () => void;
   onRefresh: () => void;
+  onOpenCleanHq: () => void;
   onShowDemo?: () => void;
 }
 
@@ -128,6 +139,7 @@ function ConsoleHeader({
   onToggleLockdown,
   onOpenDrawer,
   onRefresh,
+  onOpenCleanHq,
   onShowDemo,
 }: ConsoleHeaderProps) {
   return (
@@ -229,6 +241,13 @@ function ConsoleHeader({
               className="rounded-md border border-border bg-secondary px-2.5 py-1.5 text-xs font-medium text-secondary-foreground hover:bg-accent disabled:opacity-45"
             >
               Refresh
+            </button>
+            <button
+              type="button"
+              onClick={onOpenCleanHq}
+              className="rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
+            >
+              Clean HQ
             </button>
             {onShowDemo ? (
               <button
@@ -362,6 +381,8 @@ function ConsoleViewTabs({
   onApproveMetaTriage,
   onDismissMetaTriage,
   onGenerateMetaHandoffLink,
+  onApproveGojiberryItem,
+  onSkipGojiberryItem,
 }: {
   detail: ProductDetail;
   prospecting: ReturnType<typeof useProspecting>;
@@ -386,7 +407,11 @@ function ConsoleViewTabs({
     options: { suppressAuthor: boolean; reason: string },
   ) => void;
   onGenerateMetaHandoffLink: (input: GenerateMetaHandoffInput) => Promise<MetaHandoffLinkPreview | null>;
+  onApproveGojiberryItem: (item: GojiberryApprovalItem) => void;
+  onSkipGojiberryItem: (item: GojiberryApprovalItem) => void;
 }) {
+  const gojiberry = detail.gojiberry;
+  const gojiberrySignalCount = gojiberry?.signals.length ?? 0;
   return (
     <div className="space-y-4">
       <nav
@@ -394,6 +419,17 @@ function ConsoleViewTabs({
         className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3"
       >
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onTabChange("pipeline")}
+            className={
+              activeTab === "pipeline"
+                ? "rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm"
+                : "rounded-md border border-border bg-card px-4 py-2 text-xs font-medium text-foreground hover:bg-accent"
+            }
+          >
+            GTM Pipeline ({gojiberrySignalCount} signals)
+          </button>
           <button
             type="button"
             onClick={() => onTabChange("approvals")}
@@ -469,6 +505,17 @@ function ConsoleViewTabs({
           </div>
         ) : null}
       </nav>
+
+      {activeTab === "pipeline" && gojiberry ? (
+        <GojiberryPipelinePanel
+          key={detail.productId}
+          snapshot={gojiberry}
+          reviewer={reviewer}
+          busyKey={busyKey}
+          onApproveItem={onApproveGojiberryItem}
+          onSkipItem={onSkipGojiberryItem}
+        />
+      ) : null}
 
       {activeTab === "approvals" ? (
         <ApprovalQueuePanel
@@ -572,13 +619,20 @@ function ConsoleBanners({
 function createMetaCuaHandlers({
   activeProductId,
   reviewer,
+  safetyReason,
+  isPaused,
+  isLocked,
   client,
   setBusyKey,
   setNotice,
   applyMutationResult,
+  onAfterSafetyMutation,
 }: {
   activeProductId: string | null;
   reviewer: string;
+  safetyReason: string;
+  isPaused: boolean;
+  isLocked: boolean;
   client: ConsoleClient;
   setBusyKey: (value: string | null) => void;
   setNotice: (value: { tone: "ok" | "error"; text: string } | null) => void;
@@ -586,6 +640,7 @@ function createMetaCuaHandlers({
     result: { detail: ProductDetail; portfolio: PortfolioSummary; lockdown: ConsoleBootstrap["lockdown"] },
     message: string,
   ) => void;
+  onAfterSafetyMutation?: (detail: ProductDetail) => Promise<void>;
 }) {
   const handleApproveMetaTriage = async (
     item: MetaTriageItem,
@@ -658,22 +713,141 @@ function createMetaCuaHandlers({
     }
   };
 
-  return { handleApproveMetaTriage, handleDismissMetaTriage, handleGenerateMetaHandoffLink };
+  const handleApproveGojiberryItem = async (item: GojiberryApprovalItem) => {
+    if (!activeProductId || !client.approveGojiberryItem) return;
+    setBusyKey(`gojiberry-approve:${item.id}`);
+    setNotice(null);
+    try {
+      const result = await client.approveGojiberryItem(activeProductId, item.kind, item.id, item.fingerprint, reviewer);
+      applyMutationResult(result, `Approved ${item.title} (SHA-256 verified · 0 live sends)`);
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Approval refused" });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleSkipGojiberryItem = async (item: GojiberryApprovalItem) => {
+    if (!activeProductId || !client.skipGojiberryItem) return;
+    setBusyKey(`gojiberry-skip:${item.id}`);
+    setNotice(null);
+    try {
+      const result = await client.skipGojiberryItem(
+        activeProductId,
+        item.kind,
+        item.id,
+        item.fingerprint,
+        reviewer,
+        "Skipped via Operator Console",
+      );
+      applyMutationResult(result, `Skipped ${item.title} in ledger`);
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Skip refused" });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleApproveDraft = async (draft: DraftAction) => {
+    if (!activeProductId) return;
+    setBusyKey(`approve:${draft.id}`);
+    setNotice(null);
+    try {
+      const result = await client.approveDraft(activeProductId, draft.id, draft.fingerprint, reviewer);
+      applyMutationResult(result, `Approved ${draft.id} (fingerprint verified · 0 live sends)`);
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Approval refused" });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleRejectDraft = async (draft: DraftAction, reason: string) => {
+    if (!activeProductId) return;
+    setBusyKey(`reject:${draft.id}`);
+    setNotice(null);
+    try {
+      const result = await client.rejectDraft(activeProductId, draft.id, draft.fingerprint, reviewer, reason);
+      applyMutationResult(result, `Held / cancelled ${draft.id} in ledger`);
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Rejection refused" });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleTogglePause = async () => {
+    if (!activeProductId) return;
+    const op = isPaused ? "resume" : "pause";
+    setBusyKey(`product-${op}`);
+    setNotice(null);
+    try {
+      const result = isPaused
+        ? await client.resumeProduct(activeProductId, safetyReason)
+        : await client.pauseProduct(activeProductId, safetyReason);
+      await onAfterSafetyMutation?.(result.detail);
+      applyMutationResult(result, isPaused ? `Resumed ${activeProductId}` : `Paused ${activeProductId} in ledger`);
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to change product pause state" });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleToggleLockdown = async () => {
+    const op = isLocked ? "unlock" : "lockdown";
+    setBusyKey(`workspace-${op}`);
+    setNotice(null);
+    try {
+      const result = isLocked
+        ? await client.unlockWorkspace(safetyReason, reviewer)
+        : await client.lockdownWorkspace(safetyReason, reviewer);
+      await onAfterSafetyMutation?.(result.detail);
+      applyMutationResult(result, isLocked ? "Workspace lockdown lifted" : "Global workspace lockdown engaged");
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to update workspace lockdown" });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  return {
+    handleApproveMetaTriage,
+    handleDismissMetaTriage,
+    handleGenerateMetaHandoffLink,
+    handleApproveGojiberryItem,
+    handleSkipGojiberryItem,
+    handleApproveDraft,
+    handleRejectDraft,
+    handleTogglePause,
+    handleToggleLockdown,
+  };
 }
 
 export function OperatorConsole({
   initialBootstrap,
   initialProduct,
+  initialPlaybooks,
+  initialDomains,
+  initialMeetings,
+  defaultView,
   client,
   onShowDemo,
 }: OperatorConsoleProps) {
+  const [viewMode, setViewMode] = useState<"hq" | "classic">(
+    defaultView ?? (initialProduct?.gojiberry?.hasData ? "hq" : "classic"),
+  );
   const [bootstrap, setBootstrap] = useState<ConsoleBootstrap>(initialBootstrap);
   const [detail, setDetail] = useState<ProductDetail | null>(initialProduct);
   const [activeProductId, setActiveProductId] = useState<string | null>(
     initialProduct?.productId ?? initialBootstrap.defaultProductId,
   );
   const [activeTab, setActiveTab] = useState<ConsoleTab>(
-    (initialProduct?.drafts.length ?? 0) > 0 ? "approvals" : "overview",
+    initialProduct?.gojiberry?.hasData
+      ? "pipeline"
+      : (initialProduct?.drafts.length ?? 0) > 0
+        ? "approvals"
+        : "overview",
   );
   const [selectedDraftId, setSelectedDraftId] = useState<string | null>(
     initialProduct?.drafts[0]?.id ?? null,
@@ -697,11 +871,12 @@ export function OperatorConsole({
   ).length;
 
   const selectProduct = async (productId: string) => {
+    const previousProductId = activeProductId;
+    setActiveProductId(productId);
     setBusyKey(`product:${productId}`);
     setNotice(null);
     try {
       const nextDetail = await client.loadProduct(productId);
-      setActiveProductId(productId);
       setDetail(nextDetail);
       setSelectedDraftId(nextDetail.drafts[0]?.id ?? null);
       setHighlightedAssetId(null);
@@ -713,6 +888,7 @@ export function OperatorConsole({
         setActiveTab("overview");
       }
     } catch (error) {
+      setActiveProductId(previousProductId);
       setNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to load product" });
     } finally {
       setBusyKey(null);
@@ -770,78 +946,56 @@ export function OperatorConsole({
     setNotice({ tone: "ok", text: message });
   };
 
-  const { handleApproveMetaTriage, handleDismissMetaTriage, handleGenerateMetaHandoffLink } = createMetaCuaHandlers({
-    activeProductId, reviewer, client, setBusyKey, setNotice, applyMutationResult,
+  const {
+    handleApproveMetaTriage,
+    handleDismissMetaTriage,
+    handleGenerateMetaHandoffLink,
+    handleApproveGojiberryItem,
+    handleSkipGojiberryItem,
+    handleApproveDraft,
+    handleRejectDraft,
+    handleTogglePause,
+    handleToggleLockdown,
+  } = createMetaCuaHandlers({
+    activeProductId,
+    reviewer,
+    safetyReason,
+    isPaused,
+    isLocked,
+    client,
+    setBusyKey,
+    setNotice,
+    applyMutationResult,
+    onAfterSafetyMutation: async (nextDetail) => {
+      if (activeTab === "prospecting") await prospecting.sync(nextDetail);
+    },
   });
 
-  const handleApproveDraft = async (draft: DraftAction) => {
-    if (!activeProductId) return;
-    setBusyKey(`approve:${draft.id}`);
-    setNotice(null);
-    try {
-      const result = await client.approveDraft(activeProductId, draft.id, draft.fingerprint, reviewer);
-      applyMutationResult(result, `Approved ${draft.id} (fingerprint verified · 0 live sends)`);
-    } catch (error) {
-      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Approval refused" });
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-  const handleRejectDraft = async (draft: DraftAction, reason: string) => {
-    if (!activeProductId) return;
-    setBusyKey(`reject:${draft.id}`);
-    setNotice(null);
-    try {
-      const result = await client.rejectDraft(activeProductId, draft.id, draft.fingerprint, reviewer, reason);
-      applyMutationResult(result, `Held / cancelled ${draft.id} in ledger`);
-    } catch (error) {
-      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Rejection refused" });
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-  const handleTogglePause = async () => {
-    if (!activeProductId) return;
-    const op = isPaused ? "resume" : "pause";
-    setBusyKey(`product-${op}`);
-    setNotice(null);
-    try {
-      const result = isPaused
-        ? await client.resumeProduct(activeProductId, safetyReason)
-        : await client.pauseProduct(activeProductId, safetyReason);
-      if (activeTab === "prospecting") await prospecting.sync(result.detail);
-      applyMutationResult(
-        result,
-        isPaused ? `Resumed ${activeProductId}` : `Paused ${activeProductId} in ledger`,
-      );
-    } catch (error) {
-      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to change product pause state" });
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-  const handleToggleLockdown = async () => {
-    const op = isLocked ? "unlock" : "lockdown";
-    setBusyKey(`workspace-${op}`);
-    setNotice(null);
-    try {
-      const result = isLocked
-        ? await client.unlockWorkspace(safetyReason, reviewer)
-        : await client.lockdownWorkspace(safetyReason, reviewer);
-      if (activeTab === "prospecting") await prospecting.sync(result.detail);
-      applyMutationResult(
-        result,
-        isLocked ? "Workspace lockdown lifted" : "Global workspace lockdown engaged",
-      );
-    } catch (error) {
-      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to update workspace lockdown" });
-    } finally {
-      setBusyKey(null);
-    }
-  };
+  if (viewMode === "hq") {
+    return (
+      <CleanHqConsole
+        bootstrap={bootstrap}
+        detail={detail}
+        activeProductId={activeProductId}
+        playbooks={initialPlaybooks ?? null}
+        initialDomains={initialDomains ?? null}
+        initialMeetings={initialMeetings ?? null}
+        reviewer={reviewer}
+        busyKey={busyKey}
+        notice={notice}
+        client={client}
+        onSelectProduct={(productId) => void selectProduct(productId)}
+        onRefresh={() => void refreshAll()}
+        onApproveGojiberryItem={(item) => void handleApproveGojiberryItem(item)}
+        onSkipGojiberryItem={(item) => void handleSkipGojiberryItem(item)}
+        onUpdatePortfolio={(portfolio) => setBootstrap((prev) => ({ ...prev, portfolio }))}
+        onDismissNotice={() => setNotice(null)}
+        onSetNotice={setNotice}
+        onSetBusyKey={setBusyKey}
+        onOpenClassic={() => setViewMode("classic")}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -861,6 +1015,7 @@ export function OperatorConsole({
         onToggleLockdown={() => void handleToggleLockdown()}
         onOpenDrawer={() => setDrawerOpen(true)}
         onRefresh={() => void refreshAll()}
+        onOpenCleanHq={() => setViewMode("hq")}
         onShowDemo={onShowDemo}
       />
 
@@ -904,6 +1059,8 @@ export function OperatorConsole({
             onApproveMetaTriage={(item, opts) => void handleApproveMetaTriage(item, opts)}
             onDismissMetaTriage={(item, opts) => void handleDismissMetaTriage(item, opts)}
             onGenerateMetaHandoffLink={handleGenerateMetaHandoffLink}
+            onApproveGojiberryItem={(item) => void handleApproveGojiberryItem(item)}
+            onSkipGojiberryItem={(item) => void handleSkipGojiberryItem(item)}
           />
         ) : (
           <section className="rounded-panel border border-border bg-card p-8 text-center text-sm text-muted-foreground shadow-sm">

@@ -1,0 +1,940 @@
+// spec/engine/index.md, "Projects are kept outside the codebase"
+// spec/engine/index.md, "Story: Review an action before release"
+module impl {
+  import { Schema as S } from "effect";
+  import { accountRosterEntrySchema, listAccountRoster, seedAccountRoster } from "./account-roster.vibe";
+  import { companyWaveSchema, planCompanyWaves, recordWarmTouch, warmTouchSchema, type WarmTouchRecord } from "./company-waves.vibe";
+  import { approve, settle } from "./dispatch.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { eventsBridgeCommand } from "./events-bridge.vibe";
+  import { readFixture } from "./fixtures.vibe";
+  import { ingestSignalsInTx, scanLumaSignals, signalInputSchema, signalRecordSchema } from "./gojiberry-signals.vibe";
+  import { fingerprint, parse, requireThat, sha256Hex } from "./ledger.vibe";
+  import { summarizePixelIntent } from "./pixel-intent.vibe";
+  import { amount, brief, id, label, limits, product as productRecord, text } from "./records.vibe";
+  import { companyEnrichRequestSchema, enrichCompany, enrichedLeadSchema } from "./waterfall-enrich.vibe";
+
+  const opt = S.optionalKey;
+
+  export const CONTENT_PERSONAS = ["official", "cami-ai", "astro-video", "technical-blog"] as const;
+  export type ContentPersona = (typeof CONTENT_PERSONAS)[number];
+  export type ContentStatus = "pending_approval" | "approved" | "skipped";
+
+  export const contentItemSchema = S.Struct({
+    id,
+    productId: id,
+    persona: S.Literals(CONTENT_PERSONAS),
+    channel: id,
+    title: label,
+    body: text,
+    aiDisclosed: S.Boolean,
+    complianceChecked: S.Boolean,
+    status: S.Literals(["pending_approval", "approved", "skipped"]),
+    contentFingerprint: sha256Hex,
+    reviewer: S.NullOr(label),
+    reviewedAt: S.NullOr(amount),
+    createdAt: amount,
+  });
+
+  export const wowMilestoneSchema = S.Struct({
+    week: amount,
+    targetUsers: amount,
+    label,
+  });
+
+  export const wowTrackerSchema = S.Struct({
+    productId: id,
+    baselineUsers: amount,
+    targetUsers: amount,
+    weeklyRateBps: amount,
+    currentWeek: amount,
+    currentUsers: amount,
+    lumaEventsPlanned: amount,
+    lumaEventsCompleted: amount,
+    milestones: S.Array(wowMilestoneSchema),
+    updatedAt: amount,
+  });
+
+  export type ContentQueueItem = typeof contentItemSchema.Type;
+  export type WowTrackerRecord = typeof wowTrackerSchema.Type;
+
+  const safeLimitsSchema = S.Struct({
+    ...limits.fields,
+    sends: S.Literal(0),
+    armed: S.Literal(false),
+  });
+
+  const exportedProjectSchema = S.Struct({
+    productId: id,
+    brief,
+    limits: safeLimitsSchema,
+    signals: S.Array(signalRecordSchema),
+    enrichments: S.Array(enrichedLeadSchema),
+    waves: S.Array(companyWaveSchema),
+    warmTouches: S.Array(warmTouchSchema),
+    contentQueue: S.Array(contentItemSchema),
+    accountRoster: opt(S.Array(accountRosterEntrySchema)),
+    wow: S.NullOr(wowTrackerSchema),
+    pixelSummary: S.Struct({
+      rawHits: amount,
+      genuineOpens: amount,
+      genuineClicks: amount,
+      filteredInstantScanners: amount,
+      filteredBotAgents: amount,
+      highIntentAlerts: amount,
+    }),
+  });
+
+  export const sharedStateExportSchema = S.Struct({
+    schemaVersion: S.Literal("autogtm-shared-state/v2"),
+    exportedAt: amount,
+    simulated: S.Boolean,
+    armed: S.Literal(false),
+    autoSend: S.Literal(false),
+    zeroSecretsVerified: S.Literal(true),
+    projects: S.Array(exportedProjectSchema),
+    suppressionDigests: S.Array(sha256Hex),
+    snapshotDigest: sha256Hex,
+  });
+
+  export type SharedStateSnapshot = typeof sharedStateExportSchema.Type;
+
+  const listProjectsSchema = S.Struct({ op: opt(S.Literal("list")) });
+  const seedV2Schema = S.Struct({ op: S.Literal("seed-v2") });
+  const exportProjectsSchema = S.Struct({
+    op: S.Literal("export"),
+    productIds: opt(S.Array(id).check(S.isMaxLength(20))),
+  });
+  const importProjectsSchema = S.Struct({
+    op: S.Literal("import"),
+    snapshot: S.Unknown,
+  });
+  const wowUpdateSchema = S.Struct({
+    op: S.Literal("wow-update"),
+    productId: id,
+    currentWeek: opt(amount),
+    currentUsers: opt(amount),
+    lumaEventsPlanned: opt(amount),
+    lumaEventsCompleted: opt(amount),
+  });
+  const contentQueueSchema = S.Struct({
+    op: S.Literal("content-queue"),
+    productId: id,
+    add: opt(S.Struct({
+      id: opt(id),
+      persona: S.Literals(CONTENT_PERSONAS),
+      channel: id,
+      title: label,
+      body: text,
+      aiDisclosed: S.Boolean,
+      complianceChecked: opt(S.Boolean),
+    })),
+  });
+
+  const projectsCommandSchema = S.Union([
+    listProjectsSchema,
+    seedV2Schema,
+    exportProjectsSchema,
+    importProjectsSchema,
+    wowUpdateSchema,
+    contentQueueSchema,
+  ]);
+
+  const approvalKindSchema = S.Literals(["outreach_draft", "warm_touch", "content_item"]);
+  export type ApprovalItemKind = typeof approvalKindSchema.Type;
+
+  const approvalListSchema = S.Struct({
+    op: opt(S.Literal("list")),
+    kind: opt(approvalKindSchema),
+    status: opt(S.Literals(["pending", "approved", "skipped", "all"])),
+  });
+
+  const approvalApproveSchema = S.Struct({
+    op: S.Literal("approve"),
+    kind: approvalKindSchema,
+    id,
+    fingerprint: sha256Hex,
+    reviewer: label,
+  });
+
+  const approvalSkipSchema = S.Struct({
+    op: S.Literal("skip"),
+    kind: approvalKindSchema,
+    id,
+    fingerprint: sha256Hex,
+    reviewer: label,
+    reason: opt(label),
+  });
+
+  const approvalCommandSchema = S.Union([approvalListSchema, approvalApproveSchema, approvalSkipSchema]);
+
+  const forbiddenSecretKeys = new Set([
+    "cookie", "cookies", "token", "accessToken", "refreshToken", "apiKey", "secret", "password", "authorization", "credentials",
+  ]);
+
+  function assertNoSecretKeys(value: unknown): void {
+    if (!value || typeof value !== "object") return;
+    if (Array.isArray(value)) {
+      for (const item of value) assertNoSecretKeys(item);
+      return;
+    }
+    for (const [key, nested] of Object.entries(value)) {
+      requireThat(!forbiddenSecretKeys.has(key.toLowerCase()), `Refused secret/cookie field "${key}" in shared state`);
+      assertNoSecretKeys(nested);
+    }
+  }
+
+  function contentCollection(workspace: Workspace, productId: string) {
+    return workspace.store.collection(productId, "gojiberry-content", contentItemSchema);
+  }
+
+  function wowCollection(workspace: Workspace, productId: string) {
+    return workspace.store.collection(productId, "gojiberry-wow", wowTrackerSchema);
+  }
+
+  export function buildWowMilestones(baselineUsers: number, targetUsers: number, weeklyRate = 0.1): Array<{ week: number; targetUsers: number; label: string }> {
+    const milestones: Array<{ week: number; targetUsers: number; label: string }> = [];
+    const checkpoints = [0, 1, 2, 3, 4, 6, 8, 12, 16, 20, 24, 30, 36];
+    for (const week of checkpoints) {
+      const projected = Math.round(baselineUsers * Math.pow(1 + weeklyRate, week));
+      milestones.push({
+        week,
+        targetUsers: projected,
+        label: week === 0 ? `W0 Baseline (${projected})` : projected >= targetUsers ? `W${week} Target (${projected})` : `W${week} (${projected})`,
+      });
+    }
+    return milestones;
+  }
+
+  function makeContentItem(
+    productId: string,
+    input: { id: string; persona: ContentPersona; channel: string; title: string; body: string; aiDisclosed: boolean; complianceChecked: boolean },
+    at: number,
+  ): ContentQueueItem {
+    const contentFingerprint = fingerprint({
+      productId,
+      id: input.id,
+      persona: input.persona,
+      channel: input.channel,
+      title: input.title,
+      body: input.body,
+      aiDisclosed: input.aiDisclosed,
+    });
+    return {
+      id: input.id,
+      productId,
+      persona: input.persona,
+      channel: input.channel,
+      title: input.title,
+      body: input.body,
+      aiDisclosed: input.aiDisclosed,
+      complianceChecked: input.complianceChecked,
+      status: "pending_approval",
+      contentFingerprint,
+      reviewer: null,
+      reviewedAt: null,
+      createdAt: at,
+    };
+  }
+
+  function ensureProductAndAccounts(
+    workspace: Workspace,
+    briefInput: typeof brief.Type,
+    accounts: readonly { id: string; channel: string; sender: string; postalAddress?: string; linkFree: boolean }[],
+  ) {
+    const existing = workspace.store.collection("workspace", "product", productRecord).find(briefInput.id);
+    if (!existing) {
+      workspace.create({
+        brief: briefInput,
+        limits: { turns: 50, sends: 0, perTask: 0, daily: 0, monthly: 0, armed: false },
+      });
+    }
+    const tables = workspace.tables(briefInput.id);
+    for (const acc of accounts) {
+      if (!tables.accounts.find(acc.id)) {
+        workspace.run(briefInput.id, "account", {
+          id: acc.id,
+          channel: acc.channel,
+          sender: acc.sender,
+          dailyCap: 10,
+          warmupDay: 14,
+          risk: 0,
+          linkFree: acc.linkFree,
+          suspended: false,
+          ...(acc.postalAddress ? { postalAddress: acc.postalAddress } : {}),
+        });
+      }
+    }
+  }
+
+  const seedSignalSchema = S.Struct({
+    ...signalInputSchema.fields,
+    observedAgoHours: amount,
+  });
+
+  const seedAccountSchema = S.Struct({
+    id,
+    channel: id,
+    sender: label,
+    postalAddress: opt(label),
+    linkFree: S.Boolean,
+  });
+
+  const seedContentSchema = S.Struct({
+    id,
+    persona: S.Literals(CONTENT_PERSONAS),
+    channel: id,
+    title: label,
+    body: text,
+    aiDisclosed: S.Boolean,
+    complianceChecked: S.Boolean,
+  });
+
+  const seedWowSchema = S.Struct({
+    baselineUsers: amount,
+    targetUsers: amount,
+    weeklyRateBps: amount,
+    currentWeek: amount,
+    currentUsers: amount,
+    lumaEventsPlanned: amount,
+    lumaEventsCompleted: amount,
+  });
+
+  const seedProjectSchema = S.Struct({
+    brief,
+    accounts: S.Array(seedAccountSchema),
+    irlEvents: opt(S.Struct({
+      campaign: id,
+      city: label,
+      events: S.Array(S.Unknown),
+    })),
+    signals: S.Array(seedSignalSchema),
+    enrichments: S.Array(companyEnrichRequestSchema),
+    initialStagedWarm: opt(S.Struct({
+      companyDomain: label,
+      platform: S.Literals(["linkedin", "x"]),
+      touchKind: S.Literals(["follow", "like"]),
+    })),
+    contentQueue: S.Array(seedContentSchema),
+    wow: opt(seedWowSchema),
+  });
+
+  const seedFixtureSchema = S.Struct({
+    projects: S.Array(seedProjectSchema),
+    e2e: S.Struct({
+      sourceUrl: label,
+      pilotDestinationUrl: label,
+      extraSignals: S.Array(seedSignalSchema),
+      wrenchEnrich: companyEnrichRequestSchema,
+    }),
+  });
+
+  type SeedProjectSpec = typeof seedProjectSchema.Type;
+
+  export function loadV2SeedFixture() {
+    return parse(seedFixtureSchema, readFixture("launch/gojiberry-v2-seed"));
+  }
+
+  async function seedProjectFromFixture(workspace: Workspace, spec: SeedProjectSpec, now: number) {
+    const productId = spec.brief.id;
+    ensureProductAndAccounts(workspace, spec.brief, spec.accounts);
+
+    if (spec.irlEvents) {
+      const existingEvents = workspace.store.collection(productId, "irl-event", S.Unknown).list();
+      if (existingEvents.length === 0) {
+        await eventsBridgeCommand(workspace, productId, {
+          op: "import",
+          campaign: spec.irlEvents.campaign,
+          events: spec.irlEvents.events,
+        });
+      }
+      scanLumaSignals(workspace, productId, spec.irlEvents.city);
+    }
+
+    workspace.store.transaction(() => {
+      ingestSignalsInTx(
+        workspace,
+        productId,
+        spec.signals.map(({ observedAgoHours, ...rest }) => ({
+          ...rest,
+          observedAt: now - observedAgoHours * 3_600_000,
+        })),
+      );
+      if (spec.wow) {
+        const wowCol = wowCollection(workspace, productId);
+        if (!wowCol.find("tracker")) {
+          wowCol.put("tracker", {
+            productId,
+            ...spec.wow,
+            milestones: buildWowMilestones(spec.wow.baselineUsers, spec.wow.targetUsers, spec.wow.weeklyRateBps / 10_000),
+            updatedAt: now,
+          }, now, "wow growth tracker seeded");
+        }
+      }
+      const contentCol = contentCollection(workspace, productId);
+      for (const itemSpec of spec.contentQueue) {
+        const item = makeContentItem(productId, itemSpec, now);
+        if (!contentCol.find(item.id)) contentCol.put(item.id, item, now, `${productId} content seeded`);
+      }
+    });
+
+    for (const enrichInput of spec.enrichments) {
+      await enrichCompany(workspace, productId, enrichInput);
+    }
+
+    planCompanyWaves(workspace, productId, {
+      waveWindowDays: 7,
+      minPersonCooldownDays: 14,
+      requireWarmTouch: true,
+      warmDelayHours: 24,
+    });
+
+    if (spec.initialStagedWarm) {
+      const wave = workspace.store
+        .collection(productId, "gojiberry-company-wave", companyWaveSchema)
+        .find(spec.initialStagedWarm.companyDomain);
+      if (wave?.slots[0] && wave.slots[0].status === "queued") {
+        recordWarmTouch(workspace, productId, {
+          op: "record-warm",
+          companyDomain: spec.initialStagedWarm.companyDomain,
+          slotId: wave.slots[0].id,
+          action: "stage",
+          platform: spec.initialStagedWarm.platform,
+          touchKind: spec.initialStagedWarm.touchKind,
+        });
+      }
+    }
+
+    seedAccountRoster(workspace, productId);
+  }
+
+  export async function seedV2Projects(workspace: Workspace) {
+    requireThat(workspace.simulated, "seed-v2 is allowed only on a simulation ledger (never --live)");
+    const now = workspace.now();
+    const fixture = loadV2SeedFixture();
+    for (const spec of fixture.projects) {
+      await seedProjectFromFixture(workspace, spec, now);
+    }
+    return {
+      op: "seed-v2" as const,
+      simulated: true as const,
+      armed: false as const,
+      autoSend: false as const,
+      sends: 0 as const,
+      seededProjects: fixture.projects.map(spec => spec.brief.id),
+      projects: listProjectsSummary(workspace).projects,
+    };
+  }
+
+  export function listProjectsSummary(workspace: Workspace) {
+    const allProducts = workspace.store.collection("workspace", "product", productRecord).list()
+      .sort((a, b) => a.brief.id.localeCompare(b.brief.id));
+    const projects = allProducts.map(prod => {
+      const pid = prod.brief.id;
+      const signals = workspace.store.collection(pid, "gojiberry-signal", signalRecordSchema).list();
+      const waves = workspace.store.collection(pid, "gojiberry-company-wave", companyWaveSchema).list();
+      const warmTouches = workspace.store.collection(pid, "gojiberry-warm-touch", warmTouchSchema).list();
+      const content = contentCollection(workspace, pid).list();
+      const wow = wowCollection(workspace, pid).find("tracker") ?? null;
+      const pixel = summarizePixelIntent(workspace, pid);
+      const pendingDrafts = workspace.tables(pid).actions.list().filter(row => row.state.phase === "Draft").length;
+      const pendingWarm = warmTouches.filter(row => row.status === "staged").length;
+      const pendingContent = content.filter(row => row.status === "pending_approval").length;
+      return {
+        productId: pid,
+        name: prod.brief.name,
+        url: prod.brief.url,
+        paused: prod.paused,
+        armed: false as const,
+        autoSend: false as const,
+        sends: 0 as const,
+        signalsCount: signals.filter(s => !s.excluded).length,
+        hotSignalsCount: signals.filter(s => !s.excluded && s.tier === "hot").length,
+        companiesCount: waves.length,
+        fencedCompaniesCount: waves.filter(w => w.status !== "active").length,
+        pixelAlertsCount: pixel.totals.highIntentAlerts,
+        pendingApprovalsCount: pendingDrafts + pendingWarm + pendingContent,
+        contentQueueCount: content.length,
+        wow: wow ? {
+          currentWeek: wow.currentWeek,
+          currentUsers: wow.currentUsers,
+          baselineUsers: wow.baselineUsers,
+          targetUsers: wow.targetUsers,
+          weeklyRateBps: wow.weeklyRateBps,
+          lumaEventsPlanned: wow.lumaEventsPlanned,
+          lumaEventsCompleted: wow.lumaEventsCompleted,
+        } : null,
+      };
+    });
+    return {
+      op: "list" as const,
+      simulated: workspace.simulated,
+      armed: false as const,
+      autoSend: false as const,
+      sends: 0 as const,
+      count: projects.length,
+      projects,
+    };
+  }
+
+  export function exportSharedState(workspace: Workspace, productIds?: readonly string[]): SharedStateSnapshot {
+    const allProducts = workspace.store.collection("workspace", "product", productRecord).list()
+      .filter(prod => !productIds || productIds.length === 0 || productIds.includes(prod.brief.id))
+      .sort((a, b) => a.brief.id.localeCompare(b.brief.id));
+
+    const exportedProjects = allProducts.map(prod => {
+      const pid = prod.brief.id;
+      const signals = workspace.store.collection(pid, "gojiberry-signal", signalRecordSchema).list()
+        .sort((a, b) => a.id.localeCompare(b.id));
+      const enrichments = workspace.store.collection(pid, "gojiberry-enrichment", enrichedLeadSchema).list()
+        .sort((a, b) => a.id.localeCompare(b.id));
+      const waves = workspace.store.collection(pid, "gojiberry-company-wave", companyWaveSchema).list()
+        .sort((a, b) => a.companyDomain.localeCompare(b.companyDomain));
+      const warmTouches = workspace.store.collection(pid, "gojiberry-warm-touch", warmTouchSchema).list()
+        .sort((a, b) => a.id.localeCompare(b.id));
+      const contentQueue = contentCollection(workspace, pid).list()
+        .sort((a, b) => a.id.localeCompare(b.id));
+      const accountRoster = listAccountRoster(workspace, pid);
+      const wow = wowCollection(workspace, pid).find("tracker") ?? null;
+      const pixel = summarizePixelIntent(workspace, pid);
+      return {
+        productId: pid,
+        brief: prod.brief,
+        limits: { ...prod.limits, sends: 0 as const, armed: false as const },
+        signals,
+        enrichments,
+        waves,
+        warmTouches,
+        contentQueue,
+        accountRoster,
+        wow,
+        pixelSummary: {
+          rawHits: pixel.totals.rawHits,
+          genuineOpens: pixel.totals.genuineOpens,
+          genuineClicks: pixel.totals.genuineClicks,
+          filteredInstantScanners: pixel.totals.filteredInstantScanners,
+          filteredBotAgents: pixel.totals.filteredBotAgents,
+          highIntentAlerts: pixel.totals.highIntentAlerts,
+        },
+      };
+    });
+
+    const suppressionRows = workspace.store.db.prepare(
+      "SELECT key FROM documents WHERE scope='workspace' AND collection='suppression' AND version=1 ORDER BY key",
+    ).all() as Array<{ key?: unknown }>;
+    const suppressionDigests = suppressionRows
+      .map(row => (typeof row.key === "string" ? row.key : ""))
+      .filter(key => /^[a-f0-9]{64}$/u.test(key))
+      .sort();
+
+    const base = {
+      schemaVersion: "autogtm-shared-state/v2" as const,
+      exportedAt: workspace.now(),
+      simulated: workspace.simulated,
+      armed: false as const,
+      autoSend: false as const,
+      zeroSecretsVerified: true as const,
+      projects: exportedProjects,
+      suppressionDigests,
+    };
+    const snapshotDigest = fingerprint(base);
+    return { ...base, snapshotDigest };
+  }
+
+  export function importSharedState(workspace: Workspace, rawSnapshot: unknown) {
+    assertNoSecretKeys(rawSnapshot);
+    const snapshot = parse(sharedStateExportSchema, rawSnapshot);
+    const { snapshotDigest, ...withoutDigest } = snapshot;
+    requireThat(fingerprint(withoutDigest) === snapshotDigest, "Shared state snapshotDigest mismatch");
+
+    let projectsCreated = 0;
+    let signalsImported = 0;
+    let enrichmentsImported = 0;
+    let wavesImported = 0;
+    let warmTouchesImported = 0;
+    let contentImported = 0;
+    let suppressionsImported = 0;
+    const now = workspace.now();
+
+    for (const proj of snapshot.projects) {
+      const existing = workspace.store.collection("workspace", "product", productRecord).find(proj.productId);
+      if (!existing) {
+        workspace.create({
+          brief: proj.brief,
+          limits: { ...proj.limits, sends: 0, armed: false },
+        });
+        projectsCreated += 1;
+      }
+      workspace.store.transaction(() => {
+        const sigCol = workspace.store.collection(proj.productId, "gojiberry-signal", signalRecordSchema);
+        for (const sig of proj.signals) {
+          sigCol.put(sig.id, sig, now, "shared state signal import");
+          signalsImported += 1;
+        }
+        const enrCol = workspace.store.collection(proj.productId, "gojiberry-enrichment", enrichedLeadSchema);
+        for (const lead of proj.enrichments) {
+          enrCol.put(lead.id, lead, now, "shared state enrichment import");
+          enrichmentsImported += 1;
+        }
+        const waveCol = workspace.store.collection(proj.productId, "gojiberry-company-wave", companyWaveSchema);
+        for (const wave of proj.waves) {
+          waveCol.put(wave.companyDomain, wave, now, "shared state wave import");
+          wavesImported += 1;
+        }
+        const warmCol = workspace.store.collection(proj.productId, "gojiberry-warm-touch", warmTouchSchema);
+        for (const warm of proj.warmTouches) {
+          warmCol.put(warm.id, warm, now, "shared state warm touch import");
+          warmTouchesImported += 1;
+        }
+        const cCol = contentCollection(workspace, proj.productId);
+        for (const item of proj.contentQueue) {
+          cCol.put(item.id, item, now, "shared state content import");
+          contentImported += 1;
+        }
+        if (proj.accountRoster && proj.accountRoster.length > 0) {
+          const rCol = workspace.store.collection(proj.productId, "gojiberry-account-roster", accountRosterEntrySchema);
+          for (const rosterItem of proj.accountRoster) {
+            rCol.put(rosterItem.id, rosterItem, now, "shared state account roster import");
+          }
+        }
+        if (proj.wow) {
+          wowCollection(workspace, proj.productId).put("tracker", proj.wow, now, "shared state wow import");
+        }
+      });
+    }
+
+    if (snapshot.suppressionDigests.length > 0) {
+      workspace.store.transaction(() => {
+        const supCol = workspace.store.collection("workspace", "suppression", S.Struct({ at: amount, reason: label, personalOnly: opt(S.Literal(true)) }));
+        for (const digest of snapshot.suppressionDigests) {
+          if (!supCol.find(digest)) {
+            supCol.put(digest, { at: now, reason: "shared-state-import" }, now, "shared state suppression import");
+            suppressionsImported += 1;
+          }
+        }
+      });
+    }
+
+    return {
+      op: "import" as const,
+      schemaVersion: snapshot.schemaVersion,
+      snapshotDigest,
+      armed: false as const,
+      autoSend: false as const,
+      sends: 0 as const,
+      projectsTotal: snapshot.projects.length,
+      projectsCreated,
+      signalsImported,
+      enrichmentsImported,
+      wavesImported,
+      warmTouchesImported,
+      contentImported,
+      suppressionsImported,
+    };
+  }
+
+  export async function projectsCommand(workspace: Workspace, value: unknown) {
+    const input = parse(projectsCommandSchema, value ?? { op: "list" });
+    if (input.op === "seed-v2") return await seedV2Projects(workspace);
+    if (input.op === "export") return exportSharedState(workspace, input.productIds);
+    if (input.op === "import") return importSharedState(workspace, input.snapshot);
+    if (input.op === "wow-update") {
+      return workspace.store.transaction(() => {
+        workspace.tables(input.productId);
+        const now = workspace.now();
+        const col = wowCollection(workspace, input.productId);
+        const current = col.find("tracker") ?? {
+          productId: input.productId,
+          baselineUsers: 10,
+          targetUsers: 300,
+          weeklyRateBps: 1000,
+          currentWeek: 0,
+          currentUsers: 10,
+          lumaEventsPlanned: 0,
+          lumaEventsCompleted: 0,
+          milestones: buildWowMilestones(10, 300, 0.1),
+          updatedAt: now,
+        };
+        const updated: WowTrackerRecord = {
+          ...current,
+          currentWeek: input.currentWeek ?? current.currentWeek,
+          currentUsers: input.currentUsers ?? current.currentUsers,
+          lumaEventsPlanned: input.lumaEventsPlanned ?? current.lumaEventsPlanned,
+          lumaEventsCompleted: input.lumaEventsCompleted ?? current.lumaEventsCompleted,
+          updatedAt: now,
+        };
+        col.put("tracker", updated, now, "wow growth tracker updated");
+        const expectedAtWeek = Math.round(updated.baselineUsers * Math.pow(1 + updated.weeklyRateBps / 10_000, updated.currentWeek));
+        return {
+          op: "wow-update" as const,
+          productId: input.productId,
+          expectedAtWeek,
+          deltaUsers: updated.currentUsers - expectedAtWeek,
+          onTrack: updated.currentUsers >= expectedAtWeek,
+          tracker: updated,
+        };
+      });
+    }
+    if (input.op === "content-queue") {
+      workspace.tables(input.productId);
+      const col = contentCollection(workspace, input.productId);
+      if (input.add) {
+        const created = workspace.store.transaction(() => {
+          const now = workspace.now();
+          const itemId = input.add?.id ?? ("cnt-" + fingerprint([input.productId, input.add?.title, now]).slice(0, 12));
+          const record = makeContentItem(input.productId, {
+            id: itemId,
+            persona: input.add?.persona ?? "official",
+            channel: input.add?.channel ?? "x",
+            title: input.add?.title ?? "Draft",
+            body: input.add?.body ?? "Draft",
+            aiDisclosed: input.add?.aiDisclosed ?? false,
+            complianceChecked: input.add?.complianceChecked ?? true,
+          }, now);
+          return col.put(record.id, record, now, "content item queued");
+        });
+        return { op: "content-queue" as const, productId: input.productId, added: created, items: col.list() };
+      }
+      return { op: "content-queue" as const, productId: input.productId, items: col.list() };
+    }
+    return listProjectsSummary(workspace);
+  }
+
+  export interface UnifiedApprovalItem {
+    id: string;
+    kind: ApprovalItemKind;
+    title: string;
+    channel: string;
+    target: string;
+    preview: string;
+    status: "pending" | "approved" | "skipped";
+    rawStatus: string;
+    fingerprint: string;
+    createdAt: number;
+    autoSend: false;
+  }
+
+  export function approvalQueueCommand(workspace: Workspace, productId: string, value: unknown) {
+    const input = parse(approvalCommandSchema, value ?? { op: "list" });
+    if (input.op === "approve") {
+      return workspace.store.transaction(() => {
+        const tables = workspace.tables(productId);
+        const now = workspace.now();
+        if (input.kind === "outreach_draft") {
+          const approved = approve(tables, { id: input.id, fingerprint: input.fingerprint, reviewer: input.reviewer }, now);
+          return {
+            op: "approve" as const,
+            productId,
+            kind: input.kind,
+            id: input.id,
+            status: "approved" as const,
+            fingerprint: approved.fingerprint,
+            reviewer: input.reviewer,
+            autoSend: false as const,
+            sends: 0 as const,
+          };
+        }
+        if (input.kind === "warm_touch") {
+          const warmCol = workspace.store.collection(productId, "gojiberry-warm-touch", warmTouchSchema);
+          const item = warmCol.get(input.id);
+          requireThat(item.contentFingerprint === input.fingerprint, "Warm touch fingerprint mismatch");
+          const updated: WarmTouchRecord = { ...item, status: "approved", reviewer: input.reviewer };
+          warmCol.put(item.id, updated, now, "warm touch approved");
+          return {
+            op: "approve" as const,
+            productId,
+            kind: input.kind,
+            id: item.id,
+            status: "approved" as const,
+            fingerprint: item.contentFingerprint,
+            reviewer: input.reviewer,
+            autoSend: false as const,
+            sends: 0 as const,
+          };
+        }
+        const contentCol = contentCollection(workspace, productId);
+        const content = contentCol.get(input.id);
+        requireThat(content.contentFingerprint === input.fingerprint, "Content item fingerprint mismatch");
+        const updated: ContentQueueItem = { ...content, status: "approved", reviewer: input.reviewer, reviewedAt: now };
+        contentCol.put(content.id, updated, now, "content item approved");
+        return {
+          op: "approve" as const,
+          productId,
+          kind: input.kind,
+          id: content.id,
+          status: "approved" as const,
+          fingerprint: content.contentFingerprint,
+          reviewer: input.reviewer,
+          autoSend: false as const,
+          sends: 0 as const,
+        };
+      });
+    }
+
+    if (input.op === "skip") {
+      return workspace.store.transaction(() => {
+        const tables = workspace.tables(productId);
+        const now = workspace.now();
+        const reason = input.reason ?? "Skipped by operator";
+        if (input.kind === "outreach_draft") {
+          const action = tables.actions.get(input.id);
+          requireThat(action.fingerprint === input.fingerprint, "Draft fingerprint mismatch");
+          settle(tables, { id: input.id, outcome: "cancelled", evidence: reason, reviewer: input.reviewer }, now);
+          return {
+            op: "skip" as const,
+            productId,
+            kind: input.kind,
+            id: input.id,
+            status: "skipped" as const,
+            fingerprint: input.fingerprint,
+            reviewer: input.reviewer,
+            autoSend: false as const,
+            sends: 0 as const,
+          };
+        }
+        if (input.kind === "warm_touch") {
+          const warmCol = workspace.store.collection(productId, "gojiberry-warm-touch", warmTouchSchema);
+          const item = warmCol.get(input.id);
+          requireThat(item.contentFingerprint === input.fingerprint, "Warm touch fingerprint mismatch");
+          warmCol.put(item.id, { ...item, status: "skipped", reviewer: input.reviewer }, now, "warm touch skipped");
+          const waveCol = workspace.store.collection(productId, "gojiberry-company-wave", companyWaveSchema);
+          const wave = waveCol.find(item.companyDomain);
+          if (wave) {
+            const nextSlots = wave.slots.map(slot =>
+              slot.id === item.slotId ? { ...slot, warmSkipped: true, status: slot.status === "warm_staged" ? ("queued" as const) : slot.status } : slot);
+            waveCol.put(wave.companyDomain, { ...wave, slots: nextSlots, updatedAt: now }, now, "wave warm skipped");
+          }
+          return {
+            op: "skip" as const,
+            productId,
+            kind: input.kind,
+            id: item.id,
+            status: "skipped" as const,
+            fingerprint: item.contentFingerprint,
+            reviewer: input.reviewer,
+            autoSend: false as const,
+            sends: 0 as const,
+          };
+        }
+        const contentCol = contentCollection(workspace, productId);
+        const content = contentCol.get(input.id);
+        requireThat(content.contentFingerprint === input.fingerprint, "Content item fingerprint mismatch");
+        contentCol.put(content.id, { ...content, status: "skipped", reviewer: input.reviewer, reviewedAt: now }, now, "content item skipped");
+        return {
+          op: "skip" as const,
+          productId,
+          kind: input.kind,
+          id: content.id,
+          status: "skipped" as const,
+          fingerprint: content.contentFingerprint,
+          reviewer: input.reviewer,
+          autoSend: false as const,
+          sends: 0 as const,
+        };
+      });
+    }
+
+    const tables = workspace.tables(productId);
+    const items: UnifiedApprovalItem[] = [];
+
+    for (const action of tables.actions.list()) {
+      if (action.erased) continue;
+      if (!["Draft", "Approved", "Cancelled"].includes(action.state.phase)) continue;
+      const status: UnifiedApprovalItem["status"] =
+        action.state.phase === "Draft" ? "pending" : action.state.phase === "Approved" ? "approved" : "skipped";
+      items.push({
+        id: action.packet.id,
+        kind: "outreach_draft",
+        title: action.packet.subject ?? `${action.packet.channel} ${action.packet.kind}`,
+        channel: action.packet.channel,
+        target: action.packet.target,
+        preview: action.packet.body.slice(0, 200),
+        status,
+        rawStatus: action.state.phase,
+        fingerprint: action.fingerprint,
+        createdAt: action.created,
+        autoSend: false,
+      });
+    }
+
+    for (const warm of workspace.store.collection(productId, "gojiberry-warm-touch", warmTouchSchema).list()) {
+      const status: UnifiedApprovalItem["status"] =
+        warm.status === "staged" ? "pending" : warm.status === "skipped" ? "skipped" : "approved";
+      items.push({
+        id: warm.id,
+        kind: "warm_touch",
+        title: `${warm.platform.toUpperCase()} warm ${warm.touchKind} -> ${warm.name} (${warm.companyDomain})`,
+        channel: warm.platform,
+        target: warm.targetProfile,
+        preview: `CUA dry-run (${warm.skillPath}, profile ${warm.browserProfileId})`,
+        status,
+        rawStatus: warm.status,
+        fingerprint: warm.contentFingerprint,
+        createdAt: warm.stagedAt,
+        autoSend: false,
+      });
+    }
+
+    for (const content of contentCollection(workspace, productId).list()) {
+      const status: UnifiedApprovalItem["status"] =
+        content.status === "pending_approval" ? "pending" : content.status === "approved" ? "approved" : "skipped";
+      items.push({
+        id: content.id,
+        kind: "content_item",
+        title: content.title,
+        channel: content.channel,
+        target: content.persona,
+        preview: content.body.slice(0, 200),
+        status,
+        rawStatus: content.status,
+        fingerprint: content.contentFingerprint,
+        createdAt: content.createdAt,
+        autoSend: false,
+      });
+    }
+
+    const filtered = items.filter(item => {
+      if (input.kind && item.kind !== input.kind) return false;
+      if (input.status && input.status !== "all" && item.status !== input.status) return false;
+      return true;
+    }).sort((a, b) =>
+      Number(a.status !== "pending") - Number(b.status !== "pending") || b.createdAt - a.createdAt || a.id.localeCompare(b.id));
+
+    return {
+      op: "list" as const,
+      productId,
+      armed: false as const,
+      autoSend: false as const,
+      sends: 0 as const,
+      counts: {
+        total: filtered.length,
+        pending: filtered.filter(i => i.status === "pending").length,
+        approved: filtered.filter(i => i.status === "approved").length,
+        skipped: filtered.filter(i => i.status === "skipped").length,
+      },
+      items: filtered,
+    };
+  }
+}
+
+export {
+  CONTENT_PERSONAS,
+  approvalQueueCommand,
+  buildWowMilestones,
+  contentItemSchema,
+  exportSharedState,
+  importSharedState,
+  listProjectsSummary,
+  loadV2SeedFixture,
+  projectsCommand,
+  seedV2Projects,
+  sharedStateExportSchema,
+  wowTrackerSchema,
+  type ApprovalItemKind,
+  type ContentPersona,
+  type ContentQueueItem,
+  type ContentStatus,
+  type SharedStateSnapshot,
+  type UnifiedApprovalItem,
+  type WowTrackerRecord,
+} from impl;

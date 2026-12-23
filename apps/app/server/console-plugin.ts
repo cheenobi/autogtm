@@ -28,6 +28,7 @@ export function consolePlugin(): Plugin {
       const dbPath = resolveConsoleDbPath(process.env.AUTOGTM_DB);
       const mediaDir = process.env.AUTOGTM_MEDIA_DIR?.trim() || undefined;
       const bridge = createConsoleBridge({ dbPath, mediaDir });
+      server.httpServer?.once("close", () => bridge.close());
       server.middlewares.use((req, res, next) => {
         void bridge
           .handleRequest(req, res)

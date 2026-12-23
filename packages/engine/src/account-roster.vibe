@@ -1,0 +1,330 @@
+// spec/engine/index.md, "Projects are kept outside the codebase"
+module impl {
+  import { Schema as S } from "effect";
+  import type { Workspace } from "./engine.vibe";
+  import { readFixture } from "./fixtures.vibe";
+  import { fingerprint, parse, requireThat } from "./ledger.vibe";
+  import { amount, id, label, product as productRecord, text } from "./records.vibe";
+
+  const opt = S.optionalKey;
+
+  export const ACCOUNT_ROSTER_OWNERS = ["nubs", "shaw"] as const;
+  export const ACCOUNT_ROSTER_STATUSES = ["ready", "needs_login", "warm"] as const;
+  export type AccountRosterOwner = (typeof ACCOUNT_ROSTER_OWNERS)[number];
+  export type AccountRosterStatus = (typeof ACCOUNT_ROSTER_STATUSES)[number];
+
+  const ownerSchema = S.Literals(ACCOUNT_ROSTER_OWNERS);
+  const statusSchema = S.Literals(ACCOUNT_ROSTER_STATUSES);
+
+  export const accountRosterEntrySchema = S.Struct({
+    id,
+    projectId: id,
+    platform: id,
+    label,
+    handleOrEmail: label,
+    chromeProfile: label,
+    owner: ownerSchema,
+    loginStatus: statusSchema,
+    vaultRef: label,
+    notes: S.NullOr(text),
+    updatedAt: amount,
+  });
+
+  export type AccountRosterEntry = typeof accountRosterEntrySchema.Type;
+
+  const seedEntrySchema = S.Struct({
+    id,
+    projectId: id,
+    platform: id,
+    label,
+    handleOrEmail: label,
+    chromeProfile: label,
+    owner: ownerSchema,
+    loginStatus: statusSchema,
+    vaultRef: label,
+    notes: opt(S.NullOr(text)),
+  });
+
+  const seedFileSchema = S.Struct({
+    entries: S.Array(seedEntrySchema),
+  });
+
+  const listAccountsSchema = S.Struct({
+    op: opt(S.Literal("list")),
+    projectId: opt(id),
+  });
+
+  const seedAccountsSchema = S.Struct({
+    op: S.Literal("seed"),
+    projectId: opt(id),
+  });
+
+  export const accountRosterUpsertSchema = S.Struct({
+    op: S.Literal("upsert"),
+    id: opt(id),
+    projectId: id,
+    platform: id,
+    label,
+    handleOrEmail: label,
+    chromeProfile: label,
+    owner: ownerSchema,
+    loginStatus: opt(statusSchema),
+    status: opt(statusSchema),
+    vaultRef: label,
+    notes: opt(S.NullOr(text)),
+  });
+
+  const removeAccountSchema = S.Struct({
+    op: S.Literal("remove"),
+    projectId: id,
+    id,
+  });
+
+  export const accountRosterCommandSchema = S.Union([
+    listAccountsSchema,
+    seedAccountsSchema,
+    accountRosterUpsertSchema,
+    removeAccountSchema,
+  ]);
+
+  const forbiddenSecretKeys = new Set([
+    "password",
+    "passwd",
+    "passphrase",
+    "pwd",
+    "secret",
+    "secretkey",
+    "apikey",
+    "token",
+    "accesstoken",
+    "refreshtoken",
+    "cookie",
+    "cookies",
+    "authorization",
+    "credentials",
+    "credential",
+    "privatekey",
+    "sessiontoken",
+    "bearer",
+  ]);
+
+  const secretValuePattern = /\b(?:sk-[a-zA-Z0-9]{12,}|gh[pousr]_[a-zA-Z0-9]{12,}|github_pat_[a-zA-Z0-9_]{12,}|AKIA[A-Z0-9]{16}|xox[baprs]-[a-zA-Z0-9-]{10,}|Bearer\s+[a-zA-Z0-9._-]{16,})/u;
+
+  export function assertNoRosterSecrets(value: unknown): void {
+    if (typeof value === "string") {
+      requireThat(
+        !secretValuePattern.test(value),
+        "Refused raw credential or secret token in Accounts & Profiles; store only a 1Password/vault reference",
+      );
+      return;
+    }
+    if (!value || typeof value !== "object") return;
+    if (Array.isArray(value)) {
+      for (const item of value) assertNoRosterSecrets(item);
+      return;
+    }
+    for (const [key, nested] of Object.entries(value)) {
+      const normalized = key.toLowerCase().replace(/[^a-z0-9]/gu, "");
+      requireThat(
+        !forbiddenSecretKeys.has(normalized),
+        `Refused forbidden password/secret field "${key}" in Accounts & Profiles; store only a vaultRef pointer`,
+      );
+      assertNoRosterSecrets(nested);
+    }
+  }
+
+  export function loadStarterAccountRoster(): readonly (typeof seedEntrySchema.Type)[] {
+    return parse(seedFileSchema, readFixture("launch/account-roster-seed")).entries;
+  }
+
+  function rosterCollection(workspace: Workspace, projectId: string) {
+    return workspace.store.collection(projectId, "gojiberry-account-roster", accountRosterEntrySchema);
+  }
+
+  function starterEntriesForProject(projectId: string, now: number): AccountRosterEntry[] {
+    return loadStarterAccountRoster()
+      .filter(entry => entry.projectId === projectId)
+      .map(entry => ({
+        id: entry.id,
+        projectId: entry.projectId,
+        platform: entry.platform,
+        label: entry.label,
+        handleOrEmail: entry.handleOrEmail,
+        chromeProfile: entry.chromeProfile,
+        owner: entry.owner,
+        loginStatus: entry.loginStatus,
+        vaultRef: entry.vaultRef,
+        notes: entry.notes ?? null,
+        updatedAt: now,
+      }));
+  }
+
+  function ensureMaterializedDefaults(workspace: Workspace, projectId: string, now: number): void {
+    const col = rosterCollection(workspace, projectId);
+    if (col.list().length > 0) return;
+    for (const entry of starterEntriesForProject(projectId, now)) {
+      col.put(entry.id, entry, now, "starter account roster seeded");
+    }
+  }
+
+  export function seedAccountRoster(workspace: Workspace, projectId?: string): AccountRosterEntry[] {
+    const now = workspace.now();
+    const starters = loadStarterAccountRoster().filter(entry => !projectId || entry.projectId === projectId);
+    const written: AccountRosterEntry[] = [];
+    workspace.store.transaction(() => {
+      for (const item of starters) {
+        const col = rosterCollection(workspace, item.projectId);
+        const existing = col.find(item.id);
+        if (existing) {
+          written.push(existing);
+          continue;
+        }
+        const record: AccountRosterEntry = {
+          id: item.id,
+          projectId: item.projectId,
+          platform: item.platform,
+          label: item.label,
+          handleOrEmail: item.handleOrEmail,
+          chromeProfile: item.chromeProfile,
+          owner: item.owner,
+          loginStatus: item.loginStatus,
+          vaultRef: item.vaultRef,
+          notes: item.notes ?? null,
+          updatedAt: now,
+        };
+        col.put(record.id, record, now, "account roster seeded");
+        written.push(record);
+      }
+    });
+    return written.sort((a, b) => a.projectId.localeCompare(b.projectId) || a.id.localeCompare(b.id));
+  }
+
+  export function listAccountRoster(workspace: Workspace, projectId?: string): AccountRosterEntry[] {
+    const now = workspace.now();
+    const productIds = projectId
+      ? [projectId]
+      : workspace.store
+          .collection("workspace", "product", productRecord)
+          .list()
+          .map(item => item.brief.id)
+          .sort();
+    const results: AccountRosterEntry[] = [];
+    for (const pid of productIds) {
+      const persisted = rosterCollection(workspace, pid).list();
+      if (persisted.length > 0) {
+        results.push(...persisted);
+      } else {
+        results.push(...starterEntriesForProject(pid, now));
+      }
+    }
+    return results.sort(
+      (a, b) => a.projectId.localeCompare(b.projectId) || a.platform.localeCompare(b.platform) || a.id.localeCompare(b.id),
+    );
+  }
+
+  export function accountsCommand(workspace: Workspace, value: unknown) {
+    assertNoRosterSecrets(value);
+    const input = parse(accountRosterCommandSchema, value ?? { op: "list" });
+
+    if (input.op === "seed") {
+      const entries = seedAccountRoster(workspace, input.projectId);
+      return {
+        op: "seed" as const,
+        armed: false as const,
+        autoSend: false as const,
+        liveSends: 0 as const,
+        zeroPasswordsVerified: true as const,
+        count: entries.length,
+        accounts: entries.map(entry => ({ ...entry, status: entry.loginStatus })),
+      };
+    }
+
+    if (input.op === "remove") {
+      const removed = workspace.store.transaction(() => {
+        const now = workspace.now();
+        ensureMaterializedDefaults(workspace, input.projectId, now);
+        const col = rosterCollection(workspace, input.projectId);
+        const existing = col.find(input.id);
+        requireThat(existing, `Account roster entry not found: ${input.id}`);
+        col.erase(input.id, now);
+        return existing;
+      });
+      const accounts = listAccountRoster(workspace, input.projectId);
+      return {
+        op: "remove" as const,
+        projectId: input.projectId,
+        removedId: removed.id,
+        armed: false as const,
+        autoSend: false as const,
+        liveSends: 0 as const,
+        zeroPasswordsVerified: true as const,
+        accounts: accounts.map(entry => ({ ...entry, status: entry.loginStatus })),
+      };
+    }
+
+    if (input.op === "upsert") {
+      const resolvedStatus: AccountRosterStatus = input.loginStatus ?? input.status ?? "needs_login";
+      const entry = workspace.store.transaction(() => {
+        const now = workspace.now();
+        ensureMaterializedDefaults(workspace, input.projectId, now);
+        const col = rosterCollection(workspace, input.projectId);
+        const entryId =
+          input.id ??
+          `acc-${input.platform}-${fingerprint([input.projectId, input.platform, input.handleOrEmail]).slice(0, 10)}`;
+        const record: AccountRosterEntry = {
+          id: entryId,
+          projectId: input.projectId,
+          platform: input.platform,
+          label: input.label,
+          handleOrEmail: input.handleOrEmail,
+          chromeProfile: input.chromeProfile,
+          owner: input.owner,
+          loginStatus: resolvedStatus,
+          vaultRef: input.vaultRef,
+          notes: input.notes ?? null,
+          updatedAt: now,
+        };
+        return col.put(record.id, record, now, "account roster entry saved");
+      });
+      const accounts = listAccountRoster(workspace, input.projectId);
+      return {
+        op: "upsert" as const,
+        projectId: input.projectId,
+        armed: false as const,
+        autoSend: false as const,
+        liveSends: 0 as const,
+        zeroPasswordsVerified: true as const,
+        entry: { ...entry, status: entry.loginStatus },
+        accounts: accounts.map(item => ({ ...item, status: item.loginStatus })),
+      };
+    }
+
+    const accounts = listAccountRoster(workspace, input.projectId);
+    return {
+      op: "list" as const,
+      projectId: input.projectId ?? null,
+      armed: false as const,
+      autoSend: false as const,
+      liveSends: 0 as const,
+      zeroPasswordsVerified: true as const,
+      count: accounts.length,
+      accounts: accounts.map(item => ({ ...item, status: item.loginStatus })),
+    };
+  }
+}
+
+export {
+  ACCOUNT_ROSTER_OWNERS,
+  ACCOUNT_ROSTER_STATUSES,
+  accountRosterCommandSchema,
+  accountRosterEntrySchema,
+  accountRosterUpsertSchema,
+  accountsCommand,
+  assertNoRosterSecrets,
+  listAccountRoster,
+  loadStarterAccountRoster,
+  seedAccountRoster,
+  type AccountRosterEntry,
+  type AccountRosterOwner,
+  type AccountRosterStatus,
+} from impl;
