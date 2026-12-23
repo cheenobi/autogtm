@@ -286,6 +286,7 @@ module t {
     // spec/engine/applications.md, "A drafted answer, letter or reply is used only once the owner approves exactly that text"
     // spec/engine/applications.md, "The same listing from another source is the same opening"
     // spec/engine/applications.md, "Pay is quoted from the posted range by the owner's strategy and never below the floor"
+    // spec/engine/applications.md, "An answer fills a field only from an exact match that its tier agrees on"
     it("keeps an opening's approved letter, identity and quoted pay once it takes the employer's own form", async () => {
       const { call, add, goLive, pages, row, submits } = shell();
       answer("pay_strategy", "Middle of the advertised range");
@@ -295,12 +296,15 @@ module t {
       run({ op: "draft", kind: "letter", target: "d1", text: "Your transit work is why I am writing." });
       const listed = run({ op: "drafts" });
       answersCommand(w, productId, { op: "approve", id: "drafts" in listed ? listed.drafts?.[0].id : undefined, version: 1 }, "terminal");
+      const why = "Why do you want this role?", start = "What would you do first in this role?";
+      run({ op: "answer", question: why, answer: "I like many fields." });
+      run({ op: "answer", question: why, answer: "Transit maps are my field.", scope: "job", scopeValue: "https://jobs.example.test/d1" });
       await goLive();
       expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "d1", stage: "ForOwner" }, { id: "d3", stage: "ForOwner" }] });
       const url = "https://jobs.lever.co/examplestudio/0f1e2d3c";
       const applyUrl = url + "/apply";
       pages.set(applyUrl, { url: applyUrl, hasSubmit: true, fields: [field("Email", "text", true), field("Cover letter", "textarea", true),
-        field("What are your salary expectations?", "text", true), field("Resume", "file", false, [], { upload: "resume" })] });
+        field("What are your salary expectations?", "text", true), field(why, "textarea", true), field(start, "textarea", true), field("Resume", "file", false, [], { upload: "resume" })] });
       expect(takeEmployerForm(w, productId, "d1", { url, applyUrl }, "The employer's own form")).toEqual({ moved: true });
       expect(takeEmployerForm(w, productId, "d3", { url, applyUrl }, "The employer's own form")).toEqual({ moved: false, twin: "d1" });
       expect(row("d1")).toMatchObject({ url: applyUrl, canonical: "https://jobs.example.test/d1" });
@@ -308,8 +312,16 @@ module t {
         expect(await call({ op: "add", id: "d2", kind: "job", url: link, employer: "Example Studio Berlin", role: "Designer", source: "lever",
           titleBps: 9000, descriptionBps: 0, resumeBps: 0 })).toEqual({ op: "add", added: false, duplicateOf: "d1" });
       }
+      for (const [link, value] of [[url, "Transit maps are my field."], ["https://jobs.example.test/d3", "I like many fields."]]) {
+        expect(run({ op: "resolve", question: why, url: link })).toMatchObject({ action: "fill", value });
+      }
+      expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "d1", stage: "NeedsAnswers" }] });
+      expect(run({ op: "questions" })).toMatchObject({ questions: [{ question: start, scope: "job" }] });
+      expect(run({ op: "answer", question: start, answer: "Ride every line.", scope: "job", scopeValue: "https://jobs.example.test/d1" })).toMatchObject({ open: 0 });
+      await call({ op: "answered", id: "d1" });
       expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "d1", stage: "Submitted" }] });
       expect(submits).toMatchObject([{ url: applyUrl, values: { "cover-letter": "Your transit work is why I am writing.",
+        "why-do-you-want-this-role-": "Transit maps are my field.", "what-would-you-do-first-in-this-role-": "Ride every line.",
         "what-are-your-salary-expectations-": "$120,000/year" } }]);
       expect(quotePay(w, productId, { employer: "Example Studio", payText: "$150,000 - $170,000 a year" })).toMatchObject({ action: "quote", amount: 120000 });
     });

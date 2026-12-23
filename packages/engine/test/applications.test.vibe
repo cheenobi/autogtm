@@ -296,6 +296,13 @@ module t {
       .toMatchObject({ imported: 2, rejected: 0 });
     const sentAt = (employer: string) => store.rows.list().find(item => item.employer === employer)?.sentAt;
     expect([sentAt("Stark, Industries"), sentAt("Soylent"), sentAt("Tyrell")]).toEqual([Date.UTC(2026, 10, 2), Date.UTC(2026, 0, 2), w.now()]);
+    const tracked = [["Applied,Follow-up Date", "2026-01-02,2026-12-10"], ["Interview Date,Applied On", "2026-12-10,2026-01-02"],
+      ["Application Deadline Date,Applied At", "2026-12-10,2026-01-02"], ["Applied?,Date", "Yes,2026-01-02"], ["Applied Via,Date", "Indeed,2026-01-02"],
+      ["Applied,Response Date", ",2026-12-10"], ["Start Date", "2026-12-10"]];
+    for (const [index, [heads, cells]] of tracked.entries()) {
+      expect(await call({ op: "history", csv: `Company,Role,${heads}\nTracked ${index},Chemist,${cells}\n` })).toMatchObject({ imported: 1, rejected: 0 });
+    }
+    expect(tracked.map((_, index) => sentAt("Tracked " + index))).toEqual([...Array.from({ length: 5 }, () => Date.UTC(2026, 0, 2)), w.now(), w.now()]);
     expect(await call({ op: "mail", messages: [
       { from: "no-reply@ats.example", subject: "Thank you for applying", body: "Thank you for applying to Umbrella for the Writer role." },
       { from: "no-reply@ats.example", subject: "Application received", body: "We have received your application for Data Analyst." },
@@ -359,21 +366,36 @@ module t {
       const thanks = "Thank you for applying to Acme for the Writer role. ";
       const from = "no-reply@greenhouse.example", subject = "Your application";
       for (const body of ["Unfortunately, we have decided to move forward\nwith other candidates.", "After careful review we won\u2019t be moving forward.",
-        "We have decided not to move forward with your application.", "You have not been selected."]) {
+        "We have decided not to move forward with your application.", "You have not been selected.",
+        "Unfortunately, we will be moving forward with other candidates.", "Unfortunately, your application was not selected.",
+        "We are moving forward with other candidates.", "We have chosen to move forward with other candidates.",
+        "We have decided not to proceed with your application.", "We have decided to move forward with more qualified candidates.",
+        "When we reviewed your application, we decided to move forward with other candidates.",
+        "We will not be moving your application forward.", "We weighed whether your experience fits and have decided to proceed with another candidate.",
+        "We will not be able to move forward with your application, but will write if another role opens.",
+        "We are not moving forward with your application and will contact you if another role opens."]) {
         expect(await call({ op: "mail", messages: [{ from, subject, body: thanks + body }] }))
           .toEqual({ op: "mail", messages: [{ kind: "rejection", matched: "a", score: 6, stage: "ByOwner" }] });
       }
       expect(row("a")).toMatchObject({ outcome: "rejection", state: { stage: "ByOwner" } });
       for (const body of ["Unfortunately we cannot reply to everyone.", "If you are not selected, we will keep your resume.",
-        "We will tell you should we decide not to move forward."]) {
+        "We will tell you should we decide not to move forward.",
+        "We cannot move forward with your application until you verify your email address.",
+        "We are unable to move forward without your work authorization, so please complete the form.",
+        "We can\u2019t proceed with your application if the form is incomplete.",
+        "Candidates who are no longer being considered will be notified by email.", "Applicants whose application was not selected will hear from us.",
+        "If you do not hear from us within two weeks, you have not been selected.", "We will write to you when we decide to move forward with other candidates.",
+        "We will let you know whether we are moving forward with other candidates."]) {
         expect(await call({ op: "mail", messages: [{ from, subject, body: thanks + body }] }))
           .toEqual({ op: "mail", messages: [{ kind: "confirmation", matched: "a", score: 6, stage: "Confirmed" }] });
       }
+      expect(await call({ op: "mail", messages: [{ from, subject, body: "Your Writer interview at Acme: we cannot proceed with the call on Monday. Is Tuesday free?" }] }))
+        .toMatchObject({ messages: [{ kind: "interview", matched: "a" }] });
     });
 
     it("matches an employer with a one- or two-letter name only where the mail names it, and never reads an ordinary word as one", async () => {
       const { call, row, job } = setup();
-      for (const [id, employer] of [["acme", "Acme"], ["hp", "HP Inc."], ["on", "On"]]) {
+      for (const [id, employer] of [["acme", "Acme"], ["hp", "HP Inc."], ["on", "On"], ["ro", "Ro"]]) {
         await job(id, employer, "Product Designer");
         await call({ op: "report", id });
       }
@@ -386,6 +408,13 @@ module t {
       expect(row("on").outcome).toBeUndefined();
       expect(await mail("no-reply@greenhouse.example", "Thank you for applying to On for the Product Designer role."))
         .toMatchObject({ messages: [{ kind: "confirmation", matched: "on" }] });
+      const turnedDown = "Unfortunately, you were not selected for the Product Designer role.";
+      expect(await mail("no-reply@greenhouse.example", "Ro has read your application. " + turnedDown)).toMatchObject({ messages: [{ kind: "rejection", matched: null }] });
+      expect(["acme", "ro"].map(id => row(id).outcome)).toEqual(["confirmation", undefined]);
+      expect(await mail("no-reply@greenhouse.example", "Thank you for your interest in Ro. " + turnedDown)).toMatchObject({ messages: [{ kind: "rejection", matched: "ro" }] });
+      expect(await mail("Ro Recruiting <no-reply@greenhouse.example>", "We received your application for the Product Designer role."))
+        .toMatchObject({ messages: [{ kind: "confirmation", matched: "ro" }] });
+      expect(["acme", "hp", "on", "ro"].map(id => row(id).outcome)).toEqual(["confirmation", "rejection", "confirmation", "confirmation"]);
     });
 
     it("puts every opening the other side answered on record, so a rejected one is never applied to, and the owner's word does the same", async () => {
