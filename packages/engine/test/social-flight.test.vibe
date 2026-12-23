@@ -461,6 +461,32 @@ module t {
     }
   });
 
+  // spec/engine/index.md, "X refuses a duplicate post without challenging the account"
+  test("a definite X refusal or over-long copy never blocks the account's next post",async () => {
+    const {primary,service,send,run,account,tables} = await setup("x");
+    const post = (id:string,body:string) => {
+      run("draft",{id,accountId:account.id,channel:"x",kind:"post",provider:true,campaign:"launch",source:pinsExample.link,
+        target:"public",body,review:"Reviewed copy",rights:"Original studio material"});
+      const input = {id,fingerprint:tables.actions.get(id).fingerprint};
+      run("approve",{...input,reviewer:"Rehearsal operator"});
+      return () => deliver(primary,product,{...input,intent:"rehearse"},{social:service});
+    };
+    expect((await post("first","Workshop doors open on Saturday.")()).action.state.phase).toBe("Confirmed");
+    const {action} = await send();
+    expect(action).toMatchObject({state:{phase:"Cancelled",attempts:1},result:"X refused this post as a duplicate."});
+    expect(action.pendingReceipt).toBeUndefined();
+    expect(action.providerStage).toBeUndefined();
+    for (const [id,body] of [["kanji","漢".repeat(141)],["emoji","☕".repeat(141)],
+      ["linked","https://example.com/a"+"漢".repeat(129)]]) {
+      const refused = post(id,body);
+      await expect(refused()).rejects.toThrow("Check post length");
+      expect(tables.actions.get(id).state).toEqual({phase:"Approved",attempts:0});
+    }
+    expect(tables.accounts.get(account.id).takeover).toBe(false);
+    expect((await post("fits","漢".repeat(140))()).action.state.phase).toBe("Confirmed");
+    expect((await post("brew","☕".repeat(140))()).action.state.phase).toBe("Confirmed");
+  });
+
   // spec/engine/index.md, "Triage covers only a confirmed, receipted post from a complete export"
   test("a lost X create acknowledgement can only bind the reviewed post with the original video key",async () => {
     const {primary,send,service,run,args,tables} = await setup("x",{x:"lost-post"});

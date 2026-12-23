@@ -187,6 +187,15 @@ module t {
         id: "li-1", fingerprint: "0".repeat(64),
       })).toThrow(/fingerprint/i);
 
+      const pictured = w.run("cua-prod", "draft", {
+        id: "li-picture", accountId: "acc-linkedin", channel: "linkedin", kind: "post", target: "public",
+        body: "Founder build log picture", imageUrl: "https://example.com/shot.png", source: "operator-brief",
+        campaign: "launch-week", review: "Approved", rights: "Original",
+      }) as { fingerprint: string };
+      w.run("cua-prod", "approve", { id: "li-picture", fingerprint: pictured.fingerprint, reviewer: "nubs" });
+      expect(() => cuaHandoffCommand(w, "cua-prod", { id: "li-picture", fingerprint: pictured.fingerprint })).toThrow(/as an asset/);
+      expect(w.tables("cua-prod").actions.get("li-picture").state).toEqual({ phase: "Approved", attempts: 0 });
+
       w.run("cua-prod", "lockdown", { reason: "Emergency STOP", reviewer: "nubs" });
       expect(() => cuaHandoffCommand(w, "cua-prod", {
         id: "li-1", fingerprint: unapproved.fingerprint,

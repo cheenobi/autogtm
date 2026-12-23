@@ -265,13 +265,19 @@ module impl {
       if (decoded.value.content !== undefined && decoded.value.content !== body) {
         return { state: "uncertain", channel: "discord", mode, text: "Discord webhook readback content differed from approved copy. Reconcile before retrying." };
       }
-      const receipt = "discord:webhook:" + decoded.value.channel_id + ":" + decoded.value.id;
+      const { channel_id: channelId, id: messageId } = decoded.value;
+      if (snowflakePattern.test(target) && channelId !== target) {
+        return { state: "uncertain", channel: "discord", mode, messageId,
+          text: "Discord webhook posted message " + messageId + " in channel " + channelId +
+            " instead of the approved channel. Check the webhook and reconcile before any further action." };
+      }
+      const receipt = "discord:webhook:" + channelId + ":" + messageId;
       return {
         state: "confirmed",
         channel: "discord",
         mode,
         receipt,
-        messageId: decoded.value.id,
+        messageId,
         readbackVerified: true,
         text: "Discord webhook broadcast confirmed with message receipt.",
       };
@@ -420,6 +426,7 @@ module impl {
     body: string,
     transport: CommunityHttpTransport,
     settings: Settings,
+    actionId?: string,
   ): Promise<CommunityBroadcastOutcome> {
     if (mode === "webhook") {
       const webhook = readToken(settings, "AUTOGTM_SOCIAL_SLACK_WEBHOOK", slackWebhookPattern);
@@ -441,7 +448,7 @@ module impl {
       const digest = communityContentHash({ channel: "slack", target, body }).slice(0, 24);
       const receipt = reqId && /^[A-Za-z0-9_-]{4,64}$/u.test(reqId)
         ? "slack:webhook:" + reqId + ":" + digest
-        : "slack:webhook:" + digest;
+        : "slack:webhook:" + (actionId ? fingerprint([actionId, digest]).slice(0, 24) : digest);
       return {
         state: "confirmed",
         channel: "slack",
@@ -518,7 +525,7 @@ module impl {
     return publish(rawInput, transport, process.env);
   }
 
-  async function publish(rawInput: unknown, transport: CommunityHttpTransport, settings: Settings): Promise<CommunityBroadcastOutcome> {
+  async function publish(rawInput: unknown, transport: CommunityHttpTransport, settings: Settings, actionId?: string): Promise<CommunityBroadcastOutcome> {
     const parsed = S.decodeUnknownOption(directInputSchema, { onExcessProperty: "error" })(rawInput);
     if (parsed._tag === "None") {
       return {
@@ -576,7 +583,7 @@ module impl {
       if (input.channel === "telegram") {
         return await sendTelegram(input.target, input.body, transport, settings);
       }
-      return await sendSlack(mode, input.target, input.body, transport, settings);
+      return await sendSlack(mode, input.target, input.body, transport, settings, actionId);
     } catch {
       return {
         state: "uncertain",
@@ -613,6 +620,11 @@ module impl {
     requireThat(S.is(channelSchema)(packet.channel) && packet.kind === "post",
       "Community broadcast supports approved discord, telegram or slack post actions");
     const channel = packet.channel;
+    // spec/engine/index.md, "A post publishes only when approved, authorized, healthy, due and unpaused"
+    requireThat(!packet.subject && !packet.asset && !packet.imageUrl && !packet.videoUrl,
+      "Community broadcast sends only the approved message text. Post an approved title or media through a supervised handoff.");
+    const copyIssue = cleanBody(channel, packet.body);
+    requireThat(!copyIssue, copyIssue ?? "Invalid message body.");
     const settings = workspace.simulated ? simulatedSettings : process.env;
     const mode = resolveMode(channel, input.mode, settings);
     requireThat(!isGloballyStoppedOrSuppressed(tables, channel, packet.target),
@@ -644,7 +656,7 @@ module impl {
         stopped: false,
         suppressed: false,
         verifyReadback: input.verifyReadback ?? (channel === "discord" && mode === "bot"),
-      }, http, settings);
+      }, http, settings, input.id);
     } finally { await service?.close(); }
     if (workspace.simulated && outcome.receipt) {
       const suffix = fingerprint([input.id, expectedContentHash, outcome.receipt]).slice(0, 12);

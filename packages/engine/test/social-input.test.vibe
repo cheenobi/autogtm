@@ -2,14 +2,14 @@
 module t {
   import { readFileSync } from "node:fs";
   import { Schema as S } from "effect";
-  import { expect, it } from "vitest";
+  import { expect, it, onTestFinished, vi } from "vitest";
   import { publishSocial, socialExamples, socialMetrics } from "../src/social.vibe";
   import { validatePublication } from "../src/organic.vibe";
   import { pinsExample } from "../src/pins.vibe";
   import { linkedinExample } from "../src/professional.vibe";
   import { threadsExample } from "../src/threads.vibe";
   import { readPublish } from "../src/social-input.vibe";
-  import { decodeSocialResponse, nodeId, numberId, uploadAddress } from "../src/social-network.vibe";
+  import { connect, decodeSocialResponse, nodeId, numberId, uploadAddress } from "../src/social-network.vibe";
 
   export function run(baseUrl: string) {
     const capability = S.Struct({
@@ -38,6 +38,17 @@ module t {
         expect(parsed).toMatchObject(input);
         if ("bytes" in parsed) expect(parsed.bytes.toString("ascii", 4, 8)).toBe("ftyp");
         expect(() => readPublish(input)).toThrow("rehearsal only");
+      }
+    });
+
+    // spec/engine/index.md, "Story: Publish social posts"
+    it("accepts a TikTok creator token with its suffix and refuses one that could split the header", () => {
+      onTestFinished(() => { vi.unstubAllEnvs(); });
+      vi.stubEnv("AUTOGTM_SOCIAL_TIKTOK_TOKEN", "act.example00!5012.va");
+      expect(() => connect("tiktok")).not.toThrow();
+      for (const token of ["", "act.example00 5012", "act.example00!5012.va\r\nx-extra: 1", "act.éxample"]) {
+        vi.stubEnv("AUTOGTM_SOCIAL_TIKTOK_TOKEN", token);
+        expect(() => connect("tiktok")).toThrow("access token");
       }
     });
 

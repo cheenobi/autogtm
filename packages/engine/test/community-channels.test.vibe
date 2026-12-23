@@ -31,10 +31,10 @@ module t {
     envBackup.clear();
   });
 
-  function setupWorkspace(channel: "discord" | "telegram" | "slack") {
+  function setupWorkspace(channel: "discord" | "telegram" | "slack", simulated = true) {
     const dir = mkdtempSync(join(tmpdir(), "autogtm-comm-"));
-    const w = new Workspace(join(dir, "sim.sqlite"), true);
-    w.startClock(1_760_000_000_000);
+    const w = new Workspace(join(dir, "sim.sqlite"), simulated);
+    if (simulated) w.startClock(1_760_000_000_000);
     w.create({
       brief: {
         id: "demo-prod",
@@ -90,6 +90,15 @@ module t {
     });
     expect(seen[0]?.url.endsWith("?wait=true")).toBe(true);
     expect(JSON.parse(seen[0]?.body ?? "{}")).toMatchObject({ allowed_mentions: { parse: [] } });
+
+    const elsewhere = { channel: "discord" as const, target: "999999999999999999", body: "Release v1 live" };
+    const misrouted = await publishCommunityBroadcast({
+      ...elsewhere, mode: "webhook", approvalFingerprint: communityContentHash(elsewhere),
+    }, () => Promise.resolve({ status: 200, headers: {}, body: JSON.stringify({
+      id: "987654321098765432", channel_id: "111222333444555666", content: elsewhere.body }) }));
+    expect(misrouted.state).toBe("uncertain");
+    expect(misrouted.receipt).toBeUndefined();
+    expect(misrouted.text).toContain("987654321098765432 in channel 111222333444555666");
 
     const discordBot = await publishCommunityBroadcast({
       channel: "discord",
@@ -300,6 +309,43 @@ module t {
       w.close();
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  // spec/engine/index.md, "A post publishes only when approved, authorized, healthy, due and unpaused"
+  // spec/engine/index.md, "Story: Publish social posts"
+  it("settles a repeated live Slack notice under its own receipt and refuses approved parts it cannot send", async () => {
+    const { dir, w } = setupWorkspace("slack", false);
+    onTestFinished(() => {
+      w.close();
+      rmSync(dir, { recursive: true, force: true });
+    });
+    setEnv("AUTOGTM_SOCIAL_SLACK_WEBHOOK", outreachCredentials.slackHook);
+    const actions = w.tables("demo-prod").actions;
+    const sent: string[] = [];
+    const post = (id: string, copy: Record<string, string> = {}) => {
+      w.run("demo-prod", "draft", { id, accountId: "acc-1", channel: "slack", kind: "post", target: "general",
+        body: "Office hours today at 5pm", source: "operator-brief", campaign: "office-hours", review: "Checked by Nubs",
+        rights: "Original copy", ...copy });
+      const input = { id, fingerprint: actions.get(id).fingerprint };
+      w.run("demo-prod", "approve", { ...input, reviewer: "nubs" });
+      return broadcastCommunity(w, "demo-prod", { ...input, mode: "webhook" }, request => {
+        sent.push(request.body ?? "");
+        return Promise.resolve({ status: 200, headers: {}, body: "ok" });
+      });
+    };
+    for (const [field, value] of [["subject", "Release title"], ["imageUrl", "https://example.com/shot.png"],
+      ["videoUrl", "https://example.com/cut.mp4"], ["body", "a".repeat(4001)]]) {
+      const id = "held-" + field.toLowerCase();
+      await expect(post(id, { [field]: value })).rejects.toThrow(/only the approved message text|channel limit/);
+      expect(actions.get(id).state).toEqual({ phase: "Approved", attempts: 0 });
+    }
+    expect(sent).toEqual([]);
+    const first = await post("week-1");
+    const second = await post("week-2");
+    expect([first.action.state.phase, second.action.state.phase]).toEqual(["Confirmed", "Confirmed"]);
+    expect(first.action.receipt).toMatch(/^slack:webhook:[a-f0-9]{24}$/u);
+    expect(second.action.receipt).not.toBe(first.action.receipt);
+    expect(sent).toHaveLength(2);
   });
 
   // spec/engine/index.md, "Only a local simulation may submit to the rehearsal service"
