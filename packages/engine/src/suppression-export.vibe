@@ -1,11 +1,10 @@
 module impl {
   import { Schema as S } from "effect";
-  import { isSuppressed, linkedKeys } from "./contacts.vibe";
+  import { matchingStops } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { parse, requireThat } from "./ledger.vibe";
   import {
     activeGtmDigestScheme,
-    bridgeCandidateDigests,
     bridgeChannelFor,
     bridgeContactDigest,
     isValidGtmDigestHex,
@@ -111,10 +110,9 @@ module impl {
     for (const prod of products) {
       const pTables = w.tables(prod.brief.id);
       for (const contact of pTables.contacts.list()) {
-        if (!isSuppressed(pTables, contact.profiles)) continue;
-        const stops = [...linkedKeys(pTables, contact.profiles),
-          ...Object.entries(contact.profiles).flatMap(([channel, value]) => bridgeCandidateDigests(channel, value, hmacKey))];
-        const stoppedAt = Math.max(contact.updated, ...stops.map(key => tables.suppressed.find(key)?.at ?? 0));
+        const stops = matchingStops(pTables, contact.profiles);
+        if (!stops.length) continue;
+        const stoppedAt = Math.max(contact.updated, ...stops.map(stop => stop.at));
         for (const [channel, value] of Object.entries(contact.profiles)) {
           const bridgeChannel = bridgeChannelFor(channel);
           if (!bridgeChannel) continue;

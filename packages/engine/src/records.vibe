@@ -375,6 +375,8 @@ export function collections(store: Ledger, scope: string) {
     publishers: () => store.collection("workspace", "product", product).list().flatMap(({ brief }) =>
       store.collection(brief.id, "account", account).list()),
     contacts: professionalContacts(store, scope),
+    everyContact: () => store.collection("workspace", "product", product).list().flatMap(({ brief }) =>
+      professionalContacts(store, brief.id).list()),
     actions: placementActions(store, scope),
     actionHistory: (key: string) => decode(actionHistorySchema, store.db.prepare(
       "SELECT at,reason,hash FROM events WHERE scope=? AND collection='action' AND key=? ORDER BY seq"

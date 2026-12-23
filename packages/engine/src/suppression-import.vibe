@@ -3,10 +3,10 @@
 module impl {
   import { Schema as S } from "effect";
   import { addPriorStop, priorStopDecision, priorStopsValid } from "../gen/engine.ts";
-  import { day, linkedKeys, senderKeys } from "./contacts.vibe";
+  import { day, digestLinkedKeys, senderKeys } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, requireThat, sha256Hex as digest } from "./ledger.vibe";
-  import { activeGtmDigestScheme, bridgeCandidateDigests, bridgeChannelFor, bridgeContactDigest, isValidGtmDigestHex, suppressionHmacKeyFromEnv } from "./network-bridge-crypto.vibe";
+  import { activeGtmDigestScheme, bridgeChannelFor, bridgeContactDigest, isValidGtmDigestHex, suppressionHmacKeyFromEnv } from "./network-bridge-crypto.vibe";
   import { privateJson } from "./private-input.vibe";
   import { amount, id, label, type Tables } from "./records.vibe";
 
@@ -79,15 +79,7 @@ module impl {
     }
   }
 
-  // spec/engine/index.md, "Suppression follows the recipient across products and channels"
-  export function digestLinkedKeys(w: Workspace, tables: Tables, digests: ReadonlySet<string>, hmacKey?: string) {
-    return tables.products.list().flatMap(({ brief }) => w.tables(brief.id).contacts.list())
-      .filter(({ profiles }) => Object.entries(profiles).some(([channel, value]) =>
-        bridgeCandidateDigests(channel, value, hmacKey).some(digest => digests.has(digest))))
-      .flatMap(({ profiles }) => [...linkedKeys(tables, profiles)]);
-  }
-
-  function selection(w: Workspace, tables: Tables, routes: readonly (typeof route.Type)[], digestScheme: "sha256" | "hmac-sha256", hmacKey?: string) {
+  function selection(tables: Tables, routes: readonly (typeof route.Type)[], digestScheme: "sha256" | "hmac-sha256", hmacKey?: string) {
     const requested = new Set<string>();
     const keys = new Set<string>();
     const bridgeWrites = new Map<string, { digest: string; digestScheme: "sha256" | "hmac-sha256"; channel: "phone" | "email" }>();
@@ -120,7 +112,7 @@ module impl {
       }
     }
     const digests = new Set(routes.filter(row => isHashChannel(row.channel)).map(row => row.target.toLowerCase()));
-    if (digests.size) for (const key of digestLinkedKeys(w, tables, digests, hmacKey)) keys.add(key);
+    if (digests.size) for (const key of digestLinkedKeys(tables, digest => digests.has(digest), hmacKey)) keys.add(key);
     for (const key of keys) {
       const entry = tables.aliases.find(key);
       if (entry) for (const alias of entry.keys) keys.add(alias);
@@ -207,7 +199,7 @@ module impl {
         const { routes: unique, added, retained } = previous;
         return { ...base, routes: unique, added, retained, committed: true, replayed: true };
       }
-      const { writes, bridgeWrites, counts } = selection(w, tables, routes, scheme, hmacKey);
+      const { writes, bridgeWrites, counts } = selection(tables, routes, scheme, hmacKey);
       if (decision === "preview") return { ...base, ...counts, committed: false, preview };
       requireThat(decision === "commit", "Review the private source again");
       // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
@@ -232,4 +224,4 @@ module impl {
     });
   }
 }
-export { digestLinkedKeys, suppressionImport } from impl;
+export { suppressionImport } from impl;

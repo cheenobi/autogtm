@@ -2,7 +2,7 @@ module impl {
   import { randomUUID } from "node:crypto";
   import { Schema as S } from "effect";
   import { addPriorStop, outcomeEligible } from "../gen/engine.ts";
-  import { links } from "./contacts.vibe";
+  import { digestLinkedKeys, links } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, parse, requireThat, sha256Hex as digest } from "./ledger.vibe";
   import {
@@ -15,10 +15,9 @@ module impl {
     suppressionHmacKeyFromEnv,
     type GtmDigestScheme,
   } from "./network-bridge-crypto.vibe";
-  import { isoDate, looksPrivate } from "./privacy.vibe";
+  import { looksPrivate } from "./privacy.vibe";
   import { amount, id, label, resultInput, type Action, type Tables } from "./records.vibe";
   import { suppressionExport } from "./suppression-export.vibe";
-  import { digestLinkedKeys } from "./suppression-import.vibe";
 
   const opt = S.optionalKey;
   const appIdSchema = S.Literals(["love", "friendship", "career", "ntwrk"]);
@@ -237,11 +236,12 @@ module impl {
     return parsed;
   }
 
+  const calendarDate = /(?<!\d)(?:19|20)\d{2}-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01])(?!\d)|(?!-?\d))/gu;
   const personalContactPattern = /(?:[^\s@,;<>]+@[a-z0-9.-]+\.[a-z]{2,63}|\+?\d[\d\s().-]{7,18}\d)/iu;
 
   function assertAggregateLabelClean(value: string | null | undefined, context: string) {
     if (!value) return;
-    requireThat(!personalContactPattern.test(value.replace(isoDate, " ")) && !looksPrivate(value),
+    requireThat(!personalContactPattern.test(value.replace(calendarDate, " ")) && !looksPrivate(value),
       context + " must not contain personal or private identifiers");
   }
 
@@ -328,7 +328,8 @@ module impl {
       });
       const tagged = (name: string, value: string) => urls.some(url => url.searchParams.getAll(name).includes(value));
       const byCampaign = !!campaign && (p.campaign.toLowerCase() === campaign || tagged("utm_campaign", campaign));
-      const byContent = !!content && (p.asset?.toLowerCase() === content || p.id.toLowerCase() === content || tagged("utm_content", content));
+      const byContent = !!content && (p.asset?.toLowerCase() === content || p.id.toLowerCase() === content ||
+        (byCampaign && tagged("utm_content", content)));
       const byQr = !!qr && urls.some(url => /\/r\/([^/]+)/u.exec(url.pathname)?.[1] === qr);
       const campaignOnly = byCampaign && ((!content && !qr) || !source || p.channel.toLowerCase() === source);
       if (!byContent && !byQr && !campaignOnly) return [];
@@ -487,7 +488,7 @@ module impl {
         }
       }
       const digests = new Set(tables.suppressionBridges.list().map(row => row.digest));
-      const spread = [...new Set(digestLinkedKeys(w, tables, digests, hmacKey))].filter(key => addPriorStop(true, !!tables.suppressed.find(key)));
+      const spread = [...new Set(digestLinkedKeys(tables, digest => digests.has(digest), hmacKey))].filter(key => addPriorStop(true, !!tables.suppressed.find(key)));
       for (const key of spread) tables.suppressed.put(key, { at, reason: "network-stop", personalOnly: true }, at, "network suppression sync");
       if (added + spread.length > 0) w.purge(at);
       const prev = readSyncState(tables);
@@ -647,24 +648,26 @@ module impl {
 
       let recordedResults = 0;
       for (const bucket of parsed.signups) {
-        const matched = matchActionForBucket(actions, bucket, at);
-        if (!matched) continue;
-        const occurredAt = Math.floor(Date.parse(bucket.lastAt));
         const outcomeRef = fingerprint([
           "network-attribution-signup",
           productId,
-          matched.packet.id,
           bucket.appId,
           bucket.entrySurface,
+          bucket.utmSource ?? "",
+          bucket.utmMedium ?? "",
           bucket.utmCampaign ?? "",
           bucket.utmContent ?? "",
           bucket.qrCode ?? "",
+          bucket.mcCode ?? "",
         ]);
+        const existing = tables.results.find(outcomeRef);
+        const matched = matchActionForBucket(existing ? actions.filter(row => row.packet.id === existing.actionId) : actions, bucket, at);
+        if (!matched) continue;
+        const occurredAt = Math.floor(Date.parse(bucket.lastAt));
         const proof = fingerprint(["network-attribution-proof", snapshotDigest, outcomeRef, bucket.signups, bucket.adultVerifiedSignups]);
         let recorded = false;
 
         if (input.recordOutcomes === true && input.reviewer?.trim()) {
-          const existing = tables.results.find(outcomeRef);
           if (!existing || bucket.signups > Number(/:n=(\d+):/u.exec(existing.evidence)?.[1])) {
             const row = parse(resultInput, {
               id: outcomeRef,

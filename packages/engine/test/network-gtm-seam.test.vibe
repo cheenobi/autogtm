@@ -628,10 +628,10 @@ module impl {
         const open = partnerGate(w, "p-open");
         expect(linked).not.toThrow();
 
-        const digests = ["+12125550161", "+12125550162"].map(phone => bridgeContactDigest("phone", phone, HMAC_KEY)!.digest);
+        const digests = ["+12125550161", "+12125550162", "+12125550164"].map(phone => bridgeContactDigest("phone", phone, HMAC_KEY)!.digest);
         const payload = stopPage(digests.map(digest => ({ digest, channel: "phone", source: "autogtm" })));
-        expect(await networkSync(w, PRODUCT, { op: "suppressions-pull", payload })).toMatchObject({ added: 2, retained: 0 });
-        expect(await networkSync(w, PRODUCT, { op: "suppressions-pull", payload })).toMatchObject({ added: 0, retained: 2 });
+        expect(await networkSync(w, PRODUCT, { op: "suppressions-pull", payload })).toMatchObject({ added: 3, retained: 0 });
+        expect(await networkSync(w, PRODUCT, { op: "suppressions-pull", payload })).toMatchObject({ added: 0, retained: 3 });
         expect(linked).toThrow("suppressed");
         expect(open).not.toThrow();
 
@@ -640,14 +640,20 @@ module impl {
         expect(isSuppressed(w.tables(PARTNER), { email: "later@example.org" })).toBe(true);
 
         const tables = w.tables(PRODUCT);
-        expect(digests.map(digest => tables.suppressionBridges.get(digest).source)).toEqual(["network", "network"]);
+        expect(digests.map(digest => tables.suppressionBridges.get(digest).source)).toEqual(["network", "network", "network"]);
         delete process.env.AUTOGTM_SUPPRESSION_HMAC_KEY;
         expect(open).toThrow("opt-outs from The Network");
         w.store.transaction(() => {
           for (const digest of digests) tables.suppressionBridges.put(digest, { ...tables.suppressionBridges.get(digest), source: "autogtm" }, NOW, "earlier pull");
         });
         expect(open).toThrow("opt-outs from The Network");
+        w.run(PRODUCT, "contact", makeContact("c-keyless", "keyless@example.org", "+12125550164"));
         process.env.AUTOGTM_SUPPRESSION_HMAC_KEY = HMAC_KEY;
+        w.run(PARTNER, "contact", makeContact("p-keyless", "keyless@example.org"));
+        w.run(PRODUCT, "contact", makeContact("c-pair", "pair@example.org", "+12125550163"));
+        w.run(PARTNER, "contact", makeContact("p-pair", "pair@example.org"));
+        expect(partnerGate(w, "p-keyless")).toThrow("suppressed");
+        expect(partnerGate(w, "p-pair")).not.toThrow();
         expect(open).not.toThrow();
       } finally {
         w.close();
@@ -722,6 +728,23 @@ module impl {
         expect(pushed.sort()).toEqual([digestOf("email", "both@example.org"), digestOf("phone", "+12125550171"),
           digestOf("email", "remote@example.org")].sort());
         expect(await networkSync(w, PRODUCT, push, deps)).toMatchObject({ pushed: 0 });
+
+        const at = (id: string, profiles: Record<string, string>) => ({ ...makeContact(id, ""), profiles });
+        w.run(PRODUCT, "contact", at("c-corp", { email: "pat@corp.example", website: "https://corp.example", apollo: "apollo-pat" }));
+        w.run(PRODUCT, "contact", at("c-site", { email: "sam@example.org", website: "https://sam-studio.example/" }));
+        w.run(PRODUCT, "contact", at("c-other", { email: "kim@other.example", website: "https://other.example", apollo: "apollo-kim" }));
+        w.run(PARTNER, "contact", at("p-corp", { website: "https://corp.example" }));
+        w.run(PARTNER, "contact", at("p-site", { website: "www.sam-studio.example" }));
+        w.run(PRODUCT, "advance", { milliseconds: 60_000 });
+        w.run(PRODUCT, "stop", { contactId: "c-first", reason: "stop" });
+        w.run(PARTNER, "stop", { contactId: "p-corp", reason: "stop" });
+        await networkSync(w, PRODUCT, push, deps);
+        w.run(PRODUCT, "advance", { milliseconds: 60_000 });
+        w.run(PARTNER, "stop", { contactId: "p-site", reason: "stop" });
+        await networkSync(w, PRODUCT, push, deps);
+        expect(pushed).toEqual(expect.arrayContaining([digestOf("email", "pat@corp.example"), digestOf("email", "sam@example.org")]));
+        expect(pushed).not.toContain(digestOf("email", "kim@other.example"));
+        expect(await networkSync(w, PRODUCT, push, deps)).toMatchObject({ pushed: 0 });
       } finally {
         w.close();
         later.close();
@@ -754,9 +777,9 @@ module impl {
         const bucket = { appId: "love", entrySurface: "sms", utmSource: null, utmMedium: null, utmCampaign: null, utmContent: null,
           qrCode: null, mcCode: null, signups: 6, adultVerifiedSignups: 6, firstAt: new Date(NOW - 10 * hour).toISOString(),
           lastAt: new Date(NOW - hour).toISOString() };
-        const sync = async (change: Record<string, unknown>, extra: Record<string, unknown> = {}) => {
+        const sync = async (change: Record<string, unknown> | Record<string, unknown>[], extra: Record<string, unknown> = {}) => {
           const synced = await networkSync(w, PRODUCT, { op: "attribution-sync", ...extra, payload: { ok: true, kFloor: 5, since: null,
-            until: new Date(NOW).toISOString(), signups: [{ ...bucket, ...change }], funnelEvents: [] } });
+            until: new Date(NOW).toISOString(), signups: [change].flat().map(row => ({ ...bucket, ...row })), funnelEvents: [] } });
           if (synced.op !== "attribution-sync") throw new Error("expected attribution-sync");
           return { recorded: synced.recordedResults, posts: synced.matchedOutcomes.map(row => row.actionId) };
         };
@@ -767,14 +790,17 @@ module impl {
         expect((await sync({ utmCampaign: "c" })).posts).toEqual([]);
         expect((await sync({ utmContent: "v-1" })).posts).toEqual([]);
         expect((await sync({ utmCampaign: "spring", utmContent: "v-10" })).posts).toEqual(["post-tagged"]);
+        expect((await sync({ utmCampaign: "fall", utmContent: "v-10" })).posts).toEqual([]);
+        expect((await sync({ utmCampaign: "fall", utmContent: "post-one_cut" })).posts).toEqual(["post-one"]);
 
         for (const lastAt of [NOW - 3 * hour, NOW - 5 * hour, NOW + hour]) {
           expect((await sync({ qrCode: "nyc-1", lastAt: new Date(lastAt).toISOString() })).posts).toEqual([]);
         }
         expect((await sync({ qrCode: "nyc-1", lastAt: "unknown" })).posts).toEqual([]);
 
-        for (const utmCampaign of ["launch-2026-12-19", "launch_2026-12-19"]) expect((await sync({ utmCampaign })).posts).toEqual([]);
-        for (const utmCampaign of ["launch-212-555-0199", "2026-12-19 +1 212 555 0199", "2026-12-19-pat@example.org"]) {
+        for (const utmCampaign of ["launch-2026-12-19", "launch_2026-12-19", "2026-12-19-launch"]) expect((await sync({ utmCampaign })).posts).toEqual([]);
+        for (const utmCampaign of ["launch-212-555-0199", "2026-12-19 +1 212 555 0199", "2026-12-19-pat@example.org",
+          "0466-22-1234", "2012-12-3456"]) {
           await expect(sync({ utmCampaign })).rejects.toThrow("personal or private identifiers");
         }
 
@@ -788,9 +814,19 @@ module impl {
         }
         expect(tables.results.list()).toMatchObject([{ id: first.id, at: first.at, evidence: expect.stringContaining(":n=8:") }]);
         expect(await sync({ qrCode: "nyc-10" }, review)).toEqual({ recorded: 1, posts: ["post-ten"] });
+
+        const sources = ["tiktok", "instagram"].map((utmSource, index) => ({ utmCampaign: "c_two", utmSource, signups: 9 - index, adultVerifiedSignups: 0 }));
+        expect(await sync(sources, review)).toEqual({ recorded: 2, posts: ["post-ten", "post-ten"] });
+        expect(await sync({ utmCampaign: "c_one" }, review)).toEqual({ recorded: 1, posts: ["post-one"] });
+        publish("post-next", "c_one", "https://slop.date/join", NOW - hour / 2);
+        const grown = { utmCampaign: "c_one", signups: 7, adultVerifiedSignups: 7, lastAt: new Date(NOW - 60_000).toISOString() };
+        expect(await sync(grown, review)).toEqual({ recorded: 0, posts: ["post-one"] });
+        expect(await sync({ ...grown, utmMedium: "story" }, review)).toEqual({ recorded: 1, posts: ["post-next"] });
+        expect(tables.results.list().map(row => row.actionId + /:n=\d+/u.exec(row.evidence)?.[0]).sort()).toEqual(
+          ["post-next:n=7", "post-one:n=7", "post-one:n=8", "post-ten:n=6", "post-ten:n=8", "post-ten:n=9"]);
         const report = outcomes(w, PRODUCT, {});
         if (report.op !== "report") throw new Error("expected report");
-        expect(report.totals.events.signup).toBe(2);
+        expect(report.totals.events.signup).toBe(6);
       } finally {
         w.close();
       }

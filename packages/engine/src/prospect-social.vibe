@@ -5,7 +5,7 @@ module impl {
   import { freshObservation, maxPlatformReportRisk, prospectSocialReady } from "../gen/engine.ts";
   import { active, identity } from "./authority.vibe";
   import { canonical, checkPermission, counted, currentFit, day, excluded, fitBinding, isSuppressed, links, ownsSender,
-    pulledStopsReadable, restricted, sensitiveProfessional, targetFor } from "./contacts.vibe";
+    pulledStopsReadable, recipientStopped, restricted, sensitiveProfessional, targetFor } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, parse, requireThat, sha256Hex as hash } from "./ledger.vibe";
   import { inboxClear } from "./native-mail-status.vibe";
@@ -93,7 +93,7 @@ module impl {
     const healthy = account.productId === productId && ownsSender(tables,account) && !account.takeover && !account.suspended &&
       account.risk <= maxPlatformReportRisk && account.warmupDay > 0 && account.dailyCap > 0 &&
       ownsProfile && sender !== recipient && product.brief.channels.includes(channel);
-    const eligible = pulledStopsReadable(tables) && !contact.minor && !contact.banned && !isSuppressed(tables,contact.profiles) &&
+    const eligible = pulledStopsReadable(tables) && !contact.minor && !contact.banned && !recipientStopped(tables,contact.profiles) &&
       !socialAliases(contact.profiles).some(alias => isSuppressed(tables,alias)) &&
       !excluded(tables,productId,contact) && ![...contact.sources,...Object.values(contact.profiles)].some(restricted) &&
       (!campaign || campaign.id === contact.segment) && areaActive(tables,productId,contact.segment) &&
