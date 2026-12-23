@@ -628,14 +628,20 @@ module t {
           expect(() => metaNetworkCommand(w, PRODUCT, {
             op: "handoff-link", platform: "x", city: "nyc", door: "ntwrk", campaignId: "launch-2026-12-20-212-555-0199",
           })).toThrow(/PII/i);
+          for (const campaignId of ["launch_2026-12-20", "launch-2026-12-20_nyc", "launch2026-12-20"]) {
+            expect(metaNetworkCommand(w, PRODUCT, { op: "handoff-link", platform: "x", city: "nyc", door: "ntwrk", campaignId }))
+              .toMatchObject({ link: { campaignId } });
+          }
           const mixed = ingest(
             inbound("bad_link", { threadUrl: "https://nubs:pass@www.tiktok.com/@creator/video/1" }),
+            inbound("bad_campaign", { campaignId: "launch-212-555-0199" }),
             inbound("optout", { platform: "instagram", eventKind: "dm", text: "STOP" }),
             inbound("curious"),
             inbound("later"),
           );
-          expect(mixed).toMatchObject({ ingested: 3, pendingApproval: 2, blockedSuppressed: 1, held: [{ externalId: "bad_link" }] });
+          expect(mixed).toMatchObject({ ingested: 3, pendingApproval: 2, blockedSuppressed: 1, held: [{ externalId: "bad_link" }, { externalId: "bad_campaign" }] });
           expect(mixed.held[0].reason).toMatch(/threadUrl/u);
+          expect(mixed.held[1].reason).toMatch(/campaignId must not contain PII/u);
           expect(isSuppressed(w.tables(PRODUCT), { instagram: "@optout" })).toBe(true);
           expect(ingest(inbound("bad_link"))).toMatchObject({ pendingApproval: 1, held: [] });
 
@@ -658,7 +664,7 @@ module t {
           expect(paused).toMatchObject({ duplicatesPreserved: 2, blockedSuppressed: 0, noReplyNeeded: 1, held: [{ externalId: "arrived" }] });
           expect(isSuppressed(w.tables(PRODUCT), { tiktok: "@polite" })).toBe(true);
           w.run(PRODUCT, "unlock", { reason: "Clear", reviewer: REVIEWER });
-          const resumed = ingest(inbound("curious"), inbound("later"), inbound("arrived"));
+          const resumed = ingest(inbound("curious"), inbound("later"), inbound("arrived", { threadUrl: "https://vm.tiktok.com/ZMabc123/" }));
           expect(resumed).toMatchObject({ duplicatesPreserved: 2, pendingApproval: 1, held: [] });
           expect(resumed.items[0]).toEqual(approved.item);
           expect(resumed.items[1]).toEqual(later);
@@ -671,6 +677,34 @@ module t {
           expect(cuaHandoffCommand(w, PRODUCT, {
             op: "record", ...action, postUrl: thread, reviewer: REVIEWER,
           })).toMatchObject({ action: { state: { phase: "Confirmed" } } });
+
+          w.run(PRODUCT, "advance", { milliseconds: 86_400_000 });
+          const arrived = metaNetworkCommand(w, PRODUCT, {
+            op: "triage-approve", triageId: resumed.items[2].id, draftFingerprint: resumed.items[2].draftFingerprint, reviewer: REVIEWER,
+            createAction: true, accountId: "acc-tiktok",
+          });
+          if (arrived.op !== "triage-approve") throw new Error("Expected triage-approve");
+          const profile = w.run(PRODUCT, "draft", {
+            id: "profile-post", accountId: "acc-tiktok", channel: "tiktok", kind: "post", target: "https://www.tiktok.com/@creator",
+            body: "Where to meet people this week.", source: "https://ntwrk.party/join", campaign: "launch-2026-12-20", review: "Reviewed", rights: "Original",
+          }) as { fingerprint: string };
+          w.run(PRODUCT, "approve", { id: "profile-post", fingerprint: profile.fingerprint, reviewer: REVIEWER });
+          expect(() => cuaHandoffCommand(w, PRODUCT, { id: "profile-post", fingerprint: profile.fingerprint })).toThrow(/reviewed video asset/i);
+          expect(cuaHandoffCommand(w, PRODUCT, { id: arrived.actionId, fingerprint: arrived.actionFingerprint }))
+            .toMatchObject({ reserved: true, targetUrl: "https://vm.tiktok.com/ZMabc123/" });
+
+          const other = "trail-mix";
+          w.create({
+            brief: {
+              id: other, name: "Trail Mix", url: "https://trailmix.example/", description: "A snack for hikers",
+              audience: "Hikers", goals: ["Sell trail mix"], markets: ["US"], channels: ["x"],
+            },
+            limits: { turns: 5, sends: 5, perTask: 0, daily: 0, monthly: 0, armed: false },
+          });
+          expect(metaNetworkCommand(w, other, { op: "triage-ingest", items: [
+            inbound("hiker"), inbound("optout_two", { eventKind: "dm", text: "STOP" }),
+          ] })).toMatchObject({ pendingApproval: 0, blockedSuppressed: 1, held: [{ externalId: "hiker" }] });
+          expect(isSuppressed(w.tables(other), { tiktok: "@optout_two" })).toBe(true);
         } finally {
           w.close();
         }
@@ -892,6 +926,7 @@ module t {
         const exported = { id: "plan-export", fingerprint: post.fingerprint };
         await expect(handoffCli(exported, join(dir, "packet.txt"))).rejects.toThrow(/\.json/i);
         await expect(handoffCli(exported, linkOut)).rejects.toThrow(/exist/i);
+        await expect(handoffCli(exported, join(dir, "missing", "packet.json"))).rejects.toThrow(/no such file/i);
         expect(phase()).toBe("Approved");
         const packetOut = join(dir, "packet.json");
         await handoffCli(exported, packetOut);

@@ -200,9 +200,9 @@ module impl {
     return allowed.some(base => clean === base || clean.endsWith("." + base));
   }
 
-  const signInPage = /^(?:accounts?|auth|authorize|log[-_]?(?:in|out)|oauth2?|password|sign[-_]?(?:in|out|up)|sso)$/iu;
+  const signInPage = /^(?:accounts?|auth(?:orize|wall)?|checkpoint|log[-_]?(?:in|out)(?:[-_]submit)?|oauth2?|password(?:[-_]reset)?|(?:forgot|reset)[-_]password|register|reset|sign[-_]?(?:in|out|up)|sso|verify)(?:\.(?:php|aspx?|html?|jsp))?$/iu;
   const handleSegment = /^@[\w.-]+(?:@[\w.-]+)?$/u;
-  const gmailMessage = /#(?!(?:label|search|category)\/[^/]*$)[^?]*\/[A-Za-z0-9]{10,}(?:\?[^/]*)?$/u;
+  const gmailMessage = /^#(?!drafts\/|(?:label|search|category)\/[^/]*$)[^?]*\/([A-Za-z0-9]{10,})(?:\?[^/]*)?$/u;
 
   export function platformUrl(value: string): URL | undefined {
     const raw = value.trim();
@@ -233,6 +233,28 @@ module impl {
         "URL host " + parsed.hostname + " does not match channel " + channel);
     }
     return parsed.href;
+  }
+
+  function receiptUrl(channel: string, rawUrl: string): string {
+    const href = validateChannelUrl(channel, rawUrl);
+    const url = new URL(href);
+    if (url.hostname !== "mail.google.com") return href;
+    const query = ["permmsgid", "permthid"].find(name => /^[\w:-]{10,}$/u.test(url.searchParams.get(name) ?? ""));
+    const message = gmailMessage.exec(url.hash)?.[1] ?? /^[A-Za-z0-9]{10,}$/u.exec(url.searchParams.get("th") ?? "")?.[0];
+    requireThat(message || query,
+      "This Gmail link names no sent message. Open the sent message and copy its link, or record its message ID as receipt");
+    return url.origin + (/^\/mail\/u\/\d+\//u.exec(url.pathname)?.[0] ?? "/mail/u/0/") +
+      (message ? "#sent/" + message : "?" + query + "=" + url.searchParams.get(query ?? ""));
+  }
+
+  export function checkCommentTarget(packet: Action["packet"], targetUrl: string | null) {
+    if (packet.kind !== "comment" || !packet.contactId || !targetUrl) return;
+    const page = (value: string) => {
+      const url = platformUrl(value);
+      return url && (url.hostname.replace(/^www\./u, "") + url.pathname.replace(/\/$/u, "")).toLowerCase();
+    };
+    requireThat(page(targetUrl) !== page(packet.target),
+      "Provide the targetUrl of the item for this comment, not the person's profile");
   }
 
   function resolveSurfaceAndDestination(
@@ -393,7 +415,7 @@ module impl {
   // spec/engine/index.md, "Story: Review an action before release"
   // spec/engine/index.md, "Story: Publish social posts"
   // spec/engine/index.md, "Story: Freeze and isolate products"
-  export function cuaHandoffCommand(workspace: Workspace, productId: string, rawInput: unknown) {
+  export function cuaHandoffCommand(workspace: Workspace, productId: string, rawInput: unknown, publish?: (value: unknown) => void) {
     const input = parse(commandSchema, rawInput);
     const tables = workspace.tables(productId);
 
@@ -409,10 +431,9 @@ module impl {
           "Record a live CUA post only for a Reserved or Uncertain handoff");
         requireThat(input.postUrl || input.receipt,
           "Provide postUrl (HTTPS) or a native receipt identifier when recording a CUA delivery");
-        const postUrl = input.postUrl ? validateChannelUrl(packet.channel, input.postUrl) : undefined;
-        requireThat(!postUrl?.startsWith("https://mail.google.com/") || gmailMessage.test(postUrl),
-          "This Gmail link names no message. Open the sent message and copy its link, or record its message ID as receipt");
-        const nativeReceipt = input.receipt?.trim();
+        const postUrl = input.postUrl ? receiptUrl(packet.channel, input.postUrl) : undefined;
+        const pasted = input.receipt?.trim();
+        const nativeReceipt = pasted && /^https:\/\/mail\.google\.com\//iu.test(pasted) ? receiptUrl(packet.channel, pasted) : pasted;
         if (nativeReceipt !== undefined) {
           requireThat(nativeReceipt.length >= 3 && !unsafeCopy.test(nativeReceipt),
             "Provide a clean native receipt without secrets or control characters");
@@ -465,6 +486,7 @@ module impl {
         input.nativeApp,
         input.targetUrl,
       );
+      checkCommentTarget(packet, targetUrl);
       const media = verifyMediaFile(tables, packet, input.mediaPath);
 
       let reserved = row.state.phase === "Reserved";
@@ -524,12 +546,14 @@ module impl {
       };
       const packetDigest = fingerprint(base);
       const result: CuaHandoffPacket = { ...base, packetDigest };
+      publish?.(result);
       return result;
     });
   }
 }
 
 export {
+  checkCommentTarget,
   checkRelease,
   cuaHandoffCommand,
   directKind,

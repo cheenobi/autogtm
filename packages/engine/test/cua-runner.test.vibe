@@ -776,6 +776,20 @@ module t {
             .toThrow(/composer/i);
           expect(cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: draft.id, fingerprint, targetUrl: status })).toMatchObject({ targetUrl: status });
         }
+        const item = "https://www.linkedin.com/feed/update/urn:li:activity:7200000000000000001/";
+        const note = approveDraft({ accountId: "acc-linkedin", channel: "linkedin", id: "linkedin-comment", kind: "comment", contactId: "c-linkedin", body: "Thanks for coming." });
+        const onItem = { id: "linkedin-comment", fingerprint: note, previewOnly: true };
+        for (const profile of [undefined, "https://www.linkedin.com/in/jordan-lee/", "https://linkedin.com/in/Jordan-Lee?trk=feed"]) {
+          expect(() => cuaHandoffCommand(w, PRODUCT, { ...onItem, ...(profile ? { targetUrl: profile } : {}) })).toThrow(/targetUrl of the item/u);
+        }
+        expect(cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "linkedin-comment", fingerprint: note, targetUrl: item })).toMatchObject({ targetUrl: item });
+        const prepared = cuaHandoffCommand(w, PRODUCT, { ...onItem, targetUrl: item });
+        if (prepared.op !== "prepare") throw new Error("Expected prepare");
+        const { packetDigest: _, ...base } = prepared;
+        for (const targetUrl of [null, "https://www.linkedin.com/in/jordan-lee/"]) {
+          const moved = { ...base, targetUrl };
+          expect(() => cuaRunnerCommand(w, PRODUCT, { op: "plan", packet: { ...moved, packetDigest: fingerprint(moved) } })).toThrow(/targetUrl of the item/u);
+        }
       } finally {
         w.close();
       }

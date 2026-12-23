@@ -462,10 +462,13 @@ module t {
         ["threads", "https://www.threads.net/@nubs/post/C8abcDEF"],
         ["mastodon", "https://mastodon.social/@nubs@hachyderm.io/112233445566778899"],
         ["reddit", "https://www.reddit.com/r/nycevents/comments/abc123/where_to_register_for_the_meetup/"],
+        ["producthunt", "https://www.producthunt.com/posts/login-with-nubs"],
       ]) {
         const row = reserveRow(w, "post-" + channel, channel, "public");
         for (const refused of ["https://evil.example/@nubs/video/7300000000000000001", url.replace("https://", "https://nubs:pass@"),
-          url.replace("https:", "http:"), url + "?token=private", new URL("/login", url).href, new URL("/nubs@example.org/1", url).href]) {
+          url.replace("https:", "http:"), url + "?token=private", new URL("/nubs@example.org/1", url).href,
+          ...["/login", "/login.php", "/register/", "/checkpoint/lg/login-submit", "/checkpoint/rp/request-password-reset", "/uas/login-submit"]
+            .map(path => new URL(path, url).href)]) {
           if (channel === "mastodon" && refused.startsWith("https://evil.example")) continue;
           expect(() => record(row, refused)).toThrow(/clean public HTTPS|does not match channel/i);
         }
@@ -475,12 +478,25 @@ module t {
       const mira = reserveRow(w, "mail-mira", "email", "mira@example.org");
       const bob = reserveRow(w, "mail-bob", "email", "bob@example.org");
       const sent = "https://mail.google.com/mail/u/0/#sent/";
-      for (const bare of ["https://mail.google.com/mail/u/0/", "https://mail.google.com/mail/u/0/#sent", "https://mail.google.com/mail/u/0/#label/newsletters"]) {
-        expect(() => record(mira, bare)).toThrow(/receipt/i);
+      for (const bare of ["https://mail.google.com/mail/u/0/", "https://mail.google.com/mail/u/0/#sent", "https://mail.google.com/mail/u/0/#label/newsletters",
+        "https://mail.google.com/mail/u/0/#drafts/FMfcgzQbfVqLkQZqNGRrJcKfkBNFgzWs", "https://mail.google.com/mail/u/0/?view=om&permmsgid="]) {
+        expect(() => record(mira, bare)).toThrow(/names no sent message.*receipt/i);
       }
       expect(record(mira, sent + "FMfcgzQbfVqLkQZqNGRrJcKfkBNFgzWs")).toBe(sent + "FMfcgzQbfVqLkQZqNGRrJcKfkBNFgzWs");
-      expect(() => record(bob, sent + "FMfcgzQbfVqLkQZqNGRrJcKfkBNFgzWs")).toThrow(/already attributed/i);
+      for (const view of ["#sent/FMfcgzQbfVqLkQZqNGRrJcKfkBNFgzWs", "#inbox/FMfcgzQbfVqLkQZqNGRrJcKfkBNFgzWs",
+        "#search/in:sent+bob/FMfcgzQbfVqLkQZqNGRrJcKfkBNFgzWs", "#sent/FMfcgzQbfVqLkQZqNGRrJcKfkBNFgzWs?compose=new"]) {
+        const same = "https://mail.google.com/mail/u/0/" + view;
+        expect(() => record(bob, same)).toThrow(/already attributed/i);
+        expect(() => cuaHandoffCommand(w, "cua-prod", { op: "record", ...bob, receipt: same, reviewer: "nubs" })).toThrow(/already attributed/i);
+      }
       expect(record(bob, sent + "FMfcgzQbfVqLkQZqNGRrJcKfkBNFgzXt")).toBe(sent + "FMfcgzQbfVqLkQZqNGRrJcKfkBNFgzXt");
+      const ana = reserveRow(w, "mail-ana", "email", "ana@example.org");
+      const lee = reserveRow(w, "mail-lee", "email", "lee@example.org");
+      const mailbox = "https://mail.google.com/mail/u/0/";
+      const original = "permmsgid=msg-f:1812345678901234567";
+      expect(record(ana, mailbox + "?ui=2&ik=5f3a2b1c9d&view=om&" + original)).toBe(mailbox + "?" + original);
+      expect(() => record(lee, mailbox + "?ui=2&ik=5f3a2b1c9d&view=pt&search=all&" + original)).toThrow(/already attributed/i);
+      expect(record(lee, mailbox + "?ui=2&view=btop&th=18c2f0a9b7d6e5f4")).toBe(sent + "18c2f0a9b7d6e5f4");
     } finally {
       w.close();
       rmSync(dir, { recursive: true, force: true });

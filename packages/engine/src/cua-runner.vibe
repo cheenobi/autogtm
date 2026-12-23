@@ -13,6 +13,7 @@ module impl {
   import { checkAsset, media as inspectMedia } from "./assets.vibe";
   import { active, invalidateDevice } from "./authority.vibe";
   import {
+    checkCommentTarget,
     checkRelease,
     cuaHandoffCommand,
     directKind,
@@ -1071,7 +1072,8 @@ module impl {
       packet.channel === row.packet.channel && packet.kind === row.packet.kind && packet.target === row.packet.target,
     "CUA sender, channel, kind or target differs from the approved action");
     const destination = platformUrl(row.packet.target);
-    if (destination && !directKind(packet.kind) && (packet.surface === "browser" || packet.targetUrl)) {
+    const toPerson = directKind(packet.kind) || (packet.kind === "comment" && !!row.packet.contactId);
+    if (destination && !toPerson && (packet.surface === "browser" || packet.targetUrl)) {
       requireThat(packet.targetUrl === destination.href, "CUA destination differs from the approved target");
     }
     if (packet.channel === "reddit" && packet.kind === "post" && !destination) {
@@ -1310,7 +1312,9 @@ module impl {
       requireThat(inbox && (targetUrl === inbox || targetUrl === skill.targetUrls.post || targetUrl === platformUrl(packet.target)?.href),
         "CUA message destination must be the platform inbox");
       targetUrl = inbox;
-    } else if (existingItemKind(packet.kind) && targetUrl) {
+    } else if (existingItemKind(packet.kind) && (packet.surface === "browser" || targetUrl)) {
+      checkCommentTarget(row.packet, targetUrl);
+      requireThat(targetUrl, "Provide the targetUrl of the item for this " + packet.kind);
       requireThat(targetUrl !== skill.targetUrls.post && !new URL(targetUrl).pathname.replace(/\/$/u, "").endsWith("/submit"),
         "Provide the targetUrl of the item for this " + packet.kind + ", not the public composer");
     } else if (packet.kind === "post" && packet.channel !== "reddit" && !platformUrl(packet.target) &&

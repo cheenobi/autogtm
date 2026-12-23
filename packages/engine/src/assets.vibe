@@ -129,7 +129,7 @@ module impl {
 
   export function checkAsset(tables: Tables, packet: Packet): void {
     const asset = bound(tables, packet);
-    const reply = packet.channel === "tiktok" && /^https:\/\/(?:www\.|m\.)?tiktok\.com\/@[^/]+\/(?:video|photo)\/\d+\/?$/u.test(packet.target);
+    const reply = packet.channel === "tiktok" && /^https:\/\/(?:(?:www\.|m\.)?tiktok\.com\/(?:@[^/]+\/(?:video|photo)\/\d+|t\/\w+)|v[mt]\.tiktok\.com\/\w+)\/?$/u.test(packet.target);
     if (packet.kind === "post" && !reply && (packet.channel === "youtube" || packet.channel === "tiktok")) {
       requireThat(asset?.video, "Provide the reviewed video asset");
     }

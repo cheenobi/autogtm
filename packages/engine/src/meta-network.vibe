@@ -242,8 +242,9 @@ module impl {
   export type MetaScoutRecord = typeof scoutRecordSchema.Type;
 
   const personalContactPattern = /(?:[^\s@,;<>]+@[a-z0-9.-]+\.[a-z]{2,63}|\+?\d[\d\s().-]{7,18}\d)/iu;
-  const isoDay = /\b(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])\b/gu;
-  const namesContact = (value: string) => personalContactPattern.test(value.replace(isoDay, "x"));
+  const isoDay = /(?<!\d)(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?!\d)/gu;
+  const withoutDays = (value: string) => value.replace(isoDay, "x");
+  const namesContact = (value: string) => personalContactPattern.test(withoutDays(value));
   const unsafeCopy = /(?:-----BEGIN .*PRIVATE KEY-----|\b(?:api[_ -]?key|authorization|password|secret|access[_ -]?token|refresh[_ -]?token|cookie|session[_ -]?id)\s*[:=]|\bbearer\s+\S+|\b(?:sk[-_]|gh[pousr]_|github_pat_|AKIA|xox[baprs]-|eyJ)[a-z0-9_.-]{12,}|[\u202a-\u202e\u2066-\u2069])/iu;
   const handleLikePattern = /(?:^|\s)@[a-zA-Z0-9_.-]{2,}/u;
 
@@ -305,7 +306,7 @@ module impl {
   function assertNoPii(value: string, context: string, allowAtHandle = false) {
     requireThat(
       !namesContact(value) &&
-      !looksPrivate(value) &&
+      !looksPrivate(withoutDays(value)) &&
       !unsafeCopy.test(value) &&
       (allowAtHandle || !handleLikePattern.test(value)),
       context + " must not contain PII, handles, or secrets",
@@ -588,14 +589,20 @@ module impl {
           held.push({ externalId: item.externalId, reason });
           continue;
         }
-        const link = buildHandoffLink(tables, productId, {
-          platform: item.platform,
-          city: item.city,
-          door: item.door,
-          campaignId: item.campaignId,
-          medium: item.eventKind === "dm" ? "dm_reply" : "inbound_reply",
-          contentTag: item.city + "_" + item.door + "_" + item.eventKind,
-        });
+        let link: MetaHandoffLink;
+        try {
+          link = buildHandoffLink(tables, productId, {
+            platform: item.platform,
+            city: item.city,
+            door: item.door,
+            campaignId: item.campaignId,
+            medium: item.eventKind === "dm" ? "dm_reply" : "inbound_reply",
+            contentTag: item.city + "_" + item.door + "_" + item.eventKind,
+          });
+        } catch (error) {
+          held.push({ externalId: item.externalId, reason: error instanceof Error ? error.message : "Review this item" });
+          continue;
+        }
         const draftReply = buildNonSpamReply(classification, item.door, item.city, link);
         const draftFingerprint = createHash("sha256").update(draftReply, "utf8").digest("hex");
         pendingApproval++;
