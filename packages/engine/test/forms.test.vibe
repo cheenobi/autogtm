@@ -71,7 +71,7 @@ module t {
     const opening = (url: string) => ({ kind: "job" as const, employer: "Example Studio", role: "Product Designer", url });
     const filled = async (url: string, values: Filled) => {
       const prepared = await site.fill(url, values);
-      try { return { readBack: prepared.readBack, shown: prepared.shown, problem: prepared.problem }; } finally { await prepared.close(); }
+      try { return { readBack: prepared.readBack, shown: prepared.shown, problem: prepared.problem, ownerOnly: prepared.ownerOnly }; } finally { await prepared.close(); }
     };
     const planFor = async (url: string) => {
       const form = await site.read(url);
@@ -118,6 +118,18 @@ module t {
         expect(form.fields.filter(field => field.label === "Phone").map(field => field.kind)).toEqual(["text", "radio"]);
         expect(form.fields.find(field => field.kind === "radio" && field.label === "Phone")?.options)
           .toEqual(["Yes - I consent to receiving SMS text messages", "No - I do not consent to receiving SMS text messages"]);
+      });
+
+      // spec/engine/applications.md, "Story: Prepare an application"
+      it("reads only the questions an applicant sees, and requires only the fields the form marks", async () => {
+        const form = await site.read(origin + "/late.html");
+        const f = byLabel(form);
+        expect(f.has("Are you at least 18 years of age?")).toBe(false);
+        expect(f.has("Are you willing to relocate?")).toBe(false);
+        expect(f.get("May we text you?")).toMatchObject({ kind: "radio", options: ["Yes", "No"] });
+        expect(f.get("Full name")?.required).toBe(true);
+        expect(f.get("Pronouns")?.required).toBe(true);
+        expect(f.get("Social handle")?.required).toBe(false);
       });
 
       // spec/engine/applications.md, "What only the owner can send is reserved for the owner and never clicked"
@@ -171,12 +183,43 @@ module t {
         expect(Object.values(shown.shown)).toEqual(expect.arrayContaining(["Yes", "No", "No - I do not consent to receiving SMS text messages"]));
       });
 
+      // spec/engine/applications.md, "An option is chosen only by a clear match"
+      it("chooses from a list that loads late only by a clear match, and holds the form for the owner otherwise", async () => {
+        const url = origin + "/late.html?job=late";
+        const clear = await filled(url, { authorized: "No", state: "CA", city: "Costa Mesa" });
+        expect(clear).toMatchObject({ readBack: true, shown: { authorized: "No, I am not authorized", state: "California", city: "Costa Mesa, California, United States" } });
+        expect(clear.ownerOnly).toBeUndefined();
+        for (const [key, value, label] of [["sponsor", "No", "require visa sponsorship"], ["city", "Brooklyn", "Location (City)"], ["state", "Nevada", "State"]]) {
+          const held = await filled(url, { [key]: value });
+          expect(held).toMatchObject({ readBack: false, problem: expect.stringContaining(label), ownerOnly: expect.stringContaining(label), shown: { [key]: "" } });
+        }
+        const optional = await filled(url, { gender: "Decline to self-identify", sms: "No" });
+        expect(optional).toMatchObject({ readBack: true, shown: { sms: "No" } });
+        expect(optional.ownerOnly).toBeUndefined();
+      });
+
+      // spec/engine/applications.md, "Pay is quoted from the posted range by the owner's strategy and never below the floor"
+      // spec/engine/applications.md, "The click is made only on a prepared application that may be sent now, and nothing else is asked"
+      it("types an amount, a date and a letter the way their fields take them, and never a value they cannot hold", async () => {
+        const url = origin + "/late.html?job=typed";
+        const typed = await filled(url, { pay: "$75,000/year", from: "2027-01-05", letter: "Dear team,\r\n\r\nHello." });
+        expect(typed).toMatchObject({ readBack: true, shown: { pay: "75000", from: "2027-01-05", letter: "Dear team,\n\nHello." } });
+        expect(typed.ownerOnly).toBeUndefined();
+        for (const [key, value, label] of [["pay", "$75,000 - $90,000", "Desired salary"], ["from", "In two weeks", "Start date"]]) {
+          expect(await filled(url, { [key]: value })).toMatchObject({ readBack: false, ownerOnly: expect.stringContaining(label), shown: { [key]: "" } });
+        }
+      });
+
       // spec/engine/applications.md, "Only the site's confirmation makes it submitted, and the other side's word is a further step"
       it.each([
         ["ok", { confirmed: true }, "submitted", 1],
         ["redirect", { confirmed: true }, "submitted", 1],
         ["captcha", { captcha: true }, "challenge", 0],
         ["code", { code: true }, "challenge", 0],
+        ["emailed", { code: true }, "challenge", 0],
+        ["closed", {}, "uncertain", 0],
+        ["filled", {}, "uncertain", 0],
+        ["later", { confirmed: true }, "submitted", 1],
         ["invalid", { invalid: true }, "failed", 0],
         ["silent", {}, "uncertain", 1],
       ])("reads the %s outcome from the page", async (mode, flags, outcome, sent) => {
