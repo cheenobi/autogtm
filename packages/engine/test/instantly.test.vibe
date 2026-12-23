@@ -54,14 +54,14 @@ module t {
     const run = (command:string,input:unknown = {}) => w.run(product,command,input);
     const poll = (input:unknown = scan) => instantly(w,product,input);
     const tables = w.tables(product);
-    async function invitation(contactId:string, company:string, domain:string, suffix:number) {
+    async function invitation(contactId:string, company:string, domain:string, suffix:number, subject = "Studio workshop") {
       const email = contactId + "@" + domain;
       run("contact",{ id:contactId, name:contactId + " Demo", company, segment:"Studios", role:"buyer", profiles:{email},
         sources:["https://" + domain + "/team"], timeZone:"UTC", basis:"consent", scope:{ channel:"email" },
         permission:"Asked for a workshop program", minor:false, banned:false, fit:{audience:true,market:true,stage:true,size:false} });
       const actionId = "invitation-" + contactId;
       run("draft",{ id:actionId, accountId:scope.accountId, channel:"email", campaign:scope.campaignId,
-        kind:"message", contactId, source:"https://field-notes.example/workshop", subject:"Studio workshop",
+        kind:"message", contactId, source:"https://field-notes.example/workshop", subject,
         body:"The workshop guide you requested.\n" + postalAddress + "\nReply STOP to opt out." });
       const chosen = { id:actionId, fingerprint:tables.actions.get(actionId).fingerprint };
       run("approve",{ ...chosen, reviewer });
@@ -173,6 +173,41 @@ module t {
     await poll();
     await expect(poll(approved)).rejects.toThrow("Refresh the preview");
     expect(tables.replies.list()).toEqual([]);
+  });
+
+  test("reviews a reply after the postal address and an earlier safety reading change, and ignores our own echoed subject", async () => {
+    const { w, run, poll, advance, invitation, tables, server, control } = await rehearsal();
+    const subject = "Cut your unsubscribe rate";
+    const proposal = await invitation("avery","Orbit Tools","orbit.example",2,subject);
+    advance();
+    const query = new URLSearchParams({ eaccount:sender, mode:"emode_all", email_type:"received", latest_of_thread:"false", limit:"100" });
+    const { items } = S.decodeUnknownSync(S.Struct({ items:S.Array(S.Record(S.String,S.Unknown)) }))(
+      await (await fetch(server.origin + "/api/v2/emails?" + query.toString(),{ headers:{ authorization:"Bearer rehearsal-instantly" } })).json());
+    const echoed = items.map(item => ({ ...item, subject:"Re: " + subject }));
+    const all = { ...scan, limit:100 };
+    const serve = (rows:unknown[]) => control.armFault({ path:"/api/v2/emails", status:200, body:{ items:rows } });
+    await serve(echoed);
+    const scanned = { status:"review", pending:2, safety:1, items:[{ type:"positive" },{ type:"stop" }] };
+    expect(await poll(all)).toMatchObject(scanned);
+    const reading = tables.instantlyInbox.list()[0];
+    const store = (patch:object) => w.store.transaction(() => tables.instantlyInbox.put(reading.scope,{ ...reading,
+      entries:reading.entries.map(entry => entry.safety ? entry : { ...entry, ...patch }) },w.now(),"earlier safety reading"));
+    store({ safety:true, digest:fingerprint("earlier text") });
+    await serve(echoed);
+    await expect(poll(all)).rejects.toThrow("coverage incomplete");
+    store({ safety:true });
+    await serve(echoed);
+    expect(await poll(all)).toMatchObject(scanned);
+    const { productId:_productId, created:_created, takeover:_takeover, ...account } = tables.accounts.get(scope.accountId);
+    run("account",{ ...account, postalAddress:"200 Example Plaza" });
+    const own = [echoed[0]];
+    await expect(poll({ ...proposal, selection:{ ...proposal.selection, accountHash:fingerprint("another account") } })).rejects.toThrow("manual delivery");
+    await serve(own);
+    const approved = { ...proposal, ...preview(await poll(proposal)), reviewer };
+    await serve(own);
+    expect(await poll(approved)).toMatchObject({ committed:true, replay:false });
+    expect(tables.replies.list()).toMatchObject([{ type:"positive", human:true }]);
+    expect(instantlySummary(w,product)).toMatchObject([{ pending:1, safety:1 }]);
   });
 
   test("honors an unmatched opt-out across linked routes during pause only after exact private review, without credit", async () => {
