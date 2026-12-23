@@ -134,9 +134,45 @@ jobs:
           path: *static-paths
           key: ${{ steps.static-cache.outputs.cache-primary-key }}
 
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - id: playwright-cache
+        continue-on-error: true
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-workspace.yaml', 'pnpm-lock.yaml') }}
+          restore-keys: playwright-${{ runner.os }}-${{ runner.arch }}-
+      - run: pnpm install --frozen-lockfile --strict-peer-dependencies --prefer-offline
+      - run: node packages/emulators/shared.mjs --check
+      - if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install chromium
+      - name: Install the video export tools
+        run: |
+          if ! command -v ffmpeg || ! ffmpeg -hide_banner -filters 2>/dev/null | grep 'drawtext'; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg fonts-dejavu-core
+          fi
+          ffmpeg -hide_banner -encoders 2>/dev/null | grep 'libx264'
+          ffprobe -version
+      - name: Run typechecks and every suite except the engine's, which the simulation job runs without a network
+        env:
+          VITEST_MAX_WORKERS: "3"
+        run: |
+          mapfile -t suites < <(jq -r 'select(.scripts.test and .name != "@autogtm/engine") | .name + "#test"' apps/*/package.json packages/*/package.json)
+          pnpm exec spec tasks typecheck //#test "${suites[@]}" test:browser test:deploy
+
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -198,17 +234,6 @@ jobs:
           fi
           ffmpeg -hide_banner -encoders 2>/dev/null | grep 'libx264'
           ffprobe -version
-      - name: Run workspace typechecks and test suites (parallel Vitest)
-        env:
-          VITEST_MAX_WORKERS: "3"
-        run: |
-          if [[ -f turbo.json || -f turbo.jsonc ]]; then
-            pnpm exec spec tasks typecheck test test:browser test:deploy
-          else
-            pnpm run typecheck
-            pnpm test
-            for task in test:browser test:deploy; do pnpm run --if-present "$task"; done
-          fi
       - name: Verify formal specs, proofs, citations, Bombadil explore, and frozen review lock
         run: pnpm check --frozen --skip-tests
       - if: >-
