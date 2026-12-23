@@ -78,7 +78,7 @@ module impl {
   export type EnrichedLead = typeof enrichedLeadSchema.Type;
   export type SuppliedContact = typeof suppliedContactSchema.Type;
 
-  const companyEnrichRequestSchema = S.Struct({
+  export const companyEnrichRequestSchema = S.Struct({
     op: S.Literal("company"),
     company: label,
     companyDomain: label,
@@ -468,6 +468,7 @@ module impl {
 export {
   ENRICH_STAGES,
   classifyWaveTier,
+  companyEnrichRequestSchema,
   enrichCommand,
   enrichCompany,
   enrichedLeadSchema,

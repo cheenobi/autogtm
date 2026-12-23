@@ -1,0 +1,815 @@
+{
+  "projects": [
+    {
+      "brief": {
+        "id": "alpha-phone",
+        "name": "Alpha Phone Enterprise",
+        "url": "https://alphacompute.ai",
+        "description": "Alpha Enterprise Edition: free MIT agentic Android launcher APK on managed Android fleets plus rugged handhelds and Alpha Compute confidential-compute GPU cloud (~$230K enterprise pilot).",
+        "audience": "VP Field Operations, Director of Mobility/EUC, CIO/CTO/CISO at enterprise field service, construction, and logistics fleets",
+        "goals": [
+          "Book $75K-$250K enterprise pilots (~$230K ACV) across field service, construction, and logistics"
+        ],
+        "markets": [
+          "United States Enterprise",
+          "Field Service",
+          "Construction",
+          "Logistics"
+        ],
+        "channels": ["email", "linkedin", "x", "youtube"],
+        "evidence": [
+          "https://alphacompute.ai",
+          "https://github.com/AlphaPhone/alpha"
+        ],
+        "exclusions": [
+          "SAFE accelerators",
+          "Suffolk BOOST",
+          "GXO Accelerator",
+          "Unheld SOC2/HIPAA claims",
+          "Offline agent wording"
+        ],
+        "audiences": [
+          {
+            "id": "field-service-ops",
+            "campaign": "alpha-enterprise-wave",
+            "audience": "VP Field Operations and Mobility Directors",
+            "hypothesis": "Managed Android fleets adopting on-device agent workflows with approval cards convert fastest via MDM launcher APK pilots",
+            "channels": ["email", "linkedin", "x"],
+            "successMetric": "meeting"
+          }
+        ]
+      },
+      "accounts": [
+        {
+          "id": "alpha-mail",
+          "channel": "email",
+          "sender": "enterprise@alphacompute.ai",
+          "postalAddress": "548 Market St, San Francisco, CA 94104",
+          "linkFree": false
+        },
+        {
+          "id": "alpha-linkedin",
+          "channel": "linkedin",
+          "sender": "alphaphone-enterprise",
+          "linkFree": false
+        },
+        {
+          "id": "alpha-x",
+          "channel": "x",
+          "sender": "@alphaphone",
+          "linkFree": false
+        }
+      ],
+      "signals": [
+        {
+          "id": "ap-sig-otis-vp",
+          "kind": "hiring_spike",
+          "company": "Otis Worldwide",
+          "companyDomain": "otis.com",
+          "personName": "Elena Vance",
+          "personTitle": "VP Field Operations",
+          "email": "elena.vance@otis.com",
+          "linkedin": "https://www.linkedin.com/in/elena-vance-otis",
+          "vertical": "Field Service (Elevators)",
+          "summary": "Hiring 14 field mobility & Android service technician platform roles across North America",
+          "sourceUrl": "https://otis.com/careers",
+          "keywords": ["field", "service", "android", "mobility", "enterprise", "fleet"],
+          "employeeRange": "1000+",
+          "foundedYear": 1853,
+          "activelyHiring": true,
+          "geography": "US",
+          "observedAgoHours": 12,
+          "relevanceHint": 96
+        },
+        {
+          "id": "ap-sig-dpr-dir",
+          "kind": "competitor_engagement",
+          "company": "DPR Construction",
+          "companyDomain": "dpr.com",
+          "personName": "Marcus Sterling",
+          "personTitle": "Director of Mobility & EUC",
+          "email": "m.sterling@dpr.com",
+          "linkedin": "https://www.linkedin.com/in/marcus-sterling-dpr",
+          "xHandle": "@msterling_ops",
+          "vertical": "Construction & Engineering",
+          "summary": "Engaged with rugged Android MDM & Procore field workflow automation posts",
+          "sourceUrl": "https://dpr.com",
+          "keywords": ["construction", "android", "mdm", "enterprise", "field", "pilot"],
+          "employeeRange": "1000+",
+          "foundedYear": 1990,
+          "activelyHiring": true,
+          "geography": "US - California",
+          "observedAgoHours": 24,
+          "relevanceHint": 92
+        },
+        {
+          "id": "ap-sig-wrench-vp",
+          "kind": "funding_event",
+          "company": "Wrench Group",
+          "companyDomain": "wrenchgroup.com",
+          "personName": "Devon Brooks",
+          "personTitle": "Head of Service Digital",
+          "email": "dbrooks@wrenchgroup.com",
+          "linkedin": "https://www.linkedin.com/in/devon-brooks-wrench",
+          "vertical": "Field Service (HVAC)",
+          "summary": "Expanding PE-backed ServiceTitan technician fleet rollout across 24 metro branches",
+          "sourceUrl": "https://wrenchgroup.com",
+          "keywords": ["field", "service", "fleet", "enterprise", "android"],
+          "employeeRange": "201-1000",
+          "foundedYear": 2016,
+          "activelyHiring": true,
+          "geography": "US - Southeast",
+          "observedAgoHours": 48,
+          "relevanceHint": 90
+        },
+        {
+          "id": "ap-sig-gxo-gm",
+          "kind": "job_change",
+          "company": "GXO Logistics",
+          "companyDomain": "gxo.com",
+          "personName": "Priya Nair",
+          "personTitle": "VP Operations Technology",
+          "email": "priya.nair@gxo.com",
+          "linkedin": "https://www.linkedin.com/in/priya-nair-gxo",
+          "vertical": "Logistics & Warehousing",
+          "summary": "Newly appointed VP Ops Tech evaluating wearable & handheld automation for warehouse associates",
+          "sourceUrl": "https://gxo.com",
+          "keywords": ["logistics", "handheld", "enterprise", "android", "pilot"],
+          "employeeRange": "1000+",
+          "foundedYear": 2021,
+          "activelyHiring": true,
+          "geography": "US - Northeast",
+          "observedAgoHours": 36,
+          "relevanceHint": 89
+        }
+      ],
+      "enrichments": [
+        {
+          "op": "company",
+          "company": "Otis Worldwide",
+          "companyDomain": "otis.com",
+          "segment": "field-service-ops",
+          "employeeRange": "1000+",
+          "foundedYear": 1853,
+          "activelyHiring": true,
+          "geography": "US",
+          "syncContacts": true,
+          "contacts": [
+            {
+              "id": "otis-elena-vp",
+              "name": "Elena Vance",
+              "title": "VP Field Operations",
+              "email": "elena.vance@otis.com",
+              "linkedin": "https://www.linkedin.com/in/elena-vance-otis",
+              "sourceUrl": "https://otis.com/leadership",
+              "waveTier": 1
+            },
+            {
+              "id": "otis-david-cto",
+              "name": "David Chen",
+              "title": "CTO",
+              "email": "david.chen@otis.com",
+              "linkedin": "https://www.linkedin.com/in/david-chen-otis",
+              "sourceUrl": "https://otis.com/leadership",
+              "waveTier": 2
+            },
+            {
+              "id": "otis-sam-lead",
+              "name": "Sam Rivera",
+              "title": "EMM Platform Lead",
+              "email": "sam.rivera@otis.com",
+              "linkedin": "https://www.linkedin.com/in/sam-rivera-otis",
+              "sourceUrl": "https://otis.com/careers",
+              "waveTier": 3
+            }
+          ]
+        },
+        {
+          "op": "company",
+          "company": "DPR Construction",
+          "companyDomain": "dpr.com",
+          "segment": "field-service-ops",
+          "employeeRange": "1000+",
+          "foundedYear": 1990,
+          "activelyHiring": true,
+          "geography": "US - California",
+          "syncContacts": true,
+          "contacts": [
+            {
+              "id": "dpr-marcus-dir",
+              "name": "Marcus Sterling",
+              "title": "Director of Mobility & EUC",
+              "email": "m.sterling@dpr.com",
+              "linkedin": "https://www.linkedin.com/in/marcus-sterling-dpr",
+              "xHandle": "@msterling_ops",
+              "sourceUrl": "https://dpr.com/team",
+              "waveTier": 1
+            },
+            {
+              "id": "dpr-claire-ciso",
+              "name": "Claire Wu",
+              "title": "CISO",
+              "email": "claire.wu@dpr.com",
+              "linkedin": "https://www.linkedin.com/in/claire-wu-dpr",
+              "sourceUrl": "https://dpr.com/team",
+              "waveTier": 2
+            }
+          ]
+        },
+        {
+          "op": "company",
+          "company": "GXO Logistics",
+          "companyDomain": "gxo.com",
+          "segment": "field-service-ops",
+          "employeeRange": "1000+",
+          "foundedYear": 2021,
+          "activelyHiring": true,
+          "geography": "US - Northeast",
+          "syncContacts": true,
+          "contacts": [
+            {
+              "id": "gxo-priya-vp",
+              "name": "Priya Nair",
+              "title": "VP Operations Technology",
+              "email": "priya.nair@gxo.com",
+              "linkedin": "https://www.linkedin.com/in/priya-nair-gxo",
+              "sourceUrl": "https://gxo.com",
+              "waveTier": 1
+            },
+            {
+              "id": "gxo-tomas-cio",
+              "name": "Tomas Lindqvist",
+              "title": "CIO",
+              "email": "tomas.lindqvist@gxo.com",
+              "linkedin": "https://www.linkedin.com/in/tomas-lindqvist-gxo",
+              "sourceUrl": "https://gxo.com",
+              "waveTier": 2
+            }
+          ]
+        }
+      ],
+      "initialStagedWarm": {
+        "companyDomain": "gxo.com",
+        "platform": "linkedin",
+        "touchKind": "follow"
+      },
+      "contentQueue": [
+        {
+          "id": "ap-official-launch",
+          "persona": "official",
+          "channel": "linkedin",
+          "title": "@alphaphone Official — Enterprise MDM Android Launcher Pilot",
+          "body": "Deploy the MIT-licensed Alpha Enterprise launcher APK onto your existing Intune/Esper Android fleet in 60 days: on-device agent with explicit approval cards, offline chat, and Alpha Compute confidential-compute GPU inference.",
+          "aiDisclosed": false,
+          "complianceChecked": true
+        },
+        {
+          "id": "ap-cami-persona",
+          "persona": "cami-ai",
+          "channel": "x",
+          "title": "Cami (AI Persona) — Field Tech Hands-Free Demo Thread",
+          "body": "Hi, I'm Cami (AI host for Alpha Phone). Watch how a field technician uses our on-device agent and offline chat on managed Android devices with approval receipts before any work order updates.",
+          "aiDisclosed": true,
+          "complianceChecked": true
+        },
+        {
+          "id": "ap-astro-video",
+          "persona": "astro-video",
+          "channel": "youtube",
+          "title": "Astro Explainer Video — 60s Field Service Approval-Card Architecture",
+          "body": "Astro storyboard: Scene 1 (0-12s) gloved HVAC tech invokes Alpha launcher on existing rugged Android; Scene 2 (12-38s) on-device agent drafts ServiceTitan parts order with 1-tap approval card; Scene 3 (38-60s) confidential-compute GPU attestation & pilot CTA.",
+          "aiDisclosed": true,
+          "complianceChecked": true
+        },
+        {
+          "id": "ap-show-hn",
+          "persona": "technical-blog",
+          "channel": "hackernews",
+          "title": "Show HN Draft — Open-source MIT Android Agent Launcher + Confidential GPU Cloud",
+          "body": "Technical breakdown of Alpha Phone Enterprise: why we started with a free MIT launcher APK for managed Android fleets, explicit human-approval action receipts, and hardware-attested confidential inference (human-reviewed submission only).",
+          "aiDisclosed": false,
+          "complianceChecked": true
+        }
+      ]
+    },
+    {
+      "brief": {
+        "id": "the-network-vip",
+        "name": "The Network VIP + SF Luma",
+        "url": "https://ntwrk.party",
+        "description": "Exclusive high-status SF & NYC member network for founders, CEOs, tier-1 investors, and AI researchers, paired with curated SF Luma IRL salons targeting 10% WoW compounding growth (10 -> 300).",
+        "audience": "Founders, CEOs, top AI researchers, tier-1 investors, and SF Luma salon hosts (18+ only)",
+        "goals": [
+          "Grow active VIP cohort 10% WoW from 10 to 300 via high-status warm intros and SF Luma salons"
+        ],
+        "markets": ["San Francisco (SF)", "New York City (NYC)"],
+        "channels": ["email", "x", "linkedin", "events"],
+        "evidence": ["https://ntwrk.party", "https://lu.ma"],
+        "exclusions": ["Minors (under 18)", "Cold mass spam"],
+        "audiences": [
+          {
+            "id": "vip-sf-founders",
+            "campaign": "network-vip-sf-luma",
+            "audience": "SF Founders, CEOs, Investors, and AI Researchers",
+            "hypothesis": "High-status curated salon invites + warm X/LinkedIn touch drive 10% WoW compounding member density",
+            "channels": ["email", "x", "linkedin", "events"],
+            "successMetric": "signup"
+          }
+        ]
+      },
+      "accounts": [
+        {
+          "id": "nw-mail",
+          "channel": "email",
+          "sender": "hosts@ntwrk.party",
+          "postalAddress": "548 Market St, San Francisco, CA 94104",
+          "linkFree": false
+        },
+        {
+          "id": "nw-x",
+          "channel": "x",
+          "sender": "@thenetwork_vip",
+          "linkFree": false
+        },
+        {
+          "id": "nw-linkedin",
+          "channel": "linkedin",
+          "sender": "thenetwork-hosts",
+          "linkFree": false
+        },
+        {
+          "id": "nw-events",
+          "channel": "events",
+          "sender": "luma-sf-hosts",
+          "linkFree": false
+        }
+      ],
+      "irlEvents": {
+        "campaign": "network-vip-sf-luma",
+        "city": "San Francisco",
+        "events": [
+          {
+            "provider": "luma",
+            "title": "SF Frontier AI Founders & Investors Salon",
+            "url": "https://lu.ma/sf-frontier-ai-salon",
+            "startAt": "2026-12-28T19:00:00Z",
+            "city": "San Francisco",
+            "venue": "Jackson Square Private Loft",
+            "organizer": "Aria Lin (General Partner)",
+            "attendanceMode": "in-person",
+            "free": true,
+            "capacity": 45
+          },
+          {
+            "provider": "luma",
+            "title": "Mission District Agent Systems Roundtable",
+            "url": "https://lu.ma/mission-agent-roundtable",
+            "startAt": "2026-12-30T18:30:00Z",
+            "city": "San Francisco",
+            "venue": "South Park Commons Annex",
+            "organizer": "Julian Park (AI Researcher)",
+            "attendanceMode": "in-person",
+            "free": true,
+            "capacity": 30
+          }
+        ]
+      },
+      "signals": [
+        {
+          "id": "nw-sig-ceo-sf",
+          "kind": "social_post",
+          "company": "Meridian Labs",
+          "companyDomain": "meridianlabs.ai",
+          "personName": "Sora Takahashi",
+          "personTitle": "CEO & Co-Founder",
+          "email": "sora@meridianlabs.ai",
+          "xHandle": "@sora_builds",
+          "linkedin": "https://www.linkedin.com/in/sora-takahashi",
+          "vertical": "SF AI Founders",
+          "summary": "Posted asking for small high-signal SF founder dinners without vendor pitches",
+          "sourceUrl": "https://x.com/sora_builds",
+          "keywords": ["founders", "san francisco", "salon", "vip", "ai", "researchers"],
+          "employeeRange": "5-20",
+          "foundedYear": 2024,
+          "activelyHiring": true,
+          "geography": "US - San Francisco",
+          "observedAgoHours": 8,
+          "relevanceHint": 95
+        },
+        {
+          "id": "nw-sig-gp-sf",
+          "kind": "funding_event",
+          "company": "Northstar Ventures",
+          "companyDomain": "northstarvc.example",
+          "personName": "Liam O'Connor",
+          "personTitle": "Managing Partner",
+          "email": "liam@northstarvc.example",
+          "xHandle": "@liam_nsvc",
+          "linkedin": "https://www.linkedin.com/in/liam-oconnor-vc",
+          "vertical": "Tier-1 SF Investors",
+          "summary": "Led $18M seed round in autonomous infrastructure; hosting SF founder office hours",
+          "sourceUrl": "https://northstarvc.example",
+          "keywords": ["investors", "founders", "san francisco", "luma", "vip"],
+          "employeeRange": "5-20",
+          "foundedYear": 2022,
+          "activelyHiring": false,
+          "geography": "US - San Francisco",
+          "observedAgoHours": 20,
+          "relevanceHint": 91
+        }
+      ],
+      "wow": {
+        "baselineUsers": 10,
+        "targetUsers": 300,
+        "weeklyRateBps": 1000,
+        "currentWeek": 2,
+        "currentUsers": 13,
+        "lumaEventsPlanned": 4,
+        "lumaEventsCompleted": 2
+      },
+      "contentQueue": [
+        {
+          "id": "nw-luma-salon-invite",
+          "persona": "official",
+          "channel": "x",
+          "title": "SF Luma Salon Sponsorship & Curated Host Note (18+)",
+          "body": "Hosting a 30-person SF founder, investor & AI researcher salon next week via Luma. Curated table, zero vendor decks. Reply or tap ntwrk.party to request a seat (18+ only, reply STOP anytime).",
+          "aiDisclosed": false,
+          "complianceChecked": true
+        }
+      ],
+      "enrichments": [
+        {
+          "op": "company",
+          "company": "Meridian Labs",
+          "companyDomain": "meridianlabs.ai",
+          "segment": "vip-sf-founders",
+          "employeeRange": "5-20",
+          "foundedYear": 2024,
+          "activelyHiring": true,
+          "geography": "US - San Francisco",
+          "syncContacts": true,
+          "contacts": [
+            {
+              "id": "meridian-sora-ceo",
+              "name": "Sora Takahashi",
+              "title": "CEO & Co-Founder",
+              "role": "investor",
+              "email": "sora@meridianlabs.ai",
+              "xHandle": "@sora_builds",
+              "linkedin": "https://www.linkedin.com/in/sora-takahashi",
+              "sourceUrl": "https://meridianlabs.ai",
+              "waveTier": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "brief": {
+        "id": "slop-tech",
+        "name": "Slop.tech & Slop.cash",
+        "url": "https://slop.tech",
+        "description": "Hosted Vibestack web app builder (slop.tech) paired with the slop.cash USDC open-source bounty marketplace for live-coding streamers, indie AI builders, and rapid-delivery dev agencies.",
+        "audience": "Live-coding streamers, indie AI builders, and rapid-delivery software agencies",
+        "goals": [
+          "Activate live-coding streamers, indie AI builders, and agencies shipping production Vibestack apps"
+        ],
+        "markets": ["Indie AI Builders", "Live-Coding Streamers", "Dev Agencies"],
+        "channels": ["email", "x", "linkedin", "reddit", "youtube"],
+        "evidence": ["https://slop.tech", "https://slop.cash"],
+        "exclusions": ["Spam comment bots", "Minors (under 18)"],
+        "audiences": [
+          {
+            "id": "streamers-builders-agencies",
+            "campaign": "slop-tech-builders",
+            "audience": "Streamers, Indie AI Builders, and Agencies",
+            "hypothesis": "Live build challenges + USDC bounties convert high-visibility streamers and boutique agencies",
+            "channels": ["email", "x", "linkedin", "reddit"],
+            "successMetric": "activation"
+          }
+        ]
+      },
+      "accounts": [
+        {
+          "id": "slop-mail",
+          "channel": "email",
+          "sender": "builders@slop.tech",
+          "postalAddress": "548 Market St, San Francisco, CA 94104",
+          "linkFree": false
+        },
+        {
+          "id": "slop-x",
+          "channel": "x",
+          "sender": "@slop_tech",
+          "linkFree": false
+        },
+        {
+          "id": "slop-linkedin",
+          "channel": "linkedin",
+          "sender": "slop-tech",
+          "linkFree": false
+        }
+      ],
+      "signals": [
+        {
+          "id": "slop-sig-streamer",
+          "kind": "reddit_hn_thread",
+          "company": "ShipFast Studio",
+          "companyDomain": "shipfaststudio.dev",
+          "personName": "Kai Mercer",
+          "personTitle": "Agency Owner & Streamer",
+          "email": "kai@shipfaststudio.dev",
+          "xHandle": "@kaimercer_dev",
+          "vertical": "Dev Agencies & Streamers",
+          "summary": "Asked on HN/Reddit for a spec-verified Vibestack alternative to brittle AI app generators for client sprints",
+          "sourceUrl": "https://news.ycombinator.com",
+          "keywords": ["vibestack", "builder", "agencies", "streamers", "bounty", "slop"],
+          "employeeRange": "5-20",
+          "foundedYear": 2024,
+          "activelyHiring": true,
+          "geography": "US",
+          "observedAgoHours": 10,
+          "relevanceHint": 93
+        },
+        {
+          "id": "slop-sig-agency",
+          "kind": "competitor_engagement",
+          "company": "TurboShip Labs",
+          "companyDomain": "turboship.io",
+          "personName": "Nina Patel",
+          "personTitle": "VP Engineering",
+          "email": "nina@turboship.io",
+          "linkedin": "https://www.linkedin.com/in/nina-patel-turboship",
+          "vertical": "Rapid-Delivery Agencies",
+          "summary": "Comparing hosted AI app platforms with real TypeScript + CI receipts for agency delivery",
+          "sourceUrl": "https://turboship.io",
+          "keywords": ["agencies", "builders", "vibestack", "apps"],
+          "employeeRange": "11-50",
+          "foundedYear": 2023,
+          "activelyHiring": true,
+          "geography": "US - Austin",
+          "observedAgoHours": 18,
+          "relevanceHint": 88
+        }
+      ],
+      "contentQueue": [
+        {
+          "id": "slop-show-hn-bounty",
+          "persona": "technical-blog",
+          "channel": "hackernews",
+          "title": "Slop.tech + Slop.cash — Spec-Verified Vibestack Builder & USDC Bounty Sprint",
+          "body": "Live 48-hour builder sprint: ship a real verified web app on slop.tech and claim open USDC issues on slop.cash. Zero boilerplate, full Quint + Vitest proof receipts.",
+          "aiDisclosed": false,
+          "complianceChecked": true
+        }
+      ],
+      "enrichments": [
+        {
+          "op": "company",
+          "company": "TurboShip Labs",
+          "companyDomain": "turboship.io",
+          "segment": "streamers-builders-agencies",
+          "employeeRange": "11-50",
+          "foundedYear": 2023,
+          "activelyHiring": true,
+          "geography": "US - Austin",
+          "syncContacts": true,
+          "contacts": [
+            {
+              "id": "turboship-nina-vp",
+              "name": "Nina Patel",
+              "title": "VP Engineering",
+              "email": "nina@turboship.io",
+              "linkedin": "https://www.linkedin.com/in/nina-patel-turboship",
+              "sourceUrl": "https://turboship.io",
+              "waveTier": 1
+            },
+            {
+              "id": "turboship-alex-ceo",
+              "name": "Alex Romero",
+              "title": "Founder & CEO",
+              "email": "alex@turboship.io",
+              "xHandle": "@alex_turboship",
+              "sourceUrl": "https://turboship.io",
+              "waveTier": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "brief": {
+        "id": "meat-proxy",
+        "name": "Meat Proxy ($5/mo Mac Mini Scale Wedge)",
+        "url": "https://meatproxy.app",
+        "description": "Low-friction $5/mo subscription consumer and prosumer utility scaling via paid ads, targeted high-intent social replies, and standalone Mac Mini local CUA execution.",
+        "audience": "AI power users, indie operators, and solo founders wanting a $5/mo local-first proxy & agent companion",
+        "goals": [
+          "Prove profitable $5/mo subscription funnel via paid ads + targeted high-intent social replies on a standalone Mac Mini"
+        ],
+        "markets": ["United States", "AI Power Users", "Indie Builders"],
+        "channels": ["email", "x", "reddit", "facebook", "meta-ads"],
+        "evidence": ["https://meatproxy.app"],
+        "exclusions": ["Minors (under 18)", "Unsolicited mass spam"],
+        "audiences": [
+          {
+            "id": "prosumer-ai-operators",
+            "campaign": "meat-proxy-five-dollar-wedge",
+            "audience": "AI Power Users and Standalone Mac Mini Operators",
+            "hypothesis": "Low-friction $5/mo impulse offer converts profitably through targeted high-intent social replies and tight paid ad creatives",
+            "channels": ["email", "x", "reddit", "facebook", "meta-ads"],
+            "successMetric": "signup"
+          }
+        ]
+      },
+      "accounts": [
+        {
+          "id": "mp-mail",
+          "channel": "email",
+          "sender": "hello@meatproxy.app",
+          "postalAddress": "548 Market St, San Francisco, CA 94104",
+          "linkFree": false
+        },
+        {
+          "id": "mp-x",
+          "channel": "x",
+          "sender": "@meatproxy_app",
+          "linkFree": false
+        },
+        {
+          "id": "mp-reddit",
+          "channel": "reddit",
+          "sender": "u/meatproxy_ops",
+          "linkFree": false
+        },
+        {
+          "id": "mp-facebook",
+          "channel": "facebook",
+          "sender": "meatproxy-page",
+          "linkFree": false
+        }
+      ],
+      "signals": [
+        {
+          "id": "mp-sig-macmini-ops",
+          "kind": "reddit_hn_thread",
+          "company": "LocalStack Indie",
+          "companyDomain": "localstackindie.dev",
+          "personName": "Toby Alvarez",
+          "personTitle": "Founder & Indie Operator",
+          "email": "toby@localstackindie.dev",
+          "xHandle": "@toby_macmini",
+          "vertical": "Mac Mini Local AI Operators",
+          "summary": "Asking on Reddit/X for a $5/mo lightweight proxy tool that runs 24/7 on a dedicated Mac Mini without SaaS bloat",
+          "sourceUrl": "https://reddit.com/r/LocalLLaMA",
+          "keywords": ["mac mini", "proxy", "subscription", "local", "builders", "ai"],
+          "employeeRange": "1-10",
+          "foundedYear": 2024,
+          "activelyHiring": false,
+          "geography": "US",
+          "observedAgoHours": 6,
+          "relevanceHint": 94
+        },
+        {
+          "id": "mp-sig-ad-creator",
+          "kind": "social_post",
+          "company": "SoloShip Media",
+          "companyDomain": "soloshipmedia.io",
+          "personName": "Hannah Cho",
+          "personTitle": "Creator & Growth Lead",
+          "email": "hannah@soloshipmedia.io",
+          "xHandle": "@hannah_soloship",
+          "vertical": "Paid Ads & Social Growth",
+          "summary": "Testing $5/mo consumer AI micro-subscriptions with Meta ads + high-intent social reply funnels",
+          "sourceUrl": "https://x.com/hannah_soloship",
+          "keywords": ["paid ads", "social", "replies", "subscription", "mac mini"],
+          "employeeRange": "5-20",
+          "foundedYear": 2023,
+          "activelyHiring": true,
+          "geography": "US - Los Angeles",
+          "observedAgoHours": 14,
+          "relevanceHint": 91
+        }
+      ],
+      "contentQueue": [
+        {
+          "id": "mp-fb-group-reply",
+          "persona": "official",
+          "channel": "facebook",
+          "title": "Facebook Group High-Intent Reply — $5/mo Mac Mini Local Utility",
+          "body": "We built Meat Proxy specifically for standalone Mac Mini setups: $5/mo flat, zero cloud lock-in, full local logs. Happy to share the 2-minute setup guide (reply STOP anytime).",
+          "aiDisclosed": false,
+          "complianceChecked": true
+        },
+        {
+          "id": "mp-x-targeted-reply",
+          "persona": "official",
+          "channel": "x",
+          "title": "X Targeted High-Intent Reply — $5/mo Sub vs $99 SaaS Stack",
+          "body": "Running this locally on a standalone Mac Mini for $5/mo instead of paying $99/mo per seat. Full supervised control at meatproxy.app (reply STOP anytime).",
+          "aiDisclosed": false,
+          "complianceChecked": true
+        },
+        {
+          "id": "mp-astro-ad-video",
+          "persona": "astro-video",
+          "channel": "youtube",
+          "title": "Paid Ad & Shorts Cut — $5/mo Standalone Mac Mini Scale Wedge",
+          "body": "15s ad storyboard: desk shot of standalone Mac Mini -> split screen replacing $250/mo SaaS tools -> $5/mo Meat Proxy CTA.",
+          "aiDisclosed": true,
+          "complianceChecked": true
+        }
+      ],
+      "enrichments": [
+        {
+          "op": "company",
+          "company": "SoloShip Media",
+          "companyDomain": "soloshipmedia.io",
+          "segment": "prosumer-ai-operators",
+          "employeeRange": "5-20",
+          "foundedYear": 2023,
+          "activelyHiring": true,
+          "geography": "US - Los Angeles",
+          "syncContacts": true,
+          "contacts": [
+            {
+              "id": "soloship-hannah-lead",
+              "name": "Hannah Cho",
+              "title": "Head of Growth",
+              "email": "hannah@soloshipmedia.io",
+              "xHandle": "@hannah_soloship",
+              "sourceUrl": "https://soloshipmedia.io",
+              "waveTier": 1
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "e2e": {
+    "sourceUrl": "https://alphacompute.ai/enterprise",
+    "pilotDestinationUrl": "https://alphacompute.ai/enterprise-pilot",
+    "extraSignals": [
+      {
+        "id": "ap-sig-otis-ic",
+        "kind": "social_post",
+        "company": "Otis Worldwide",
+        "companyDomain": "otis.com",
+        "personName": "Jordan Lee",
+        "personTitle": "Junior Software Developer",
+        "email": "jordan.lee@otis.com",
+        "vertical": "Field Service",
+        "summary": "Commenting on general Android SDK release notes",
+        "keywords": ["android"],
+        "observedAgoHours": 120,
+        "relevanceHint": 50
+      },
+      {
+        "id": "ap-sig-boost-excl",
+        "kind": "funding_event",
+        "company": "Suffolk BOOST",
+        "companyDomain": "suffolkboost.example",
+        "personName": "Program Lead",
+        "personTitle": "Director of Accelerator",
+        "email": "lead@suffolkboost.example",
+        "vertical": "SAFE Accelerator",
+        "summary": "Suffolk BOOST SAFE accelerator application cycle",
+        "keywords": ["construction"],
+        "observedAgoHours": 24,
+        "relevanceHint": 90
+      }
+    ],
+    "wrenchEnrich": {
+      "op": "company",
+      "company": "Wrench Group",
+      "companyDomain": "wrenchgroup.com",
+      "segment": "field-service-ops",
+      "employeeRange": "201-1000",
+      "foundedYear": 2016,
+      "activelyHiring": true,
+      "geography": "US - Southeast",
+      "syncContacts": true,
+      "contacts": [
+        {
+          "id": "wrench-devon-head",
+          "name": "Devon Brooks",
+          "title": "Head of Service Digital",
+          "email": "dbrooks@wrenchgroup.com",
+          "linkedin": "https://www.linkedin.com/in/devon-brooks-wrench",
+          "sourceUrl": "https://wrenchgroup.com",
+          "waveTier": 1
+        },
+        {
+          "id": "wrench-rachel-coo",
+          "name": "Rachel Alvarez",
+          "title": "COO",
+          "email": "ralvarez@wrenchgroup.com",
+          "linkedin": "https://www.linkedin.com/in/rachel-alvarez-wrench",
+          "sourceUrl": "https://wrenchgroup.com",
+          "waveTier": 2
+        }
+      ]
+    }
+  }
+}

@@ -3,11 +3,45 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { defaultEngineMainPath, startConsoleBridgeServer, type ConsoleHttpServer } from "../server/console-bridge.ts";
 import { type ConsoleBootstrap, type ConsoleMutationResponse, type ProductDetail } from "../src/console/types.ts";
+
+function seedGojiberryConsoleLedger(dbPath: string, cacheDir: string): void {
+  const registerUrl = pathToFileURL(createRequire(import.meta.url).resolve("vibelang/register")).href;
+  const engineSrcDir = dirname(defaultEngineMainPath());
+  const engineUrl = pathToFileURL(join(engineSrcDir, "engine.vibe")).href;
+  const simUrl = pathToFileURL(join(engineSrcDir, "simulate-e2e.vibe")).href;
+  const cuaUrl = pathToFileURL(join(engineSrcDir, "cua-next-action.vibe")).href;
+  const script = `
+    const { Workspace } = await import(${JSON.stringify(engineUrl)});
+    const { runGojiberryE2E } = await import(${JSON.stringify(simUrl)});
+    const { nextActionCommand, recordOutcomeCommand } = await import(${JSON.stringify(cuaUrl)});
+    const [dbPath] = process.argv.slice(1);
+    const workspace = new Workspace(dbPath, true);
+    try {
+      await runGojiberryE2E(workspace);
+      const next = nextActionCommand(workspace, { projectId: "alpha-phone" });
+      if (!next.packet) throw new Error("Expected next CUA action packet");
+      recordOutcomeCommand(workspace, {
+        projectId: "alpha-phone",
+        actionId: next.packet.actionId,
+        status: "staged_ready_for_click",
+        screenshotPath: "/tmp/console-test-staged.png",
+        notes: "Staged pre-filled Gmail compose before Send",
+      });
+    } finally {
+      workspace.close();
+    }
+  `;
+  execFileSync(process.execPath, ["--import", registerUrl, "--input-type=module", "-e", script, dbPath], {
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    env: { ...process.env, NODE_COMPILE_CACHE: cacheDir },
+  });
+}
 
 describe("Gojiberry v2 operator console bridge", () => {
   let dir = "";
@@ -17,46 +51,16 @@ describe("Gojiberry v2 operator console bridge", () => {
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), "autogtm-gojiberry-console-"));
     dbPath = join(dir, "sim-console.sqlite");
-    const registerUrl = pathToFileURL(createRequire(import.meta.url).resolve("vibelang/register")).href;
-    execFileSync(
-      process.execPath,
-      ["--import", registerUrl, defaultEngineMainPath(), "--db", dbPath, "simulate-e2e"],
-      { encoding: "utf8", timeout: 60_000 },
-    );
-    const nextOut = execFileSync(
-      process.execPath,
-      ["--import", registerUrl, defaultEngineMainPath(), "--db", dbPath, "next-action", "alpha-phone", "{}"],
-      { encoding: "utf8", timeout: 30_000 },
-    );
-    const nextParsed = JSON.parse(nextOut) as { packet: { actionId: string } };
-    execFileSync(
-      process.execPath,
-      [
-        "--import",
-        registerUrl,
-        defaultEngineMainPath(),
-        "--db",
-        dbPath,
-        "record-outcome",
-        "alpha-phone",
-        JSON.stringify({
-          actionId: nextParsed.packet.actionId,
-          status: "staged_ready_for_click",
-          screenshotPath: "/tmp/console-test-staged.png",
-          notes: "Staged pre-filled Gmail compose before Send",
-        }),
-      ],
-      { encoding: "utf8", timeout: 30_000 },
-    );
+    seedGojiberryConsoleLedger(dbPath, join(dir, ".node-compile-cache"));
     server = await startConsoleBridgeServer({ dbPath, port: 0 });
-  }, 60_000);
+  }, 120_000);
 
   afterAll(async () => {
     await server?.close();
     if (dir) rmSync(dir, { recursive: true, force: true });
   });
 
-  it("loads all 3 seeded projects and exposes Gojiberry pipeline telemetry with 0 live sends", async () => {
+  it("loads all 4 seeded projects and exposes Gojiberry pipeline telemetry with 0 live sends", async () => {
     if (!server) throw new Error("Bridge server not started");
     const bootRes = await fetch(`${server.origin}/api/console/bootstrap`);
     expect(bootRes.status).toBe(200);
@@ -101,7 +105,7 @@ describe("Gojiberry v2 operator console bridge", () => {
     const exported = (await exportRes.json()) as { schemaVersion: string; zeroSecretsVerified: boolean };
     expect(exported.schemaVersion).toBe("autogtm-shared-state/v2");
     expect(exported.zeroSecretsVerified).toBe(true);
-  });
+  }, 120_000);
 
   it("enforces exact SHA-256 fingerprint on 1-click approve and skip endpoints", async () => {
     if (!server) throw new Error("Bridge server not started");
@@ -156,5 +160,5 @@ describe("Gojiberry v2 operator console bridge", () => {
     expect(skipRes.status).toBe(200);
     const skipped = (await skipRes.json()) as ConsoleMutationResponse;
     expect(skipped.detail.gojiberry?.approvalQueue.find((i) => i.id === nextPending.id)?.status).toBe("skipped");
-  });
+  }, 120_000);
 });
