@@ -7,7 +7,6 @@ module impl {
   import { request as https } from "node:https";
   import { Schema as S } from "effect";
   import { instantReplyScoped } from "../gen/engine.ts";
-  import { identity } from "./authority.vibe";
   import { block, canonical, inboundDisposition, isSuppressed, ownsSender, personErased } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { instantCoverage, type InstantScan } from "./instantly-state.vibe";
