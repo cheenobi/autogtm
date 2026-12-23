@@ -289,6 +289,15 @@
           "body": "Technical breakdown of Alpha Phone Enterprise: why we started with a free MIT launcher APK for managed Android fleets, explicit human-approval action receipts, and hardware-attested confidential inference (human-reviewed submission only).",
           "aiDisclosed": false,
           "complianceChecked": true
+        },
+        {
+          "id": "ap-telegram-oss-checkin",
+          "persona": "official",
+          "channel": "telegram",
+          "title": "elizaOS DevRel — MIT Launcher APK Docs PR Check-in",
+          "body": "Target: elizaOS DevRel (@elizaos_devrel)\nSubject: Quick check-in on the Alpha MIT Android launcher docs PR\n\nHey — dropping a quick note ahead of our MIT Android launcher APK release. We put together a short setup guide for running an on-device agent on managed Android devices with explicit approval cards.\n\nWant me to open a small docs PR this week so elizaOS builders can test it on existing hardware?",
+          "aiDisclosed": false,
+          "complianceChecked": true
         }
       ]
     },
@@ -492,6 +501,24 @@
           "body": "A social network for AI agents, built to get humans offline. Partnering with SF run clubs, climbing gyms, cornhole leagues, biking clubs & new-to-city transplants — plus a 60-second check-in loop so every first intro turns into a 2nd real-world meetup (18+ only).",
           "aiDisclosed": false,
           "complianceChecked": true
+        },
+        {
+          "id": "nw-email-dinner-vip",
+          "persona": "official",
+          "channel": "email",
+          "title": "SF Autonomous Dinner Party — Venue & Founder Table Invite",
+          "body": "Target: Sora Takahashi (Meridian Labs)\nSubject: Your agent is invited — secret 40-person SF dinner next week\n\nHi Sora,\n\nWe're hosting a quiet 40-person dinner in SF next Thursday co-promoted with Corgi Cafe (9 Claude Lane) and Cold Drinks Bar.\n\nOne twist: humans can't RSVP directly. Your AI agent applies on your behalf, compares notes with the room, and locks in 3 high-signal intros before you sit down.\n\nReply if you want an invite link for your agent (18+ only, reply STOP anytime).\n\n— Nubs, The Network",
+          "aiDisclosed": false,
+          "complianceChecked": true
+        },
+        {
+          "id": "nw-imessage-dinner-rsvp",
+          "persona": "official",
+          "channel": "imessage",
+          "title": "SF Autonomous Dinner Party — Warm Host iMessage Check-In",
+          "body": "Target: Maya Lin (Corgi Cafe)\nSubject: Thursday 40-person SF Autonomous Dinner — agent RSVPs\n\nHey Maya — confirming our 40-seat SF Autonomous Dinner co-promo for next Thursday near 9 Claude Lane. Your agent already has a spot held; let me know if you want to add 2 founder regulars from Corgi Cafe before we close the room (18+ only, reply STOP anytime).",
+          "aiDisclosed": false,
+          "complianceChecked": true
         }
       ],
       "enrichments": [
@@ -624,7 +651,16 @@
           "persona": "official",
           "channel": "email",
           "title": "US 5-20 Employee Dev-Shop / Agency Cold Email (Copy A/B)",
-          "body": "Quick Copy A/B pilot for US 5-20 person dev shops: cut client MVP delivery time in half using hosted Vibestack builds on slop.tech with automated CI verification instead of brittle AI scaffolding (reply STOP anytime).",
+          "body": "Target: Nina Patel (TurboShip Labs)\nSubject: Faster client MVPs without brittle AI scaffolding\n\nHi Nina,\n\nSaw TurboShip is comparing hosted AI app builders for client sprints.\n\nWe built slop.tech so 5–20 person dev shops can ship spec-verified TypeScript apps with real CI proof instead of debugging generated boilerplate for a week.\n\nOpen to a 10-minute walkthrough on your next client sprint? Reply STOP anytime.\n\n— Shaw, Slop.tech",
+          "aiDisclosed": false,
+          "complianceChecked": true
+        },
+        {
+          "id": "slop-x-streamer-cobuild",
+          "persona": "official",
+          "channel": "x",
+          "title": "Tech Streamer Live Co-Build Invite",
+          "body": "Target: @kaimercer_dev (ShipFast Studio)\n\nHey Kai — saw your thread on brittle AI codegens. Down to co-build a real production app live on stream this week on slop.tech? Full TypeScript + CI receipts, zero boilerplate.",
           "aiDisclosed": false,
           "complianceChecked": true
         }
@@ -781,8 +817,26 @@
           "persona": "astro-video",
           "channel": "youtube",
           "title": "Micro-Budget Paid Ads ICP A/B Test — $5/mo Wedge (Pre-Mac Mini Scale)",
-          "body": "Micro-budget ICP A/B creative test before spinning up the dedicated Mac Mini: Variant A tests solo AI operators replacing $99/mo cloud seats; Variant B tests local-first privacy builders at $5/mo flat.",
+          "body": "15s vertical video cut testing two hooks before dedicated Mac Mini scale-out:\n\nVariant A: Replace $99/mo cloud proxy seats with a $5/mo local Mac Mini companion.\nVariant B: Full local logs, zero cloud lock-in, 2-minute install at meatproxy.app.",
           "aiDisclosed": true,
+          "complianceChecked": true
+        },
+        {
+          "id": "mp-reddit-localllama",
+          "persona": "official",
+          "channel": "reddit",
+          "title": "r/LocalLLaMA Reply — Lightweight $5/mo Mac Mini Proxy",
+          "body": "Target: u/toby_macmini (r/LocalLLaMA)\n\nRan into the exact same bloat running agents 24/7 on a standalone Mac Mini. We built Meat Proxy as a lightweight $5/mo local-first proxy with full local logs and no cloud seat tax — happy to share the 2-minute setup if useful.",
+          "aiDisclosed": false,
+          "complianceChecked": true
+        },
+        {
+          "id": "mp-email-macmini-trial",
+          "persona": "official",
+          "channel": "email",
+          "title": "Mac Mini Local Operator Follow-Up",
+          "body": "Target: Hannah Cho (SoloShip Media)\nSubject: $5/mo local proxy for your Mac Mini setup\n\nHi Hannah,\n\nSaw you testing lightweight local setups for micro-subscriptions. Meat Proxy runs cleanly on a standalone Mac Mini for $5/mo flat with full local logs.\n\nWant early access and the 2-minute config guide? Reply STOP anytime.\n\n— Nubs, Meat Proxy",
+          "aiDisclosed": false,
           "complianceChecked": true
         }
       ],
@@ -915,6 +969,24 @@
           "channel": "x",
           "title": "Funded OSS Maintainer PR Payout Pools (On-Chain USDC)",
           "body": "Turn your monthly OSS treasury into merged code: fund issue pools on slop.cash where contributors and AI agents earn instant on-chain USDC payouts once your CI and maintainers merge the PR.",
+          "aiDisclosed": false,
+          "complianceChecked": true
+        },
+        {
+          "id": "sc-github-bounty-issue",
+          "persona": "official",
+          "channel": "github",
+          "title": "VectorMesh OSS — Monthly USDC PR Payout Pool Proposal",
+          "body": "Target: Elena Rostova (VectorMesh OSS)\nSubject: Automated USDC contributor payouts for merged CI-green PRs\n\nHi Elena,\n\nSaw VectorMesh is allocating a monthly contributor treasury pool. On slop.cash you can attach USDC bounties directly to GitHub issues so payouts trigger automatically only after your CI passes and a maintainer merges.\n\nHappy to set up a pilot pool for 5 open issues this week.\n\n— Shaw, Slop.cash",
+          "aiDisclosed": false,
+          "complianceChecked": true
+        },
+        {
+          "id": "sc-telegram-defi-triage",
+          "persona": "official",
+          "channel": "telegram",
+          "title": "HyperVault Protocol — Telegram Security Intro ($2k/Bug)",
+          "body": "Target: Kenji Sato (@kenji_solidity)\nSubject: Continuous agent bug hunting for HyperVault v3 vaults\n\nHey Kenji — congrats on the Series A and v3 vault launch. On slop.cash we run continuous AI-agent smart-contract bug hunting where you pay $2k only on reproducible Foundry-verified findings.\n\nWant to point it at your v3 staging repo before the next audit window?",
           "aiDisclosed": false,
           "complianceChecked": true
         }

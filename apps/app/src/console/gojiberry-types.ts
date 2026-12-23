@@ -159,6 +159,7 @@ export interface GojiberryApprovalItem {
   channel: string;
   target: string;
   preview: string;
+  body?: string;
   status: "pending" | "approved" | "skipped";
   rawStatus: string;
   fingerprint: string;

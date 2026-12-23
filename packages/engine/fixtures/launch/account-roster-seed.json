@@ -73,6 +73,30 @@
       "notes": "Waterfall enrichment and low-volume Copy A/B reply measurement"
     },
     {
+      "id": "ap-telegram",
+      "projectId": "alpha-phone",
+      "platform": "telegram",
+      "label": "Alpha Phone Founders Telegram",
+      "handleOrEmail": "@alphaphone_ops",
+      "chromeProfile": "Alpha Phone · Telegram Execs",
+      "owner": "nubs",
+      "loginStatus": "ready",
+      "vaultRef": "1Password · GTM Vault / Alpha Telegram",
+      "notes": "Warm OSS maintainers and partner pilot check-ins"
+    },
+    {
+      "id": "ap-imessage",
+      "projectId": "alpha-phone",
+      "platform": "imessage",
+      "label": "Alpha Exec iMessage",
+      "handleOrEmail": "nubs@alphacompute.ai",
+      "chromeProfile": "Mac · Messages (Alpha Execs)",
+      "owner": "nubs",
+      "loginStatus": "ready",
+      "vaultRef": "1Password · GTM Vault / Alpha iMessage Apple ID",
+      "notes": "Warm 1-to-1 founder and executive pilot introductions"
+    },
+    {
       "id": "nw-gmail",
       "projectId": "the-network-vip",
       "platform": "gmail",
@@ -119,6 +143,30 @@
       "loginStatus": "needs_login",
       "vaultRef": "1Password · GTM Vault / Network Social IG",
       "notes": "IRL clubs recaps, bar coaster reels, and Friendship Card stories"
+    },
+    {
+      "id": "nw-imessage",
+      "projectId": "the-network-vip",
+      "platform": "imessage",
+      "label": "The Network SF Concierge iMessage",
+      "handleOrEmail": "hosts@ntwrk.party",
+      "chromeProfile": "Mac · Messages (SF Concierge)",
+      "owner": "nubs",
+      "loginStatus": "ready",
+      "vaultRef": "1Password · GTM Vault / Network iMessage Apple ID",
+      "notes": "Dinner party address drops and 60s post-meetup check-ins"
+    },
+    {
+      "id": "nw-telegram",
+      "projectId": "the-network-vip",
+      "platform": "telegram",
+      "label": "The Network SF Telegram",
+      "handleOrEmail": "@ntwrk_sf_concierge",
+      "chromeProfile": "The Network · Telegram SF",
+      "owner": "nubs",
+      "loginStatus": "ready",
+      "vaultRef": "1Password · GTM Vault / Network Telegram",
+      "notes": "SF founder group invites and Corgi Cafe meetup coordination"
     },
     {
       "id": "mp-gmail",
@@ -169,6 +217,18 @@
       "notes": "$5/mo impulse offer ad creatives and conversion tracking"
     },
     {
+      "id": "mp-telegram",
+      "projectId": "meat-proxy",
+      "platform": "telegram",
+      "label": "Meat Proxy Telegram",
+      "handleOrEmail": "@meatproxy_support",
+      "chromeProfile": "Meat Proxy · Telegram Community",
+      "owner": "nubs",
+      "loginStatus": "warm",
+      "vaultRef": "1Password · GTM Vault / Meat Proxy Telegram",
+      "notes": "Mac Mini setup Q&A and self-hosted user threads"
+    },
+    {
       "id": "slop-gmail",
       "projectId": "slop-tech",
       "platform": "gmail",
@@ -203,6 +263,18 @@
       "loginStatus": "warm",
       "vaultRef": "1Password · GTM Vault / Slop GitHub & HN",
       "notes": "Open-source bounties on slop.cash and human-reviewed Show HN posts"
+    },
+    {
+      "id": "slop-telegram",
+      "projectId": "slop-tech",
+      "platform": "telegram",
+      "label": "Slop.tech Builders Telegram",
+      "handleOrEmail": "@slop_tech_builders",
+      "chromeProfile": "Slop.tech · Telegram Builders",
+      "owner": "shaw",
+      "loginStatus": "warm",
+      "vaultRef": "1Password · GTM Vault / Slop.tech Telegram",
+      "notes": "Agency sprint onboarding and streamer live co-build prep"
     },
     {
       "id": "sc-gmail",
@@ -251,6 +323,18 @@
       "loginStatus": "needs_login",
       "vaultRef": "1Password · GTM Vault / Slop.cash Discord",
       "notes": "Private disclosure triage and protocol maintainer onboarding"
+    },
+    {
+      "id": "sc-telegram",
+      "projectId": "slop-cash",
+      "platform": "telegram",
+      "label": "Slop.cash Security Desk Telegram",
+      "handleOrEmail": "@slop_cash_sec",
+      "chromeProfile": "Slop.cash · Telegram Security",
+      "owner": "shaw",
+      "loginStatus": "ready",
+      "vaultRef": "1Password · GTM Vault / Slop.cash Telegram",
+      "notes": "Direct DeFi security lead outreach and verified PoC triage"
     }
   ]
 }

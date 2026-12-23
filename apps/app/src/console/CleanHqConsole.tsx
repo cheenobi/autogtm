@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useState } from "react";
+import { useState } from "react";
 import {
   type AccountRosterEntry,
   type ConsoleBootstrap,
@@ -10,16 +10,20 @@ import {
   type ProductDetail,
   type UpsertAccountRosterInput,
 } from "./types.ts";
-import { HqAccountsTab } from "./HqAccountsTab.tsx";
-import { HqNextUpTab } from "./HqNextUpTab.tsx";
-import { HqPipelineTab } from "./HqPipelineTab.tsx";
-import { HqPlaybooksTab } from "./HqPlaybooksTab.tsx";
+import { HqAccountsView } from "./HqAccountsView.tsx";
+import { HqAgentSyncView } from "./HqAgentSyncView.tsx";
+import { HqCampaignsView } from "./HqCampaignsView.tsx";
+import { HqInboxView } from "./HqInboxView.tsx";
+import { HqNavRail } from "./HqNavRail.tsx";
+import { HqPeopleView } from "./HqPeopleView.tsx";
 import {
   DEFAULT_HQ_PLAYBOOKS,
+  type ChannelKey,
   type HqThemeSetting,
+  type NavSelection,
   applyThemePreference,
+  buildInboxMessages,
   buildPipelineRows,
-  formatProjectLabel,
   nextTwoStateTheme,
   readInitialTheme,
   resolveRenderedTheme,
@@ -45,10 +49,6 @@ export interface CleanHqConsoleProps {
   onSetBusyKey: (value: string | null) => void;
   onOpenClassic: () => void;
 }
-
-type HqTab = "next-up" | "pipeline" | "accounts" | "playbooks";
-
-const TAB_ORDER: readonly HqTab[] = ["next-up", "pipeline", "accounts", "playbooks"];
 
 function emptyGojiberrySnapshot(productId: string): GojiberrySnapshot {
   return {
@@ -79,108 +79,6 @@ function emptyGojiberrySnapshot(productId: string): GojiberrySnapshot {
   };
 }
 
-function HqSidebar({
-  projectIds,
-  selectedProjectId,
-  isArmed,
-  liveSends,
-  renderedTheme,
-  busyKey,
-  onSelectProduct,
-  onToggleTheme,
-  onOpenClassic,
-}: {
-  projectIds: readonly string[];
-  selectedProjectId: string;
-  isArmed: boolean;
-  liveSends: number;
-  renderedTheme: "light" | "dark";
-  busyKey: string | null;
-  onSelectProduct: (productId: string) => void;
-  onToggleTheme: () => void;
-  onOpenClassic: () => void;
-}) {
-  return (
-    <aside
-      data-hq-sidebar=""
-      aria-label="Projects sidebar"
-      className="flex shrink-0 flex-col justify-between border-b border-border lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:border-r lg:border-b-0"
-    >
-      <div className="p-4">
-        <div className="flex items-center justify-between px-2 py-1">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold tracking-tight text-foreground">AutoGTM</span>
-            <span className="rounded border border-border bg-secondary px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
-              HQ
-            </span>
-          </div>
-        </div>
-
-        <nav aria-label="Projects" className="mt-5 space-y-1">
-          <div className="px-2 pb-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Projects
-          </div>
-          {projectIds.map((pid) => {
-            const active = pid === selectedProjectId;
-            return (
-              <button
-                key={pid}
-                type="button"
-                disabled={busyKey !== null}
-                aria-current={active ? "page" : undefined}
-                onClick={() => onSelectProduct(pid)}
-                className={
-                  active
-                    ? "flex w-full items-center justify-between rounded-md bg-secondary px-2.5 py-2 text-left text-xs font-medium text-foreground"
-                    : "flex w-full items-center justify-between rounded-md px-2.5 py-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary/60 hover:text-foreground"
-                }
-              >
-                <span className="truncate">{formatProjectLabel(pid)}</span>
-                <span
-                  aria-hidden="true"
-                  className={
-                    active ? "size-1.5 rounded-full bg-foreground" : "size-1.5 rounded-full bg-border"
-                  }
-                />
-              </button>
-            );
-          })}
-        </nav>
-      </div>
-
-      <div className="space-y-2 border-t border-border p-4">
-        <div className="flex items-center gap-2 rounded-md border border-border bg-card px-2.5 py-2 text-xs font-medium text-foreground">
-          <span
-            aria-hidden="true"
-            className={isArmed ? "size-2 shrink-0 rounded-full bg-warn" : "size-2 shrink-0 rounded-full bg-ok"}
-          />
-          <span className="truncate font-mono text-xs tabular-nums">
-            {isArmed ? "ARMED" : "DISARMED"} · {liveSends} LIVE SENDS
-          </span>
-        </div>
-
-        <div className="space-y-1.5">
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            className="flex w-full items-center justify-between rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-          >
-            <span>Appearance</span>
-            <span className="text-foreground">{renderedTheme === "dark" ? "Light Mode" : "Dark Mode"}</span>
-          </button>
-          <button
-            type="button"
-            onClick={onOpenClassic}
-            className="w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-          >
-            Classic Audit View
-          </button>
-        </div>
-      </div>
-    </aside>
-  );
-}
-
 export function CleanHqConsole({
   bootstrap,
   detail,
@@ -190,7 +88,6 @@ export function CleanHqConsole({
   notice,
   client,
   onSelectProduct,
-  onRefresh,
   onApproveGojiberryItem,
   onSkipGojiberryItem,
   onUpdatePortfolio,
@@ -199,24 +96,35 @@ export function CleanHqConsole({
   onSetBusyKey,
   onOpenClassic,
 }: CleanHqConsoleProps) {
-  const [activeTab, setActiveTab] = useState<HqTab>("next-up");
+  const [selection, setSelection] = useState<NavSelection>({ kind: "channel", channel: "all" });
   const [theme, setTheme] = useState<HqThemeSetting>(() => readInitialTheme());
   const [accountsByProject, setAccountsByProject] = useState<Record<string, AccountRosterEntry[]>>({});
 
   const resolvedPlaybooks = playbooks ?? DEFAULT_HQ_PLAYBOOKS;
-  const selectedProjectId = activeProductId ?? detail?.productId ?? bootstrap.defaultProductId ?? "alpha-phone";
-  const projectId = detail?.productId ?? selectedProjectId;
+  const selectedProjectId = detail?.productId ?? activeProductId ?? bootstrap.defaultProductId ?? "alpha-phone";
+  const projectId = selectedProjectId;
   const snapshot = detail?.gojiberry ?? emptyGojiberrySnapshot(projectId);
   const isArmed = Boolean(detail?.armed || snapshot.armed);
   const liveSends = snapshot.sends;
   const projectIds = sortProductIds(bootstrap.portfolio.rows.map((row) => row.product));
   const accounts = accountsByProject[projectId] ?? snapshot.accountRoster ?? [];
-  const pendingCount = snapshot.approvalQueue.filter((item) => item.status === "pending").length;
-  const stagedCuaCount = snapshot.cuaActions.filter((a) => a.status === "staged_ready_for_click").length;
-  const pipelineCount = buildPipelineRows(snapshot).length;
-  const readyAccountsCount = accounts.filter((a) => a.loginStatus === "ready").length;
-  const starterCampaigns = resolvedPlaybooks.projectPlaybooks[projectId]?.campaigns ?? [];
+  const messages = buildInboxMessages(snapshot, resolvedPlaybooks);
+  const peopleCount = buildPipelineRows(snapshot).length;
+  const campaignsCount = resolvedPlaybooks.projectPlaybooks[projectId]?.campaigns.length ?? 0;
   const renderedTheme = resolveRenderedTheme(theme);
+
+  const activeItems = messages.filter((m) => m.bucket === "review" || m.bucket === "staged");
+  const channelCounts: Record<ChannelKey, number> = {
+    all: activeItems.length,
+    email: activeItems.filter((m) => m.channelKey === "email").length,
+    x: activeItems.filter((m) => m.channelKey === "x").length,
+    linkedin: activeItems.filter((m) => m.channelKey === "linkedin").length,
+    messaging: activeItems.filter((m) => m.channelKey === "messaging").length,
+    social: activeItems.filter((m) => m.channelKey === "social").length,
+    reddit: activeItems.filter((m) => m.channelKey === "reddit").length,
+    luma: activeItems.filter((m) => m.channelKey === "luma").length,
+    github: activeItems.filter((m) => m.channelKey === "github").length,
+  };
 
   const handleToggleTheme = () => {
     const next = nextTwoStateTheme(theme);
@@ -224,18 +132,9 @@ export function CleanHqConsole({
     setTheme(next);
   };
 
-  const handleTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-    event.preventDefault();
-    const index = TAB_ORDER.indexOf(activeTab);
-    const delta = event.key === "ArrowRight" ? 1 : -1;
-    const nextTab = TAB_ORDER[(index + delta + TAB_ORDER.length) % TAB_ORDER.length];
-    if (nextTab) setActiveTab(nextTab);
-  };
-
   const handleSaveAccount = async (input: UpsertAccountRosterInput): Promise<boolean> => {
     if (!client.upsertAccount) {
-      onSetNotice({ tone: "error", text: "Accounts roster API is not connected" });
+      onSetNotice({ tone: "error", text: "Accounts API is unavailable" });
       return false;
     }
     onSetBusyKey("account-save");
@@ -243,10 +142,7 @@ export function CleanHqConsole({
     try {
       const res = await client.upsertAccount(input);
       setAccountsByProject((prev) => ({ ...prev, [input.projectId]: res.accounts }));
-      onSetNotice({
-        tone: "ok",
-        text: `Saved ${res.entry.label} (${res.entry.chromeProfile}) — 0 passwords stored`,
-      });
+      onSetNotice({ tone: "ok", text: `Saved ${res.entry.label} (${res.entry.chromeProfile})` });
       return true;
     } catch (error) {
       onSetNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to save account" });
@@ -258,7 +154,7 @@ export function CleanHqConsole({
 
   const handleExportJson = async (): Promise<string | null> => {
     if (!client.exportSharedState) {
-      onSetNotice({ tone: "error", text: "Export API is not connected" });
+      onSetNotice({ tone: "error", text: "Export API is unavailable" });
       return null;
     }
     onSetBusyKey("export-json");
@@ -266,7 +162,7 @@ export function CleanHqConsole({
     try {
       const data = await client.exportSharedState();
       const text = JSON.stringify(data, null, 2);
-      onSetNotice({ tone: "ok", text: "Exported zero-secret shared state JSON for Shaw" });
+      onSetNotice({ tone: "ok", text: "Exported shared state JSON for Shaw" });
       return text;
     } catch (error) {
       onSetNotice({ tone: "error", text: error instanceof Error ? error.message : "Export failed" });
@@ -278,7 +174,7 @@ export function CleanHqConsole({
 
   const handleImportJson = async (rawJson: string): Promise<boolean> => {
     if (!client.importSharedState) {
-      onSetNotice({ tone: "error", text: "Import API is not connected" });
+      onSetNotice({ tone: "error", text: "Import API is unavailable" });
       return false;
     }
     onSetBusyKey("import-json");
@@ -287,10 +183,7 @@ export function CleanHqConsole({
       const parsed: unknown = JSON.parse(rawJson);
       const res = await client.importSharedState(parsed);
       onUpdatePortfolio(res.portfolio);
-      onSetNotice({
-        tone: "ok",
-        text: `Imported ${res.projectsTotal} projects (${res.signalsImported} signals) · 0 live sends`,
-      });
+      onSetNotice({ tone: "ok", text: `Imported ${res.projectsTotal} projects` });
       return true;
     } catch (error) {
       onSetNotice({ tone: "error", text: error instanceof Error ? error.message : "Invalid snapshot JSON" });
@@ -300,144 +193,92 @@ export function CleanHqConsole({
     }
   };
 
-  const tabs: ReadonlyArray<{ id: HqTab; label: string; badge?: string }> = [
-    { id: "next-up", label: "Next Up", badge: String(pendingCount + stagedCuaCount) },
-    { id: "pipeline", label: "Pipeline", badge: String(pipelineCount) },
-    { id: "accounts", label: "Accounts & Profiles", badge: `${readyAccountsCount}/${accounts.length}` },
-    { id: "playbooks", label: "Playbooks & Share" },
-  ];
-
   return (
     <div
       data-hq-shell=""
       data-hq-theme={theme}
       className="flex min-h-screen flex-col bg-background text-foreground lg:flex-row"
     >
-      <HqSidebar
+      <HqNavRail
         projectIds={projectIds}
         selectedProjectId={selectedProjectId}
+        selection={selection}
+        channelCounts={channelCounts}
+        peopleCount={peopleCount}
+        accountsCount={accounts.length}
+        campaignsCount={campaignsCount}
         isArmed={isArmed}
         liveSends={liveSends}
         renderedTheme={renderedTheme}
         busyKey={busyKey}
-        onSelectProduct={onSelectProduct}
+        onSelectProject={(pid) => {
+          onSelectProduct(pid);
+          if (selection.kind === "channel") setSelection({ kind: "channel", channel: "all" });
+        }}
+        onSelectNav={setSelection}
         onToggleTheme={handleToggleTheme}
         onOpenClassic={onOpenClassic}
       />
 
-      <main className="min-w-0 flex-1">
-        <div className="mx-auto max-w-6xl px-6 py-7 lg:px-10">
-          <header className="flex flex-wrap items-center justify-between gap-4">
-            <div className="space-y-1">
-              <h1 className="text-xl font-semibold tracking-tight text-foreground">
-                {formatProjectLabel(projectId)}
-              </h1>
-              <p className="text-xs text-muted-foreground tabular-nums">
-                {pipelineCount} pipeline leads · {stagedCuaCount} CUA staged · {pendingCount} pending review
-              </p>
-            </div>
-
+      <main className="relative flex min-w-0 flex-1 flex-col">
+        {notice ? (
+          <div
+            role={notice.tone === "error" ? "alert" : "status"}
+            className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-5 py-2 text-xs"
+          >
+            <span className={notice.tone === "error" ? "text-destructive" : "text-foreground"}>
+              {notice.text}
+            </span>
             <button
               type="button"
-              disabled={busyKey !== null}
-              onClick={onRefresh}
-              className="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-45"
+              onClick={onDismissNotice}
+              className="text-muted-foreground hover:text-foreground"
             >
-              {busyKey === "refresh" ? "Refreshing..." : "Refresh"}
+              Dismiss
             </button>
-          </header>
-
-          {notice ? (
-            <div
-              role={notice.tone === "error" ? "alert" : "status"}
-              className={
-                notice.tone === "error"
-                  ? "mt-4 flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive-wash px-4 py-2.5 text-xs text-destructive"
-                  : "mt-4 flex items-center justify-between gap-3 rounded-lg border border-ok/30 bg-ok-wash px-4 py-2.5 text-xs text-ok"
-              }
-            >
-              <span>{notice.text}</span>
-              <button
-                type="button"
-                onClick={onDismissNotice}
-                className="rounded border border-current/25 px-2 py-0.5 text-xs"
-              >
-                Dismiss
-              </button>
-            </div>
-          ) : null}
-
-          <div
-            role="tablist"
-            aria-label="HQ workspace sections"
-            onKeyDown={handleTabKeyDown}
-            className="mt-6 flex items-center gap-6 overflow-x-auto border-b border-border"
-          >
-            {tabs.map((tab) => {
-              const selected = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  id={`hq-tab-${tab.id}`}
-                  type="button"
-                  role="tab"
-                  data-hq-tab=""
-                  aria-selected={selected}
-                  tabIndex={selected ? 0 : -1}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={
-                    selected
-                      ? "flex shrink-0 items-center gap-2 pb-3 text-sm font-medium text-foreground"
-                      : "flex shrink-0 items-center gap-2 pb-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-                  }
-                >
-                  <span>{tab.label}</span>
-                  {tab.badge ? (
-                    <span className="rounded-full bg-secondary px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
-                      {tab.badge}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
           </div>
+        ) : null}
 
-          <div role="tabpanel" aria-labelledby={`hq-tab-${activeTab}`} className="mt-6">
-            {activeTab === "next-up" ? (
-              <HqNextUpTab
-                snapshot={snapshot}
-                campaigns={starterCampaigns}
-                busyKey={busyKey}
-                onApproveItem={onApproveGojiberryItem}
-                onSkipItem={onSkipGojiberryItem}
-              />
-            ) : null}
-
-            {activeTab === "pipeline" ? <HqPipelineTab snapshot={snapshot} /> : null}
-
-            {activeTab === "accounts" ? (
-              <HqAccountsTab
-                key={projectId}
-                projectId={projectId}
-                accounts={accounts}
-                busyKey={busyKey}
-                onSaveAccount={handleSaveAccount}
-              />
-            ) : null}
-
-            {activeTab === "playbooks" ? (
-              <HqPlaybooksTab
-                key={projectId}
-                projectId={projectId}
-                playbooks={resolvedPlaybooks}
-                wow={snapshot.wow}
-                busyKey={busyKey}
-                onExportJson={handleExportJson}
-                onImportJson={handleImportJson}
-              />
-            ) : null}
-          </div>
-        </div>
+        {selection.kind === "channel" ? (
+          <HqInboxView
+            key={`${projectId}:${selection.channel}`}
+            channel={selection.channel}
+            messages={messages}
+            accounts={accounts}
+            variantMetrics={snapshot.variantMetrics}
+            busyKey={busyKey}
+            onApproveItem={onApproveGojiberryItem}
+            onSkipItem={onSkipGojiberryItem}
+            onOpenAccounts={() => setSelection({ kind: "workspace", section: "accounts" })}
+          />
+        ) : selection.section === "people" ? (
+          <HqPeopleView key={projectId} snapshot={snapshot} />
+        ) : selection.section === "accounts" ? (
+          <HqAccountsView
+            key={projectId}
+            projectId={projectId}
+            accounts={accounts}
+            busyKey={busyKey}
+            onSaveAccount={handleSaveAccount}
+          />
+        ) : selection.section === "campaigns" ? (
+          <HqCampaignsView
+            key={projectId}
+            projectId={projectId}
+            playbooks={resolvedPlaybooks}
+            variantMetrics={snapshot.variantMetrics}
+            wow={snapshot.wow}
+          />
+        ) : (
+          <HqAgentSyncView
+            key={projectId}
+            projectId={projectId}
+            playbooks={resolvedPlaybooks}
+            busyKey={busyKey}
+            onExportJson={handleExportJson}
+            onImportJson={handleImportJson}
+          />
+        )}
       </main>
     </div>
   );
