@@ -1,0 +1,429 @@
+export type GojiberrySignalTier = "hot" | "warm" | "watch";
+
+export interface GojiberrySignalItem {
+  id: string;
+  kind: string;
+  company: string;
+  companyDomain: string | null;
+  personName: string | null;
+  personTitle: string | null;
+  email: string | null;
+  linkedin: string | null;
+  xHandle: string | null;
+  vertical: string | null;
+  summary: string;
+  sourceUrl?: string | null;
+  keywords?: string[];
+  employeeRange: string | null;
+  foundedYear: number | null;
+  activelyHiring: boolean | null;
+  geography: string | null;
+  observedAt: number;
+  relevance: number;
+  authority: number;
+  intent: number;
+  compositeScore: number;
+  tier: GojiberrySignalTier;
+  excluded: boolean;
+  whySurfaced: string[];
+}
+
+export interface GojiberryWaveSlot {
+  id: string;
+  leadId: string;
+  contactId: string | null;
+  name: string;
+  title: string;
+  email: string | null;
+  linkedin: string | null;
+  xHandle: string | null;
+  waveTier: 1 | 2 | 3;
+  status: string;
+  warmTouchId: string | null;
+  warmCompletedAt: number | null;
+  warmSkipped: boolean;
+  lastContactedAt: number | null;
+  actionId: string | null;
+  copyVariant: string | null;
+  signalScore: number;
+}
+
+export interface GojiberryCompanyWave {
+  companyDomain: string;
+  companyName: string;
+  status: "active" | "paused_replied" | "fenced_stopped" | "fenced_bounced";
+  waveWindowDays: number;
+  minPersonCooldownDays: number;
+  requireWarmTouch: boolean;
+  warmDelayHours: number;
+  lastWaveSentAt: number | null;
+  nextWaveUnlockAt: number | null;
+  fenceReason: string | null;
+  fencedAt: number | null;
+  slots: GojiberryWaveSlot[];
+  updatedAt: number;
+}
+
+export interface GojiberryWarmTouch {
+  id: string;
+  companyDomain: string;
+  slotId: string;
+  name: string;
+  platform: "linkedin" | "x";
+  targetProfile: string;
+  touchKind: "follow" | "like";
+  status: "staged" | "approved" | "completed" | "skipped";
+  dryRun: true;
+  autoSend: false;
+  skillPath: string;
+  browserProfileId: string;
+  contentFingerprint: string;
+  reviewer: string | null;
+  stagedAt: number;
+  completedAt: number | null;
+}
+
+export interface GojiberryVariantMetric {
+  variant: string;
+  sent: number;
+  genuineOpens: number;
+  genuineClicks: number;
+  replies: number;
+  stopped: number;
+  bounced: number;
+  clickRateBps: number | null;
+  replyRateBps: number | null;
+  clickPct: number | null;
+  replyPct: number | null;
+}
+
+export interface GojiberryPixelAlert {
+  actionId: string;
+  companyDomain: string | null;
+  contactName: string | null;
+  contactTitle: string | null;
+  genuineOpens: number;
+  genuineClicks: number;
+  filteredInstantScanners: number;
+  filteredBotAgents: number;
+  hasHumanReply: boolean;
+  highIntentAlert: boolean;
+  alertReason: string | null;
+  lastGenuineAt: number | null;
+}
+
+export interface GojiberryPixelTotals {
+  rawHits: number;
+  genuineOpens: number;
+  genuineClicks: number;
+  filteredInstantScanners: number;
+  filteredBotAgents: number;
+  filteredOther: number;
+  highIntentAlerts: number;
+}
+
+export interface GojiberryContentItem {
+  id: string;
+  persona: "official" | "cami-ai" | "astro-video" | "technical-blog";
+  channel: string;
+  title: string;
+  body: string;
+  aiDisclosed: boolean;
+  complianceChecked: boolean;
+  status: "pending_approval" | "approved" | "skipped";
+  contentFingerprint: string;
+  reviewer: string | null;
+  reviewedAt: number | null;
+  createdAt: number;
+}
+
+export interface GojiberryWowTracker {
+  productId: string;
+  baselineUsers: number;
+  targetUsers: number;
+  weeklyRateBps: number;
+  currentWeek: number;
+  currentUsers: number;
+  lumaEventsPlanned: number;
+  lumaEventsCompleted: number;
+  milestones: Array<{ week: number; targetUsers: number; label: string }>;
+  updatedAt: number;
+}
+
+export type GojiberryApprovalKind = "outreach_draft" | "warm_touch" | "content_item";
+
+export interface GojiberryApprovalItem {
+  id: string;
+  kind: GojiberryApprovalKind;
+  title: string;
+  channel: string;
+  target: string;
+  preview: string;
+  body?: string;
+  status: "pending" | "approved" | "skipped";
+  rawStatus: string;
+  fingerprint: string;
+  createdAt: number;
+  autoSend: false;
+}
+
+export interface GojiberryCuaAction {
+  actionId: string;
+  projectId: string;
+  platform: string;
+  actionType: string;
+  target: string;
+  companyDomain: string | null;
+  waveNumber: number | null;
+  copyVariant: string | null;
+  subject: string | null;
+  exactCopy: string;
+  copySha256: string;
+  mediaPath: string | null;
+  browserProfileId: string;
+  skillPath: string;
+  stopBeforeButton: string;
+  status: string;
+  screenshotPath: string | null;
+  screenshotUrl?: string | null;
+  replyText: string | null;
+  notes: string | null;
+  reviewer: string | null;
+  issuedAt: number;
+  recordedAt: number | null;
+}
+
+export type AccountRosterOwner = "nubs" | "shaw";
+export type AccountRosterStatus = "ready" | "needs_login" | "warm";
+
+export interface AccountRosterEntry {
+  id: string;
+  projectId: string;
+  platform: string;
+  label: string;
+  handleOrEmail: string;
+  chromeProfile: string;
+  owner: AccountRosterOwner;
+  loginStatus: AccountRosterStatus;
+  status: AccountRosterStatus;
+  vaultRef: string;
+  notes: string | null;
+  updatedAt: number;
+}
+
+export interface AccountRosterResponse {
+  ok: true;
+  armed: false;
+  autoSend: false;
+  liveSends: 0;
+  zeroPasswordsVerified: true;
+  projectId: string | null;
+  accounts: AccountRosterEntry[];
+}
+
+export interface UpsertAccountRosterInput {
+  id?: string;
+  projectId: string;
+  platform: string;
+  label: string;
+  handleOrEmail: string;
+  chromeProfile: string;
+  owner: AccountRosterOwner;
+  loginStatus: AccountRosterStatus;
+  vaultRef: string;
+  notes?: string | null;
+}
+
+export interface HqAgentPrompt {
+  id: string;
+  client: string;
+  command: string;
+  prompt: string;
+}
+
+export interface HqVenue {
+  name: string;
+  location: string;
+  angle: string;
+}
+
+export interface HqGuerrillaPlay {
+  id: string;
+  title: string;
+  cadence: string;
+  summary: string;
+}
+
+export interface HqStarterCampaign {
+  id: string;
+  name: string;
+  status: string;
+  channel: string;
+  summary: string;
+}
+
+export interface HqProjectPlaybook {
+  headline: string;
+  northStar: string;
+  campaigns: HqStarterCampaign[];
+  bullets: string[];
+}
+
+export interface HqPlaybooksSnapshot {
+  agentPrompts: HqAgentPrompt[];
+  networkGuerrilla: {
+    northStar: string;
+    venues: HqVenue[];
+    plays: HqGuerrillaPlay[];
+    irlClubs: {
+      title: string;
+      communities: string[];
+      feedbackLoop: string;
+    };
+    stickers: string[];
+  };
+  projectPlaybooks: Record<string, HqProjectPlaybook>;
+}
+
+export interface GojiberrySnapshot {
+  productId: string;
+  hasData: boolean;
+  armed: false;
+  autoSend: false;
+  sends: 0;
+  signals: GojiberrySignalItem[];
+  waves: GojiberryCompanyWave[];
+  warmTouches: GojiberryWarmTouch[];
+  variantMetrics: GojiberryVariantMetric[];
+  pixelTotals: GojiberryPixelTotals;
+  pixelAlerts: GojiberryPixelAlert[];
+  contentQueue: GojiberryContentItem[];
+  wow: GojiberryWowTracker | null;
+  approvalQueue: GojiberryApprovalItem[];
+  cuaActions: GojiberryCuaAction[];
+  accountRoster?: AccountRosterEntry[];
+}
+
+export type DomainDeliverabilityGrade = "A+" | "A" | "B" | "C" | "D" | "F";
+
+export interface ProviderDnsRecordBlueprint {
+  type: "MX" | "TXT" | "CNAME";
+  host: string;
+  value: string;
+  priority?: number;
+  ttl: number;
+  purpose: string;
+}
+
+export interface ProviderSetupBlueprint {
+  id: "cloudflare-resend" | "google-workspace-gmail";
+  name: string;
+  summary: string;
+  inboundPath: string;
+  outboundPath: string;
+  secretRefs: string[];
+  notes: string[];
+  records: ProviderDnsRecordBlueprint[];
+}
+
+export interface DomainDeliverabilityFix {
+  recordType: "MX" | "SPF" | "DMARC" | "DKIM";
+  severity: "critical" | "high" | "medium" | "info";
+  host: string;
+  issue: string;
+  suggestedRecord: string;
+}
+
+export interface DomainDkimSelectorCheck {
+  selector: string;
+  host: string;
+  found: boolean;
+  valid: boolean;
+  revoked: boolean;
+  record: string | null;
+}
+
+export interface DomainAuditItem {
+  domain: string;
+  projectId: string | null;
+  projectLabel: string;
+  owner: "nubs" | "shaw" | "custom";
+  custom: boolean;
+  checkedAt: number;
+  cached: boolean;
+  score: number;
+  grade: DomainDeliverabilityGrade;
+  readyForColdEmail: boolean;
+  mx: {
+    valid: boolean;
+    nullMx: boolean;
+    providerHint: string | null;
+    records: Array<{ exchange: string; priority: number }>;
+  };
+  spf: {
+    present: boolean;
+    valid: boolean;
+    duplicateRecords: boolean;
+    qualifier: string | null;
+    lookupCount: number;
+    exceedsLookupLimit: boolean;
+    record: string | null;
+  };
+  dmarc: {
+    present: boolean;
+    valid: boolean;
+    host: string;
+    policy: string | null;
+    subdomainPolicy: string | null;
+    pct: number | null;
+    rua: string | null;
+    record: string | null;
+  };
+  dkim: {
+    checkedSelectors: string[];
+    verifiedSelectors: string[];
+    valid: boolean;
+    results: DomainDkimSelectorCheck[];
+  };
+  fixes: DomainDeliverabilityFix[];
+  providerBlueprints: ProviderSetupBlueprint[];
+  armed: false;
+  autoSend: false;
+  sends: 0;
+}
+
+export interface DomainsAuditResponse {
+  ok: true;
+  armed: false;
+  autoSend: false;
+  liveSends: 0;
+  checkedAt: number;
+  domains: DomainAuditItem[];
+}
+
+export interface DomainCheckResponse {
+  ok: true;
+  armed: false;
+  autoSend: false;
+  liveSends: 0;
+  domain: DomainAuditItem;
+  domains: DomainAuditItem[];
+}
+
+export interface SyncedFounderMeeting {
+  slug: string;
+  title: string;
+  started: string | null;
+  duration: string | null;
+  hexId: string | null;
+  summary: string;
+  copyPrompt: string;
+}
+
+export interface SyncedMeetingsResponse {
+  ok: true;
+  armed: false;
+  autoSend: false;
+  liveSends: 0;
+  meetings: SyncedFounderMeeting[];
+}

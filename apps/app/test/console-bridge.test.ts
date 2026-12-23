@@ -5,9 +5,10 @@ import { get } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
-import { defaultEngineMainPath, resolveConsoleDbPath, startConsoleBridgeServer, type ConsoleHttpServer } from "../server/console-bridge.ts";
+import { defaultEngineMainPath, resolveConsoleDbPath, sharedNodeCompileCacheDir, startConsoleBridgeServer, type ConsoleHttpServer } from "../server/console-bridge.ts";
 import { createHttpConsoleClient } from "../src/console/client.ts";
 import { type ConsoleBootstrap, type ConsoleMutationResponse, type ProductDetail } from "../src/console/types.ts";
 
@@ -195,11 +196,11 @@ describe("Local ledger API bridge", () => {
     writeFileSync(secretFile, "DO-NOT-EXFILTRATE", { mode: 0o600 });
     symlinkSync(secretFile, join(mediaDir, "symlink-trap.mp4"));
 
-    seedFixtureLedger(dbPath, videoFile, join(tempDir, ".node-compile-cache"));
+    seedFixtureLedger(dbPath, videoFile, sharedNodeCompileCacheDir());
 
     chmodSync(dbPath, 0o600);
     server = await startConsoleBridgeServer({ dbPath, mediaDir, port: 0 });
-  }, 90_000);
+  }, 120_000);
 
   afterAll(async () => {
     await server?.close();
@@ -370,6 +371,47 @@ describe("Local ledger API bridge", () => {
     expect(() => resolveConsoleDbPath(join(tempDir, "missing.sqlite"))).toThrow();
   });
 
+  // spec/engine/index.md, "Story: Freeze and isolate products"
+  it("keeps supervised reviews available on a live ledger while refusing rehearsal data and writes", async () => {
+    vi.stubEnv("AUTOGTM_OPERATOR_KEY_FILE", undefined);
+    onTestFinished(() => { vi.unstubAllEnvs(); });
+    const livePath = join(tempDir, "supervised.sqlite");
+    seedLedger(livePath, sharedNodeCompileCacheDir(), `
+      const workspace = new Workspace(process.argv[1], false);
+      try {
+        workspace.create({ brief: { id: "alpha-phone", name: "Pilot", url: "https://pilot.example/",
+          description: "Review pilot messages", audience: "Operators", markets: ["West"],
+          goals: ["Review results"], channels: ["email"] } });
+      } finally { workspace.close(); }
+    `);
+    const local = await startConsoleBridgeServer({ dbPath: livePath, port: 0,
+      domainChecker: () => Promise.reject(new Error("Unexpected DNS request")) });
+    onTestFinished(() => local.close());
+    const api = local.origin + "/api/console/";
+    const product = "products/alpha-phone";
+    const detail = await local.bridge.getProductDetail("alpha-phone");
+    expect(detail.mode.simulated).toBe(false);
+    expect(detail.gojiberry).toBeUndefined();
+    expect((await fetch(api + product + "/prospecting")).status).toBe(200);
+    for (const route of ["accounts?projectId=alpha-phone", "domains?refresh=1", "meetings", "playbooks",
+      "gojiberry/export", product + "/gojiberry", product + "/gojiberry/cua/sample/screenshot"]) {
+      expect((await fetch(api + route)).status).toBe(404);
+    }
+    for (const route of ["accounts", "domains/check", "gojiberry/import", product + "/gojiberry/approval/content_item/sample/approve"]) {
+      const result = await fetch(api + route, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+      });
+      expect(result.status).toBe(404);
+    }
+    const db = new DatabaseSync(livePath);
+    try {
+      for (const patch of ["UPDATE documents SET data='{}'", "DELETE FROM documents"]) {
+        db.exec(patch + " WHERE scope='workspace' AND collection='mode' AND key='clock'");
+        expect((await fetch(api + "playbooks")).status).toBe(409);
+      }
+    } finally { db.close(); }
+  }, 90_000);
+
   // spec/engine/index.md, "Story: Run a local prospecting pipeline"
   it("saves a reviewed segment in one product, refuses stale decisions and keeps other projects independent", async () => {
     if (!server) throw new Error("Server failed to start");
@@ -452,7 +494,7 @@ describe("Local ledger API bridge", () => {
   // spec/engine/index.md, "Reconcile a mailbox within its project"
   it("keeps human replies, mismatched opt-outs and pending receipts distinct in a simulated inbox", async () => {
     const inboxDb = join(tempDir, "inbox.sqlite");
-    seedLedger(inboxDb, join(tempDir, ".node-compile-cache"), `
+    seedLedger(inboxDb, sharedNodeCompileCacheDir(), `
       const { reserve } = await import(new URL("dispatch.vibe", engine));
       const w = new Workspace(process.argv[1], true);
       try {

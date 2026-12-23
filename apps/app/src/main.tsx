@@ -26,11 +26,15 @@ async function renderConsole(runtime: Viewer) {
   const client = createHttpConsoleClient();
   let initialBootstrap = null;
   let initialProduct = null;
+  let initialPlaybooks = null;
   let bootError: string | null = null;
   try {
     initialBootstrap = await client.loadBootstrap();
     if (initialBootstrap.defaultProductId) {
       initialProduct = await client.loadProduct(initialBootstrap.defaultProductId);
+      if (initialBootstrap.mode.simulated && initialProduct.mode.simulated && initialProduct.gojiberry && client.loadPlaybooks) {
+        initialPlaybooks = await client.loadPlaybooks().catch(() => null);
+      }
     }
     document.title = initialBootstrap.mode.simulated
       ? "Operator Console (Simulation) · AutoGTM"
@@ -48,6 +52,7 @@ async function renderConsole(runtime: Viewer) {
           client={client}
           initialBootstrap={initialBootstrap}
           initialProduct={initialProduct}
+          initialPlaybooks={initialPlaybooks}
           bootError={bootError}
         />
       </StrictMode>,

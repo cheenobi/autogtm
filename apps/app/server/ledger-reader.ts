@@ -174,7 +174,7 @@ export function resolveVerifiedMediaFile(
   for (const dir of dirs) {
     const prefix = dir.endsWith(sep) ? dir : dir + sep;
     for (const ext of exts) {
-      for (const name of [assetId + ext, expectedDigest + ext]) {
+      for (const name of [assetId + ext, assetId + "-" + expectedDigest.slice(0, 12) + ext, expectedDigest + ext]) {
         const candidate = resolve(dir, name);
         if (!candidate.startsWith(prefix)) continue;
         const checked = readAndHashCandidate(candidate);
@@ -241,6 +241,8 @@ function buildAssetGates(
   ];
 }
 
+export class InvalidLedgerMode extends Error {}
+
 export interface WorkspaceLedgerMeta {
   mode: ConsoleMode;
   lockdown: LockdownState | null;
@@ -251,12 +253,18 @@ export interface WorkspaceLedgerMeta {
 export function readWorkspaceMeta(dbPath: string): WorkspaceLedgerMeta {
   const db = new DatabaseSync(dbPath, { readOnly: true, timeout: 5000 });
   try {
-    const modeRow = db.prepare("SELECT data FROM documents WHERE scope='workspace' AND collection='mode' AND key='clock'").get();
+    const modeRow = db.prepare("SELECT data FROM documents WHERE scope='workspace' AND collection='mode' AND key='clock' AND version=1").get();
     const modeDoc = parseDocData(isRecord(modeRow) ? modeRow.data : undefined);
+    if (!modeDoc || typeof modeDoc.simulated !== "boolean" || typeof modeDoc.time !== "number" ||
+        !Number.isSafeInteger(modeDoc.time) || modeDoc.time < 0 ||
+        (modeDoc.simulated ? modeDoc.principal !== undefined && modeDoc.principal !== "simulation"
+          : modeDoc.time !== 0 || typeof modeDoc.principal !== "string" || !SHA256_PATTERN.test(modeDoc.principal))) {
+      throw new InvalidLedgerMode("Missing or invalid workspace mode. Select an initialized ledger.");
+    }
     const mode: ConsoleMode = {
-      simulated: bool(modeDoc?.simulated, true),
-      principal: str(modeDoc?.principal, "simulation"),
-      time: num(modeDoc?.time, 0),
+      simulated: modeDoc.simulated,
+      principal: str(modeDoc.principal, "simulation"),
+      time: modeDoc.time,
     };
     const lockRow = db.prepare("SELECT data FROM documents WHERE scope='workspace' AND collection='control' AND key='lockdown'").get();
     const lockDoc = parseDocData(isRecord(lockRow) ? lockRow.data : undefined);
@@ -363,6 +371,17 @@ export function readProductLedgerRecords(
       creativeEvents.set(key, list);
     }
 
+    const generationRows = db
+      .prepare("SELECT key, data FROM documents WHERE scope=? AND collection='video-generation'")
+      .all(productId);
+    const generationMap = new Map<string, Record<string, unknown>>();
+    for (const row of generationRows) {
+      if (!isRecord(row)) continue;
+      const key = str(row.key);
+      const doc = parseDocData(row.data);
+      if (key && doc) generationMap.set(key, doc);
+    }
+
     const mediaRows = db.prepare("SELECT key, data FROM documents WHERE scope=? AND collection='media' ORDER BY key").all(productId);
     const assets: CreativeAsset[] = [];
     for (const row of mediaRows) {
@@ -371,6 +390,7 @@ export function readProductLedgerRecords(
       const mediaDoc = parseDocData(row.data);
       if (!key || !mediaDoc) continue;
       const creativeDoc = creativeMap.get(key);
+      const genDoc = generationMap.get(key);
       const digest = str(mediaDoc.digest);
       const format = str(mediaDoc.format);
       const stage = str(creativeDoc?.stage, "VideoTrend");
@@ -411,6 +431,12 @@ export function readProductLedgerRecords(
         streamUrl: `/api/console/products/${encodeURIComponent(productId)}/assets/${encodeURIComponent(key)}/stream`,
         gates,
         linkedDraftIds: draftsByAsset.get(key) ?? [],
+        studio: optStr(genDoc?.studio),
+        aspect: optStr(genDoc?.aspect),
+        firstReplyText: optStr(genDoc?.firstReplyText),
+        soundOffCaptionedPath: optStr(genDoc?.soundOffCaptionedPath),
+        srtPath: optStr(genDoc?.srtPath),
+        posterPath: optStr(genDoc?.posterPath),
       });
     }
 

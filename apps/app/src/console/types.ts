@@ -1,4 +1,17 @@
 import { Schema as S } from "effect";
+import {
+  type AccountRosterEntry,
+  type AccountRosterResponse,
+  type DomainCheckResponse,
+  type DomainsAuditResponse,
+  type GojiberryApprovalKind,
+  type GojiberrySnapshot,
+  type HqPlaybooksSnapshot,
+  type SyncedMeetingsResponse,
+  type UpsertAccountRosterInput,
+} from "./gojiberry-types.ts";
+
+export * from "./gojiberry-types.ts";
 
 export interface ConsoleMode {
   simulated: boolean;
@@ -123,6 +136,12 @@ export interface CreativeAsset {
   streamUrl: string;
   gates: AssetGate[];
   linkedDraftIds: string[];
+  studio?: string | null;
+  aspect?: string | null;
+  firstReplyText?: string | null;
+  soundOffCaptionedPath?: string | null;
+  srtPath?: string | null;
+  posterPath?: string | null;
 }
 
 export interface DraftPacket {
@@ -441,6 +460,7 @@ export interface ProductDetail {
   suppressions: SuppressionEntry[];
   channelRules: Record<string, string>;
   metaCua?: MetaCuaSnapshot;
+  gojiberry?: GojiberrySnapshot;
 }
 
 export interface ConsoleBootstrap {
@@ -624,9 +644,41 @@ export interface ConsoleClient {
   rejectDraft(productId: string, actionId: string, fingerprint: string, reviewer: string, reason: string): Promise<ConsoleMutationResponse>;
   pauseProduct(productId: string, reason: string): Promise<ConsoleMutationResponse>;
   resumeProduct(productId: string, reason: string): Promise<ConsoleMutationResponse>;
-  lockdownWorkspace(reason: string, reviewer: string): Promise<ConsoleMutationResponse>;
-  unlockWorkspace(reason: string, reviewer: string): Promise<ConsoleMutationResponse>;
+  lockdownWorkspace(reason: string, reviewer: string, productId?: string): Promise<ConsoleMutationResponse>;
+  unlockWorkspace(reason: string, reviewer: string, productId?: string): Promise<ConsoleMutationResponse>;
   approveMetaTriage(productId: string, triageId: string, input: ApproveMetaTriageInput): Promise<MetaTriageMutationResponse>;
   dismissMetaTriage(productId: string, triageId: string, input: DismissMetaTriageInput): Promise<MetaTriageMutationResponse>;
   generateMetaHandoffLink(productId: string, input: GenerateMetaHandoffInput): Promise<MetaHandoffLinkResponse>;
+  approveGojiberryItem?(
+    productId: string,
+    kind: GojiberryApprovalKind,
+    itemId: string,
+    fingerprint: string,
+    reviewer: string,
+  ): Promise<ConsoleMutationResponse>;
+  skipGojiberryItem?(
+    productId: string,
+    kind: GojiberryApprovalKind,
+    itemId: string,
+    fingerprint: string,
+    reviewer: string,
+    reason?: string,
+  ): Promise<ConsoleMutationResponse>;
+  loadAccounts?(projectId?: string): Promise<AccountRosterResponse>;
+  upsertAccount?(input: UpsertAccountRosterInput): Promise<AccountRosterResponse & { entry: AccountRosterEntry }>;
+  loadDomains?(options?: { refresh?: boolean }): Promise<DomainsAuditResponse>;
+  checkDomain?(domain: string): Promise<DomainCheckResponse>;
+  loadMeetings?(): Promise<SyncedMeetingsResponse>;
+  loadPlaybooks?(): Promise<HqPlaybooksSnapshot>;
+  exportSharedState?(): Promise<Record<string, unknown>>;
+  importSharedState?(snapshot: unknown): Promise<{
+    ok: true;
+    armed: false;
+    autoSend: false;
+    liveSends: 0;
+    projectsTotal: number;
+    projectsCreated: number;
+    signalsImported: number;
+    portfolio: PortfolioSummary;
+  }>;
 }

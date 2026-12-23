@@ -1,0 +1,357 @@
+import { useState } from "react";
+import {
+  HQ_CHANNELS,
+  type ChannelKey,
+  type NavSelection,
+  type WorkspaceSection,
+  formatProjectLabel,
+} from "./hq-helpers.ts";
+
+export interface HqNavRailProps {
+  projectIds: readonly string[];
+  selectedProjectId: string;
+  selection: NavSelection;
+  channelCounts: Readonly<Record<ChannelKey, number>>;
+  peopleCount: number;
+  accountsCount: number;
+  campaignsCount: number;
+  isArmed: boolean;
+  liveSends: number;
+  renderedTheme: "light" | "dark";
+  busyKey: string | null;
+  onSelectProject: (productId: string) => void;
+  onSelectNav: (next: NavSelection) => void;
+  onToggleTheme: () => void;
+  onOpenClassic: () => void;
+}
+
+function NavIcon({ kind }: { kind: string }) {
+  const base = "size-3.5 shrink-0 opacity-75";
+  if (kind === "all") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className={base}>
+        <rect x="2" y="2.5" width="12" height="11" rx="2" />
+        <path d="M2 9.5h3.5l1.5 1.8h2l1.5-1.8H14" />
+      </svg>
+    );
+  }
+  if (kind === "email") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className={base}>
+        <rect x="2" y="3" width="12" height="10" rx="1.75" />
+        <path d="M2.5 4.2 8 8.5l5.5-4.3" />
+      </svg>
+    );
+  }
+  if (kind === "x") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className={base}>
+        <path d="M3 3l10 10M13 3L3 13" />
+      </svg>
+    );
+  }
+  if (kind === "linkedin") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className={base}>
+        <rect x="2.2" y="2.2" width="11.6" height="11.6" rx="2" />
+        <path d="M5.2 7v4M5.2 5v.2M8 11V7m0 1.4c.5-.9 1.3-1.4 2.1-1.4 1 0 1.7.7 1.7 1.8V11" />
+      </svg>
+    );
+  }
+  if (kind === "messaging") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className={base}>
+        <path d="M3 4.2A2.2 2.2 0 0 1 5.2 2h5.6A2.2 2.2 0 0 1 13 4.2v4.6a2.2 2.2 0 0 1-2.2 2.2H6.5L3.4 13.5V11A2.2 2.2 0 0 1 3 9.5Z" />
+      </svg>
+    );
+  }
+  if (kind === "reddit") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className={base}>
+        <circle cx="8" cy="9.2" r="4.5" />
+        <path d="M8 4.7 9.4 2.4l2.4.5" />
+        <circle cx="6.5" cy="8.8" r=".5" fill="currentColor" />
+        <circle cx="9.5" cy="8.8" r=".5" fill="currentColor" />
+      </svg>
+    );
+  }
+  if (kind === "social") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className={base}>
+        <rect x="2.5" y="2.5" width="11" height="11" rx="3" />
+        <circle cx="8" cy="8" r="2.4" />
+      </svg>
+    );
+  }
+  if (kind === "luma") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className={base}>
+        <rect x="2.2" y="3" width="11.6" height="10.5" rx="1.8" />
+        <path d="M5.5 2v2M10.5 2v2M2.2 6.5h11.6" />
+      </svg>
+    );
+  }
+  if (kind === "github") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className={base}>
+        <path d="M5.5 5 2.5 8l3 3M10.5 5l3 3-3 3M9 3.5l-2 9" />
+      </svg>
+    );
+  }
+  if (kind === "people") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className={base}>
+        <circle cx="6" cy="5.5" r="2.3" />
+        <path d="M2 13c.4-2.3 2-3.5 4-3.5s3.6 1.2 4 3.5M10.5 4a2 2 0 0 1 0 3.8M11.8 9.7c1.2.4 2 1.4 2.2 3.3" />
+      </svg>
+    );
+  }
+  if (kind === "accounts") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className={base}>
+        <circle cx="6" cy="8" r="3" />
+        <path d="M9 8h5M12 8v2.2M14 8v1.5" />
+      </svg>
+    );
+  }
+  if (kind === "campaigns") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className={base}>
+        <path d="M3 3h10v10H3zM5.5 6h5M5.5 8.5h5M5.5 11h3" />
+      </svg>
+    );
+  }
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className={base}>
+      <circle cx="8" cy="8" r="2.2" />
+      <path d="M8 2v2M8 12v2M2 8h2M12 8h2M3.8 3.8l1.4 1.4M10.8 10.8l1.4 1.4M12.2 3.8l-1.4 1.4M5.2 10.8l-1.4 1.4" />
+    </svg>
+  );
+}
+
+export function HqNavRail({
+  projectIds,
+  selectedProjectId,
+  selection,
+  channelCounts,
+  peopleCount,
+  accountsCount,
+  campaignsCount,
+  isArmed,
+  liveSends,
+  renderedTheme,
+  busyKey,
+  onSelectProject,
+  onSelectNav,
+  onToggleTheme,
+  onOpenClassic,
+}: HqNavRailProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const visibleChannels = HQ_CHANNELS.filter(
+    (ch) => ch.key !== "github" || channelCounts.github > 0,
+  );
+
+  const workspaceItems: ReadonlyArray<{ key: WorkspaceSection; label: string; count?: number }> = [
+    { key: "people", label: "People", count: peopleCount },
+    { key: "accounts", label: "Accounts", count: accountsCount },
+    { key: "campaigns", label: "Campaigns", count: campaignsCount },
+    { key: "agent", label: "Agent & Sync" },
+  ];
+
+  const safetyLabel =
+    !isArmed && liveSends === 0
+      ? "Local sandbox"
+      : isArmed
+        ? `Armed · ${liveSends} sent`
+        : `${liveSends} sent`;
+
+  return (
+    <aside
+      data-hq-rail=""
+      aria-label="Workspace navigation"
+      className="flex min-h-0 shrink-0 flex-col border-b border-border lg:h-full lg:w-56 lg:border-r lg:border-b-0"
+    >
+      <div className="relative border-b border-border px-2.5 py-2">
+        <button
+          type="button"
+          aria-haspopup="listbox"
+          aria-expanded={menuOpen}
+          aria-label="Switch project"
+          disabled={busyKey !== null}
+          onClick={() => setMenuOpen((prev) => !prev)}
+          className="flex h-8 w-full items-center justify-between gap-2 rounded-md px-2 text-left transition-colors hover:bg-secondary"
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="flex size-5 shrink-0 items-center justify-center rounded border border-border bg-card text-xs font-semibold text-foreground"
+            >
+              {formatProjectLabel(selectedProjectId).slice(0, 1)}
+            </span>
+            <span className="truncate font-medium text-foreground">
+              {formatProjectLabel(selectedProjectId)}
+            </span>
+          </span>
+          <span className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-muted-foreground">
+            <span>{channelCounts.all}</span>
+            <svg aria-hidden="true" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" className="size-3">
+              <path d="M3 4.5 6 7.5l3-3" />
+            </svg>
+          </span>
+        </button>
+
+        {menuOpen ? (
+          <div
+            role="listbox"
+            aria-label="Projects"
+            className="absolute inset-x-2 top-11 z-40 rounded-lg border border-input bg-popover py-1 shadow-md"
+          >
+            {projectIds.map((pid) => {
+              const active = pid === selectedProjectId;
+              return (
+                <button
+                  key={pid}
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  disabled={busyKey !== null}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onSelectProject(pid);
+                  }}
+                  className={
+                    active
+                      ? "flex w-full items-center justify-between px-3 py-1.5 text-left text-xs font-medium text-foreground bg-secondary"
+                      : "flex w-full items-center justify-between px-3 py-1.5 text-left text-xs text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
+                  }
+                >
+                  <span className="truncate">{formatProjectLabel(pid)}</span>
+                  {active ? (
+                    <svg aria-hidden="true" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" className="size-3 text-foreground">
+                      <path d="M2.5 6.2 5 8.6 9.5 3.5" />
+                    </svg>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-2 py-3">
+        <nav aria-label="Channels" className="space-y-0.5">
+          <div className="px-2 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground/80">
+            Channels
+          </div>
+          {visibleChannels.map((ch) => {
+            const active = selection.kind === "channel" && selection.channel === ch.key;
+            const count = channelCounts[ch.key];
+            const empty = ch.key !== "all" && count === 0;
+            return (
+              <button
+                key={ch.key}
+                type="button"
+                aria-current={active ? "page" : undefined}
+                onClick={() => onSelectNav({ kind: "channel", channel: ch.key })}
+                className={
+                  active
+                    ? "flex w-full items-center justify-between gap-2 rounded-md bg-secondary px-2 py-1.5 text-left font-medium text-foreground"
+                    : empty
+                      ? "flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-muted-foreground/55 transition-colors hover:bg-secondary/60 hover:text-foreground"
+                      : "flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-muted-foreground transition-colors hover:bg-secondary/60 hover:text-foreground"
+                }
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <NavIcon kind={ch.key} />
+                  <span className="truncate">{ch.label}</span>
+                </span>
+                {count > 0 ? (
+                  <>
+                    {" "}
+                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{count}</span>
+                  </>
+                ) : null}
+              </button>
+            );
+          })}
+        </nav>
+
+        <nav aria-label="Workspace" className="mt-5 space-y-0.5">
+          <div className="px-2 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground/80">
+            Workspace
+          </div>
+          {workspaceItems.map((item) => {
+            const active = selection.kind === "workspace" && selection.section === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                aria-current={active ? "page" : undefined}
+                onClick={() => onSelectNav({ kind: "workspace", section: item.key })}
+                className={
+                  active
+                    ? "flex w-full items-center justify-between gap-2 rounded-md bg-secondary px-2 py-1.5 text-left font-medium text-foreground"
+                    : "flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-muted-foreground transition-colors hover:bg-secondary/60 hover:text-foreground"
+                }
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <NavIcon kind={item.key} />
+                  <span className="truncate">{item.label}</span>
+                </span>
+                {item.count !== undefined ? (
+                  <>
+                    {" "}
+                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{item.count}</span>
+                  </>
+                ) : null}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      <div className="flex items-center justify-between gap-2 border-t border-border px-3 py-2.5 text-xs text-muted-foreground">
+        <span
+          className="flex min-w-0 items-center gap-1.5"
+          title={`Armed: ${String(isArmed)} · Live sends: ${liveSends}`}
+        >
+          <span
+            aria-hidden="true"
+            className={isArmed ? "size-1.5 shrink-0 rounded-full bg-warn" : "size-1.5 shrink-0 rounded-full bg-ok"}
+          />
+          <span className="truncate">{safetyLabel}</span>
+        </span>
+
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            aria-label={renderedTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            title={renderedTheme === "dark" ? "Light mode" : "Dark mode"}
+            onClick={onToggleTheme}
+            className="flex size-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+          >
+            {renderedTheme === "dark" ? (
+              <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className="size-3.5">
+                <circle cx="8" cy="8" r="2.8" />
+                <path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1" />
+              </svg>
+            ) : (
+              <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className="size-3.5">
+                <path d="M12.6 10.2A5.2 5.2 0 0 1 5.8 3.4 5.4 5.4 0 1 0 12.6 10.2Z" />
+              </svg>
+            )}
+          </button>
+          <button
+            type="button"
+            disabled={busyKey !== null}
+            onClick={onOpenClassic}
+            className="rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+          >
+            Audit
+          </button>
+        </div>
+      </div>
+    </aside>
+  );
+}

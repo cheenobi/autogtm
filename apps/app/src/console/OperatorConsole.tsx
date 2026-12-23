@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { ApprovalQueuePanel } from "./ApprovalQueuePanel.tsx";
+import { CleanHqConsole, type HqProduct } from "./CleanHqConsole.tsx";
 import { ConnectionsDrawer } from "./ConnectionsDrawer.tsx";
 import { compactPath, formatTimestamp } from "./format.ts";
+import { GojiberryPipelinePanel } from "./GojiberryPipelinePanel.tsx";
 import { MetaCuaPanel } from "./MetaCuaPanel.tsx";
 import { OverviewTasksPanel } from "./OverviewTasksPanel.tsx";
 import { ProspectingPanel } from "./ProspectingPanel.tsx";
@@ -10,6 +12,8 @@ import {
   type ConsoleClient,
   type DraftAction,
   type GenerateMetaHandoffInput,
+  type GojiberryApprovalItem,
+  type HqPlaybooksSnapshot,
   type MetaCuaSnapshot,
   type MetaHandoffLinkPreview,
   type MetaTriageItem,
@@ -28,7 +32,7 @@ const SAFETY_REASONS = [
   "Rehearsal safety check",
 ] as const;
 
-type ConsoleTab = "approvals" | "video" | "overview" | "meta" | "prospecting";
+type ConsoleTab = "pipeline" | "approvals" | "video" | "overview" | "meta" | "prospecting";
 
 // spec/engine/index.md, "Story: Run a local prospecting pipeline"
 function useProspecting(client: ConsoleClient, setBusyKey: (value: string | null) => void) {
@@ -52,6 +56,11 @@ function useProspecting(client: ConsoleClient, setBusyKey: (value: string | null
   };
   const socialBusy = (saving: boolean) => setBusyKey(saving ? "prospect-social" : null);
   return { client, view, error, sync, socialBusy };
+}
+
+function rehearsalProduct(bootstrap: ConsoleBootstrap, detail: ProductDetail | null): HqProduct | null {
+  if (!bootstrap.mode.simulated || !detail?.mode.simulated || detail.gojiberry?.productId !== detail.productId) return null;
+  return { ...detail, gojiberry: detail.gojiberry };
 }
 
 function fallbackMetaSnapshot(productId: string): MetaCuaSnapshot {
@@ -89,6 +98,8 @@ function fallbackMetaSnapshot(productId: string): MetaCuaSnapshot {
 export interface OperatorConsoleProps {
   initialBootstrap: ConsoleBootstrap;
   initialProduct: ProductDetail | null;
+  initialPlaybooks?: HqPlaybooksSnapshot | null;
+  defaultView?: "hq" | "classic";
   client: ConsoleClient;
   onShowDemo?: () => void;
 }
@@ -109,6 +120,7 @@ interface ConsoleHeaderProps {
   onToggleLockdown: () => void;
   onOpenDrawer: () => void;
   onRefresh: () => void;
+  onOpenCleanHq?: () => void;
   onShowDemo?: () => void;
 }
 
@@ -128,6 +140,7 @@ function ConsoleHeader({
   onToggleLockdown,
   onOpenDrawer,
   onRefresh,
+  onOpenCleanHq,
   onShowDemo,
 }: ConsoleHeaderProps) {
   return (
@@ -230,6 +243,18 @@ function ConsoleHeader({
             >
               Refresh
             </button>
+            {onOpenCleanHq ? (
+              <button
+                type="button"
+                data-story='spec/app/index.md, "Story: Browse the workspace"'
+                data-quint="open"
+                disabled={busyKey !== null}
+                onClick={onOpenCleanHq}
+                className="rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
+              >
+                Clean HQ
+              </button>
+            ) : null}
             {onShowDemo ? (
               <button
                 type="button"
@@ -346,6 +371,7 @@ function PortfolioSwitcher({
 
 function ConsoleViewTabs({
   detail,
+  gojiberry,
   prospecting,
   activeTab,
   pendingDraftCount,
@@ -362,8 +388,11 @@ function ConsoleViewTabs({
   onApproveMetaTriage,
   onDismissMetaTriage,
   onGenerateMetaHandoffLink,
+  onApproveGojiberryItem,
+  onSkipGojiberryItem,
 }: {
   detail: ProductDetail;
+  gojiberry: ProductDetail["gojiberry"];
   prospecting: ReturnType<typeof useProspecting>;
   activeTab: ConsoleTab;
   pendingDraftCount: number;
@@ -386,6 +415,8 @@ function ConsoleViewTabs({
     options: { suppressAuthor: boolean; reason: string },
   ) => void;
   onGenerateMetaHandoffLink: (input: GenerateMetaHandoffInput) => Promise<MetaHandoffLinkPreview | null>;
+  onApproveGojiberryItem: (item: GojiberryApprovalItem) => void;
+  onSkipGojiberryItem: (item: GojiberryApprovalItem) => void;
 }) {
   return (
     <div className="space-y-4">
@@ -394,6 +425,21 @@ function ConsoleViewTabs({
         className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3"
       >
         <div className="flex flex-wrap items-center gap-2">
+          {gojiberry ? (
+            <button
+              type="button"
+              data-story='spec/app/index.md, "Story: Browse the workspace"'
+              data-quint="open"
+              onClick={() => onTabChange("pipeline")}
+              className={
+                activeTab === "pipeline"
+                  ? "rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm"
+                  : "rounded-md border border-border bg-card px-4 py-2 text-xs font-medium text-foreground hover:bg-accent"
+              }
+            >
+              GTM Pipeline ({gojiberry.signals.length} signals)
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => onTabChange("approvals")}
@@ -469,6 +515,17 @@ function ConsoleViewTabs({
           </div>
         ) : null}
       </nav>
+
+      {activeTab === "pipeline" && gojiberry ? (
+        <GojiberryPipelinePanel
+          key={detail.productId}
+          snapshot={gojiberry}
+          reviewer={reviewer}
+          busyKey={busyKey}
+          onApproveItem={onApproveGojiberryItem}
+          onSkipItem={onSkipGojiberryItem}
+        />
+      ) : null}
 
       {activeTab === "approvals" ? (
         <ApprovalQueuePanel
@@ -572,6 +629,10 @@ function ConsoleBanners({
 function createMetaCuaHandlers({
   activeProductId,
   reviewer,
+  safetyReason,
+  isPaused,
+  isLocked,
+  refreshProspecting,
   client,
   setBusyKey,
   setNotice,
@@ -579,6 +640,10 @@ function createMetaCuaHandlers({
 }: {
   activeProductId: string | null;
   reviewer: string;
+  safetyReason: string;
+  isPaused: boolean;
+  isLocked: boolean;
+  refreshProspecting?: (detail: ProductDetail) => Promise<void>;
   client: ConsoleClient;
   setBusyKey: (value: string | null) => void;
   setNotice: (value: { tone: "ok" | "error"; text: string } | null) => void;
@@ -658,121 +723,40 @@ function createMetaCuaHandlers({
     }
   };
 
-  return { handleApproveMetaTriage, handleDismissMetaTriage, handleGenerateMetaHandoffLink };
-}
-
-export function OperatorConsole({
-  initialBootstrap,
-  initialProduct,
-  client,
-  onShowDemo,
-}: OperatorConsoleProps) {
-  const [bootstrap, setBootstrap] = useState<ConsoleBootstrap>(initialBootstrap);
-  const [detail, setDetail] = useState<ProductDetail | null>(initialProduct);
-  const [activeProductId, setActiveProductId] = useState<string | null>(
-    initialProduct?.productId ?? initialBootstrap.defaultProductId,
-  );
-  const [activeTab, setActiveTab] = useState<ConsoleTab>(
-    (initialProduct?.drafts.length ?? 0) > 0 ? "approvals" : "overview",
-  );
-  const [selectedDraftId, setSelectedDraftId] = useState<string | null>(
-    initialProduct?.drafts[0]?.id ?? null,
-  );
-  const [highlightedAssetId, setHighlightedAssetId] = useState<string | null>(null);
-  const [reviewer, setReviewer] = useState<string>(REVIEWERS[0]);
-  const [safetyReason, setSafetyReason] = useState<string>(SAFETY_REASONS[0]);
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [busyKey, setBusyKey] = useState<string | null>(null);
-  const prospecting = useProspecting(client, setBusyKey);
-  const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
-
-  const isLocked = Boolean(bootstrap.lockdown?.locked);
-  const isPaused = Boolean(detail?.paused);
-  const isArmed = Boolean(detail?.armed);
-  const pendingDraftCount = detail?.drafts.filter((draft) => draft.phase === "Draft").length ?? 0;
-  const pendingTriageCount = detail && detail.metaCua?.productId === detail.productId
-    ? detail.metaCua.triageCounts.pendingApproval : 0;
-  const configuredProviders = bootstrap.connections.providers.filter((provider) =>
-    provider.checks.some((check) => check.state === "configured"),
-  ).length;
-
-  const selectProduct = async (productId: string) => {
-    setBusyKey(`product:${productId}`);
+  const handleApproveGojiberryItem = async (item: GojiberryApprovalItem) => {
+    if (!activeProductId || !client.approveGojiberryItem) return;
+    setBusyKey(`gojiberry-approve:${item.id}`);
     setNotice(null);
     try {
-      const nextDetail = await client.loadProduct(productId);
-      setActiveProductId(productId);
-      setDetail(nextDetail);
-      setSelectedDraftId(nextDetail.drafts[0]?.id ?? null);
-      setHighlightedAssetId(null);
-      if (activeTab === "prospecting") await prospecting.sync(nextDetail);
-      if (
-        (nextDetail.drafts.length === 0 && activeTab === "approvals") ||
-        (nextDetail.assets.length === 0 && activeTab === "video")
-      ) {
-        setActiveTab("overview");
-      }
+      const result = await client.approveGojiberryItem(activeProductId, item.kind, item.id, item.fingerprint, reviewer);
+      applyMutationResult(result, `Approved ${item.title} (SHA-256 verified · 0 live sends)`);
     } catch (error) {
-      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to load product" });
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Approval refused" });
     } finally {
       setBusyKey(null);
     }
   };
 
-  const refreshAll = async () => {
-    setBusyKey("refresh");
+  const handleSkipGojiberryItem = async (item: GojiberryApprovalItem) => {
+    if (!activeProductId || !client.skipGojiberryItem) return;
+    setBusyKey(`gojiberry-skip:${item.id}`);
     setNotice(null);
     try {
-      const nextBootstrap = await client.loadBootstrap();
-      setBootstrap(nextBootstrap);
-      const targetId = activeProductId ?? nextBootstrap.defaultProductId;
-      if (targetId) {
-        const nextDetail = await client.loadProduct(targetId);
-        setActiveProductId(targetId);
-        setDetail(nextDetail);
-        if (activeTab === "prospecting") await prospecting.sync(nextDetail);
-      }
-      setNotice({ tone: "ok", text: "Ledger refreshed from SQLite" });
+      const result = await client.skipGojiberryItem(
+        activeProductId,
+        item.kind,
+        item.id,
+        item.fingerprint,
+        reviewer,
+        "Skipped via Operator Console",
+      );
+      applyMutationResult(result, `Skipped ${item.title} in ledger`);
     } catch (error) {
-      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to refresh ledger" });
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Skip refused" });
     } finally {
       setBusyKey(null);
     }
   };
-
-  const refreshConnections = async () => {
-    setBusyKey("connections");
-    try {
-      const data = await client.loadConnections();
-      setBootstrap((prev) => ({
-        ...prev,
-        connections: data.connections,
-        suppressions: data.suppressions,
-      }));
-    } catch (error) {
-      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to inspect connections" });
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-  const applyMutationResult = (
-    result: { detail: ProductDetail; portfolio: PortfolioSummary; lockdown: ConsoleBootstrap["lockdown"] },
-    message: string,
-  ) => {
-    setDetail(result.detail);
-    setBootstrap((prev) => ({
-      ...prev,
-      portfolio: result.portfolio,
-      lockdown: result.lockdown,
-      suppressions: result.detail.suppressions,
-    }));
-    setNotice({ tone: "ok", text: message });
-  };
-
-  const { handleApproveMetaTriage, handleDismissMetaTriage, handleGenerateMetaHandoffLink } = createMetaCuaHandlers({
-    activeProductId, reviewer, client, setBusyKey, setNotice, applyMutationResult,
-  });
 
   const handleApproveDraft = async (draft: DraftAction) => {
     if (!activeProductId) return;
@@ -811,11 +795,8 @@ export function OperatorConsole({
       const result = isPaused
         ? await client.resumeProduct(activeProductId, safetyReason)
         : await client.pauseProduct(activeProductId, safetyReason);
-      if (activeTab === "prospecting") await prospecting.sync(result.detail);
-      applyMutationResult(
-        result,
-        isPaused ? `Resumed ${activeProductId}` : `Paused ${activeProductId} in ledger`,
-      );
+      applyMutationResult(result, isPaused ? `Resumed ${activeProductId}` : `Paused ${activeProductId} in ledger`);
+      await refreshProspecting?.(result.detail);
     } catch (error) {
       setNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to change product pause state" });
     } finally {
@@ -829,19 +810,198 @@ export function OperatorConsole({
     setNotice(null);
     try {
       const result = isLocked
-        ? await client.unlockWorkspace(safetyReason, reviewer)
-        : await client.lockdownWorkspace(safetyReason, reviewer);
-      if (activeTab === "prospecting") await prospecting.sync(result.detail);
-      applyMutationResult(
-        result,
-        isLocked ? "Workspace lockdown lifted" : "Global workspace lockdown engaged",
-      );
+        ? await client.unlockWorkspace(safetyReason, reviewer, activeProductId ?? undefined)
+        : await client.lockdownWorkspace(safetyReason, reviewer, activeProductId ?? undefined);
+      applyMutationResult(result, isLocked ? "Workspace lockdown lifted" : "Global workspace lockdown engaged");
+      await refreshProspecting?.(result.detail);
     } catch (error) {
       setNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to update workspace lockdown" });
     } finally {
       setBusyKey(null);
     }
   };
+
+  return {
+    handleApproveMetaTriage,
+    handleDismissMetaTriage,
+    handleGenerateMetaHandoffLink,
+    handleApproveGojiberryItem,
+    handleSkipGojiberryItem,
+    handleApproveDraft,
+    handleRejectDraft,
+    handleTogglePause,
+    handleToggleLockdown,
+  };
+}
+
+export function OperatorConsole({
+  initialBootstrap,
+  initialProduct,
+  initialPlaybooks,
+  defaultView,
+  client,
+  onShowDemo,
+}: OperatorConsoleProps) {
+  const [bootstrap, setBootstrap] = useState(initialBootstrap);
+  const [detail, setDetail] = useState(initialProduct);
+  const activeProductId = detail?.productId ?? null;
+  const rehearsal = rehearsalProduct(bootstrap, detail);
+  const [viewMode, setViewMode] = useState<"hq" | "classic">(
+    defaultView ?? (rehearsal?.gojiberry.hasData ? "hq" : "classic"),
+  );
+  const [activeTab, setActiveTab] = useState<ConsoleTab>(
+    rehearsal?.gojiberry.hasData ? "pipeline" : initialProduct?.drafts.length ? "approvals" : "overview",
+  );
+  const [selectedDraftId, setSelectedDraftId] = useState<string | null>(
+    initialProduct?.drafts[0]?.id ?? null,
+  );
+  const [highlightedAssetId, setHighlightedAssetId] = useState<string | null>(null);
+  const [reviewer, setReviewer] = useState<string>(REVIEWERS[0]);
+  const [safetyReason, setSafetyReason] = useState<string>(SAFETY_REASONS[0]);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const prospecting = useProspecting(client, setBusyKey);
+  const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+
+  const isLocked = Boolean(bootstrap.lockdown?.locked);
+  const isPaused = Boolean(detail?.paused);
+  const isArmed = Boolean(detail?.armed);
+  const pendingDraftCount = detail?.drafts.filter((draft) => draft.phase === "Draft").length ?? 0;
+  const pendingTriageCount = detail && detail.metaCua?.productId === detail.productId
+    ? detail.metaCua.triageCounts.pendingApproval : 0;
+  const configuredProviders = bootstrap.connections.providers.filter((provider) =>
+    provider.checks.some((check) => check.state === "configured"),
+  ).length;
+
+  const loadDetail = async (productId: string, ledger: ConsoleBootstrap) => {
+    const next = await client.loadProduct(productId);
+    if (next.productId !== productId || next.mode.simulated !== ledger.mode.simulated) {
+      throw new Error("Check the selected project and ledger mode.");
+    }
+    return next;
+  };
+
+  const selectProduct = async (productId: string) => {
+    setBusyKey(`product:${productId}`);
+    setNotice(null);
+    try {
+      const nextDetail = await loadDetail(productId, bootstrap);
+      setDetail(nextDetail);
+      setSelectedDraftId(nextDetail.drafts[0]?.id ?? null);
+      setHighlightedAssetId(null);
+      if (activeTab === "prospecting") await prospecting.sync(nextDetail);
+      if (
+        (nextDetail.drafts.length === 0 && activeTab === "approvals") ||
+        (nextDetail.assets.length === 0 && activeTab === "video")
+      ) {
+        setActiveTab("overview");
+      }
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to load product" });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const refreshAll = async () => {
+    setBusyKey("refresh");
+    setNotice(null);
+    try {
+      const nextBootstrap = await client.loadBootstrap();
+      const targetId = activeProductId ?? nextBootstrap.defaultProductId;
+      const nextDetail = targetId ? await loadDetail(targetId, nextBootstrap) : null;
+      setBootstrap(nextBootstrap);
+      setDetail(nextDetail);
+      if (nextDetail && activeTab === "prospecting") await prospecting.sync(nextDetail);
+      setNotice({ tone: "ok", text: "Ledger refreshed from SQLite" });
+      return true;
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to refresh ledger" });
+      return false;
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const refreshConnections = async () => {
+    setBusyKey("connections");
+    try {
+      const data = await client.loadConnections();
+      setBootstrap((prev) => ({
+        ...prev,
+        connections: data.connections,
+        suppressions: data.suppressions,
+      }));
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to inspect connections" });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const applyMutationResult = (
+    result: { detail: ProductDetail; portfolio: PortfolioSummary; lockdown: ConsoleBootstrap["lockdown"] },
+    message: string,
+  ) => {
+    if ((activeProductId && result.detail.productId !== activeProductId) || result.detail.mode.simulated !== bootstrap.mode.simulated) {
+      throw new Error("The ledger changed. Refresh before continuing.");
+    }
+    setDetail(result.detail);
+    setBootstrap((prev) => ({
+      ...prev,
+      portfolio: result.portfolio,
+      lockdown: result.lockdown,
+      suppressions: result.detail.suppressions,
+    }));
+    setNotice({ tone: "ok", text: message });
+  };
+
+  const {
+    handleApproveMetaTriage,
+    handleDismissMetaTriage,
+    handleGenerateMetaHandoffLink,
+    handleApproveGojiberryItem,
+    handleSkipGojiberryItem,
+    handleApproveDraft,
+    handleRejectDraft,
+    handleTogglePause,
+    handleToggleLockdown,
+  } = createMetaCuaHandlers({
+    activeProductId,
+    reviewer,
+    safetyReason,
+    isPaused,
+    isLocked,
+    refreshProspecting: activeTab === "prospecting" ? prospecting.sync : undefined,
+    client,
+    setBusyKey,
+    setNotice,
+    applyMutationResult,
+  });
+
+  if (viewMode === "hq" && rehearsal) {
+    return (
+      <CleanHqConsole
+        bootstrap={bootstrap}
+        detail={rehearsal}
+        playbooks={initialPlaybooks ?? null}
+        busyKey={busyKey}
+        notice={notice}
+        client={client}
+        onSelectProduct={(productId) => void selectProduct(productId)}
+        onRefresh={refreshAll}
+        onApproveGojiberryItem={(item) => void handleApproveGojiberryItem(item)}
+        onSkipGojiberryItem={(item) => void handleSkipGojiberryItem(item)}
+        onUpdateAccounts={(accountRoster) => setDetail({
+          ...rehearsal, gojiberry: { ...rehearsal.gojiberry, accountRoster },
+        })}
+        onDismissNotice={() => setNotice(null)}
+        onSetNotice={setNotice}
+        onSetBusyKey={setBusyKey}
+        onOpenClassic={() => setViewMode("classic")}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -861,6 +1021,7 @@ export function OperatorConsole({
         onToggleLockdown={() => void handleToggleLockdown()}
         onOpenDrawer={() => setDrawerOpen(true)}
         onRefresh={() => void refreshAll()}
+        onOpenCleanHq={rehearsal ? () => setViewMode("hq") : undefined}
         onShowDemo={onShowDemo}
       />
 
@@ -885,8 +1046,9 @@ export function OperatorConsole({
         {detail ? (
           <ConsoleViewTabs
             detail={detail}
+            gojiberry={rehearsal?.gojiberry}
             prospecting={prospecting}
-            activeTab={activeTab}
+            activeTab={activeTab === "pipeline" && !rehearsal ? "overview" : activeTab}
             pendingDraftCount={pendingDraftCount}
             pendingTriageCount={pendingTriageCount}
             reviewer={reviewer}
@@ -904,6 +1066,8 @@ export function OperatorConsole({
             onApproveMetaTriage={(item, opts) => void handleApproveMetaTriage(item, opts)}
             onDismissMetaTriage={(item, opts) => void handleDismissMetaTriage(item, opts)}
             onGenerateMetaHandoffLink={handleGenerateMetaHandoffLink}
+            onApproveGojiberryItem={(item) => void handleApproveGojiberryItem(item)}
+            onSkipGojiberryItem={(item) => void handleSkipGojiberryItem(item)}
           />
         ) : (
           <section className="rounded-panel border border-border bg-card p-8 text-center text-sm text-muted-foreground shadow-sm">

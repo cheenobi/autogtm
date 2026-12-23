@@ -1,0 +1,679 @@
+// spec/app/index.md, "Story: Browse the workspace"
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  defaultEngineMainPath,
+  sharedNodeCompileCacheDir,
+  startConsoleBridgeServer,
+  type ConsoleHttpServer,
+} from "../server/console-bridge.ts";
+import { readSyncedFounderMeetings } from "../server/hq-domains-meetings.ts";
+import { buildPostDeskCuts, splitPostAndFirstReply } from "../src/console/post-desk-helpers.ts";
+import {
+  type ConsoleBootstrap,
+  type ConsoleMutationResponse,
+  type DomainCheckResponse,
+  type DomainsAuditResponse,
+  type ProductDetail,
+  type SyncedMeetingsResponse,
+} from "../src/console/types.ts";
+
+function seedGojiberryConsoleLedger(dbPath: string, cacheDir: string): void {
+  const registerUrl = pathToFileURL(createRequire(import.meta.url).resolve("vibelang/register")).href;
+  const engineSrcDir = dirname(defaultEngineMainPath());
+  const engineUrl = pathToFileURL(join(engineSrcDir, "engine.vibe")).href;
+  const simUrl = pathToFileURL(join(engineSrcDir, "simulate-e2e.vibe")).href;
+  const cuaUrl = pathToFileURL(join(engineSrcDir, "cua-next-action.vibe")).href;
+  const script = `
+    const { Workspace } = await import(${JSON.stringify(engineUrl)});
+    const { runGojiberryE2E } = await import(${JSON.stringify(simUrl)});
+    const { nextActionCommand, recordOutcomeCommand } = await import(${JSON.stringify(cuaUrl)});
+    const [dbPath] = process.argv.slice(1);
+    const workspace = new Workspace(dbPath, true);
+    try {
+      await runGojiberryE2E(workspace);
+      const next = nextActionCommand(workspace, { projectId: "alpha-phone" });
+      if (!next.packet) throw new Error("Expected next CUA action packet");
+      recordOutcomeCommand(workspace, {
+        projectId: "alpha-phone",
+        actionId: next.packet.actionId,
+        status: "staged_ready_for_click",
+        screenshotPath: "screenshots/alpha-phone/staged.png",
+        notes: "Staged pre-filled Gmail compose before Send",
+      });
+    } finally {
+      workspace.close();
+    }
+  `;
+  execFileSync(process.execPath, ["--import", registerUrl, "--input-type=module", "-e", script, dbPath], {
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    env: { ...process.env, NODE_COMPILE_CACHE: cacheDir },
+  });
+}
+
+describe("Gojiberry v2 operator console bridge", () => {
+  let dir = "";
+  let dbPath = "";
+  let privateHqDir = "";
+  let domainAuditCalls = 0;
+  let server: ConsoleHttpServer | undefined;
+
+  beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), "autogtm-gojiberry-console-"));
+    dbPath = join(dir, "sim-console.sqlite");
+    privateHqDir = join(dir, "private-hq");
+    const meetingsDir = join(privateHqDir, "notes", "meetings");
+    mkdirSync(meetingsDir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(meetingsDir, "README.md"), "# README should be ignored\n", { mode: 0o600 });
+    writeFileSync(
+      join(meetingsDir, "2026-12-22-fr0sted-pmf-guerrilla-irl.md"),
+      [
+        "# fr0sted — PMF, SF Guerrilla Stunts, IRL Clubs & 60s Bounce Feedback",
+        "",
+        "- Meeting: 1797995408608-1712",
+        "- Started: 2026-12-22T19:10:08-08:00",
+        "- Duration: 47:27",
+        "",
+        "## Summary",
+        "",
+        "47-minute PMF teardown with **fr0sted**.",
+        "- **60-Second Bounce Rule:** Interview users who leave within 60s.",
+        "",
+        "## Transcript",
+        "",
+        "**You** · 00:01",
+        "Hey",
+      ].join("\n"),
+      { mode: 0o600 },
+    );
+    writeFileSync(
+      join(meetingsDir, "2026-12-22-gojiberry-instantly-outbound.md"),
+      [
+        "# Gojiberry -> Instantly & 1-Channel-First Cold Email Outbound",
+        "",
+        "- Meeting: 1797992559757-1712",
+        "- Started: 2026-12-22T18:22:39-08:00",
+        "- Duration: 18:54",
+        "",
+        "## Summary",
+        "",
+        "19-minute outbound teardown focused on 1-channel-first cold email.",
+      ].join("\n"),
+      { mode: 0o600 },
+    );
+    const secretFile = join(dir, "outside-secret.md");
+    writeFileSync(secretFile, "# SECRET\nSHOULD_NOT_LOAD\n", { mode: 0o600 });
+    symlinkSync(secretFile, join(meetingsDir, "2026-12-22-symlink-trap.md"));
+    writeFileSync(join(meetingsDir, "invalid slug.md"), "# Invalid", { mode: 0o600 });
+
+    seedGojiberryConsoleLedger(dbPath, sharedNodeCompileCacheDir());
+    server = await startConsoleBridgeServer({
+      dbPath,
+      port: 0,
+      privateHqDir,
+      domainChecker: (domain) => {
+        domainAuditCalls += 1;
+        const isCfResend = domain === "nubs.site" || domain === "ntwrk.party";
+        return Promise.resolve({
+          op: "check-domain",
+          domain,
+          score: isCfResend ? 100 : 75,
+          grade: isCfResend ? "A+" : "B",
+          readyForColdEmail: isCfResend,
+          mx: {
+            valid: true,
+            nullMx: false,
+            providerHint: isCfResend ? "Cloudflare Email Routing + Resend" : "Google Workspace",
+            records: isCfResend
+              ? [{ exchange: "route1.mx.cloudflare.net", priority: 10 }]
+              : [{ exchange: "smtp.google.com", priority: 1 }],
+          },
+          spf: {
+            present: true,
+            valid: true,
+            duplicateRecords: false,
+            qualifier: "~all",
+            lookupCount: 1,
+            exceedsLookupLimit: false,
+            record: isCfResend
+              ? "v=spf1 include:_spf.mx.cloudflare.net ~all"
+              : "v=spf1 include:_spf.google.com ~all",
+          },
+          dmarc: {
+            present: true,
+            valid: true,
+            host: `_dmarc.${domain}`,
+            policy: isCfResend ? "reject" : "none",
+            subdomainPolicy: null,
+            pct: 100,
+            rua: `mailto:dmarc@${domain}`,
+            record: `v=DMARC1; p=${isCfResend ? "reject" : "none"}; pct=100; rua=mailto:dmarc@${domain}`,
+          },
+          dkim: {
+            checkedSelectors: ["default", "google", "resend", "resend1", "cf2024-1", "s1", "s2", "selector1", "selector2", "k1"],
+            verifiedSelectors: isCfResend ? ["resend"] : ["google"],
+            valid: true,
+            results: [],
+          },
+          fixes: [],
+          armed: false,
+          autoSend: false,
+          sends: 0,
+        });
+      },
+    });
+  }, 120_000);
+
+  afterAll(async () => {
+    await server?.close();
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("loads all five seeded projects and exposes Gojiberry pipeline telemetry with 0 live sends", async () => {
+    if (!server) throw new Error("Bridge server not started");
+    const bootRes = await fetch(`${server.origin}/api/console/bootstrap`);
+    expect(bootRes.status).toBe(200);
+    const bootstrap = (await bootRes.json()) as ConsoleBootstrap;
+    expect(bootstrap.mode.simulated).toBe(true);
+    expect(bootstrap.portfolio.rows.map((r) => r.product).sort()).toEqual([
+      "alpha-phone",
+      "meat-proxy",
+      "slop-cash",
+      "slop-tech",
+      "the-network-vip",
+    ]);
+
+    const alphaRes = await fetch(`${server.origin}/api/console/products/alpha-phone`);
+    expect(alphaRes.status).toBe(200);
+    const alpha = (await alphaRes.json()) as ProductDetail;
+    expect(alpha.gojiberry?.hasData).toBe(true);
+    expect(alpha.gojiberry?.armed).toBe(false);
+    expect(alpha.gojiberry?.sends).toBe(0);
+    expect(alpha.gojiberry?.signals.length).toBeGreaterThanOrEqual(4);
+    expect(alpha.gojiberry?.waves.some((w) => w.companyDomain === "dpr.com" && w.status === "fenced_stopped")).toBe(true);
+    expect(alpha.gojiberry?.waves.some((w) => w.companyDomain === "wrenchgroup.com" && w.status === "paused_replied")).toBe(true);
+    expect(alpha.gojiberry?.pixelTotals.filteredInstantScanners).toBeGreaterThanOrEqual(1);
+    expect(alpha.gojiberry?.pixelTotals.genuineClicks).toBe(3);
+    expect(alpha.gojiberry?.pixelAlerts.length).toBeGreaterThanOrEqual(1);
+    expect(alpha.gojiberry?.variantMetrics.length).toBeGreaterThanOrEqual(2);
+    expect(alpha.gojiberry?.cuaActions.some((a) => a.status === "staged_ready_for_click" && a.platform === "gmail")).toBe(true);
+
+    const screenshotUrl = alpha.gojiberry?.cuaActions.find((a) => a.screenshotPath === "screenshots/alpha-phone/staged.png")?.screenshotUrl;
+    if (!screenshotUrl) throw new Error("No staged screenshot");
+    const folder = join(dir, "screenshots", "alpha-phone");
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    const image = join(folder, "staged.png");
+    const bytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+    writeFileSync(image, bytes, { mode: 0o600 });
+    const staged = await fetch(server.origin + screenshotUrl);
+    expect(staged.status).toBe(200);
+    expect(Buffer.from(await staged.arrayBuffer())).toEqual(bytes);
+    const outside = join(dir, "outside.png");
+    renameSync(image, outside);
+    symlinkSync(outside, image);
+    expect((await fetch(server.origin + screenshotUrl)).status).toBe(404);
+
+    const meatRes = await fetch(`${server.origin}/api/console/products/meat-proxy`);
+    expect(meatRes.status).toBe(200);
+    const meat = (await meatRes.json()) as ProductDetail;
+    expect(meat.gojiberry?.hasData).toBe(true);
+    expect(meat.gojiberry?.signals.length).toBeGreaterThanOrEqual(2);
+
+    const networkRes = await fetch(`${server.origin}/api/console/products/the-network-vip`);
+    expect(networkRes.status).toBe(200);
+    const network = (await networkRes.json()) as ProductDetail;
+    expect(network.gojiberry?.wow?.baselineUsers).toBe(10);
+    expect(network.gojiberry?.wow?.targetUsers).toBe(300);
+    expect(network.gojiberry?.signals.some((s) => s.id === "nw-sig-autonomous-dinner-sf")).toBe(true);
+    expect(network.gojiberry?.signals.some((s) => s.id === "nw-sig-irl-clubs-sf")).toBe(true);
+
+    const slopCashRes = await fetch(`${server.origin}/api/console/products/slop-cash`);
+    expect(slopCashRes.status).toBe(200);
+    const slopCash = (await slopCashRes.json()) as ProductDetail;
+    expect(slopCash.gojiberry?.hasData).toBe(true);
+    expect(slopCash.gojiberry?.signals.some((s) => s.id === "sc-sig-defi-bounty")).toBe(true);
+
+    const exportRes = await fetch(`${server.origin}/api/console/gojiberry/export`);
+    expect(exportRes.status).toBe(200);
+    const exported = (await exportRes.json()) as { schemaVersion: string; zeroSecretsVerified: boolean };
+    expect(exported.schemaVersion).toBe("autogtm-shared-state/v2");
+    expect(exported.zeroSecretsVerified).toBe(true);
+
+    const playbooksRes = await fetch(`${server.origin}/api/console/playbooks`);
+    expect(playbooksRes.status).toBe(200);
+    const playbooks = (await playbooksRes.json()) as {
+      networkGuerrilla: { venues: Array<{ name: string }>; plays: Array<{ id: string }> };
+      projectPlaybooks: Record<string, { campaigns: Array<{ name: string }> }>;
+    };
+    expect(playbooks.networkGuerrilla.venues.map((v) => v.name)).toContain("Corgi Cafe");
+    expect(playbooks.networkGuerrilla.plays).toHaveLength(5);
+    expect(Object.keys(playbooks.projectPlaybooks).sort()).toEqual([
+      "alpha-phone",
+      "meat-proxy",
+      "slop-cash",
+      "slop-tech",
+      "the-network-vip",
+    ]);
+  }, 120_000);
+
+  it("manages Accounts & Chrome Profiles Roster over GET/POST /api/console/accounts while rejecting raw passwords", async () => {
+    if (!server) throw new Error("Bridge server not started");
+
+    expect((await fetch(server.origin + "/api/console/accounts?projectId=missing")).status).toBe(404);
+    expect((await fetch(server.origin + "/api/console/accounts?projectId=alpha-phone&projectId=slop-cash")).status).toBe(400);
+    const listRes = await fetch(`${server.origin}/api/console/accounts?projectId=alpha-phone`);
+    expect(listRes.status).toBe(200);
+    const listed = (await listRes.json()) as {
+      ok: boolean;
+      armed: boolean;
+      liveSends: number;
+      zeroPasswordsVerified: boolean;
+      accounts: Array<{ id: string; handleOrEmail: string; loginStatus: string; status: string }>;
+    };
+    expect(listed.ok).toBe(true);
+    expect(listed.armed).toBe(false);
+    expect(listed.liveSends).toBe(0);
+    expect(listed.zeroPasswordsVerified).toBe(true);
+    expect(listed.accounts.some((a) => a.handleOrEmail === "@alphaphone")).toBe(true);
+    expect(listed.accounts.some((a) => a.handleOrEmail === "@cami_alphaphone")).toBe(true);
+
+    const badPassRes = await fetch(`${server.origin}/api/console/accounts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: "alpha-phone",
+        platform: "gmail",
+        label: "Leaked Password Attempt",
+        handleOrEmail: "bad@alphaphone.dev",
+        chromeProfile: "Alpha Phone · Bad",
+        owner: "nubs",
+        loginStatus: "ready",
+        vaultRef: "1Password · GTM Vault / Bad",
+        password: "super-secret-plaintext",
+      }),
+    });
+    expect(badPassRes.status).toBe(400);
+
+    const addRes = await fetch(`${server.origin}/api/console/accounts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: "slop-cash",
+        platform: "telegram",
+        label: "Slop.cash Security Channel",
+        handleOrEmail: "@slop_cash_alerts",
+        chromeProfile: "Slop.cash · Security Telegram",
+        owner: "shaw",
+        loginStatus: "warm",
+        vaultRef: "1Password · GTM Vault / Slop.cash Telegram",
+        notes: "Protocol bounty announcements",
+      }),
+    });
+    expect(addRes.status).toBe(200);
+    const added = (await addRes.json()) as {
+      ok: boolean;
+      liveSends: number;
+      zeroPasswordsVerified: boolean;
+      accounts: Array<{ handleOrEmail: string; loginStatus: string }>;
+    };
+    expect(added.ok).toBe(true);
+    expect(added.liveSends).toBe(0);
+    expect(added.zeroPasswordsVerified).toBe(true);
+    expect(added.accounts.some((a) => a.handleOrEmail === "@slop_cash_alerts" && a.loginStatus === "warm")).toBe(true);
+
+    const exportPayload: unknown = await (await fetch(`${server.origin}/api/console/gojiberry/export`)).json();
+    const importRes = await fetch(`${server.origin}/api/console/gojiberry/import`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ snapshot: exportPayload }),
+    });
+    expect(importRes.status).toBe(200);
+    const imported = (await importRes.json()) as { ok: boolean; armed: boolean; liveSends: number; projectsTotal: number };
+    expect(imported.ok).toBe(true);
+    expect(imported.armed).toBe(false);
+    expect(imported.liveSends).toBe(0);
+    expect(imported.projectsTotal).toBe(5);
+  }, 120_000);
+
+  it("enforces exact SHA-256 fingerprint on 1-click approve and skip endpoints", async () => {
+    if (!server) throw new Error("Bridge server not started");
+    const detail = (await (await fetch(`${server.origin}/api/console/products/alpha-phone`)).json()) as ProductDetail;
+    const pendingContent = detail.gojiberry?.approvalQueue.find(
+      (item) => item.kind === "content_item" && item.status === "pending",
+    );
+    expect(pendingContent).toBeTruthy();
+    if (!pendingContent) return;
+
+    const badRes = await fetch(
+      `${server.origin}/api/console/products/alpha-phone/gojiberry/approval/content_item/${pendingContent.id}/approve`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fingerprint: "0".repeat(64), reviewer: "nubs-operator" }),
+      },
+    );
+    expect(badRes.status).toBe(400);
+
+    const okRes = await fetch(
+      `${server.origin}/api/console/products/alpha-phone/gojiberry/approval/content_item/${pendingContent.id}/approve`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fingerprint: pendingContent.fingerprint, reviewer: "nubs-operator" }),
+      },
+    );
+    expect(okRes.status).toBe(200);
+    const mutated = (await okRes.json()) as ConsoleMutationResponse;
+    const updatedItem = mutated.detail.gojiberry?.approvalQueue.find((i) => i.id === pendingContent.id);
+    expect(updatedItem?.status).toBe("approved");
+
+    const nextPending = mutated.detail.gojiberry?.approvalQueue.find(
+      (item) => item.kind === "content_item" && item.status === "pending",
+    );
+    expect(nextPending).toBeTruthy();
+    if (!nextPending) return;
+
+    const skipRes = await fetch(
+      `${server.origin}/api/console/products/alpha-phone/gojiberry/approval/content_item/${nextPending.id}/skip`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fingerprint: nextPending.fingerprint,
+          reviewer: "nubs-operator",
+          reason: "Holding for later launch window",
+        }),
+      },
+    );
+    expect(skipRes.status).toBe(200);
+    const skipped = (await skipRes.json()) as ConsoleMutationResponse;
+    expect(skipped.detail.gojiberry?.approvalQueue.find((i) => i.id === nextPending.id)?.status).toBe("skipped");
+  }, 120_000);
+
+  it("audits default and custom domains with TTL caching and providerBlueprints over /api/console/domains", async () => {
+    if (!server) throw new Error("Bridge server not started");
+    const firstRes = await fetch(`${server.origin}/api/console/domains`);
+    expect(firstRes.status).toBe(200);
+    const first = (await firstRes.json()) as DomainsAuditResponse;
+    expect(first.ok).toBe(true);
+    expect(first.armed).toBe(false);
+    expect(first.autoSend).toBe(false);
+    expect(first.liveSends).toBe(0);
+    expect(first.domains.map((d) => d.domain)).toEqual([
+      "alphaphone.dev",
+      "ntwrk.party",
+      "meatproxy.app",
+      "slop.cash",
+      "slop.tech",
+      "nubs.site",
+    ]);
+    const nubsDomain = first.domains.find((d) => d.domain === "nubs.site");
+    expect(nubsDomain?.mx.providerHint).toBe("Cloudflare Email Routing + Resend");
+    expect(nubsDomain?.providerBlueprints.map((bp) => bp.id)).toEqual([
+      "cloudflare-resend",
+      "google-workspace-gmail",
+    ]);
+    const callsAfterFirst = domainAuditCalls;
+    expect(callsAfterFirst).toBe(6);
+
+    const cachedRes = await fetch(`${server.origin}/api/console/domains`);
+    expect(cachedRes.status).toBe(200);
+    const cached = (await cachedRes.json()) as DomainsAuditResponse;
+    expect(domainAuditCalls).toBe(callsAfterFirst);
+    expect(cached.domains.every((d) => d.cached)).toBe(true);
+
+    const checkRes = await fetch(`${server.origin}/api/console/domains/check`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ domain: "https://www.founders-lab.dev/team" }),
+    });
+    expect(checkRes.status).toBe(200);
+    const checked = (await checkRes.json()) as DomainCheckResponse;
+    expect(checked.ok).toBe(true);
+    expect(checked.domain.domain).toBe("founders-lab.dev");
+    expect(checked.domain.custom).toBe(true);
+    expect(checked.domain.providerBlueprints).toHaveLength(2);
+    expect(checked.domains.some((d) => d.domain === "founders-lab.dev")).toBe(true);
+
+    const badDomain = await fetch(`${server.origin}/api/console/domains/check`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ domain: "not a domain" }),
+    });
+    expect(badDomain.status).toBe(400);
+
+    const secretPayload = await fetch(`${server.origin}/api/console/domains/check`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ domain: "founders-lab.dev", apiKey: "sk-secret1234567890" }),
+    });
+    expect(secretPayload.status).toBe(400);
+  }, 60_000);
+
+  it("reads synced founder calls over GET /api/console/meetings, skips README/symlinks, and handles missing dirs", async () => {
+    if (!server) throw new Error("Bridge server not started");
+    const res = await fetch(`${server.origin}/api/console/meetings`);
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as SyncedMeetingsResponse;
+    expect(data.ok).toBe(true);
+    expect(data.armed).toBe(false);
+    expect(data.liveSends).toBe(0);
+    expect(data.meetings).toHaveLength(2);
+    expect(data.meetings[0]?.slug).toBe("2026-12-22-fr0sted-pmf-guerrilla-irl");
+    expect(data.meetings[0]?.duration).toBe("47:27");
+    expect(data.meetings[0]?.hexId).toBe("1797995408608-1712");
+    expect(data.meetings[0]?.copyPrompt).toContain(
+      "~/.autogtm/private-hq/meetings.sh show 2026-12-22-fr0sted-pmf-guerrilla-irl",
+    );
+    expect(data.meetings[0]?.copyPrompt).toContain("--summary");
+    expect(data.meetings.some((m) => m.slug.toLowerCase().includes("readme"))).toBe(false);
+    expect(data.meetings.some((m) => m.slug.includes("symlink-trap"))).toBe(false);
+
+    const missing = readSyncedFounderMeetings(join(dir, "does-not-exist-private-hq"));
+    expect(missing.ok).toBe(true);
+    expect(missing.meetings).toEqual([]);
+
+    const localMeetingsDir = join(dir, "local-meetings");
+    mkdirSync(localMeetingsDir, { recursive: true, mode: 0o700 });
+    writeFileSync(
+      join(localMeetingsDir, "2026-12-23-local-founder-sync.md"),
+      [
+        "# Local Founder Sync",
+        "",
+        "- Started: 2026-12-23T09:00:00-08:00",
+        "- Duration: 14:10",
+        "",
+        "## Summary",
+        "",
+        "- **Local only:** Verified `~/.autogtm/local-meetings/` loads first without private repo transcripts.",
+      ].join("\n"),
+      { mode: 0o600 },
+    );
+    const fromLocal = readSyncedFounderMeetings(join(dir, "does-not-exist-private-hq"), localMeetingsDir);
+    expect(fromLocal.ok).toBe(true);
+    expect(fromLocal.meetings).toHaveLength(1);
+    expect(fromLocal.meetings[0]?.slug).toBe("2026-12-23-local-founder-sync");
+    expect(fromLocal.meetings[0]?.copyPrompt).toContain(
+      "~/.autogtm/local-meetings/meetings.sh show 2026-12-23-local-founder-sync",
+    );
+
+    const fallbackFromPrivate = readSyncedFounderMeetings(join(dir, "private-hq"), join(dir, "missing-local-meetings"));
+    expect(fallbackFromPrivate.ok).toBe(true);
+    expect(fallbackFromPrivate.meetings).toHaveLength(2);
+    expect(fallbackFromPrivate.meetings[0]?.copyPrompt).toContain("~/.autogtm/private-hq/meetings.sh show");
+
+    const bothMissing = readSyncedFounderMeetings(join(dir, "does-not-exist-private-hq"), join(dir, "missing-local-meetings"));
+    expect(bothMissing.ok).toBe(true);
+    expect(bothMissing.meetings).toEqual([]);
+  }, 30_000);
+
+  it("extracts Post Desk (Viral Cuts) bundles with Main Post + First Reply split and zero banned dev strings", () => {
+    const split = splitPostAndFirstReply(
+      "people really spent $700 on a brick\n\nFirst reply:\nsource + apk: github.com/AlphaPhone/alpha",
+    );
+    expect(split.mainPost).toBe("people really spent $700 on a brick");
+    expect(split.firstReply).toBe("source + apk: github.com/AlphaPhone/alpha");
+
+    const sources: Parameters<typeof buildPostDeskCuts> = [
+      [
+        {
+          id: "lv-alpha-cut",
+          productId: "alpha-phone",
+          digest: "a".repeat(64),
+          format: "video/mp4",
+          description: "Alpha 16:9 launch cut",
+          created: 1798782982000,
+          stage: "VideoQa",
+          safetyLintPass: true,
+          qaApproved: true,
+          qaApprovedAt: 1798782982000,
+          showsPerson: false,
+          release: null,
+          lintEvidence: null,
+          qaEvidence: null,
+          evidence: null,
+          updated: 1798782982000,
+          streamAvailable: true,
+          fileBytes: 3_145_728,
+          streamUrl: "/api/console/products/alpha-phone/assets/lv-alpha-cut/stream",
+          gates: [],
+          linkedDraftIds: [],
+          studio: "launch-videos",
+          aspect: "16:9",
+          firstReplyText: "mit licensed signed apk for stock android 10+",
+          soundOffCaptionedPath: "/tmp/lv-alpha-captioned.mp4",
+          srtPath: "/tmp/lv-alpha.srt",
+          posterPath: "/tmp/lv-alpha-poster.png",
+        },
+      ],
+      {
+        productId: "alpha-phone",
+        hasData: true,
+        armed: false,
+        autoSend: false,
+        sends: 0,
+        signals: [],
+        waves: [],
+        warmTouches: [],
+        variantMetrics: [],
+        pixelTotals: {
+          rawHits: 0,
+          genuineOpens: 0,
+          genuineClicks: 0,
+          filteredInstantScanners: 0,
+          filteredBotAgents: 0,
+          filteredOther: 0,
+          highIntentAlerts: 0,
+        },
+        pixelAlerts: [],
+        contentQueue: [
+          {
+            id: "ap-viral-cut",
+            persona: "astro-video",
+            channel: "x",
+            title: "Alpha Launcher Cold Open [IR CLEAR]",
+            body: "Claims: S1, S2\nwe made a free open source android launcher\n\nFirst reply:\ngithub.com/AlphaPhone/alpha",
+            aiDisclosed: true,
+            complianceChecked: true,
+            status: "pending_approval",
+            contentFingerprint: "b".repeat(64),
+            reviewer: null,
+            reviewedAt: null,
+            createdAt: 1798782982000,
+          },
+        ],
+        wow: null,
+        approvalQueue: [
+          {
+            id: "ap-viral-cut",
+            kind: "content_item",
+            title: "Alpha Launcher Cold Open [IR CLEAR]",
+            channel: "x",
+            target: "astro-video",
+            preview: "we made a free open source android launcher",
+            body: "Claims: S1, S2\nwe made a free open source android launcher\n\nFirst reply:\ngithub.com/AlphaPhone/alpha",
+            status: "pending",
+            rawStatus: "pending_approval",
+            fingerprint: "b".repeat(64),
+            createdAt: 1798782982000,
+            autoSend: false,
+          },
+        ],
+        cuaActions: [],
+      },
+    ];
+
+    const cuts = buildPostDeskCuts(...sources);
+    expect(cuts).toHaveLength(2);
+    const pendingCut = cuts.find((c) => c.id === "content:ap-viral-cut");
+    expect(pendingCut?.title).toBe("Alpha Launcher Cold Open");
+    expect(pendingCut?.mainPost).not.toContain("Claims: S1");
+    expect(pendingCut?.firstReply).toBe("github.com/AlphaPhone/alpha");
+    expect(pendingCut?.approvalItem?.fingerprint).toBe("b".repeat(64));
+
+    const assetCut = cuts.find((c) => c.id === "asset:lv-alpha-cut");
+    expect(assetCut?.streamAvailable).toBe(true);
+    expect(assetCut?.studio).toBe("Remotion (launch-videos)");
+    expect(assetCut?.aspect).toBe("16:9");
+    expect(assetCut?.srtLabel).toBe("lv-alpha.srt");
+    expect(assetCut?.posterLabel).toBe("lv-alpha-poster.png");
+    expect(assetCut?.firstReply).toBe("mit licensed signed apk for stock android 10+");
+
+    const [assets, snapshot] = sources;
+    const action = {
+      actionId: "cua-viral",
+      projectId: snapshot.productId,
+      platform: "video-upload",
+      actionType: "video_upload_draft",
+      target: "video-upload:astro-video",
+      companyDomain: null,
+      waveNumber: null,
+      copyVariant: null,
+      subject: "Other cut",
+      exactCopy: "Other post",
+      copySha256: "f".repeat(64),
+      mediaPath: "media/lv-alpha-cut-2.mp4",
+      browserProfileId: "alpha",
+      skillPath: "skills/cua/video-upload.md",
+      stopBeforeButton: "Publish",
+      status: "replied",
+      screenshotPath: null,
+      replyText: "Private customer response",
+      notes: null,
+      reviewer: null,
+      issuedAt: 1798782982000,
+      recordedAt: 1798782983000,
+    };
+    const reviewed = buildPostDeskCuts(assets, {
+      ...snapshot,
+      contentQueue: snapshot.contentQueue.map(item => ({ ...item, title: "Video [NEEDS IR REVIEW]" })),
+      approvalQueue: snapshot.approvalQueue.map(item => ({ ...item, title: "Video [NEEDS IR REVIEW]" })),
+      cuaActions: [action],
+    });
+    expect(reviewed.find(c => c.id === assetCut?.id)?.cuaAction).toBeNull();
+    expect(reviewed.find(c => c.id === "cua:cua-viral")).toMatchObject({
+      firstReply: null, approvalItem: null, status: "held",
+    });
+    expect(reviewed.find(c => c.id === pendingCut?.id)).toMatchObject({
+      approvalItem: null, status: "held",
+    });
+    const completed = buildPostDeskCuts(assets, {
+      ...snapshot,
+      cuaActions: [{ ...action, mediaPath: "media/lv-alpha-cut-aaaaaaaaaaaa.mp4", status: "completed_by_human" }],
+    });
+    expect(completed.find(c => c.id === assetCut?.id)).toMatchObject({
+      status: "completed", approvalItem: null, cuaAction: { actionId: action.actionId },
+    });
+    const conflicting = buildPostDeskCuts(
+      ["lv-one", "lv-two"].map(id => ({ ...assets[0], id, linkedDraftIds: ["ap-viral-cut"] })),
+      snapshot,
+    );
+    expect(conflicting.map(c => [c.status, c.approvalItem])).toEqual([["held", null], ["held", null]]);
+  });
+});
