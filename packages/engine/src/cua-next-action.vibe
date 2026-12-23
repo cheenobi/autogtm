@@ -1,0 +1,566 @@
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Coordinate parallel agents"
+module impl {
+  import { Schema as S } from "effect";
+  import {
+    companyWaveSchema,
+    computeNextWaves,
+    recordWarmTouch,
+    recordWaveEvent,
+    recordWaveSend,
+    type WarmPlatform,
+  } from "./company-waves.vibe";
+  import {
+    ALL_CUA_PLATFORMS,
+    loadCuaSkill,
+    type AnyCuaPlatform,
+  } from "./cua-runner.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, parse, requireThat, sha256Hex } from "./ledger.vibe";
+  import { contentItemSchema } from "./project-sync.vibe";
+  import { amount, id, label, product as productRecord, text } from "./records.vibe";
+
+  const opt = S.optionalKey;
+
+  export const CUA_ACTION_TYPES = [
+    "cold_email_draft",
+    "warm_social_touch",
+    "social_post_draft",
+    "video_upload_draft",
+  ] as const;
+
+  export const CUA_OUTCOME_STATUSES = [
+    "staged_ready_for_click",
+    "paused_login",
+    "paused_captcha",
+    "paused_dialog",
+    "completed_by_human",
+    "replied",
+    "bounced",
+    "stopped",
+    "skipped",
+  ] as const;
+
+  export type CuaActionType = (typeof CUA_ACTION_TYPES)[number];
+  export type CuaRecordedStatus = (typeof CUA_OUTCOME_STATUSES)[number];
+  export type CuaStoredStatus = "issued" | CuaRecordedStatus;
+
+  const safetyGatesSchema = S.Struct({
+    pauseOnLogin: S.Literal(true),
+    pauseOnCaptcha: S.Literal(true),
+    pauseOnPayment: S.Literal(true),
+    pauseOnUnexpectedDialog: S.Literal(true),
+    neverBypassSecurity: S.Literal(true),
+    neverAutoResendOnUncertain: S.Literal(true),
+  });
+
+  export const cuaNextActionRecordSchema = S.Struct({
+    actionId: id,
+    projectId: id,
+    platform: S.Literals([...ALL_CUA_PLATFORMS]),
+    actionType: S.Literals(CUA_ACTION_TYPES),
+    target: label,
+    companyDomain: S.NullOr(label),
+    waveNumber: S.NullOr(S.Literals([1, 2, 3])),
+    slotId: S.NullOr(id),
+    contentItemId: S.NullOr(id),
+    copyVariant: S.NullOr(id),
+    subject: S.NullOr(label),
+    exactCopy: text,
+    copySha256: sha256Hex,
+    mediaPath: S.NullOr(label),
+    browserProfileId: label,
+    skillPath: label,
+    skillSha256: sha256Hex,
+    stopBeforeButton: label,
+    safetyGates: safetyGatesSchema,
+    status: S.Literals(["issued", ...CUA_OUTCOME_STATUSES]),
+    screenshotPath: S.NullOr(label),
+    replyText: S.NullOr(text),
+    notes: S.NullOr(text),
+    reviewer: S.NullOr(label),
+    issuedAt: amount,
+    recordedAt: S.NullOr(amount),
+  });
+
+  export type CuaNextActionRecord = typeof cuaNextActionRecordSchema.Type;
+
+  const nextActionRequestSchema = S.Struct({
+    projectId: opt(id),
+    productId: opt(id),
+    preferredPlatform: opt(S.Literals([...ALL_CUA_PLATFORMS])),
+    actionType: opt(S.Literals(CUA_ACTION_TYPES)),
+  });
+
+  const recordOutcomeRequestSchema = S.Struct({
+    actionId: id,
+    projectId: opt(id),
+    productId: opt(id),
+    status: S.Literals(CUA_OUTCOME_STATUSES),
+    screenshotPath: opt(label),
+    replyText: opt(text),
+    notes: opt(text),
+    reviewer: opt(label),
+  });
+
+  const DEFAULT_SAFETY_GATES = {
+    pauseOnLogin: true as const,
+    pauseOnCaptcha: true as const,
+    pauseOnPayment: true as const,
+    pauseOnUnexpectedDialog: true as const,
+    neverBypassSecurity: true as const,
+    neverAutoResendOnUncertain: true as const,
+  };
+
+  function actionCollection(workspace: Workspace, productId: string) {
+    return workspace.store.collection(productId, "gojiberry-cua-action", cuaNextActionRecordSchema);
+  }
+
+  function deterministicProfileId(productId: string, platform: AnyCuaPlatform): string {
+    const slug = productId.toLowerCase().replace(/[^a-z0-9-]+/gu, "-").slice(0, 28) || "product";
+    return `cua-${slug}-${platform}-${fingerprint([productId, platform]).slice(0, 12)}`;
+  }
+
+  function isHandledStatus(status: CuaStoredStatus): boolean {
+    return status === "staged_ready_for_click"
+      || status === "completed_by_human"
+      || status === "replied"
+      || status === "bounced"
+      || status === "stopped"
+      || status === "skipped";
+  }
+
+  function buildColdEmailCopy(params: {
+    projectName: string;
+    projectUrl: string;
+    companyName: string;
+    contactName: string;
+    contactTitle: string;
+    waveNumber: 1 | 2 | 3;
+    copyVariant: string;
+  }): { subject: string; exactCopy: string } {
+    const firstName = params.contactName.split(" ")[0] ?? params.contactName;
+    if (params.copyVariant === "B") {
+      return {
+        subject: `${params.projectName} — 60-day pilot for ${params.companyName}`,
+        exactCopy: [
+          `Hi ${firstName},`,
+          "",
+          `Reaching out to you as ${params.contactTitle} at ${params.companyName} (Wave ${params.waveNumber}, Copy B).`,
+          `We built ${params.projectName} (${params.projectUrl}) for teams running managed fleets who want an on-device agent with explicit human approval cards, offline chat, and confidential-compute GPU inference.`,
+          "",
+          "Open to a 15-minute scope review next week?",
+          "",
+          "548 Market St, San Francisco, CA 94104",
+          "Reply STOP to opt out.",
+        ].join("\n"),
+      };
+    }
+    return {
+      subject: `${params.companyName} × ${params.projectName} quick workflow question`,
+      exactCopy: [
+        `Hi ${firstName},`,
+        "",
+        `Saw ${params.companyName}'s active rollout and wanted to share a compact pilot brief for ${params.projectName} (${params.projectUrl}) — on-device agent + explicit approval cards without replacing your existing devices.`,
+        "",
+        "Worth sending over the 1-page architecture summary?",
+        "",
+        "548 Market St, San Francisco, CA 94104",
+        "Reply STOP to opt out.",
+      ].join("\n"),
+    };
+  }
+
+  function mapChannelToCuaPlatform(channel: string, persona: string): AnyCuaPlatform | null {
+    if (persona === "astro-video") return "video-upload";
+    const lower = channel.trim().toLowerCase();
+    if (lower === "x" || lower === "linkedin" || lower === "facebook" || lower === "reddit" || lower === "instagram" || lower === "tiktok") {
+      return lower;
+    }
+    if (lower === "youtube") return "video-upload";
+    return null;
+  }
+
+  function collectProjectCandidates(
+    workspace: Workspace,
+    productId: string,
+    now: number,
+  ): CuaNextActionRecord[] {
+    const tables = workspace.tables(productId);
+    const prod = tables.products.get(productId);
+    if (prod.paused) return [];
+
+    const existing = actionCollection(workspace, productId).list();
+    const handledIds = new Set(existing.filter(item => isHandledStatus(item.status)).map(item => item.actionId));
+    const nextWaves = computeNextWaves(workspace, productId);
+    const waveMap = new Map(
+      workspace.store.collection(productId, "gojiberry-company-wave", companyWaveSchema)
+        .list()
+        .map(wave => [wave.companyDomain, wave]),
+    );
+
+    const candidates: CuaNextActionRecord[] = [];
+
+    for (const email of nextWaves.eligibleEmails) {
+      const actionId = `cua-email-${fingerprint([productId, email.companyDomain, email.slotId]).slice(0, 14)}`;
+      if (handledIds.has(actionId)) continue;
+      const slot = waveMap.get(email.companyDomain)?.slots.find(s => s.id === email.slotId);
+      const copyVariant = slot?.copyVariant ?? "A";
+      const { subject, exactCopy } = buildColdEmailCopy({
+        projectName: prod.brief.name,
+        projectUrl: prod.brief.url,
+        companyName: email.companyName,
+        contactName: email.name,
+        contactTitle: email.title,
+        waveNumber: email.waveTier,
+        copyVariant,
+      });
+      const skill = loadCuaSkill("gmail");
+      candidates.push({
+        actionId,
+        projectId: productId,
+        platform: "gmail",
+        actionType: "cold_email_draft",
+        target: email.email,
+        companyDomain: email.companyDomain,
+        waveNumber: email.waveTier,
+        slotId: email.slotId,
+        contentItemId: null,
+        copyVariant,
+        subject,
+        exactCopy,
+        copySha256: fingerprint(`${subject}\n${exactCopy}`),
+        mediaPath: null,
+        browserProfileId: deterministicProfileId(productId, "gmail"),
+        skillPath: "skills/cua/gmail.md",
+        skillSha256: skill.sha256,
+        stopBeforeButton: "Send",
+        safetyGates: DEFAULT_SAFETY_GATES,
+        status: "issued",
+        screenshotPath: null,
+        replyText: null,
+        notes: null,
+        reviewer: null,
+        issuedAt: now,
+        recordedAt: null,
+      });
+    }
+
+    for (const warm of nextWaves.eligibleWarmTouches) {
+      const actionId = `cua-warm-${fingerprint([productId, warm.companyDomain, warm.slotId, warm.platform]).slice(0, 14)}`;
+      if (handledIds.has(actionId)) continue;
+      const skill = loadCuaSkill(warm.platform);
+      const exactCopy = `Warm social follow on ${warm.platform} for ${warm.name} (${warm.title} at ${warm.companyName}) — zero unsolicited DM.`;
+      candidates.push({
+        actionId,
+        projectId: productId,
+        platform: warm.platform,
+        actionType: "warm_social_touch",
+        target: warm.targetProfile,
+        companyDomain: warm.companyDomain,
+        waveNumber: warm.waveTier,
+        slotId: warm.slotId,
+        contentItemId: null,
+        copyVariant: null,
+        subject: `${warm.platform.toUpperCase()} warm follow -> ${warm.name}`,
+        exactCopy,
+        copySha256: fingerprint(exactCopy),
+        mediaPath: null,
+        browserProfileId: deterministicProfileId(productId, warm.platform),
+        skillPath: `skills/cua/${warm.platform}.md`,
+        skillSha256: skill.sha256,
+        stopBeforeButton: "Follow",
+        safetyGates: DEFAULT_SAFETY_GATES,
+        status: "issued",
+        screenshotPath: null,
+        replyText: null,
+        notes: null,
+        reviewer: null,
+        issuedAt: now,
+        recordedAt: null,
+      });
+    }
+
+    const contents = workspace.store.collection(productId, "gojiberry-content", contentItemSchema).list();
+    for (const item of contents) {
+      if (item.status === "skipped") continue;
+      const platform = mapChannelToCuaPlatform(item.channel, item.persona);
+      if (!platform) continue;
+      const actionId = `cua-cnt-${fingerprint([productId, item.id, platform]).slice(0, 14)}`;
+      if (handledIds.has(actionId)) continue;
+      const skill = loadCuaSkill(platform);
+      const isVideo = platform === "video-upload";
+      candidates.push({
+        actionId,
+        projectId: productId,
+        platform,
+        actionType: isVideo ? "video_upload_draft" : "social_post_draft",
+        target: `${platform}:${item.persona}`,
+        companyDomain: null,
+        waveNumber: null,
+        slotId: null,
+        contentItemId: item.id,
+        copyVariant: null,
+        subject: item.title,
+        exactCopy: item.body,
+        copySha256: fingerprint(`${item.title}\n${item.body}`),
+        mediaPath: isVideo ? `media/${item.id}.mp4` : null,
+        browserProfileId: deterministicProfileId(productId, platform),
+        skillPath: `skills/cua/${platform}.md`,
+        skillSha256: skill.sha256,
+        stopBeforeButton: isVideo ? "Publish" : "Post",
+        safetyGates: DEFAULT_SAFETY_GATES,
+        status: "issued",
+        screenshotPath: null,
+        replyText: null,
+        notes: null,
+        reviewer: null,
+        issuedAt: now,
+        recordedAt: null,
+      });
+    }
+
+    return candidates;
+  }
+
+  export function nextActionCommand(workspace: Workspace, value: unknown) {
+    const input = parse(nextActionRequestSchema, value ?? {});
+    const requestedProduct = input.projectId ?? input.productId;
+    const now = workspace.now();
+
+    const lockdown = workspace.store.collection("workspace", "control", S.Struct({
+      locked: S.Boolean, reviewer: label, at: amount, reasonDigest: id,
+    })).find("lockdown");
+    if (lockdown?.locked) {
+      return {
+        op: "next-action" as const,
+        ok: true as const,
+        available: false as const,
+        armed: false as const,
+        autoSend: false as const,
+        sends: 0 as const,
+        reason: "Global workspace lockdown active",
+        packet: null,
+      };
+    }
+
+    const allProducts = workspace.store.collection("workspace", "product", productRecord).list()
+      .map(p => p.brief.id)
+      .sort((a, b) => (a === "alpha-phone" ? -1 : b === "alpha-phone" ? 1 : a.localeCompare(b)));
+    const targetProducts = requestedProduct ? [requestedProduct] : allProducts;
+
+    let selected: CuaNextActionRecord | undefined;
+    for (const pid of targetProducts) {
+      const candidates = collectProjectCandidates(workspace, pid, now).filter(cand => {
+        if (input.preferredPlatform && cand.platform !== input.preferredPlatform) return false;
+        if (input.actionType && cand.actionType !== input.actionType) return false;
+        return true;
+      });
+      if (candidates.length > 0) {
+        selected = candidates[0];
+        break;
+      }
+    }
+
+    if (!selected) {
+      return {
+        op: "next-action" as const,
+        ok: true as const,
+        available: false as const,
+        armed: false as const,
+        autoSend: false as const,
+        sends: 0 as const,
+        reason: "No ready unfenced CUA actions available",
+        packet: null,
+      };
+    }
+
+    const stored = workspace.store.transaction(() => {
+      const col = actionCollection(workspace, selected.projectId);
+      const prior = col.find(selected.actionId);
+      const record = prior && !isHandledStatus(prior.status) ? { ...selected, issuedAt: prior.issuedAt } : selected;
+      return col.put(record.actionId, record, now, "cua next action issued");
+    });
+
+    return {
+      op: "next-action" as const,
+      ok: true as const,
+      available: true as const,
+      armed: false as const,
+      autoSend: false as const,
+      sends: 0 as const,
+      packet: {
+        actionId: stored.actionId,
+        projectId: stored.projectId,
+        platform: stored.platform,
+        actionType: stored.actionType,
+        target: stored.target,
+        companyDomain: stored.companyDomain,
+        waveNumber: stored.waveNumber,
+        copyVariant: stored.copyVariant,
+        subject: stored.subject,
+        exactCopy: stored.exactCopy,
+        copySha256: stored.copySha256,
+        mediaPath: stored.mediaPath,
+        browserProfileId: stored.browserProfileId,
+        skillPath: stored.skillPath,
+        skillSha256: stored.skillSha256,
+        stopBeforeButton: stored.stopBeforeButton,
+        safetyGates: stored.safetyGates,
+      },
+    };
+  }
+
+  function findStoredAction(workspace: Workspace, actionId: string, requestedProduct?: string): CuaNextActionRecord {
+    if (requestedProduct) {
+      return actionCollection(workspace, requestedProduct).get(actionId);
+    }
+    const allProducts = workspace.store.collection("workspace", "product", productRecord).list();
+    for (const prod of allProducts) {
+      const found = actionCollection(workspace, prod.brief.id).find(actionId);
+      if (found) return found;
+    }
+    requireThat(false, `Unknown CUA actionId: ${actionId}`);
+  }
+
+  export function recordOutcomeCommand(workspace: Workspace, value: unknown) {
+    const input = parse(recordOutcomeRequestSchema, value);
+    const requestedProduct = input.projectId ?? input.productId;
+    const existing = findStoredAction(workspace, input.actionId, requestedProduct);
+    const now = workspace.now();
+
+    const updated: CuaNextActionRecord = workspace.store.transaction(() => {
+      const col = actionCollection(workspace, existing.projectId);
+      const next: CuaNextActionRecord = {
+        ...existing,
+        status: input.status,
+        screenshotPath: input.screenshotPath ?? existing.screenshotPath,
+        replyText: input.replyText ?? existing.replyText,
+        notes: input.notes ?? existing.notes,
+        reviewer: input.reviewer ?? existing.reviewer ?? "cua-operator",
+        recordedAt: now,
+      };
+      return col.put(next.actionId, next, now, `cua outcome ${input.status}`);
+    });
+
+    let waveUpdated = false;
+    let fenceTriggered: string | null = null;
+
+    if (input.status === "completed_by_human") {
+      if (updated.actionType === "warm_social_touch" && updated.companyDomain && updated.slotId) {
+        const platform: WarmPlatform = updated.platform === "x" ? "x" : "linkedin";
+        recordWarmTouch(workspace, updated.projectId, {
+          op: "record-warm",
+          companyDomain: updated.companyDomain,
+          slotId: updated.slotId,
+          action: "complete",
+          platform,
+          touchKind: "follow",
+          reviewer: updated.reviewer ?? "cua-operator",
+        });
+        waveUpdated = true;
+      } else if (updated.actionType === "cold_email_draft" && updated.companyDomain && updated.slotId) {
+        recordWaveSend(workspace, updated.projectId, {
+          op: "record-send",
+          companyDomain: updated.companyDomain,
+          slotId: updated.slotId,
+          actionId: updated.actionId,
+          copyVariant: updated.copyVariant ?? "A",
+        });
+        waveUpdated = true;
+      } else if (updated.contentItemId) {
+        workspace.store.transaction(() => {
+          const contentCol = workspace.store.collection(updated.projectId, "gojiberry-content", contentItemSchema);
+          const item = contentCol.find(updated.contentItemId ?? "");
+          if (item) {
+            contentCol.put(item.id, { ...item, status: "approved", reviewer: updated.reviewer, reviewedAt: now }, now, "cua content completed");
+          }
+        });
+      }
+    } else if (input.status === "replied" && updated.companyDomain) {
+      const ev = recordWaveEvent(workspace, updated.projectId, {
+        op: "record-event",
+        companyDomain: updated.companyDomain,
+        slotId: updated.slotId ?? undefined,
+        event: "reply",
+        reason: input.replyText?.slice(0, 280) ?? input.notes?.slice(0, 280) ?? "Reply recorded via CUA outcome",
+      });
+      waveUpdated = true;
+      fenceTriggered = ev.status;
+    } else if (input.status === "stopped" && updated.companyDomain) {
+      const ev = recordWaveEvent(workspace, updated.projectId, {
+        op: "record-event",
+        companyDomain: updated.companyDomain,
+        slotId: updated.slotId ?? undefined,
+        event: "stop",
+        reason: input.replyText?.slice(0, 280) ?? input.notes?.slice(0, 280) ?? "STOP recorded via CUA outcome",
+      });
+      waveUpdated = true;
+      fenceTriggered = ev.status;
+    } else if (input.status === "bounced" && updated.companyDomain) {
+      const ev = recordWaveEvent(workspace, updated.projectId, {
+        op: "record-event",
+        companyDomain: updated.companyDomain,
+        slotId: updated.slotId ?? undefined,
+        event: "bounce",
+        reason: input.replyText?.slice(0, 280) ?? input.notes?.slice(0, 280) ?? "Bounce recorded via CUA outcome",
+      });
+      waveUpdated = true;
+      fenceTriggered = ev.status;
+    } else if (input.status === "skipped") {
+      if (updated.actionType === "warm_social_touch" && updated.companyDomain && updated.slotId) {
+        const platform: WarmPlatform = updated.platform === "x" ? "x" : "linkedin";
+        recordWarmTouch(workspace, updated.projectId, {
+          op: "record-warm",
+          companyDomain: updated.companyDomain,
+          slotId: updated.slotId,
+          action: "skip",
+          platform,
+          touchKind: "follow",
+          reviewer: updated.reviewer ?? "cua-operator",
+        });
+        waveUpdated = true;
+      } else if (updated.contentItemId) {
+        workspace.store.transaction(() => {
+          const contentCol = workspace.store.collection(updated.projectId, "gojiberry-content", contentItemSchema);
+          const item = contentCol.find(updated.contentItemId ?? "");
+          if (item) {
+            contentCol.put(item.id, { ...item, status: "skipped", reviewer: updated.reviewer, reviewedAt: now }, now, "cua content skipped");
+          }
+        });
+      }
+    }
+
+    return {
+      op: "record-outcome" as const,
+      ok: true as const,
+      armed: false as const,
+      autoSend: false as const,
+      liveSends: 0 as const,
+      sends: 0 as const,
+      actionId: updated.actionId,
+      projectId: updated.projectId,
+      status: updated.status,
+      screenshotPath: updated.screenshotPath,
+      waveUpdated,
+      fenceTriggered,
+      requiresHumanAction: input.status === "staged_ready_for_click"
+        || input.status === "paused_login"
+        || input.status === "paused_captcha"
+        || input.status === "paused_dialog",
+      outcome: updated,
+    };
+  }
+}
+
+export {
+  CUA_ACTION_TYPES,
+  CUA_OUTCOME_STATUSES,
+  cuaNextActionRecordSchema,
+  nextActionCommand,
+  recordOutcomeCommand,
+  type CuaActionType,
+  type CuaNextActionRecord,
+  type CuaRecordedStatus,
+  type CuaStoredStatus,
+} from impl;

@@ -164,6 +164,31 @@ export interface GojiberryApprovalItem {
   autoSend: false;
 }
 
+export interface GojiberryCuaAction {
+  actionId: string;
+  projectId: string;
+  platform: string;
+  actionType: string;
+  target: string;
+  companyDomain: string | null;
+  waveNumber: number | null;
+  copyVariant: string | null;
+  subject: string | null;
+  exactCopy: string;
+  copySha256: string;
+  mediaPath: string | null;
+  browserProfileId: string;
+  skillPath: string;
+  stopBeforeButton: string;
+  status: string;
+  screenshotPath: string | null;
+  replyText: string | null;
+  notes: string | null;
+  reviewer: string | null;
+  issuedAt: number;
+  recordedAt: number | null;
+}
+
 export interface GojiberrySnapshot {
   productId: string;
   hasData: boolean;
@@ -179,4 +204,5 @@ export interface GojiberrySnapshot {
   contentQueue: GojiberryContentItem[];
   wow: GojiberryWowTracker | null;
   approvalQueue: GojiberryApprovalItem[];
+  cuaActions: GojiberryCuaAction[];
 }

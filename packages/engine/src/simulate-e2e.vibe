@@ -146,12 +146,24 @@ module impl {
 
     workspace.run("alpha-phone", "advance", { milliseconds: 7 * day });
     const after7Days = computeNextWaves(workspace, "alpha-phone");
-    const otisWave2Unlocked = after7Days.eligibleWarmTouches.some(w => w.companyDomain === "otis.com" && w.waveTier === 2);
+    const otisWave2Warm = after7Days.eligibleWarmTouches.find(w => w.companyDomain === "otis.com" && w.waveTier === 2);
+    const otisWave2Unlocked = Boolean(otisWave2Warm);
     const dprStillFenced = after7Days.fencedCompanies.some(f => f.companyDomain === "dpr.com" && f.status === "fenced_stopped")
       && !after7Days.eligibleWarmTouches.some(w => w.companyDomain === "dpr.com")
       && !after7Days.eligibleEmails.some(e => e.companyDomain === "dpr.com");
-    requireThat(otisWave2Unlocked, "Expected Otis Wave 2 (CTO) unlocked cleanly after +7 days");
+    requireThat(otisWave2Warm && otisWave2Unlocked, "Expected Otis Wave 2 (CTO) unlocked cleanly after +7 days");
     requireThat(dprStillFenced, "Expected DPR Wave 2 permanently blocked by STOP company fence after +7 days");
+
+    recordWarmTouch(workspace, "alpha-phone", {
+      op: "record-warm",
+      companyDomain: "otis.com",
+      slotId: otisWave2Warm.slotId,
+      action: "complete",
+      platform: "linkedin",
+      touchKind: "follow",
+      reviewer: "nubs-sim-reviewer",
+    });
+    workspace.run("alpha-phone", "advance", { milliseconds: 25 * 3_600_000 });
 
     const exported = exportSharedState(workspace);
     const exportedJson = JSON.stringify(exported);

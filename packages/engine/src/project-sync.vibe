@@ -844,19 +844,157 @@ module impl {
     planCompanyWaves(workspace, "slop-tech", { waveWindowDays: 7, minPersonCooldownDays: 14, requireWarmTouch: true, warmDelayHours: 24 });
   }
 
+  async function seedMeatProxyProject(workspace: Workspace, now: number) {
+    ensureProductAndAccounts(
+      workspace,
+      {
+        id: "meat-proxy",
+        name: "Meat Proxy ($5/mo Mac Mini Scale Wedge)",
+        url: "https://meatproxy.app",
+        description: "Low-friction $5/mo subscription consumer and prosumer utility scaling via paid ads, targeted high-intent social replies, and standalone Mac Mini local CUA execution.",
+        audience: "AI power users, indie operators, and solo founders wanting a $5/mo local-first proxy & agent companion",
+        goals: ["Prove profitable $5/mo subscription funnel via paid ads + targeted high-intent social replies on a standalone Mac Mini"],
+        markets: ["United States", "AI Power Users", "Indie Builders"],
+        channels: ["email", "x", "reddit", "facebook", "meta-ads"],
+        evidence: ["https://meatproxy.app"],
+        exclusions: ["Minors (under 18)", "Unsolicited mass spam"],
+        audiences: [
+          {
+            id: "prosumer-ai-operators",
+            campaign: "meat-proxy-five-dollar-wedge",
+            audience: "AI Power Users and Standalone Mac Mini Operators",
+            hypothesis: "Low-friction $5/mo impulse offer converts profitably through targeted high-intent social replies and tight paid ad creatives",
+            channels: ["email", "x", "reddit", "facebook", "meta-ads"],
+            successMetric: "signup",
+          },
+        ],
+      },
+      [
+        { id: "mp-mail", channel: "email", sender: "hello@meatproxy.app", postalAddress: "548 Market St, San Francisco, CA 94104", linkFree: false },
+        { id: "mp-x", channel: "x", sender: "@meatproxy_app", linkFree: false },
+        { id: "mp-reddit", channel: "reddit", sender: "u/meatproxy_ops", linkFree: false },
+        { id: "mp-facebook", channel: "facebook", sender: "meatproxy-page", linkFree: false },
+      ],
+    );
+
+    workspace.store.transaction(() => {
+      ingestSignalsInTx(workspace, "meat-proxy", [
+        {
+          id: "mp-sig-macmini-ops",
+          kind: "reddit_hn_thread",
+          company: "LocalStack Indie",
+          companyDomain: "localstackindie.dev",
+          personName: "Toby Alvarez",
+          personTitle: "Founder & Indie Operator",
+          email: "toby@localstackindie.dev",
+          xHandle: "@toby_macmini",
+          vertical: "Mac Mini Local AI Operators",
+          summary: "Asking on Reddit/X for a $5/mo lightweight proxy tool that runs 24/7 on a dedicated Mac Mini without SaaS bloat",
+          sourceUrl: "https://reddit.com/r/LocalLLaMA",
+          keywords: ["mac mini", "proxy", "subscription", "local", "builders", "ai"],
+          employeeRange: "1-10",
+          foundedYear: 2024,
+          activelyHiring: false,
+          geography: "US",
+          observedAt: now - 6 * 3_600_000,
+          relevanceHint: 94,
+        },
+        {
+          id: "mp-sig-ad-creator",
+          kind: "social_post",
+          company: "SoloShip Media",
+          companyDomain: "soloshipmedia.io",
+          personName: "Hannah Cho",
+          personTitle: "Creator & Growth Lead",
+          email: "hannah@soloshipmedia.io",
+          xHandle: "@hannah_soloship",
+          vertical: "Paid Ads & Social Growth",
+          summary: "Testing $5/mo consumer AI micro-subscriptions with Meta ads + high-intent social reply funnels",
+          sourceUrl: "https://x.com/hannah_soloship",
+          keywords: ["paid ads", "social", "replies", "subscription", "mac mini"],
+          employeeRange: "5-20",
+          foundedYear: 2023,
+          activelyHiring: true,
+          geography: "US - Los Angeles",
+          observedAt: now - 14 * 3_600_000,
+          relevanceHint: 91,
+        },
+      ]);
+
+      const mpContent = contentCollection(workspace, "meat-proxy");
+      const mpItems = [
+        makeContentItem("meat-proxy", {
+          id: "mp-fb-group-reply",
+          persona: "official",
+          channel: "facebook",
+          title: "Facebook Group High-Intent Reply — $5/mo Mac Mini Local Utility",
+          body: "We built Meat Proxy specifically for standalone Mac Mini setups: $5/mo flat, zero cloud lock-in, full local logs. Happy to share the 2-minute setup guide (reply STOP anytime).",
+          aiDisclosed: false,
+          complianceChecked: true,
+        }, now),
+        makeContentItem("meat-proxy", {
+          id: "mp-x-targeted-reply",
+          persona: "official",
+          channel: "x",
+          title: "X Targeted High-Intent Reply — $5/mo Sub vs $99 SaaS Stack",
+          body: "Running this locally on a standalone Mac Mini for $5/mo instead of paying $99/mo per seat. Full supervised control at meatproxy.app (reply STOP anytime).",
+          aiDisclosed: false,
+          complianceChecked: true,
+        }, now),
+        makeContentItem("meat-proxy", {
+          id: "mp-astro-ad-video",
+          persona: "astro-video",
+          channel: "youtube",
+          title: "Paid Ad & Shorts Cut — $5/mo Standalone Mac Mini Scale Wedge",
+          body: "15s ad storyboard: desk shot of standalone Mac Mini -> split screen replacing $250/mo SaaS tools -> $5/mo Meat Proxy CTA.",
+          aiDisclosed: true,
+          complianceChecked: true,
+        }, now),
+      ];
+      for (const item of mpItems) {
+        if (!mpContent.find(item.id)) mpContent.put(item.id, item, now, "meat-proxy content seeded");
+      }
+    });
+
+    await enrichCompany(workspace, "meat-proxy", {
+      op: "company",
+      company: "SoloShip Media",
+      companyDomain: "soloshipmedia.io",
+      segment: "prosumer-ai-operators",
+      employeeRange: "5-20",
+      foundedYear: 2023,
+      activelyHiring: true,
+      geography: "US - Los Angeles",
+      syncContacts: true,
+      contacts: [
+        {
+          id: "soloship-hannah-lead",
+          name: "Hannah Cho",
+          title: "Head of Growth",
+          email: "hannah@soloshipmedia.io",
+          xHandle: "@hannah_soloship",
+          sourceUrl: "https://soloshipmedia.io",
+          waveTier: 1,
+        },
+      ],
+    });
+    planCompanyWaves(workspace, "meat-proxy", { waveWindowDays: 7, minPersonCooldownDays: 14, requireWarmTouch: true, warmDelayHours: 24 });
+  }
+
   export async function seedV2Projects(workspace: Workspace) {
     requireThat(workspace.simulated, "seed-v2 is allowed only on a simulation ledger (never --live)");
     const now = workspace.now();
     await seedAlphaPhoneProject(workspace, now);
     await seedTheNetworkVipProject(workspace, now);
     await seedSlopTechProject(workspace, now);
+    await seedMeatProxyProject(workspace, now);
     return {
       op: "seed-v2" as const,
       simulated: true as const,
       armed: false as const,
       autoSend: false as const,
       sends: 0 as const,
-      seededProjects: ["alpha-phone", "the-network-vip", "slop-tech"],
+      seededProjects: ["alpha-phone", "the-network-vip", "slop-tech", "meat-proxy"],
       projects: listProjectsSummary(workspace).projects,
     };
   }

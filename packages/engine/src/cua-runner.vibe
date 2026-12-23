@@ -28,7 +28,11 @@ module impl {
   import { MAX_VIDEO_BYTES } from "./video-generate.vibe";
 
   export const CUA_PLATFORMS = ["x", "instagram", "tiktok", "linkedin", "partiful", "reddit"] as const;
+  export const EXTENDED_CUA_PLATFORMS = ["gmail", "facebook", "video-upload"] as const;
+  export const ALL_CUA_PLATFORMS = [...CUA_PLATFORMS, ...EXTENDED_CUA_PLATFORMS] as const;
   export type CuaPlatform = (typeof CUA_PLATFORMS)[number];
+  export type ExtendedCuaPlatform = (typeof EXTENDED_CUA_PLATFORMS)[number];
+  export type AnyCuaPlatform = (typeof ALL_CUA_PLATFORMS)[number];
   export type CuaDriver = "chrome-devtools" | "lcu";
   export type CuaOutcomeState =
     | "paused_login"
@@ -38,8 +42,8 @@ module impl {
     | "completed"
     | "aborted";
 
-  export interface CuaSkillSpec {
-    platform: CuaPlatform;
+  export interface CuaSkillSpec<P extends AnyCuaPlatform = CuaPlatform> {
+    platform: P;
     version: number;
     path: string;
     sha256: string;
@@ -206,6 +210,7 @@ module impl {
   const HOUR_MS = 3_600_000;
   const DAY_MS = 86_400_000;
   const platformSchema = S.Literals([...CUA_PLATFORMS]);
+  const anyPlatformSchema = S.Literals([...ALL_CUA_PLATFORMS]);
   const surfaceSchema = S.Literals(["browser", "mac-app", "iphone-mirroring"]);
   const driverSchema = S.Literals(["chrome-devtools", "lcu"]);
   const outcomeStateSchema = S.Literals([
@@ -521,8 +526,8 @@ module impl {
     return surface === "browser" ? "chrome-devtools" : "lcu";
   }
 
-  function loadSkillFromDir(defaultDir: string, platform: CuaPlatform, options?: CuaRunnerOptions): CuaSkillSpec {
-    const validPlatform = parse(platformSchema, platform);
+  function loadSkillFromDir<P extends AnyCuaPlatform>(defaultDir: string, platform: P, options?: CuaRunnerOptions): CuaSkillSpec<P> {
+    const validPlatform = parse(anyPlatformSchema, platform) as P;
     const dir = resolveSkillsDir(defaultDir, options);
     const skillPath = join(dir, validPlatform + ".md");
     requireThat(existsSync(skillPath), "Missing CUA platform skill: " + skillPath);
@@ -590,6 +595,16 @@ module impl {
     const readmeRaw = verifyRegularSkillFile(readmePath);
     const readmeSha256 = createHash("sha256").update(readmeRaw, "utf8").digest("hex");
     const skills = CUA_PLATFORMS.map(platform => loadSkillFromDir(defaultDir, platform, options));
+    return { dir, readmePath, readmeSha256, skills };
+  }
+
+  function loadAllExtendedFromDir(defaultDir: string, options?: CuaRunnerOptions) {
+    const dir = resolveSkillsDir(defaultDir, options);
+    const readmePath = join(dir, "README.md");
+    requireThat(existsSync(readmePath), "Missing skills/cua/README.md");
+    const readmeRaw = verifyRegularSkillFile(readmePath);
+    const readmeSha256 = createHash("sha256").update(readmeRaw, "utf8").digest("hex");
+    const skills = ALL_CUA_PLATFORMS.map(platform => loadSkillFromDir(defaultDir, platform, options));
     return { dir, readmePath, readmeSha256, skills };
   }
 
@@ -1646,8 +1661,9 @@ module impl {
 
   export function init(baseUrl: string) {
     const defaultDir = fileURLToPath(new URL("../../../skills/cua", baseUrl));
-    const loadCuaSkill = (platform: CuaPlatform, options?: CuaRunnerOptions) => loadSkillFromDir(defaultDir, platform, options);
+    const loadCuaSkill = <P extends AnyCuaPlatform>(platform: P, options?: CuaRunnerOptions) => loadSkillFromDir(defaultDir, platform, options);
     const loadAllCuaSkills = (options?: CuaRunnerOptions) => loadAllFromDir(defaultDir, options);
+    const loadAllExtendedCuaSkills = (options?: CuaRunnerOptions) => loadAllExtendedFromDir(defaultDir, options);
     function cuaRunnerCommand(workspace: Workspace, productId: string, rawInput: unknown, options?: CuaRunnerOptions) {
       const input = parse(commandSchema, rawInput);
       if (input.op === "skills") {
@@ -1679,19 +1695,22 @@ module impl {
       }
       return planExecution(defaultDir, workspace, productId, input, options);
     }
-    return { loadCuaSkill, loadAllCuaSkills, cuaRunnerCommand };
+    return { loadCuaSkill, loadAllCuaSkills, loadAllExtendedCuaSkills, cuaRunnerCommand };
   }
 }
 
 import { init } from impl;
 export {
+  ALL_CUA_PLATFORMS,
   CUA_PLATFORMS,
+  EXTENDED_CUA_PLATFORMS,
   normalizeBrowserHandle,
   resolveCuaPlatform,
   resolveProductBrowserProfile,
   verifyBrowserProfileBinding,
 } from impl;
 export type {
+  AnyCuaPlatform,
   CuaBrowserProfile,
   CuaBrowserProfileCheckInput,
   CuaBrowserProfileCheckResult,
@@ -1700,12 +1719,13 @@ export type {
   CuaExecutionPlan,
   CuaExecutionStep,
   CuaOutcomeState,
-  CuaPacingSnapshot,
   CuaPlatform,
+  CuaPacingSnapshot,
   CuaProfileAccountInput,
   CuaProfileResolveOptions,
   CuaRunRecord,
   CuaRunnerOptions,
   CuaSkillSpec,
+  ExtendedCuaPlatform,
 } from impl;
-export const { loadCuaSkill, loadAllCuaSkills, cuaRunnerCommand } = init(moduleUrl);
+export const { loadCuaSkill, loadAllCuaSkills, loadAllExtendedCuaSkills, cuaRunnerCommand } = init(moduleUrl);

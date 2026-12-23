@@ -3,6 +3,7 @@ import {
   type GojiberryApprovalItem,
   type GojiberryCompanyWave,
   type GojiberryContentItem,
+  type GojiberryCuaAction,
   type GojiberryPixelAlert,
   type GojiberryPixelTotals,
   type GojiberrySignalItem,
@@ -403,6 +404,35 @@ function buildApprovalQueue(
   );
 }
 
+function parseCuaActions(docs: readonly Record<string, unknown>[]): GojiberryCuaAction[] {
+  return docs
+    .map((doc): GojiberryCuaAction => ({
+      actionId: str(doc.actionId),
+      projectId: str(doc.projectId),
+      platform: str(doc.platform),
+      actionType: str(doc.actionType),
+      target: str(doc.target),
+      companyDomain: optStr(doc.companyDomain),
+      waveNumber: optNum(doc.waveNumber),
+      copyVariant: optStr(doc.copyVariant),
+      subject: optStr(doc.subject),
+      exactCopy: str(doc.exactCopy),
+      copySha256: str(doc.copySha256),
+      mediaPath: optStr(doc.mediaPath),
+      browserProfileId: str(doc.browserProfileId),
+      skillPath: str(doc.skillPath),
+      stopBeforeButton: str(doc.stopBeforeButton, "Send"),
+      status: str(doc.status, "issued"),
+      screenshotPath: optStr(doc.screenshotPath),
+      replyText: optStr(doc.replyText),
+      notes: optStr(doc.notes),
+      reviewer: optStr(doc.reviewer),
+      issuedAt: num(doc.issuedAt),
+      recordedAt: optNum(doc.recordedAt),
+    }))
+    .sort((a, b) => (b.recordedAt ?? b.issuedAt) - (a.recordedAt ?? a.issuedAt) || a.actionId.localeCompare(b.actionId));
+}
+
 export function readGojiberrySnapshot(dbPath: string, productId: string): GojiberrySnapshot {
   const db = new DatabaseSync(dbPath, { readOnly: true });
   try {
@@ -410,6 +440,7 @@ export function readGojiberrySnapshot(dbPath: string, productId: string): Gojibe
     const waves = parseWaves(readCollectionDocs(db, productId, "gojiberry-company-wave"));
     const warmTouches = parseWarmTouches(readCollectionDocs(db, productId, "gojiberry-warm-touch"));
     const contentQueue = parseContentQueue(readCollectionDocs(db, productId, "gojiberry-content"));
+    const cuaActions = parseCuaActions(readCollectionDocs(db, productId, "gojiberry-cua-action"));
     const wow = parseWow(readCollectionDocs(db, productId, "gojiberry-wow"));
     const pixelDocs = readCollectionDocs(db, productId, "pixel-event-log");
     const actionDocs = readCollectionDocs(db, productId, "action");
@@ -437,7 +468,7 @@ export function readGojiberrySnapshot(dbPath: string, productId: string): Gojibe
     const { totals: pixelTotals, rollups, byAction } = aggregatePixels(pixelDocs, actionById, contactById, repliedActionIds);
     const variantMetrics = buildVariantMetrics(waves, byAction);
     const approvalQueue = buildApprovalQueue(actionDocs, warmTouches, contentQueue);
-    const hasData = signals.length > 0 || waves.length > 0 || contentQueue.length > 0 || wow !== null || pixelDocs.length > 0;
+    const hasData = signals.length > 0 || waves.length > 0 || contentQueue.length > 0 || cuaActions.length > 0 || wow !== null || pixelDocs.length > 0;
 
     return {
       productId,
@@ -454,6 +485,7 @@ export function readGojiberrySnapshot(dbPath: string, productId: string): Gojibe
       contentQueue,
       wow,
       approvalQueue,
+      cuaActions,
     };
   } finally {
     db.close();

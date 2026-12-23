@@ -4,6 +4,7 @@ module impl {
   import type { Readable, Writable } from "node:stream";
   import { Schema as S } from "effect";
   import { wavesCommand } from "./company-waves.vibe";
+  import { nextActionCommand, recordOutcomeCommand } from "./cua-next-action.vibe";
   import type { Workspace } from "./engine.vibe";
   import { signalsCommand } from "./gojiberry-signals.vibe";
   import { parse, requireThat } from "./ledger.vibe";
@@ -45,6 +46,8 @@ module impl {
     "gtm_pixel_events",
     "gtm_approval_queue",
     "gtm_simulate_e2e",
+    "gtm_next_action",
+    "gtm_record_outcome",
   ] as const;
 
   const toolNameSchema = S.Literals(GOJIBERRY_MCP_TOOLS);
@@ -217,6 +220,54 @@ module impl {
         additionalProperties: false,
       },
     },
+    {
+      name: "gtm_next_action",
+      description: "Select the single next ready, non-fenced CUA action packet for a project (or across all projects) with exactCopy, copySha256, browserProfileId, skillPath, stopBeforeButton, and hard safetyGates (0 auto-sends).",
+      annotations: safeAnnotations,
+      inputSchema: {
+        type: "object",
+        properties: {
+          projectId: { type: "string" },
+          productId: { type: "string" },
+          preferredPlatform: { type: "string", enum: ["x", "instagram", "tiktok", "linkedin", "partiful", "reddit", "gmail", "facebook", "video-upload"] },
+          actionType: { type: "string", enum: ["cold_email_draft", "warm_social_touch", "social_post_draft", "video_upload_draft"] },
+        },
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "gtm_record_outcome",
+      description: "Record supervised CUA action outcome (staged_ready_for_click, paused_login, paused_captcha, paused_dialog, completed_by_human, replied, bounced, stopped, skipped) with screenshotPath/replyText/notes straight into SQLite, auto-updating waves, copy-variant metrics, and STOP/reply fences.",
+      annotations: safeAnnotations,
+      inputSchema: {
+        type: "object",
+        required: ["actionId", "status"],
+        properties: {
+          actionId: { type: "string" },
+          projectId: { type: "string" },
+          productId: { type: "string" },
+          status: {
+            type: "string",
+            enum: [
+              "staged_ready_for_click",
+              "paused_login",
+              "paused_captcha",
+              "paused_dialog",
+              "completed_by_human",
+              "replied",
+              "bounced",
+              "stopped",
+              "skipped",
+            ],
+          },
+          screenshotPath: { type: "string" },
+          replyText: { type: "string" },
+          notes: { type: "string" },
+          reviewer: { type: "string" },
+        },
+        additionalProperties: false,
+      },
+    },
   ];
 
   async function executeTool(workspace: Workspace, name: (typeof GOJIBERRY_MCP_TOOLS)[number], args: Record<string, unknown>) {
@@ -225,6 +276,12 @@ module impl {
     }
     if (name === "gtm_simulate_e2e") {
       return await runGojiberryE2E(workspace, args);
+    }
+    if (name === "gtm_next_action") {
+      return nextActionCommand(workspace, args);
+    }
+    if (name === "gtm_record_outcome") {
+      return recordOutcomeCommand(workspace, args);
     }
     const { productId: rawProductId, ...rest } = args;
     const productId = parse(id, rawProductId);
