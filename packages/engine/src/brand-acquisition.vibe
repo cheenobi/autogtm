@@ -108,7 +108,8 @@ const emailKey = (email: string) => {
   const key = email ? canonical("email", email) : "";
   return key.startsWith("email:") ? key : "";
 };
-const plain = (value: string) => value.normalize("NFKC").replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim().toLowerCase();
+const plain = (value: string) => value.normalize("NFKC").replace(/[\p{Variation_Selector}\p{Me}]/gu, "")
+  .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim().toLowerCase();
 const sameDraft = (a: string, b: string) => a.trim() === b.trim() || (plain(a) !== "" && plain(a) === plain(b));
 const webPage = (value: string) => {
   const page = URL.parse(value);

@@ -201,8 +201,11 @@ module t {
     const russian = "Что показывает аудит бренда за неделю.";
     expect(() => run({ op: "post", by: "agent", idea: "Аудит", linkedinDraft: russian, xDraft: "Что показывает аудит бренда за неделю!" }))
       .toThrow(/apart from the LinkedIn draft/u);
-    expect(() => run({ op: "post", by: "agent", idea: "Party", linkedinDraft: "🎉", xDraft: "🎉" })).toThrow(/apart from the LinkedIn draft/u);
-    for (const [first, second] of [[russian, "Мы опубликовали новую работу."], ["ブランド監査でわかること", "新しい事例を公開しました"], ["🎉", "🚀"]]) {
+    for (const [first, second] of [["🎉", "🎉"], ["❤️", "❤️"], ["Big news!", "Big news! 🚀"], ["Big news!", "Big news! ❤️"], ["1 big idea", "1️⃣ big idea"]]) {
+      expect(() => run({ op: "post", by: "agent", idea: "Party", linkedinDraft: first, xDraft: second })).toThrow(/apart from the LinkedIn draft/u);
+    }
+    for (const [first, second] of [[russian, "Мы опубликовали новую работу."], ["ブランド監査でわかること", "新しい事例を公開しました"], ["🎉", "🚀"], ["❤️", "✈️"],
+      ["हिंदी", "हदी"]]) {
       expect(saved(run({ op: "post", by: "agent", idea: "Аудит", linkedinDraft: first, xDraft: second })).status).toBe("drafted");
     }
     expect(saved(run({ op: "post", by: "agent", id: post.id, linkedinDraft, xDraft: "x".repeat(280) })).status).toBe("drafted");

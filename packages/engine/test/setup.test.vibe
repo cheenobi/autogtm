@@ -173,6 +173,18 @@ module t {
     expect(run({ op: "answer", id: "us_citizen", value: "yes" })).toMatchObject({ carried: ["authorized_us"] });
     expect(ownerFacts(w, product)).toMatchObject({ portfolio: "https://old.example/me",
       eligibility: { "united states": { workAuthorized: true, needsSponsorship: true, citizen: true } } });
+    const { w: both, run: ask } = setup();
+    for (const id of ["studio", "agency"]) both.create({ brief: { ...brief, id, motion: "product", name: id } });
+    both.store.transaction(() => both.store.collection(product, "answer-profile", ownerProfile)
+      .put("profile", { portfolio: "https://old.example/me", needsSponsorship: true }, both.now(), "owner profile updated"));
+    ask({ op: "answer", id: "work_countries", value: "United States" });
+    expect(ask({ op: "answer", id: "business_website", value: "https://studio.example" }, "studio")).toMatchObject({ carried: ["resources"] });
+    expect(ask({ op: "answer", id: "us_citizen", value: "yes" }, "studio")).toMatchObject({ carried: ["authorized_us"] });
+    expect(ownerFacts(both, product)).toMatchObject({ portfolio: "https://old.example/me",
+      eligibility: { "united states": { workAuthorized: true, needsSponsorship: true, citizen: true } } });
+    both.store.transaction(() => both.store.collection(product, "answer-profile", ownerProfile).put("profile", {}, both.now(), "owner profile updated"));
+    expect(ask({ op: "answer", id: "business_website", value: "https://agency.example" }, "agency")).toMatchObject({ carried: ["portfolio", "resources"] });
+    expect(ownerFacts(both, product)).toMatchObject({ portfolio: "https://agency.example" });
   });
 
   // spec/engine/setup.md, "A shared answer fills the other side only where it is unanswered"

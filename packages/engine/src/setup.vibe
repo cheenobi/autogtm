@@ -477,6 +477,15 @@ function record(prior: Entry | undefined, next: typeof version.Type): Entry {
 
 const carriedFrom = "carried from ";
 
+// spec/engine/setup.md, "A new owner starts from nothing of anyone else's"
+function heldAnywhere(w: Workspace, productId: string, item: Question) {
+  const places = personal(item) ? w.tables(productId).products.list().map(({ brief }) => brief.id) : [productId];
+  return places.map(id => {
+    const there = store(w, id);
+    return there.given(item.id) ?? fromRecords(w, id, there, item);
+  }).find(value => value !== undefined);
+}
+
 // spec/engine/setup.md, "A shared answer fills the other side only where it is unanswered"
 function carry(w: Workspace, productId: string, saved: Saved, source: string, value: Value, at: number) {
   const [base = "", market] = source.split("@");
@@ -496,7 +505,7 @@ function carry(w: Workspace, productId: string, saved: Saved, source: string, va
       if (have.includes(given)) continue;
       next = [...have, given];
     } else {
-      const held = answered ? prior.value ?? null : fromRecords(w, productId, saved, item);
+      const held = answered ? prior.value ?? null : heldAnywhere(w, productId, item);
       const other = held === undefined ? "" : fingerprint(held);
       if (carried(other, fingerprint(given)) === other) continue;
       next = given;
