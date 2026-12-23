@@ -37,6 +37,8 @@ import {
   str,
   strList,
 } from "./ledger-reader.ts";
+import { handleGojiberryGetRoute, handleGojiberryPostRoute } from "./gojiberry-bridge.ts";
+import { readGojiberrySnapshot } from "./gojiberry-reader.ts";
 import {
   handleMetaGetRoute,
   handleMetaPostRoute,
@@ -598,6 +600,7 @@ function assembleProductDetail(
     suppressions: meta.suppressions,
     channelRules,
     metaCua,
+    gojiberry: readGojiberrySnapshot(dbPath, productId),
   };
 }
 
@@ -776,6 +779,9 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
     if (await handleMetaGetRoute(metaContext, pathname, res)) {
       return true;
     }
+    if (await handleGojiberryGetRoute(metaContext, pathname, res)) {
+      return true;
+    }
     const productMatch = /^\/api\/console\/products\/([^/]+)$/u.exec(pathname);
     if (productMatch) {
       const productId = decodeSegment(productMatch[1], "product ID");
@@ -851,6 +857,9 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
       return true;
     }
     if (await handleMetaPostRoute(metaContext, pathname, body, res)) {
+      return true;
+    }
+    if (await handleGojiberryPostRoute(metaContext, pathname, body, res)) {
       return true;
     }
     sendJson(res, 404, { error: "Unknown console mutation endpoint" });

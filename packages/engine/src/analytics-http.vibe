@@ -12,6 +12,7 @@ module impl {
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import { label, type Tables } from "./records.vibe";
+  import { recordCollectorPixelEvent } from "./pixel-intent.vibe";
   import { unsubscribeHttp } from "./unsubscribe-http.vibe";
 
   const settings = S.Struct({
@@ -126,7 +127,11 @@ module impl {
         const at = workspace.now();
         const consent = headers.dnt !== "1" && headers["sec-gpc"] !== "1" && eligible(tables, source, at);
         const excluded = classify(req, ip, name?.toLowerCase() ?? "", event === "open.gif");
-        record(tables, source.id, event, nonce, excluded, consent, active(tables, productId), at);
+        const enabled = active(tables, productId);
+        record(tables, source.id, event, nonce, excluded, consent, enabled, at);
+        if (source.actionId && consent && enabled && (event === "open.gif" || event === "click")) {
+          recordCollectorPixelEvent(workspace.store, tables, productId, source, event, excluded, at);
+        }
         return source;
       });
       if (!result) return res.writeHead(404).end();

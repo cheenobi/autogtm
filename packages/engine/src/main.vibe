@@ -36,7 +36,7 @@ module impl {
     "Simulated by default. --live uses its own ledger. Private inputs go in an owner-only @file or on stdin (-).",
     "",
     "  Start     demo  demo-launch  demo-job  demo-motions  demo-video  twins  launch-kit  launch-run",
-    "            create",
+    "            create  projects  simulate-e2e  mcp",
     "  Setup     agent-skill  auth-status  connections  channels  interfaces  plan-tools  plan-tools-http",
     "            policy  policy-examples  portfolio",
     "  Targets   plays  qualify  target-test  examples  board  jobs  social-examples",
@@ -76,7 +76,8 @@ module impl {
     "            reply  measure  attribute  performance  performance-history  history  campaign-health",
     "            campaign-signal  campaign-links  landing-review  placement-review  assisted-sales",
     "            funnel  coverage  agent-usage  dashboard",
-    "  Agents    tools  tools-http  assistant-offer  assistant-offers  assistant-withdraw",
+    "  Agents    tools  tools-http  mcp  assistant-offer  assistant-offers  assistant-withdraw",
+    "  Pipeline  signals  enrich  waves  pixel-events  approval-queue",
     "  Safety    stop  forget  lockdown  unlock  pause  resume  limits  lease  account  account-release",
     "            challenge  resolve  advance  audit  status",
     "",
@@ -222,6 +223,74 @@ module impl {
     });
   }
 
+  // spec/engine/index.md, "Story: Coordinate parallel agents"
+  // spec/engine/index.md, "Story: Rehearse the plan offline"
+  async function gojiberryRootCommand(
+    command: "projects" | "simulate-e2e" | "mcp",
+    first: string | undefined,
+    second: string | undefined,
+    db: string | undefined,
+    out: string | undefined,
+    live: boolean,
+  ) {
+    requireThat(second === undefined, "Pass at most one JSON object or @file for " + command);
+    const file = ledgerFile(db, live);
+    if (command === "simulate-e2e") {
+      requireThat(!live, "simulate-e2e runs only in simulation mode (never --live)");
+      const w = new Workspace(file, true);
+      try {
+        const { runGojiberryE2E } = await import("./simulate-e2e.vibe");
+        const result = await runGojiberryE2E(w, first === undefined ? {} : json(first));
+        return out ? save(output(out, ".json"), JSON.stringify(result, null, 2)) : result;
+      } finally { w.close(); }
+    }
+    if (command === "mcp") {
+      requireThat(!out && first === undefined, "Start the MCP server without positional JSON or --out");
+      const w = new Workspace(file, !live);
+      try {
+        const { serveGojiberryMcp } = await import("./gojiberry-mcp.vibe");
+        await serveGojiberryMcp(w, process.stdin, process.stdout);
+        return undefined;
+      } finally { w.close(); }
+    }
+    const payload = first === undefined ? { op: "list" } : json(first);
+    const w = new Workspace(file, !live);
+    try {
+      const { projectsCommand } = await import("./project-sync.vibe");
+      const result = await projectsCommand(w, payload);
+      return out ? save(output(out, ".json"), JSON.stringify(result, null, 2)) : result;
+    } finally { w.close(); }
+  }
+
+  // spec/engine/index.md, "Story: Research markets"
+  // spec/engine/index.md, "Story: Prepare campaign drafts"
+  async function gojiberryProductCommand(
+    command: "signals" | "enrich" | "waves" | "pixel-events" | "approval-queue",
+    w: Workspace,
+    key: string,
+    value: unknown,
+    out?: string,
+  ) {
+    let result: unknown;
+    if (command === "signals") {
+      const { signalsCommand } = await import("./gojiberry-signals.vibe");
+      result = signalsCommand(w, key, value);
+    } else if (command === "enrich") {
+      const { enrichCommand } = await import("./waterfall-enrich.vibe");
+      result = await enrichCommand(w, key, value);
+    } else if (command === "waves") {
+      const { wavesCommand } = await import("./company-waves.vibe");
+      result = wavesCommand(w, key, value);
+    } else if (command === "pixel-events") {
+      const { pixelEventsCommand } = await import("./pixel-intent.vibe");
+      result = pixelEventsCommand(w, key, value);
+    } else {
+      const { approvalQueueCommand } = await import("./project-sync.vibe");
+      result = approvalQueueCommand(w, key, value);
+    }
+    return out ? save(output(out, ".json"), JSON.stringify(result, null, 2)) : result;
+  }
+
   async function execute(args: string[]) {
     const { values, positionals } = parseArgs({ args, allowPositionals:true, options:{
       live:{type:"boolean"}, db:{type:"string"}, out:{type:"string"}, help:{type:"boolean", short:"h"},
@@ -231,6 +300,8 @@ module impl {
     if (!command || values.help || command === "help") return help;
     requireThat(positionals.length <= 3, "Too many arguments. Pass one JSON object or @file.");
     switch (command) {
+      case "projects": case "simulate-e2e": case "mcp":
+        return gojiberryRootCommand(command, first, second, db, out, !!live);
       // spec/engine/index.md, "Story: Coordinate parallel agents"
       // spec/engine/index.md, "Offline commands open no ledger and grant nothing"
       case "plan-tools": case "plan-tools-http": {
@@ -1123,6 +1194,8 @@ module impl {
           try { return await browser.lookup(action.packet); }
           finally { await browser.close(); }
         }
+        case "signals": case "enrich": case "waves": case "pixel-events": case "approval-queue":
+          return await gojiberryProductCommand(command, w, key, value, out);
         case "deliver": return await deliver(w, key, value);
         default: return w.run(key, command, value);
       }

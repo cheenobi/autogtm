@@ -22,6 +22,7 @@ import {
   type ProviderSetting,
   type SuppressionEntry,
 } from "./types.ts";
+import { decodeGojiberrySnapshot } from "./gojiberry-client.ts";
 import { decodeMetaCuaSnapshot, decodeMetaHandoffResponse } from "./meta-client.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -450,6 +451,7 @@ function decodeProductDetail(raw: unknown): ProductDetail {
     suppressions: decodeSuppressions(doc.suppressions),
     channelRules: decodeChannelRules(doc.channelRules),
     metaCua: decodeMetaCuaSnapshot(doc.metaCua),
+    gojiberry: decodeGojiberrySnapshot(doc.gojiberry),
   };
 }
 
@@ -560,6 +562,14 @@ export function createHttpConsoleClient(baseUrl = ""): ConsoleClient {
     async generateMetaHandoffLink(productId, input) {
       const path = `/api/console/products/${encodeURIComponent(productId)}/meta/handoff-link`;
       return decodeMetaHandoffResponse(await post(path, { ...input }));
+    },
+    async approveGojiberryItem(productId, kind, itemId, fingerprint, reviewer) {
+      const path = `/api/console/products/${encodeURIComponent(productId)}/gojiberry/approval/${encodeURIComponent(kind)}/${encodeURIComponent(itemId)}/approve`;
+      return decodeMutation(await post(path, { fingerprint, reviewer }));
+    },
+    async skipGojiberryItem(productId, kind, itemId, fingerprint, reviewer, reason) {
+      const path = `/api/console/products/${encodeURIComponent(productId)}/gojiberry/approval/${encodeURIComponent(kind)}/${encodeURIComponent(itemId)}/skip`;
+      return decodeMutation(await post(path, { fingerprint, reviewer, ...(reason ? { reason } : {}) }));
     },
   };
 }
