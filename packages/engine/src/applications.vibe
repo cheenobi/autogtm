@@ -333,18 +333,23 @@ module impl {
   }
 
   const dateHeaders = [/\b(?:appl|sent\b|submi).*date|date.*\b(?:appl|sent\b|submi)/u, /^sent at$|\bapplied(?: on| at)?(?:\W*$| \()/u, /date/u];
+  const dateLike = /\d[-/.]\d|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/iu;
   const otherDates = /\b(?:follow|interview|repl|respon|start|post|publish|deadline|due|clos|expir|next|offer|reject|decision|updat|candidate|since)/u;
 
   // spec/engine/applications.md, "Earlier applications reach the ledger from any reading of them, and a ledger without them holds sends"
   function history(store: Store, at: number, csv: string) {
     const rows = csvRows(csv);
-    const head = (rows[0] ?? []).map(cell => cell.toLowerCase());
+    const head = (rows[0] ?? []).map(cell => cell.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2").toLowerCase().replace(/[_-]+/gu, " ").trim());
     const named = head.some(cell => /employer|company/u.test(cell));
     const column = (pattern: RegExp, fallback: number) => named ? head.findIndex(cell => pattern.test(cell)) : fallback;
     const facts = { employer: column(/employer|company/u, 0), role: column(/role|title|position/u, 1), url: column(/url|link/u, 2) };
-    const dated = named ? dateHeaders.flatMap(pattern => head.flatMap((cell, index) =>
-      !Object.values(facts).includes(index) && !otherDates.test(cell) && pattern.test(cell) ? [index] : []))
-      .find(index => rows.slice(1).some(cells => Number.isFinite(Date.parse(cells[index] ?? "")))) ?? -1 : 3;
+    const headed = (pattern: RegExp) => head.flatMap((cell, index) => {
+      const outside = cell.replace(/\([^)]*\)/gu, " ");
+      return !Object.values(facts).includes(index) && !otherDates.test(/\bappl/u.test(outside) ? outside : cell) && pattern.test(cell) ? [index] : [];
+    });
+    const holds = (index: number, readable: (value: string) => boolean) => rows.slice(1).some(cells => readable(cells[index] ?? ""));
+    const dated = named ? dateHeaders.flatMap(headed).find(index => holds(index, value => Number.isFinite(Date.parse(value)))) ??
+      headed(/\bappl/u).find(index => holds(index, value => dateLike.test(value) && Number.isFinite(Date.parse(value)))) ?? -1 : 3;
     const cols = { ...facts, date: dated, reach: column(/^reach$/u, -1) };
     const results = [];
     let rejected = 0;
@@ -634,13 +639,14 @@ module impl {
   const declined = new RegExp("(?:" + [
     /(?:mov|proceed|go|continu)(?:e|ing)? (?:forward |ahead |on )?with (?:other|another|(?:a )?different|(?:a )?more [\w-]+|(?:a )?(?:better|stronger))(?: [\w-]+){0,2} (?:candidate|applicant)/,
     /(?:decided|chosen|chose|elected|opted) to (?:(?:move forward|proceed) with|pursue) (?:other|another|a different|candidates)/,
-    /(?:(?<!\bdo |\bdoes )\bnot|\bcannot|\bunable|\b(?:won|can|aren)'t)(?: be able| able| going)?(?: to)?(?: be)? (?:mov(?:e|ing) (?:you |your \w+ )?forward|(?:proceed|progress)(?:ing)?(?: with)?(?: you\b| your (?:application|candidacy)| any further| further| at this|$))/,
+    /(?:(?<!\bdo |\bdoes )\bnot|\bcannot|\bunable|\b(?:won|can|aren)'t)(?: be able| able| going)?(?: to)?(?: be)? (?:mov(?:e|ing) (?:you |your \w+ )?forward|(?:proceed|progress)(?:ing)?(?: with)?(?: you\b| your (?:application|candidacy)| any further| further| at this|$))(?! with (?:(?:every|each|all)\b|(?:any )?(?:candidates|applicants|applications|anyone|those) (?:who|that|whose|without|requiring|outside|submitted|received)\b))/,
     /no longer (?:being |under )?consider(?:ed|ation)/,
     /(?:position|role|job|vacancy) has (?:now |already |since )?been filled/,
     /\b(?:you|application|candidacy) (?:was|were|are|is|has|have)(?: not|n't)(?: been)? selected/,
   ].map(({ source }) => source).join("|") + ")(?!(?:(?![,;]| and | but ).)*(?:,? (?:until|unless)| (?:without|before|if|yet))\\b)", "iu");
   const supposed = new RegExp([
-    /\b(?:if|in case|unless|until|should (?:you|we|your|the))\b/,
+    /\b(?:if|in case|in the event|assuming|unless|until|should (?:you|we|your|the))\b/,
+    /\b(?:may|might)(?: (?:also|be|not|sometimes|ultimately|therefore))* $/,
     /\b(?:when|once|as soon as)\b[^,;:]*$/,
     /\b(?:whether(?: or not)?|(?:candidates|applicants|applications|those|anyone)(?: who| whose| that)?)(?: (?:we|you|your|the|team|are|is|were|was|have|has|been|will|be))* $/,
   ].map(({ source }) => source).join("|"), "iu");
@@ -663,19 +669,45 @@ module impl {
 
   const fold = (value: string) => " " + value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
   const senderAddress = (from: string) => /<([^<>]+)>\s*$/u.exec(from)?.[1] ?? from;
+  const networks = "(?:linked ?in|instagram|facebook|twitter|tiktok|you ?tube|threads|pinterest|bluesky|mastodon|glassdoor|medium|github|dribbble|behance|discord|snapchat|x|ig|fb|yt)";
+  const alone = (name: string) => "(?<![\\p{L}\\p{N}])" + name + "(?![\\p{L}\\p{N}])";
+  const isNetwork = new RegExp("^" + networks + "$", "iu");
+  const longNetwork = new RegExp(alone(networks.replace("|x|ig|fb|yt)", ")")), "iu");
+  const between = "[\\s,|/·•&+()\\[\\]<>:;*–—-]*";
+  const networkList = new RegExp(alone(networks) + "(?:" + between + "(?:(?:and|or|on|formerly|known|as)\\b" + between + ")*" + alone(networks) + ")+", "giu");
+  const followLine = new RegExp("\\b(?:follow|find|connect|join|like|tag|watch|message|share|visit|see|stay|keep up|check)\\b[^.!?\\n]*?\\bon:? " + alone(networks) + "[^.!?\\n]*|\\bon " + alone("X") +
+    "(?! (?:Corp|Inc)\\b)|" + alone(networks) + "(?=(?::| is)? ?@)", "giu");
+  const legalForm = "(?:,? (?:Inc|Corp|LLC|Ltd|Co|Company|GmbH|PLC)\\b\\.?)";
+  const department = "(?:\\W+(?:Recruit|Career|Talent|Hiring|Team|People|Jobs|HR\\b|Human Resources)\\w*)";
+  const speaks = "(?:'s|\\s(?:will|has|have|is|was|would|does|did|cannot|could|decided|chose|values|received|reviewed|appreciates|thanks|regrets|[Tt]eam|[Rr]ecruit\\w*|[Cc]areers?|[Tt]alent|[Hh]iring|" +
+    "[Aa]pplication|[Ii]nterview|[Rr]ole|[Pp]osition|[Oo]pportunit\\w*)\\b)";
+  const workFor = "(?:applying|[Aa]ppli(?:ed|cations?)|[Rr]oles?|[Pp]osition|[Ii]nterview|interest|[Oo]pportunit\\w+|[Cc]areers?|[Jj]obs?|work|working|behalf|team|offer)\\s(?:for|of|in|on|about)\\s";
+
+  const signed = "\\p{Lu}[\\p{L}.'&]*";
+
+  function withoutFooter(raw: string): string {
+    return raw.replace(/<?https?:\/\/[^\s<>)\]]+>?|&(?:nbsp|middot|bull|#\d+);/giu, " ").replace(networkList, list => longNetwork.test(list) ? " ; " : list).replace(followLine, " ; ");
+  }
+
   // spec/engine/applications.md, "A reply in the inbox moves only the application it names"
-  function namesEmployer(employer: string, from: string, raw: string, folded: string): "named" | "unsure" | undefined {
+  function namesEmployer(employer: string, item: typeof message.Type, folded: string): "named" | "unsure" | undefined {
     const key = employerKey(employer);
-    if (key.length >= 3) return folded.includes(" " + key + " ") ? "named" : undefined;
-    const written = employer.normalize("NFKC").match(/[\p{L}\p{N}]+/gu)?.find(word => word.toLowerCase() === key);
+    const [from, subject, body] = [item.from, item.subject, item.body.slice(0, 3000)].map(part => part.normalize("NFKC").replaceAll("\u2019", "'"));
+    const said = from + " ;\n" + subject + " ;\n" + body;
+    const social = isNetwork.test(key);
+    if (key.length >= 3) return (social ? fold(withoutFooter(said)) : folded).includes(" " + key + " ") ? "named" : undefined;
+    const written = employer.normalize("NFKC").match(/[\p{L}\p{N}]+/gu)?.find(part => part.toLowerCase() === key);
     if (!written) return undefined;
-    const name = written === key ? key.toUpperCase() : written;
-    const word = "(?<![\\p{L}\\p{N}])" + name + "(?![\\p{L}\\p{N}])";
-    if (!new RegExp(word, "u").test(raw)) return undefined;
-    if (!/\p{Ll}/u.test(name)) return "named";
-    const introduced = new RegExp("\\b(?:to|at|from|with|by|join|joining|interest\\s+in)\\s" + word, "u");
-    const sender = new RegExp("^\\W*(?:The )?" + word + "(?:\\W*(?:<|$)|\\W+(?:Recruit|Career|Talent|Hiring|Team|People|Jobs)\\w*)", "u");
-    return introduced.test(raw) || sender.test(from) ? "named" : "unsure";
+    const bare = written === key ? key.toUpperCase() : written;
+    const name = alone(bare);
+    const raw = social ? withoutFooter(said) : said;
+    if (!new RegExp(name, "u").test(raw)) return undefined;
+    const ownName = [name + speaks, "\\b" + workFor + "(?:the )?" + name, "^\\W*(?:(?:The|Your) )?" + name + legalForm + "?" + department + "*" + (social ? "(?<=\\w{2})" : "") + "\\W*$",
+      ...(social ? [] : ["^\\W*" + signed + "(?:[ ,|·–—-]+" + signed + "){0,7} *[,|·–—-] *" + name + legalForm + "?[^\\S\\n]*(?:$|[|·])"])];
+    return new RegExp("^\\W*(?:The )?" + name + legalForm + "?(?:\\W*(?:<|$)|" + department + ")", "u").test(from) ||
+      new RegExp("^\\W*" + name + legalForm + "?\\s*[|:–—-]", "u").test(subject) ||
+      new RegExp("\\b(?:to|at|from|with|by|join|joining|interest\\s+in)\\s" + (/\p{Ll}/u.test(bare) ? "" : "(?:the )?") + name, "u").test(raw) ||
+      (!/\p{Ll}/u.test(bare) && ownName.some(pattern => new RegExp(pattern, "mu").test(raw))) ? "named" : "unsure";
   }
 
   const applicationSystem = /greenhouse|lever\.co|ashbyhq|workday|myworkday|icims|smartrecruiters|workable|jobvite|bamboohr|breezy|taleo|rippling|gem\.com|talent|recruit|careers|jobs|hiring|noreply|no-reply/iu;
@@ -708,7 +740,7 @@ module impl {
         const namesAnother = !!own && bracketed.some(({ before, detail }) => !!detail && detail !== own && before.endsWith(" " + base));
         const roleNamed = names(role) || (names(base) && !namesAnother &&
           !rows.some(other => other.employer === employer && other.base === base && names(other.role)));
-        const naming = namesEmployer(row.employer, item.from, raw, text);
+        const naming = namesEmployer(row.employer, item, text);
         const flags = [naming === "named", roleNamed,
           !!address && item.to?.toLowerCase() === address.toLowerCase(), row.state.sent > 0 || row.state.stage === "Uncertain"] as const;
         return { row, naming, flags, score: mailScore(...flags) };

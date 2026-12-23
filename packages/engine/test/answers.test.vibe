@@ -147,6 +147,24 @@ module t {
         }
         run({ op: "answer", question: "Have you worked at a startup before?", answer: "Yes" });
         expect(resolve(w, productId, "Have you worked at a startup before?", { employer })).toMatchObject({ action: "fill", value: "Yes" });
+        for (const question of ["If employed by us, are you willing to submit to a drug test?", "If employed by our company, can you start within two weeks?",
+          "Do you agree to a drug screen if employed by us?", "Have you worked at the agency level before?", "Have you worked with our company's products before?",
+          "Would you work as a contractor for our company?", "Once employed by our company, are you able to work evenings?",
+          "As an employee of our company, would you be willing to travel?", "Were you referred by an employee of our company?", "If employed by Example Studio, will you sign our handbook?"]) {
+          const choose = () => plan(page(field(question, "radio", true, ["Yes", "No"], { key: "k" })));
+          if (!question.includes("referred")) expect(choose()).toEqual({ values: {}, missing: [question] });
+          run({ op: "answer", question, answer: question.includes("referred") ? "No" : "Yes" });
+          expect(choose()).toEqual({ values: { k: question.includes("referred") ? "No" : "Yes" }, missing: [] });
+        }
+        for (const question of ["Have you worked for a competitor of our company?", "Were you ever disciplined while employed by our company?",
+          "If you have previously been employed by us, are you eligible for rehire?", "Have you worked for Example Studio's clients?",
+          "Have you ever applied to or been employed by our company?"]) {
+          expect(resolve(w, productId, question, { employer })).toMatchObject({ action: "ask" });
+        }
+        for (const question of ["Have you previously worked for Example Studio or any of its subsidiaries?", "Former employee of our company?",
+          "If applicable, have you ever been employed by this company?", "Please indicate if you have ever worked for our company", "Have you previously been employed here in the past?"]) {
+          expect(resolve(w, productId, question, { employer })).toMatchObject({ action: "fill", value: "No" });
+        }
         run({ op: "answer", question: "Are you authorized to work in Canada?", answer: "Yes" });
         expect(resolve(w, productId, "Are you authorized to work in Canada?", {})).toMatchObject({ action: "ask" });
       });
@@ -185,6 +203,12 @@ module t {
           expect(open()).toContain("older");
           run({ op: "profile", facts: { pastEmployers: ["Other Agency"] } });
           expect(open()).not.toContain("older");
+          run({ op: "answer", question: asked[3], answer: "No", scope: "employer", scopeValue: "Beta" });
+          const own = asked.indexOf(one.question);
+          expect(at("Beta").missing).toEqual(own === 3 ? [] : [asked[own]]);
+          run({ op: "answer", question: asked[own], answer: "No", scope: "employer", scopeValue: "Beta" });
+          expect(at("Beta")).toEqual({ values: { k0: "No", k1: "No", k2: "No", k3: "No" }, missing: [] });
+          expect(() => run({ op: "answer", question: "Have you worked for us before? If so, please explain.", answer: "In 2019" })).toThrow(/Name the employer/u);
         } finally {
           fresh.close();
           w = owner;
@@ -500,7 +524,10 @@ module t {
           ["What is your phone number?", "+1 714 555 0100"], ["LinkedIn Profile", "https://www.linkedin.com/in/example"], ["Website or portfolio", "https://portfolio.example"],
           ["Please share a link to your portfolio or examples of your work.", "https://portfolio.example"], ["Design portfolio", "https://portfolio.example"],
           ["Link to your design portfolio", "https://portfolio.example"], ["Email address where we can reach you", "maya@example.test"],
-          ["What is the best number to reach you by phone?", "+1 714 555 0100"], ["Best number to call you on your cell", "+1 714 555 0100"], ["1. Email", "maya@example.test"]];
+          ["What is the best number to reach you by phone?", "+1 714 555 0100"], ["Best number to call you on your cell", "+1 714 555 0100"], ["1. Email", "maya@example.test"],
+          ...["Product design portfolio", "Product Design Portfolio URL", "UX/UI Design Portfolio", "Please attach a link to your portfolio", "Please add a link to your portfolio",
+            "Add your portfolio link", "Upload portfolio link", "Paste your portfolio URL", "Show us your portfolio"].map((label): [string, string] => [label, "https://portfolio.example"]),
+          ["Drop your LinkedIn here", "https://www.linkedin.com/in/example"], ["Public profile (LinkedIn)", "https://www.linkedin.com/in/example"], ["Candidate email", "maya@example.test"]];
         const details = plan(page(...asked.map(([label], i) => field(label, "text", true, [], { key: "k" + i }))));
         expect(Object.values(details.values)).toEqual(asked.map(([, value]) => value));
         run({ op: "profile", facts: { currentCompany: "Initech", eeoDecline: true } });
@@ -510,7 +537,7 @@ module t {
           "What is your experience with phone sales?", "Have you built a website from scratch? Tell us about it", "What mobile platforms have you shipped on?",
           "Why are you leaving your current company?", "May we contact your current employer?", "Describe your experience with compensation planning",
           "Current employer phone number", "Current company website", "Current employer address", "Company email", "Can we call you by phone?",
-          "Describe your experience designing for people with a disability"];
+          "Describe your experience designing for people with a disability", "Country code (mobile phone)", "Product website you are proud of", "Show my phone number to employers?"];
         expect(plan(page(...about.map(label => field(label, "text", true))))).toEqual({ values: {}, missing: about });
       });
 
