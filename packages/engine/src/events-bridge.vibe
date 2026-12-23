@@ -398,6 +398,16 @@ module impl {
     return workspace.store.collection(productId, "irl-attribution", attributionSchema);
   }
 
+  // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+  export function forgetEventAttributions(workspace: Workspace, productId: string, contactId: string, actionIds: ReadonlySet<string>, at: number) {
+    const rows = attributionCollection(workspace, productId);
+    for (const row of rows.list()) {
+      if (row.contactId !== contactId && !(row.actionId && actionIds.has(row.actionId))) continue;
+      rows.put(row.id, { ...row, ...(row.contactId ? { contactId: "withheld-" + fingerprint(row.contactId) } : {}), evidence: "withheld" },
+        at, "erased contact evidence");
+    }
+  }
+
   function eventKey(provider: EventsProvider, canonicalUrl: string): string {
     return "irl-" + provider + "-" + fingerprint([provider, canonicalUrl]).slice(0, 16);
   }
@@ -697,6 +707,7 @@ module impl {
 export {
   buildPartifulHandoff,
   eventsBridgeCommand,
+  forgetEventAttributions,
   validateEventUrl,
   type AttendanceMode,
   type EventsHttpRequest,

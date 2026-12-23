@@ -1108,6 +1108,18 @@ module impl {
     return workspace.store.collection(productId, "cua-run", cuaRunSchema);
   }
 
+  // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+  export function forgetCuaRecords(workspace: Workspace, productId: string, actionIds: ReadonlySet<string>, at: number) {
+    const receipts = workspace.store.collection(productId, "cua-receipt", cuaReceiptSchema);
+    for (const actionId of actionIds) if (receipts.find(actionId)) receipts.erase(actionId, at);
+    const runs = runCollection(workspace, productId);
+    for (const run of runs.list()) {
+      if (!actionIds.has(run.actionId)) continue;
+      const { postUrl: _postUrl, receipt: _receipt, reason: _reason, notes: _notes, ...kept } = run;
+      runs.put(run.id, { ...kept, evidence: "withheld" }, at, "erased contact evidence");
+    }
+  }
+
   function evaluatePacing(
     workspace: Workspace,
     tables: Tables,
@@ -1704,6 +1716,7 @@ export {
   ALL_CUA_PLATFORMS,
   CUA_PLATFORMS,
   EXTENDED_CUA_PLATFORMS,
+  forgetCuaRecords,
   normalizeBrowserHandle,
   resolveCuaPlatform,
   resolveProductBrowserProfile,

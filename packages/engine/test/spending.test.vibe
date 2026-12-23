@@ -214,7 +214,7 @@ module t {
   });
 
   test("billing, lockdown, positive caps and overdue reviews are rechecked before funds are held", () => {
-    const { tables, run, ad, claim, check } = rehearsal();
+    const { tables, run, ad, claim, check, finish, message } = rehearsal();
     const buy = ad("paid", 100);
     run("limits", { ...limits, armed: false });
     expect(() => check(buy)).toThrow(/Billing/);
@@ -225,6 +225,15 @@ module t {
     run("lockdown", order);
     expect(() => check(buy)).toThrow(/lockdown/);
     run("unlock", order);
+    // spec/engine/index.md, "Paid intake pauses under queue pressure"
+    finish(message("intro", "noor"));
+    run("draft", { id: "unsent", campaign, kind: "message", channel: "email", accountId: "email", contactId: "noor",
+      body: "Pilot reminder. 1 Pilot Lane. Reply STOP to opt out.", source });
+    run("forget", { id: "noor" });
+    expect(tables.actions.get("unsent")).toMatchObject({ erased: true, state: { phase: "Draft" } });
+    run("advance", { milliseconds: 86400001 });
+    expect(campaignHealth(tables, campaign).allowed).toBe(true);
+    check(buy);
     run("draft", { ...copy, id: "stale", accountId: "newswire", channel: "newswire", kind: "submit" });
     run("advance", { milliseconds: 86400001 });
     expect(() => check(buy)).toThrow(/queue pressure/);

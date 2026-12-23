@@ -5,6 +5,7 @@ module t {
   import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join, sep } from "node:path";
+  import { Schema as S } from "effect";
   import { afterEach, describe, expect, it } from "vitest";
   import { registerAsset } from "../src/assets.vibe";
   import { cuaHandoffCommand } from "../src/cua-handoff.vibe";
@@ -563,6 +564,43 @@ module t {
           w.tables(PRODUCT).contacts.put("c-x-lead", { ...existing, minor: true }, w.now(), "minor disclosed");
         });
         expect(() => cuaRunnerCommand(w, PRODUCT, { op: "plan", packet: dmPacket })).toThrow(/minor|suppressed|restricted/i);
+
+        // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+        w.run(PRODUCT, "contact", {
+          id: "c-x-gone", name: "Robin Vale", company: "Studio", segment: "nyc-adults", role: "customer",
+          profiles: { x: "@robin_vale" }, sources: ["https://ntwrk.party/join"], timeZone: "America/New_York", basis: "consent",
+          permission: "Requested NYC details via X", minor: false, banned: false,
+          fit: { audience: true, market: true, stage: true, size: true },
+        });
+        const goneDraft = w.run(PRODUCT, "draft", {
+          id: "x-dm-gone", accountId: "acc-x", channel: "x", kind: "message", contactId: "c-x-gone",
+          body: "Here is the NYC link you asked for: https://ntwrk.party/join", source: "https://ntwrk.party/join",
+          campaign: "nyc-sf-launch", review: "Reviewed", rights: "Original",
+        }) as { fingerprint: string };
+        w.run(PRODUCT, "approve", { id: "x-dm-gone", fingerprint: goneDraft.fingerprint, reviewer: REVIEWER });
+        cuaHandoffCommand(w, PRODUCT, { id: "x-dm-gone", fingerprint: goneDraft.fingerprint });
+        const goneOutcome = { op: "outcome", actionId: "x-dm-gone", fingerprint: goneDraft.fingerprint, surface: "browser",
+          observedAccounts: ["network-x"], reviewer: REVIEWER, notes: "Robin Vale said call +1 415 555 0100" };
+        cuaRunnerCommand(w, PRODUCT, { ...goneOutcome, state: "paused_dialog", reason: "Dialog names Robin Vale" });
+        cuaRunnerCommand(w, PRODUCT, { ...goneOutcome, state: "completed", receipt: "x:dm:thread-robin:12345",
+          postUrl: "https://x.com/robin_vale/status/1900000000000000999" });
+        const cuaRecords = () => JSON.stringify(["cua-receipt", "cua-run"].map(name => w.store.collection(PRODUCT, name, S.Json).list()));
+        const xHistory = () => {
+          const result = cuaRunnerCommand(w, PRODUCT, { op: "history", platform: "x" });
+          if (result.op !== "history") throw new Error("Expected history");
+          return result;
+        };
+        const beforeForget = xHistory();
+        expect(cuaRecords()).toMatch(/robin/iu);
+        expect(w.run(PRODUCT, "forget", { id: "c-x-gone" })).toEqual({ erased: true });
+        expect(cuaRecords()).not.toMatch(/robin|555 0100/iu);
+        expect(w.store.collection(PRODUCT, "cua-receipt", S.Json).find("x-dm-gone")).toBeUndefined();
+        const afterForget = xHistory();
+        expect(afterForget.pacing).toEqual(beforeForget.pacing);
+        expect(afterForget.runs.map(run => [run.id, run.state])).toEqual(beforeForget.runs.map(run => [run.id, run.state]));
+        expect(afterForget.runs.filter(run => run.actionId === "x-dm-gone").map(run => run.evidence)).toEqual(["withheld", "withheld"]);
+        expect(afterForget.runs.filter(run => run.actionId !== "x-dm-gone"))
+          .toEqual(beforeForget.runs.filter(run => run.actionId !== "x-dm-gone"));
 
         const liCancel = cuaRunnerCommand(w, PRODUCT, {
           op: "outcome",

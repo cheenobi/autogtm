@@ -8,7 +8,7 @@ module impl {
   import { preparedReplyAllowed, suppress } from "../gen/engine.ts";
   import { active } from "./authority.vibe";
   import { classifyPublicComment } from "./community-read.vibe";
-  import { block, canonical, isSuppressed, linkAliases, targetFor } from "./contacts.vibe";
+  import { block, canonical, isSuppressed, linkAliases, linkedKeys, targetFor } from "./contacts.vibe";
   import type { CuaSurface } from "./cua-handoff.vibe";
   import { CUA_PLATFORMS, cuaRunnerCommand, loadCuaSkill, type CuaPlatform, type CuaRunnerOptions } from "./cua-runner.vibe";
   import { approve, metaReplyRoute, propose } from "./dispatch.vibe";
@@ -18,7 +18,7 @@ module impl {
   import { GTM_K_ANONYMITY_FLOOR } from "./network-bridge-crypto.vibe";
   import { brandOf } from "./policy.vibe";
   import { looksPrivate } from "./privacy.vibe";
-  import { amount, id, label, text, type Tables } from "./records.vibe";
+  import { amount, id, label, text, type Contact, type Tables } from "./records.vibe";
   import { publicUrl } from "./research.vibe";
 
   export const META_CITIES = ["nyc", "sf", "la", "chicago", "miami"] as const;
@@ -396,6 +396,20 @@ module impl {
 
   function triageCollection(workspace: Workspace, productId: string) {
     return workspace.store.collection(productId, "meta-triage", triageRecordSchema);
+  }
+
+  // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+  export function forgetMetaTriage(workspace: Workspace, productId: string, contact: Pick<Contact, "id" | "profiles">,
+    actionIds: ReadonlySet<string>, at: number) {
+    const authors = linkedKeys(workspace.tables(productId), contact.profiles);
+    const rows = triageCollection(workspace, productId);
+    for (const row of rows.list()) {
+      if (row.contactId !== contact.id && !authors.has(row.authorHash) && !(row.actionId && actionIds.has(row.actionId))) continue;
+      const { contactId: _contactId, threadUrl: _threadUrl, draftReply: _draftReply, draftFingerprint: _draftFingerprint, ...kept } = row;
+      rows.put(row.id, { ...kept, externalId: "withheld",
+        ...(row.status === "pending_approval" ? { status: "blocked_suppressed" as const, requiresHumanApproval: false } : {}) },
+        at, "erased contact triage");
+    }
   }
 
   function scoutCollection(workspace: Workspace, productId: string) {
@@ -1184,6 +1198,7 @@ module impl {
 
 export {
   buildHandoffLink,
+  forgetMetaTriage,
   META_CITIES,
   META_DOOR_DOMAINS,
   META_DOOR_JOIN_URLS,

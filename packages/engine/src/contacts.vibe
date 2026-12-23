@@ -179,6 +179,11 @@ export function employerSiteStopped(tables: Tables, url: string) {
   }));
 }
 
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+export function personErased(stop: ReturnType<Tables["suppressed"]["find"]>) {
+  return !!stop && (!!stop.erased || stop.reason === "erased");
+}
+
 // spec/engine/index.md, "Story: Freeze and isolate products"
 // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
 export function linkAliases(tables: Tables, profiles: Record<string, string>, at: number, reason?: string) {
@@ -187,13 +192,14 @@ export function linkAliases(tables: Tables, profiles: Record<string, string>, at
   const history = keys.map(key => tables.suppressed.find(key));
   const prior = history.find(item => item?.reason === "minor") ?? history.find(Boolean);
   const retained = prior?.reason === "minor" && reason !== "erased" ? "minor" : reason ?? prior?.reason ?? "restricted";
+  const erased = retained !== "erased" && history.some(personErased);
   for (const key of keys) {
     const before = tables.aliases.find(key);
     if (!before || before.keys.length !== keys.length) tables.aliases.put(key, { keys }, at, "link recipient routes");
     const stop = tables.suppressed.find(key);
     if (aliasSuppressed(!!stop, keys.includes(key), !!reason || !!prior)) {
       const personal = employerStopIsPersonal(!!stop, !!stop?.personalOnly, sites.has(key));
-      tables.suppressed.put(key, { at, reason:retained, ...(personal ? { personalOnly:true } : {}) }, at, "contact fence");
+      tables.suppressed.put(key, { at, reason:retained, ...(personal ? { personalOnly:true } : {}), ...(erased ? { erased:true } : {}) }, at, "contact fence");
     }
   }
   if (reason || prior) {
