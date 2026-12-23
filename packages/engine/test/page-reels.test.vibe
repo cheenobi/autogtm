@@ -680,6 +680,7 @@ module t {
       expect(failure).toMatchObject({error:{code:2500,type:"OAuthException"}});
       expect(pageReelAccessChallenge(identity,missing.status,[],failure)).toBe(true);
       expect(pageReelAccessChallenge(identity,400,[],{error:{code:100}})).toBe(false);
+      expect(pageReelAccessChallenge(identity,400,[],{error:{code:2500,type:"OAuthException",message:"Unknown path components"}})).toBe(false);
       expect(pageReelAccessChallenge("/health",400,[],failure)).toBe(false);
       expect(service.requests().starts).toBe(0);
       const path = "/v27.0/me/video_reels";

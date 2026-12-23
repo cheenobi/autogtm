@@ -269,8 +269,7 @@ module impl {
       try { url = validateEventUrl("luma", candidateUrl); } catch { continue; }
       const geo = record(ev.geo_address_json) ?? record(ev.geo_address_info);
       const city = str(geo?.city ?? geo?.city_state ?? ev.city);
-      const locationVisibility = ev.location_visibility ?? ev.geo_address_visibility;
-      const publicLocation = locationVisibility === undefined || locationVisibility === "public";
+      const publicLocation = [ev.location_visibility, ev.geo_address_visibility].every(value => value === undefined || value === "public");
       const venue = publicLocation ? str(geo?.address ?? ev.venue) : "";
       const address = publicLocation ? str(geo?.full_address ?? ev.address) : "";
       const meeting = str(ev.meeting_url ?? ev.zoom_meeting_url);

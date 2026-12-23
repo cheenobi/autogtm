@@ -175,8 +175,14 @@ module impl {
   };
 
   function rssItems(xml: string): Record<string, string>[] {
-    if (!/<rss\b|<channel\b/u.test(xml)) throw new Failure("body", "Expected an RSS feed");
-    return [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gu)].map(([, body]) => Object.fromEntries(
+    const structure = xml.replace(/<!\[CDATA\[[\s\S]*?\]\]>/gu, "");
+    if (!/^\s*(?:<\?xml[^>]*>\s*)?<rss\b[^>]*>\s*<channel>/u.test(structure) || !/<\/channel>\s*<\/rss>\s*$/u.test(structure) ||
+      structure.includes("<!")) throw new Failure("body", "Expected a complete RSS feed");
+    const items = [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gu)];
+    if (items.length !== structure.split(/<item\b/u).length - 1 || items.length !== structure.split("</item>").length - 1) {
+      throw new Failure("body", "Incomplete RSS item");
+    }
+    return items.map(([, body]) => Object.fromEntries(
       ["title", "region", "type", "link", "guid", "pubDate", "expires_at", "description"].map(tag => {
         const hit = new RegExp("<" + tag + "\\b[^>]*>([\\s\\S]*?)</" + tag + ">", "u").exec(body);
         return [tag, hit ? hit[1].replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/u, "$1").trim() : ""];

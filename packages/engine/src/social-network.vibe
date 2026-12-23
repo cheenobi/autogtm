@@ -151,7 +151,7 @@ module impl {
   // spec/engine/index.md, "Story: Lease a healthy account"
   export const graphAccessError = S.Struct({ error: S.Union([
     S.Struct({ code: S.Literals([102, 190]) }),
-    S.Struct({ type: S.Literal("OAuthException"), code: S.Literal(2500) }),
+    S.Struct({ type: S.Literal("OAuthException"), code: S.Literal(2500), message: S.String.check(S.isPattern(/\baccess token\b/i)) }),
   ]) });
 
   const xDuplicate = S.Struct({ status: S.Literal(403), detail: S.Literal("You are not allowed to create a Tweet with duplicate content.") });

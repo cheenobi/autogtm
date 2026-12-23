@@ -1762,13 +1762,13 @@ CI checks each listener call in the engine and rehearsal tools against the revie
 
 A VibeStack upgrade can change the generated test helper in the shared tree. Rebuild the same reviewed revision with the new compiler in an isolated checkout. Compare it with the previous tree and verify that the revision, archive digest and provider sources are unchanged before accepting a new tree digest. Confirm a clean install can reproduce it.
 
-Make changes to website behavior in the shared repository. Run `pnpm manifest`, `pnpm gtm:test` and `pnpm check --frozen` there. After reviewing and publishing the shared commit, update AutoGTM from its repository root with `REVIEWED_COMMIT` set to its full 40-character ID. The standalone [browser archive](prototype/pages.html) contains two inert responses captured from the shared server by `pnpm prototypes`. Tests compare the sign-in and feed HTML and both digests with a fresh browser journey. Review the new lock, previews and contract changes together. The board check uses the saved public response shapes.
+Make changes to website behavior in the shared repository. Run `pnpm manifest`, `pnpm gtm:test` and `pnpm check --frozen` there. After reviewing and publishing the shared commit, update AutoGTM from its repository root with `REVIEWED_COMMIT` set to its full 40-character ID. The standalone [browser archive](prototype/pages.html) contains two inert responses captured from the shared server by `pnpm prototypes`. Tests compare the sign-in and feed HTML and both digests with a fresh browser journey. Review the new lock, previews and contract changes together. The public read check replays the saved job feeds, social responses and anonymous diagnostics.
 
 ```sh
 pnpm qa:sync pin "$REVIEWED_COMMIT"
 pnpm prototypes
 pnpm exec node --import vibelang/register packages/emulators/register.mjs
-pnpm exec node --import vibelang/register packages/emulators/verify-boards.mjs
+pnpm exec node packages/emulators/public-reads.mjs --verify
 pnpm qa:full
 ```
 

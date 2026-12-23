@@ -166,6 +166,11 @@ module t {
       ]);
       expect(limited).toMatchObject({ slugs: ["public"], events: [{ externalId: "evt-public", city: "NYC", attendanceMode: "in-person" }] });
       expect(JSON.stringify(limited)).not.toContain("Private location");
+      const restricted = await search([entry("restricted", "NYC", {
+        location_visibility: "public", geo_address_visibility: "guests-only", venue: "Private venue", address: "Private street",
+      })]);
+      expect(restricted.slugs).toEqual(["restricted"]);
+      expect(JSON.stringify(restricted)).not.toContain("Private");
 
       const past = Array.from({ length: 150 }, (_, index) => entry("past-" + index, "New York", { start_at: "2025-01-02T18:00:00Z" }));
       const dated = await search([...past,
