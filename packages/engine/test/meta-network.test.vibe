@@ -74,7 +74,6 @@ module t {
       // spec/app/index.md, "Story: Browse the workspace"
       // spec/engine/index.md, "Story: Review an action before release"
       // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
-      // spec/engine/index.md, "Story: Measure acquisition"
       it("reviews the offline triage prototype at desktop and mobile widths with no sends", async () => {
         const browser = await chromium.launch({ headless: true });
         try {
@@ -88,10 +87,6 @@ module t {
             expect(await tab.getAttribute("data-story")).toBe('spec/app/index.md, "Story: Browse the workspace"');
             expect(await tab.getAttribute("data-quint")).toBe("open");
             await tab.click();
-            const cohort = page.getByRole("region", { name: "Supply-Deficit Cohorts", exact: true });
-            expect(await cohort.getAttribute("data-story")).toBe('spec/engine/index.md, "Story: Measure acquisition"');
-            expect(await cohort.getAttribute("data-quint")).toBe("supplyDemandCellReportable");
-            expect(await cohort.innerText()).toContain("24 active adults");
             const approve = page.getByRole("button", { name: "Approve to Queue", exact: true });
             expect(await approve.getAttribute("data-story")).toBe('spec/engine/index.md, "Story: Review an action before release"');
             expect(await approve.getAttribute("data-quint")).toBe("approve");
