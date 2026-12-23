@@ -3,7 +3,8 @@ module t {
   import { mkdtempSync, rmSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
-  import { afterAll, beforeAll, describe, expect, it } from "vitest";
+  import { createEmulatorControlClient } from "vibestack/emulate";
+  import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
   import { startOutreachEmulator } from "../../emulators/.shared/emulators/gtm/api/outreach-emulator.vibe";
   import { parsePay } from "../src/answers.vibe";
   import { applications } from "../src/applications.vibe";
@@ -66,8 +67,50 @@ module t {
         expect(broken).toMatchObject({ complete: false, removed: [], postings: [], errors: [{ field: "http", status: 500 }] });
         const limited = await readOpenings({ source: "himalayas", limit: 1, previous: ["https://himalayas.app/gone"] }, transport, at);
         expect(limited).toMatchObject({ complete: false, removed: [] });
+        for (const source of ["jobicy", "remoteok", "weworkremotely"] as const) {
+          expect(await readOpenings({ source, previous: ["pushed-off"] }, transport, at)).toMatchObject({ complete: true, removed: [] });
+        }
+        expect(await readOpenings({ source: "remotive", previous: ["2001", "2009"] }, transport, at)).toMatchObject({ complete: true, removed: ["2009"] });
         await expect(readOpenings({ source: "workable" }, transport, at)).rejects.toThrow(/board/);
         await expect(readOpenings({ source: "remotive" }, { origin: "https://remotive.com" }, at)).rejects.toThrow(/loopback/);
+      });
+
+      // spec/engine/applications.md, "Pay is quoted from the posted range by the owner's strategy and never below the floor"
+      // spec/engine/applications.md, "Story: Queue an opening once"
+      it("keeps the pay, time and text each posting states, whatever its currency, cents, entities or the computer's time zone", async () => {
+        const control = createEmulatorControlClient(service.origin);
+        const zone = process.env.TZ;
+        process.env.TZ = "Asia/Tokyo";
+        onTestFinished(() => {
+          if (zone === undefined) delete process.env.TZ;
+          else process.env.TZ = zone;
+        });
+        const pay = { annualSalaryMin: 55000, annualSalaryMax: 65000 };
+        const jobs = [
+          { ...pay, salaryCurrency: "GBP" }, { ...pay, salaryCurrency: "usd" }, pay,
+          { jobDescription: "<p>Good perks. Pay range is $18.50 - $22.75 per hour. Apply soon.</p>" },
+          { jobDescription: "<p>Salary $30,000.00 - $40,000.00 per year</p>" },
+          { jobDescription: "<p>We&#X2019;re hiring &#8212; &#9999999; now</p>" },
+        ].map((row, id) => ({ id, url: "https://jobicy.com/jobs/" + id, jobTitle: "Designer", companyName: "Acme",
+          pubDate: "2026-12-09 10:00:00", jobDescription: "<p>Design work.</p>", ...row }));
+        await control.armFault({ path: "/jobicy/api/v2/remote-jobs", status: 200, body: { jobCount: jobs.length, jobs } });
+        const read = await readOpenings({ source: "jobicy" }, transport, at);
+        expect(read).toMatchObject({ complete: true, errors: [] });
+        expect(read.postings.map(posting => posting.payText)).toEqual(["GBP 55,000 - 65,000 a year", "$55,000 - $65,000 a year", "$55,000 - $65,000 a year",
+          "Pay range is $18.50 - $22.75 per hour", "Salary $30,000.00 - $40,000.00 per year", null]);
+        expect(read.postings.map(posting => parsePay(posting.payText ?? ""))).toEqual([undefined, { low: 55000, high: 65000, unit: "year" },
+          { low: 55000, high: 65000, unit: "year" }, { low: 19, high: 23, unit: "hour" }, { low: 30000, high: 40000, unit: "year" }, undefined]);
+        expect(read.postings[5].description).toBe("We’re hiring — now");
+        const guid = "https://himalayas.app/companies/acme/jobs/designer";
+        await control.armFault({ path: "/himalayas/jobs/api", status: 200, body: { totalCount: 1, jobs: [{ guid, title: "Designer", companyName: "Acme",
+          minSalary: 400000, maxSalary: 900000, currency: "INR", pubDate: 1765600000 }] } });
+        expect((await readOpenings({ source: "himalayas" }, transport, at)).postings[0].payText).toBe("INR 400,000 - 900,000 a year");
+        const remotive = { id: 1, url: "https://remotive.com/remote-jobs/design/designer-1", title: "Designer", company_name: "Acme" };
+        const times = ["2026-12-10T09:00:00", "2026-12-10 09:00", "2026-12-10T09:00:00Z", "2026-12-10T09:00:00+02:00", "2026-12-10"];
+        await control.armFault({ path: "/remotive/api/remote-jobs", status: 200,
+          body: { jobs: times.map((publication_date, id) => ({ ...remotive, id: id + 1, publication_date })) } });
+        expect((await readOpenings({ source: "remotive" }, transport, at)).postings.map(posting => posting.postedAt)).toEqual([
+          "2026-12-10T09:00:00.000Z", "2026-12-10T09:00:00.000Z", "2026-12-10T09:00:00.000Z", "2026-12-10T07:00:00.000Z", "2026-12-10T00:00:00.000Z"]);
       });
 
       // spec/engine/applications.md, "Story: Queue an opening once"
@@ -212,6 +255,47 @@ module t {
       });
     });
 
+    // spec/engine/applications.md, "An opening a board gave no form for is queued again only with the same posting from the employer's own board"
+    it("takes the employer's form for the role its brackets name, not for the first one listed", async () => {
+      const w = new Workspace(":memory:");
+      onTestFinished(() => w.close());
+      w.create({ brief: {
+        id: "seeker", motion: "job", name: "Engineering roles", description: "Find engineering roles.", audience: "Hiring teams",
+        url: "https://lab.example/", markets: ["Remote"], goals: ["Apply to a role"], channels: ["research"],
+      } });
+      const previous = process.env.OPENINGS_BASE_URL;
+      process.env.OPENINGS_BASE_URL = service.origin;
+      onTestFinished(() => {
+        if (previous === undefined) delete process.env.OPENINGS_BASE_URL;
+        else process.env.OPENINGS_BASE_URL = previous;
+      });
+      const control = createEmulatorControlClient(service.origin);
+      const site: FormSite = {
+        read: url => Promise.resolve({ url, fields: [], hasSubmit: false, ownerOnly: "no application form found" }),
+        fill: () => Promise.reject(new Error("Nothing is typed in this journey")),
+        close: () => Promise.resolve(),
+      };
+      const planner: Planner = () => ({ values: {}, missing: [] });
+      const apply = (value: unknown) => applications(w, "seeker", value, { site, planner });
+      const text = "<p>" + Array.from({ length: 60 }, (_, index) => "company" + index).join(" ") + "</p>";
+      const listed = ["Software Engineer (Frontend)", "C# Developer", "Support Engineer (Remote)"]
+        .map((jobTitle, id) => ({ id, url: "https://jobicy.com/jobs/" + id, jobTitle, companyName: "Acme", jobDescription: text }));
+      for (const row of listed) {
+        expect(await apply({ op: "add", id: "job-" + row.id, kind: "job", url: row.url, employer: row.companyName, role: row.jobTitle, source: "jobicy",
+          titleBps: 9000, descriptionBps: 8000, resumeBps: 7000 })).toMatchObject({ added: true });
+      }
+      await apply({ op: "run" });
+      await control.armFault({ path: "/jobicy/api/v2/remote-jobs", status: 200, body: { jobCount: listed.length, jobs: listed } });
+      const board = ["Software Engineer (Backend)", "Software Engineer (Frontend)", "C++ Developer", "Support Engineer"].map((title, index) => ({
+        id: index + 1, title, absolute_url: "https://job-boards.greenhouse.io/acme/jobs/" + (index + 1), location: { name: "Remote" },
+        updated_at: "2026-12-14T09:00:00Z", content: text }));
+      await control.armFault({ path: "/v1/boards/acme/jobs", status: 200, body: { jobs: board, meta: { total: board.length } } });
+      expect(await openingsCommand(w, "seeker", { op: "find-form", source: "jobicy" })).toMatchObject({
+        found: [{ id: "job-0", url: "https://job-boards.greenhouse.io/acme/jobs/2" }, { id: "job-2", url: "https://job-boards.greenhouse.io/acme/jobs/4" }],
+        kept: [{ id: "job-1" }],
+      });
+    });
+
     describe("a pasted link", () => {
       // spec/engine/applications.md, "The same listing from another source is the same opening"
       it("parses supported application links to one canonical posting", () => {
@@ -221,6 +305,10 @@ module t {
         });
         expect(manualListing("https://boards.greenhouse.io/embed/job_app?for=examplestudio&token=4012345").url)
           .toBe("https://job-boards.greenhouse.io/examplestudio/jobs/4012345");
+        for (const eu of ["https://job-boards.eu.greenhouse.io/examplestudio/jobs/4012345", "https://boards.eu.greenhouse.io/embed/job_app?for=examplestudio&token=4012345"]) {
+          expect(manualListing(eu)).toMatchObject({ provider: "greenhouse", url: "https://job-boards.eu.greenhouse.io/examplestudio/jobs/4012345",
+            applyUrl: "https://job-boards.eu.greenhouse.io/examplestudio/jobs/4012345" });
+        }
         expect(manualListing("https://jobs.eu.lever.co/examplestudio/0f1e2d3c-aaaa-bbbb-cccc-1234567890ab")).toMatchObject({
           provider: "lever", applyUrl: "https://jobs.eu.lever.co/examplestudio/0f1e2d3c-aaaa-bbbb-cccc-1234567890ab/apply",
         });

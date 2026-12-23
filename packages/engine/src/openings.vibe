@@ -44,8 +44,11 @@ module impl {
   const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " };
   export function plainText(html: string): string {
     return html.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gu, "$1").replace(/<(br|\/p|\/li|\/h\d|\/div)\b[^>]*>/giu, "\n").replace(/<[^>]*>/gu, " ")
-      .replace(/&(#x[0-9a-f]+|#\d+|\w+);/giu, (all, code: string) => code.startsWith("#x") ? String.fromCodePoint(parseInt(code.slice(2), 16)) :
-        code.startsWith("#") ? String.fromCodePoint(Number(code.slice(1))) : entities[code.toLowerCase()] ?? all)
+      .replace(/&(#x[0-9a-f]+|#\d+|\w+);/giu, (all, code: string) => {
+        if (!code.startsWith("#")) return entities[code.toLowerCase()] ?? all;
+        const point = /^#x/iu.test(code) ? parseInt(code.slice(2), 16) : Number(code.slice(1));
+        return point <= 0x10ffff ? String.fromCodePoint(point) : " ";
+      })
       .replace(/[ \t\r\f\v]+/gu, " ").replace(/\s*\n\s*/gu, "\n").trim().slice(0, 20000);
   }
 
@@ -72,15 +75,19 @@ module impl {
   function isoDate(value: unknown): string | null {
     if (typeof value === "number" && Number.isFinite(value) && value > 0) return new Date(value < 1e12 ? value * 1000 : value).toISOString();
     if (typeof value !== "string" || !value.trim()) return null;
-    const time = Date.parse(/^\d{4}-\d{2}-\d{2} \d/u.test(value) ? value.replace(" ", "T") + "Z" : value);
+    const text = value.trim();
+    const time = Date.parse(/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/u.test(text) ? text.replace(" ", "T") + "Z" : text);
     if (!Number.isFinite(time)) throw new Failure("postedAt", "Expected a valid date");
     return new Date(time).toISOString();
   }
 
-  function money(low: unknown, high: unknown, unit: "year" | "hour") {
+  // spec/engine/applications.md, "Pay is quoted from the posted range by the owner's strategy and never below the floor"
+  function money(low: unknown, high: unknown, unit: "year" | "hour", currency = "") {
     const a = typeof low === "number" && low > 0 ? low : undefined, b = typeof high === "number" && high > 0 ? high : undefined;
     if (!a && !b) return null;
-    return "$" + (a ?? b ?? 0).toLocaleString("en-US") + " - $" + (b ?? a ?? 0).toLocaleString("en-US") + (unit === "year" ? " a year" : " an hour");
+    const code = currency.toUpperCase();
+    const [first, sign] = code && code !== "USD" ? [code + " ", ""] : ["$", "$"];
+    return first + (a ?? b ?? 0).toLocaleString("en-US") + " - " + sign + (b ?? a ?? 0).toLocaleString("en-US") + (unit === "year" ? " a year" : " an hour");
   }
 
   function posting(value: Omit<Posting, "url"> & { url: string }): Posting {
@@ -89,7 +96,7 @@ module impl {
     if (!value.id || value.id.length > 2048) throw new Failure("id", "Missing posting identifier");
     if (!value.role) throw new Failure("role", "Missing role");
     if (!value.employer) throw new Failure("employer", "Missing employer");
-    const payText = value.payText ?? (/\$\s?\d/u.test(value.description) ? (/[^.\n]*\$\s?\d[^.\n]*/u.exec(value.description)?.[0].trim() ?? null) : null);
+    const payText = value.payText ?? value.description.split(/\n|\.(?!\d)/u).find(part => /\$\s?\d/u.test(part))?.trim() ?? null;
     return { ...value, url: url.href, role: value.role.slice(0, 320), employer: value.employer.slice(0, 320), location: value.location.slice(0, 320), payText };
   }
 
@@ -142,7 +149,7 @@ module impl {
         id: str(row, "guid"), url: str(row, "guid"), employer: str(row, "companyName"), role: str(row, "title"),
         location: places.join(", ") || "Remote", workplace: "remote", employment: employmentLabel(str(row, "employmentType")),
         postedAt: isoDate(row.pubDate), description: plainText(str(row, "description") || str(row, "excerpt")),
-        payText: money(low, high, hourly ? "hour" : "year"),
+        payText: money(low, high, hourly ? "hour" : "year", str(row, "currency")),
       });
     },
     jobicy(row: Record<string, unknown>): Posting {
@@ -150,7 +157,7 @@ module impl {
       return posting({
         id: str(row, "id"), url: str(row, "url"), employer: str(row, "companyName"), role: str(row, "jobTitle"),
         location: str(row, "jobGeo") || "Remote", workplace: "remote", employment: employmentLabel(kinds), postedAt: isoDate(row.pubDate),
-        description: plainText(str(row, "jobDescription") || str(row, "jobExcerpt")), payText: money(row.annualSalaryMin, row.annualSalaryMax, "year"),
+        description: plainText(str(row, "jobDescription") || str(row, "jobExcerpt")), payText: money(row.annualSalaryMin, row.annualSalaryMax, "year", str(row, "salaryCurrency")),
       });
     },
   };
@@ -227,6 +234,8 @@ module impl {
     return undefined;
   }
 
+  const latestOnly: readonly OpeningSource[] = ["remoteok", "jobicy", "weworkremotely"];
+
   // spec/engine/index.md, "A board watch compares only complete readings"
   export async function readOpenings(input: { source: OpeningSource; board?: string; limit?: number; previous?: readonly string[] },
     transport?: { origin: string }, at = Date.now()): Promise<OpeningsReading> {
@@ -300,7 +309,7 @@ module impl {
       reading.errors.push({ page, field: cause.field, message: cause.message, ...(cause.status ? { status: cause.status } : {}) });
     }
     reading.complete = exhausted && reading.errors.length === 0 && reading.postings.length === seen.size;
-    reading.removed = (input.previous ?? []).filter(id => observedRemoval(true, reading.complete, true, seen.has(id), reading.errors.length));
+    reading.removed = (input.previous ?? []).filter(id => observedRemoval(true, reading.complete && !latestOnly.includes(kind), true, seen.has(id), reading.errors.length));
     return reading;
   }
 
@@ -320,7 +329,7 @@ module impl {
       const token = url.searchParams.get("token") ?? url.searchParams.get("gh_jid");
       const [board, jobs, id] = path[0] === "embed" ? [forBoard, "jobs", token] : path;
       requireThat(ok(board) && jobs === "jobs" && ok(id) && /^\d+$/u.test(id), "Use a Greenhouse job link");
-      const link = "https://job-boards.greenhouse.io/" + board + "/jobs/" + id;
+      const link = "https://job-boards." + (hostIs(host, "eu.greenhouse.io") ? "eu." : "") + "greenhouse.io/" + board + "/jobs/" + id;
       return { provider: "greenhouse", board, postingId: id, url: link, applyUrl: link };
     }
     if (host === "jobs.lever.co" || host === "jobs.eu.lever.co") {
@@ -441,7 +450,7 @@ module impl {
   ]);
   const baseline = S.Struct({ ids: S.Array(S.String) });
 
-  export async function openingsCommand(w: Workspace, productId: string, value: unknown) {
+  export async function openingsCommand(w: Workspace, productId: string, value: unknown, previous?: readonly string[]) {
     const decoded = S.decodeUnknownOption(command, { onExcessProperty: "error" })(value);
     requireThat(decoded._tag === "Some", "Specify read {source, board?, intent?}, manual {url} or find-form {source, board?, intent?, force?}");
     const input = decoded.value;
@@ -461,7 +470,7 @@ module impl {
     try {
       if (input.op === "find-form") return await findForms(w, productId, input, transport, verify);
       const reading = await readOpenings({ source: input.source, ...(input.board ? { board: input.board } : {}),
-        ...(input.limit ? { limit: input.limit } : {}), previous: baselines.find(key)?.ids ?? [] }, transport, w.now());
+        ...(input.limit ? { limit: input.limit } : {}), previous: previous ?? baselines.find(key)?.ids ?? [] }, transport, w.now());
       return w.store.transaction(() => {
         verify();
         if (reading.complete) baselines.put(key, { ids: reading.postings.map(p => p.id) }, w.now(), "openings read complete");

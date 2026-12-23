@@ -5,6 +5,7 @@ module t {
   import { join } from "node:path";
   import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
+  import { createEmulatorControlClient } from "vibestack/emulate";
   import { describe, expect, it, onTestFinished } from "vitest";
   import { startOutreachEmulator } from "../../emulators/.shared/emulators/gtm/api/outreach-emulator.vibe";
   import { agenda } from "../src/agenda.vibe";
@@ -13,6 +14,7 @@ module t {
   import { Workspace } from "../src/engine.vibe";
   import type { Filled, FormPage, FormSite, Planner, Prepared, SubmitResult } from "../src/form-site.vibe";
   import { openingStore } from "../src/opening-store.vibe";
+  import { openingsCommand } from "../src/openings.vibe";
   import { testUrl, vibelangRegister } from "./cli-paths.vibe";
 
   const product = "search";
@@ -107,6 +109,40 @@ module t {
     advance(400 * day);
     expect(await job("i", "Globex", "Support Engineer (Hybrid)")).toMatchObject({ added: false });
     expect(store.rows.list().map(item => item.id)).toEqual(["a", "h", expect.stringMatching(/^elsewhere-/u)]);
+  });
+
+  // spec/engine/applications.md, "The same listing from another source is the same opening"
+  // spec/engine/applications.md, "A reply in the inbox moves only the application it names"
+  it("keeps roles told apart by brackets, symbols or a link's route as separate openings, and one role written several ways as one", async () => {
+    const { call, row, job } = setup();
+    const elsewhere = (id: string, employer: string, role: string) => job(id, employer, role, { url: "https://other.example/" + id });
+    for (const [id, employer, role] of [["back", "Acme", "Software Engineer (Backend)"], ["front", "Acme", "Software Engineer [Frontend]"],
+      ["cpp", "Globex", "C++ Developer"], ["sharp", "Globex", "C# Developer"], ["plain", "Hooli", "Designer"], ["emea", "Initech", "Designer (EMEA)"]]) {
+      expect(await job(id, employer, role)).toMatchObject({ added: true });
+    }
+    for (const [employer, role, duplicateOf] of [["Acme", "Software Engineer, Backend", "back"], ["Acme", "Software Engineer (Remote, Frontend)", "front"],
+      ["Globex", "C# Developer (Hybrid)", "sharp"], ["Hooli", "Designer (EMEA)", "plain"], ["Hooli", "Designer (m/f/d)", "plain"],
+      ["Initech", "Designer (100% Remote)", "emea"], ["Initech", "Designer (EMEA) (f/m/x)", "emea"], ["Initech", "Designer", "emea"]]) {
+      expect(await elsewhere("again", employer, role)).toEqual({ op: "add", added: false, duplicateOf });
+    }
+    expect(await call({ op: "report", employer: "Acme", role: "Software Engineer (Frontend)" })).toMatchObject({ id: "front", recorded: true });
+    expect(await call({ op: "mail", messages: [
+      { from: "no-reply@greenhouse.example", subject: "Your application to Acme", body: "Thank you for applying to Acme for the Software Engineer (Backend) role." },
+      { from: "no-reply@greenhouse.example", subject: "Your application to Globex", body: "Thank you for applying to Globex for the C# Developer role." },
+      { from: "no-reply@greenhouse.example", subject: "Your application to Initech", body: "Thank you for applying to Initech for the Designer role." },
+    ] })).toMatchObject({ messages: [{ matched: "back" }, { matched: "sharp" }, { matched: "emea" }] });
+    expect([row("front").state.stage, row("cpp").state.stage]).toEqual(["ByOwner", "Queued"]);
+    const careers = "https://careers.vandelay.example/";
+    expect(await job("one", "Vandelay", "Product Designer", { url: careers + "#/jobs/101" })).toMatchObject({ added: true });
+    expect(row("one").canonical).toBe("https://careers.vandelay.example#/jobs/101");
+    expect(await job("two", "Vandelay", "Data Engineer", { url: careers + "#/jobs/202" })).toMatchObject({ added: true });
+    expect(await job("same", "Vandelay", "Designer II", { url: careers + "?utm_source=feed#!/jobs/101/?utm_source=feed" })).toMatchObject({ duplicateOf: "one" });
+    expect(await job("query", "Vandelay", "Office Manager", { url: careers + "#/?job=303&utm_source=feed" })).toMatchObject({ added: true });
+    expect(row("query").canonical).toBe("https://careers.vandelay.example#/?job=303");
+    expect(await call({ op: "report", url: careers + "#/jobs/202" })).toMatchObject({ id: "two", recorded: true });
+    expect(row("one").state.stage).toBe("Queued");
+    expect(await job("page", "Umbrella", "Analyst", { url: "https://umbrella.example/jobs/7" })).toMatchObject({ added: true });
+    expect(await job("anchor", "Umbrella", "Analyst II", { url: "https://umbrella.example/jobs/7#apply" })).toMatchObject({ duplicateOf: "page" });
   });
 
   // spec/engine/applications.md, "Story: Prepare an application"
@@ -675,7 +711,7 @@ module t {
 
   // spec/engine/applications.md, "A posting taken off its board, or whose form cannot be read three runs in a row, is closed"
   it("closes an opening whose form cannot be read three runs in a row and one its board no longer lists, until the owner reopens it", async () => {
-    const { call, row, job, unreadable, advance } = setup(Date.UTC(2026, 11, 16, 10));
+    const { w, call, row, job, unreadable, advance } = setup(Date.UTC(2026, 11, 16, 10));
     await job("dead", "Acme", "Writer", { titleBps: 10000 });
     await job("live", "Globex", "Writer", { titleBps: 1000 });
     unreadable.add("https://boards.example/dead");
@@ -709,10 +745,61 @@ module t {
     const kept = added.find(id => row(id).role === "Product Designer") ?? "";
     expect(row(gone).state.stage).toBe("Ready");
     server.retireRemotive(2002);
+    expect(await openingsCommand(w, product, { op: "read", source: "remotive" })).toMatchObject({ complete: true, removed: ["2002"] });
     advance(60000);
     expect(await call({ op: "tick" })).toMatchObject({ ran: true, closed: [gone], run: { worked: [] } });
     expect(row(gone)).toMatchObject({ reason: "The board no longer lists this posting", state: { stage: "Closed" } });
     expect(row(kept).state.stage).toBe("Ready");
+    expect(await call({ op: "reopen", id: gone })).toMatchObject({ stage: "Queued" });
+    advance(60000);
+    expect(await call({ op: "tick" })).toMatchObject({ ran: true, closed: [], run: { worked: [{ id: gone, stage: "Ready" }] } });
+  });
+
+  // spec/engine/applications.md, "A posting taken off its board, or whose form cannot be read three runs in a row, is closed"
+  // spec/engine/index.md, "A board watch compares only complete readings"
+  it("closes a withdrawn posting once the run holding it lets go, and never one a latest-postings feed pushed off", async () => {
+    const { call, row, advance, goLive, gate, fills, prepares } = setup(Date.UTC(2026, 11, 16, 10));
+    const server = await startOutreachEmulator();
+    const previous = process.env.OPENINGS_BASE_URL;
+    process.env.OPENINGS_BASE_URL = server.origin;
+    onTestFinished(async () => {
+      if (previous === undefined) delete process.env.OPENINGS_BASE_URL;
+      else process.env.OPENINGS_BASE_URL = previous;
+      await server.close();
+    });
+    await goLive();
+    const days = [0, 1, 2, 3, 4, 5, 6];
+    const posting = "https://remotive.com/remote-jobs/design/visual-designer-2002";
+    const open = gate(posting, "prepare");
+    fills.set(posting, { problem: "The page changed" });
+    await call({ op: "schedule", days, everyMinutes: 1, titles: ["Visual Designer"], sources: [{ source: "remotive" }] });
+    const running = call({ op: "tick" });
+    await expect.poll(() => prepares).toEqual([posting]);
+    server.retireRemotive(2002);
+    advance(60000);
+    expect(await call({ op: "tick" })).toMatchObject({ ran: true, closed: [], run: { stopped: "busy" } });
+    open();
+    const held = await running;
+    const [id] = held.op === "tick" && held.ran ? held.added : [];
+    expect(row(id ?? "").state.stage).toBe("Queued");
+    advance(60000);
+    expect(await call({ op: "tick" })).toMatchObject({ ran: true, closed: [id], run: { worked: [] } });
+
+    const control = createEmulatorControlClient(server.origin);
+    const feed = (ids: number[]) => control.armFault({ path: "/jobicy/api/v2/remote-jobs", status: 200, body: { jobCount: ids.length,
+      jobs: ids.map(n => ({ id: n, url: "https://jobicy.com/jobs/" + n, jobTitle: n % 2 ? "C# Developer" : "C++ Developer", companyName: "Firm " + n,
+        pubDate: "2026-12-15 10:00:00", jobDescription: "<p>Work.</p>" })) } });
+    await call({ op: "schedule", days, everyMinutes: 1, titles: ["C#"], sources: [{ source: "jobicy" }] });
+    await call({ op: "switch", live: false });
+    await feed([1, 2, 3]);
+    advance(60000);
+    const first = await call({ op: "tick" });
+    const added = first.op === "tick" && first.ran ? first.added : [];
+    expect(added.map(key => row(key).employer)).toEqual(["Firm 1", "Firm 3"]);
+    await feed([2, 3, 5]);
+    advance(60000);
+    expect(await call({ op: "tick" })).toMatchObject({ ran: true, closed: [], known: 1, skipped: 1 });
+    expect(row(added[0]).state.stage).toBe("Ready");
   });
 
   // spec/engine/applications.md, "No more sends count toward a day than its limit, and the count starts again at midnight"

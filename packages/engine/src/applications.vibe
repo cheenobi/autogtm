@@ -20,7 +20,7 @@ module impl {
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import {
     boardScoped, boardSlug, canonicalUrl, employerKey, machineState, opening, openingSource, openingStore, OpeningRefusal, ownerDay, ownState,
-    roleKey, step, type OpeningRow, type Schedule, type Switches,
+    roleBase, roleKey, sameRole, step, titleWords, type OpeningRow, type Schedule, type Switches,
   } from "./opening-store.vibe";
   import { parseOp } from "./op-input.vibe";
   import { openingsCommand, type Posting } from "./openings.vibe";
@@ -155,11 +155,10 @@ module impl {
     if (existing) return { duplicateOf: existing.id };
     const canonical = canonicalUrl(input.url);
     const employer = employerKey(input.employer);
-    const role = roleKey(input.role);
     const twin = store.rows.list().find(row => {
-      const sameRole = employerKey(row.employer) === employer && roleKey(row.role) === role;
-      return sameOpening(row.canonical === canonical, sameRole && !!input.requisition && row.requisition === input.requisition,
-        sameRole, Math.max(0, Math.floor((at - row.created) / dayMs)), mayHaveGoneOut(machineState(row, store.switches())));
+      const matches = employerKey(row.employer) === employer && sameRole(row.role, input.role);
+      return sameOpening(row.canonical === canonical, matches && !!input.requisition && row.requisition === input.requisition,
+        matches, Math.max(0, Math.floor((at - row.created) / dayMs)), mayHaveGoneOut(machineState(row, store.switches())));
     });
     if (twin) return { duplicateOf: twin.id };
     const relevance = relevanceBps(input.titleBps, input.descriptionBps, input.resumeBps, input.excluded ?? false);
@@ -177,11 +176,11 @@ module impl {
     const when = (row: OpeningRow) => row.sentAt ?? row.updated;
     const prior = rows.filter(row => mayHaveGoneOut(machineState(row, s)));
     const recent = prior.filter(row => at - when(row) <= 30 * dayMs);
-    const sameRole = prior.filter(row => roleKey(row.role) === role);
+    const repeated = prior.filter(row => sameRole(row.role, role));
     const withoutRole = recent.filter(row => roleKey(row.role) === "");
-    const holding = [...sameRole, ...withoutRole, ...(recent.length >= s.employerLimit ? recent : [])];
+    const holding = [...repeated, ...withoutRole, ...(recent.length >= s.employerLimit ? recent : [])];
     const clearedAt = s.cleared[employer];
-    return priorHold(sameRole.length > 0, sameRole.length > 0, withoutRole.length > 0, recent.length, s.employerLimit,
+    return priorHold(repeated.length > 0, repeated.length > 0, withoutRole.length > 0, recent.length, s.employerLimit,
       holding.some(row => when(row) > (clearedAt ?? 0)), clearedAt !== undefined);
   }
 
@@ -236,7 +235,7 @@ module impl {
       const handedOver = !!agency && (s.agencies ?? []).some(name => employerKey(name) === employerKey(agency));
       const onlyOwner = onlyOwnerAtDiscovery(other !== undefined, !!agency, handedOver);
       const why = other ?? (onlyOwner ? "the staffing agency " + agency + " applies through the owner until the owner hands it to the agents" : undefined);
-      const maybe = mayDuplicate(store, s, employerKey(input.employer), roleKey(input.role), at);
+      const maybe = mayDuplicate(store, s, employerKey(input.employer), input.role, at);
       const noForm = heldOnlyForWantOfAForm(reading?.noForm ?? false, input.ownerOnly !== undefined || (!!agency && !handedOver));
       const next = step(machineState(undefined, s, store.operational()),
         { type: "discover", onlyOwner, maybeDuplicate: maybe, known: reading?.known ?? false, noForm });
@@ -272,12 +271,12 @@ module impl {
     const rows = store.rows.list();
     const canonical = entry.url ? canonicalUrl(entry.url) : undefined;
     const employer = entry.employer ? employerKey(entry.employer) : "";
-    const role = entry.role ? roleKey(entry.role) : "";
+    const role = entry.role ?? "";
     let row = entry.id ? store.rows.find(entry.id) : undefined;
     if (entry.id && !row) throw new OpeningRefusal("Unknown opening " + entry.id);
     row ??= canonical ? rows.find(item => item.canonical === canonical) : undefined;
     row ??= entry.employer && entry.role ? rows
-      .filter(item => employerKey(item.employer) === employer && roleKey(item.role) === role)
+      .filter(item => employerKey(item.employer) === employer && sameRole(item.role, role))
       .sort((a, b) => Number(a.state.sent > 0) - Number(b.state.sent > 0) || b.created - a.created).at(0) : undefined;
     const sentAt = Math.min(entry.appliedAt ?? at, at);
     const reason = "Applied elsewhere (" + how + ")";
@@ -291,8 +290,8 @@ module impl {
       return { id: row.id, recorded: true, created: false, stage: moved.state.stage };
     }
     requireThat(entry.employer && entry.role, "Name the employer and the role of an application made elsewhere");
-    const link = canonical ?? "elsewhere:" + employer + "/" + role;
-    const key = "elsewhere-" + fingerprint([link, employer, role]).slice(0, 16);
+    const link = canonical ?? "elsewhere:" + employer + "/" + roleKey(role);
+    const key = "elsewhere-" + fingerprint([link, employer, roleKey(role)]).slice(0, 16);
     const s = store.switches();
     const found = step(machineState(undefined, s, store.operational()), { type: "discover", onlyOwner: false, maybeDuplicate: false, known: false, noForm: false });
     const next = step(found, { type: "reportExternal" });
@@ -653,11 +652,15 @@ module impl {
       const counts = mailCounts(applicationSystem.test(senderAddress(item.from)), aboutAnApplication.test(item.subject));
       const kind = counts ? classify(item.subject, item.body) : "other";
       if (kind === "other") return { kind, matched: null };
-      const text = fold(item.from + " " + item.subject + " " + item.body.slice(0, 3000));
-      const scored = store.rows.list().map(row => {
-        const employer = employerKey(row.employer);
-        const role = roleKey(row.role);
-        const flags = [employer.length >= 3 && text.includes(" " + employer + " "), !!role && text.includes(" " + role + " "),
+      const said = item.from + " " + item.subject + " " + item.body.slice(0, 3000);
+      const text = fold(said);
+      const titles = " " + roleKey(said) + " ";
+      const names = (role: string) => !!role && titles.includes(" " + role + " ");
+      const rows = store.rows.list().map(row => ({ row, employer: employerKey(row.employer), role: roleKey(row.role), base: roleBase(row.role) }));
+      const scored = rows.map(({ row, employer, role, base }) => {
+        const roleNamed = names(role) || (names(base) &&
+          !rows.some(other => other.employer === employer && other.base === base && names(other.role)));
+        const flags = [employer.length >= 3 && text.includes(" " + employer + " "), roleNamed,
           !!address && item.to?.toLowerCase() === address.toLowerCase(), row.state.sent > 0 || row.state.stage === "Uncertain"] as const;
         return { row, flags, score: mailScore(...flags) };
       }).sort((a, b) => b.score - a.score || b.row.updated - a.row.updated);
@@ -734,7 +737,8 @@ module impl {
   // spec/engine/applications.md, "A scheduled run queues each new posting like any other opening and then works the queue once"
   function scheduledListing(plan: Schedule, source: string, board: string | undefined, posting: Posting) {
     const wanted = plan.titles.length > 0;
-    const names = (text: string) => plan.titles.some(title => fold(text).includes(fold(title)));
+    const words = (text: string) => " " + titleWords(text) + " ";
+    const names = (text: string) => plan.titles.some(title => words(text).includes(words(title)));
     const postedAt = posting.postedAt ? Date.parse(posting.postedAt) : Number.NaN;
     return parse(addInput, {
       op: "add", id: listingId(source, board, posting.id), kind: "job", url: posting.url,
@@ -764,20 +768,24 @@ module impl {
     let known = 0, skipped = 0;
     for (const { source, board } of due.plan.sources) {
       const where = { source, ...(board ? { board } : {}) };
+      const list = fingerprint([source, board ?? "", w.simulated]);
       let reading: Awaited<ReturnType<typeof openingsCommand>>;
-      try { reading = await openingsCommand(w, productId, { op: "read", ...where, intent: "public-read" }); }
+      try { reading = await openingsCommand(w, productId, { op: "read", ...where, intent: "public-read" }, store.listed(list)); }
       catch (error) { read.push({ ...where, error: brief(error instanceof Error ? error.message : String(error)) }); continue; }
       if (reading.op !== "read") continue;
       read.push({ ...where, postings: reading.postings.length, complete: reading.complete, errors: reading.errors.length });
       // spec/engine/applications.md, "A posting taken off its board, or whose form cannot be read three runs in a row, is closed"
       w.store.transaction(() => {
+        const held: string[] = [];
         for (const gone of reading.removed) {
           const key = listingId(source, board, gone);
           const row = store.rows.find(key);
-          if (!row || !canClosePosting(machineState(row, store.switches(), store.operational())) || row.state.claimed) continue;
+          if (row?.state.claimed) { held.push(gone); continue; }
+          if (!row || !canClosePosting(machineState(row, store.switches(), store.operational()))) continue;
           move(store, key, { type: "closePosting" }, w.now(), { reason: "The board no longer lists this posting" });
           closed.push(key);
         }
+        if (reading.complete) store.setListed(list, [...reading.postings.map(posting => posting.id), ...held], w.now());
       });
       for (const posting of reading.postings) {
         let listing: AddInput;
