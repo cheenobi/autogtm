@@ -86,7 +86,7 @@ function scratchApp(): { readonly root: string; readonly app: string; readonly t
   const app = path.join(root, "apps/app");
   const design = path.join(root, "packages/design-system");
   const modules = path.join(templateRoot, "apps/app/node_modules");
-  for (const file of ["tsconfig.base.json", "apps/app/package.json", "apps/app/tsconfig.json", "apps/app/vite.config.ts", "apps/app/workspace.ts", "apps/app/index.html", "apps/app/src", "apps/app/gen", "packages/design-system/package.json", "packages/design-system/tokens.json", "packages/design-system/design.md"]) {
+  for (const file of ["tsconfig.base.json", "apps/app/package.json", "apps/app/tsconfig.json", "apps/app/vite.config.ts", "apps/app/workspace.ts", "apps/app/index.html", "apps/app/src", "apps/app/gen", "packages/design-system/package.json", "packages/design-system/src", "packages/design-system/tokens.json", "packages/design-system/design.md"]) {
     fs.cpSync(path.join(templateRoot, file), path.join(root, file), { recursive: true });
   }
   fs.symlinkSync(path.join(templateRoot, "packages/engine"), path.join(root, "packages/engine"));
