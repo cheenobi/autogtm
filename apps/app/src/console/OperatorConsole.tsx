@@ -292,6 +292,7 @@ function ConsoleHeader({
   );
 }
 
+// spec/engine/index.md, "Story: Coordinate parallel agents"
 function PortfolioSwitcher({
   busy,
   portfolio,
@@ -304,7 +305,8 @@ function PortfolioSwitcher({
   onSelectProduct: (productId: string) => void;
 }) {
   return (
-    <section aria-label="Portfolio switcher" className="space-y-3">
+    <section aria-label="Portfolio switcher" className="space-y-3"
+      data-story='spec/engine/index.md, "Story: Coordinate parallel agents"' data-quint="portfolioPriority">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
           Portfolio ({portfolio.counts.products} products · {portfolio.counts.paused} paused · {portfolio.counts.safety} safety alerts)
@@ -344,7 +346,8 @@ function PortfolioSwitcher({
                       Active
                     </span>
                   )}
-                  <span className="rounded-full border border-border bg-secondary px-2 py-0.5 font-mono text-xs text-secondary-foreground">
+                  <span className="rounded-full border border-border bg-secondary px-2 py-0.5 font-mono text-xs text-secondary-foreground"
+                    data-story='spec/engine/index.md, "Story: Coordinate parallel agents"' data-quint="assignable">
                     {row.tasks.ready}/{row.tasks.total} tasks
                   </span>
                 </div>
@@ -357,7 +360,8 @@ function PortfolioSwitcher({
                 <span>motion: {row.motion}</span>
               </div>
               {row.next ? (
-                <p className="mt-2 text-xs text-foreground">
+                <p className="mt-2 text-xs text-foreground"
+                  data-story='spec/engine/index.md, "Story: Coordinate parallel agents"' data-quint="agendaPriority">
                   <span className="font-semibold uppercase text-primary">{row.next.group}:</span> {row.next.summary}
                 </p>
               ) : null}

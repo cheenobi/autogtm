@@ -325,10 +325,13 @@ export function CleanHqConsole({
     try {
       const parsed: unknown = JSON.parse(rawJson);
       const res = await client.importSharedState(parsed);
+      const summary = res.projectsCreated === 0
+        ? "The snapshot matches this ledger. No projects changed."
+        : `Created ${res.projectsCreated} ${res.projectsCreated === 1 ? "project" : "projects"} from the snapshot.`;
       if (await onRefresh()) {
-        onSetNotice({ tone: "ok", text: `Imported ${res.projectsTotal} projects` });
+        onSetNotice({ tone: "ok", text: summary });
       } else {
-        onSetNotice({ tone: "error", text: "Projects imported. Reload the console to see the updated ledger." });
+        onSetNotice({ tone: "error", text: summary + " Reload the console to refresh the ledger." });
       }
       return true;
     } catch (error) {

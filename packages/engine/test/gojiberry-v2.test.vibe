@@ -19,8 +19,9 @@ module t {
   import { Workspace } from "../src/engine.vibe";
   import { GOJIBERRY_MCP_TOOLS, serveGojiberryMcp } from "../src/gojiberry-mcp.vibe";
   import { signalsCommand } from "../src/gojiberry-signals.vibe";
+  import { fingerprint } from "../src/ledger.vibe";
   import { pixelEventsCommand } from "../src/pixel-intent.vibe";
-  import { approvalQueueCommand, projectsCommand } from "../src/project-sync.vibe";
+  import { approvalQueueCommand, exportSharedState, projectsCommand } from "../src/project-sync.vibe";
   import { runGojiberryE2E } from "../src/simulate-e2e.vibe";
   import { enrichCommand } from "../src/waterfall-enrich.vibe";
 
@@ -96,6 +97,55 @@ module t {
         expect(luma.scanned).toBeGreaterThanOrEqual(2);
         expect(luma.items.every(item => item.kind === "luma_event")).toBe(true);
       }
+    });
+
+    // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+    // spec/engine/index.md, "Rank each company once and preserve the first pass"
+    test("prioritizes a strong signal, advances past a social-only lead and refuses a second identity for the same mailbox", async () => {
+      const { w } = makeWorkspace();
+      const product = "trial";
+      w.create({ brief: { id: product, name: "Field Guide", url: "https://field.example/", description: "Plan group visits.",
+        audience: "Guides", goals: ["Arrange a trial"], markets: ["East"], channels: ["email", "x"] } });
+      const company = { op: "company", company: "West Hall", companyDomain: "west.example" };
+      const buyer = { id: "director", name: "Dev", title: "Director", email: "dev@west.example", waveTier: 2 };
+      await enrichCommand(w, product, { ...company, contacts: [
+        { id: "owner", name: "Alex", title: "Owner", waveTier: 1, xHandle: "@west" }, buyer,
+      ] });
+      await enrichCommand(w, product, { op: "company", company: "East Hall", companyDomain: "east.example",
+        contacts: [{ id: "east", name: "Lee", title: "Director", email: "lee@east.example" }] });
+      signalsCommand(w, product, { op: "ingest", items: [{ kind: "funding_event", company: company.company,
+        companyDomain: company.companyDomain, personTitle: "Director", relevanceHint: 100, summary: "New visits program" }] });
+      wavesCommand(w, product, { op: "plan" });
+      const next = () => wavesCommand(w, product, { op: "next" });
+      const pending = next();
+      if (pending.op !== "next") throw new Error("Expected next wave");
+      const slotId = pending.eligibleWarmTouches[0].slotId;
+      const selection = { companyDomain: company.companyDomain, slotId };
+      expect(() => wavesCommand(w, product, { ...selection, op: "record-send" })).toThrow("valid mailbox");
+      wavesCommand(w, product, { ...selection, op: "record-warm", action: "complete" });
+      expect(next()).toMatchObject({ eligibleWarmTouches: [], eligibleEmails: [
+        { email: buyer.email }, { email: "lee@east.example" },
+      ] });
+      const packet = nextActionCommand(w, { projectId: product, actionType: "cold_email_draft" }).packet;
+      expect(packet?.target).toBe(buyer.email);
+      expect(recordOutcomeCommand(w, { projectId: product, actionId: packet?.actionId, status: "completed_by_human" }))
+        .toMatchObject({ waveUpdated: true, liveSends: 0 });
+      const duplicate = { ...buyer, id: "other", email: buyer.email.toUpperCase() };
+      await expect(enrichCommand(w, product, { ...company, contacts: [duplicate] })).rejects.toThrow("existing lead");
+      wavesCommand(w, product, { op: "plan" });
+      w.run(product, "advance", { milliseconds: 7 * day });
+      expect(next()).toMatchObject({ eligibleEmails: [{ email: "lee@east.example" }] });
+
+      const mirror = makeWorkspace().w;
+      const { snapshotDigest: _digest, ...snapshot } = exportSharedState(w);
+      const [project] = snapshot.projects;
+      const [lead] = project.enrichments;
+      const changed = { ...snapshot, projects: [{ ...project,
+        enrichments: [...project.enrichments, { ...lead, ...duplicate, companyDomain: company.companyDomain }],
+      }] };
+      await expect(projectsCommand(mirror, { op: "import", snapshot: { ...changed, snapshotDigest: fingerprint(changed) } }))
+        .rejects.toThrow("Duplicate simulation recipient");
+      expect(exportSharedState(mirror).projects).toEqual([]);
     });
 
     test("enforces company wave pacing, warm-touch prereq, person cooldown, reply pause, STOP fence, and copy variants", async () => {

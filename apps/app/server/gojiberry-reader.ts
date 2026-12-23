@@ -455,8 +455,9 @@ function parseCuaActions(docs: readonly Record<string, unknown>[], productId: st
 }
 
 export function readGojiberrySnapshot(dbPath: string, productId: string): GojiberrySnapshot {
-  const db = new DatabaseSync(dbPath, { readOnly: true });
+  const db = new DatabaseSync(dbPath, { readOnly: true, timeout: 5000 });
   try {
+    db.exec("BEGIN DEFERRED");
     const signals = parseSignals(readCollectionDocs(db, productId, "gojiberry-signal"));
     const waves = parseWaves(readCollectionDocs(db, productId, "gojiberry-company-wave"));
     const warmTouches = parseWarmTouches(readCollectionDocs(db, productId, "gojiberry-warm-touch"));

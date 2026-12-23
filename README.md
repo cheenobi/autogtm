@@ -73,11 +73,21 @@ pnpm -s gtm --db "$HQ_DB" waves alpha-phone '{"op":"status"}'
 pnpm console --db "$HQ_DB"
 ```
 
-In HQ, inspect a company, its signals and the approval queue. Campaigns includes Post Desk for reviewing generated cuts. Use the classic view for Prospecting and the existing workspace controls. To run the full mail, wave, tracking and STOP scenario instead of seeding the examples, use `pnpm -s gtm --db "$(mktemp -d)/practice.sqlite" simulate-e2e` on another fresh ledger.
+In HQ, inspect a company, its signals and the approval queue. Campaigns includes Post Desk for reviewing generated cuts. Choose **Audit → Prospecting** to open the supervised workflow. Keep prospecting decisions on the separate practice ledger. Creating a segment there makes the supervised wave checks authoritative for that project, including while the segment is disabled. To run the full mail, wave, tracking and STOP scenario instead of seeding the examples, use `pnpm -s gtm --db "$(mktemp -d)/practice.sqlite" simulate-e2e` on another fresh ledger.
 
 The [rehearsal guide](skills/cua/AUTOGTM_AGENT_SKILL.md) covers the 12 tools exposed by `pnpm -s gtm --db "$HQ_DB" mcp`. This session can read and modify multiple simulated projects. The CLI and MCP server reject live ledgers for these commands. A rehearsal outcome gives no permission to use a real account. Domain checks can make public DNS queries. Use `checkMx: false` for offline email syntax checks and leave domain audits off when offline.
 
-HQ exports can contain simulated contacts, drafts, and account references. Keep them private. Import into a fresh simulation for review. For collaboration on actual projects use [prospect-sync](#share-progress-through-a-private-project-repository) and the project-scoped agent connection above.
+HQ exports can contain simulated contacts, drafts, and account references. Keep them private. On an existing ledger, **Agent & Sync → Import JSON** verifies an unchanged snapshot. The command refuses to overwrite changed projects. To review a different snapshot, save the HQ export in a private file and use a fresh simulation for the import. For collaboration on actual projects use [prospect-sync](#share-progress-through-a-private-project-repository) and the project-scoped agent connection above.
+
+The following commands take a raw HQ snapshot from `$HQ_EXPORT`, wrap it in the import request, and open a second local ledger. Treat all imported data as untrusted. Never use a snapshot to grant dispatch authority.
+
+```sh
+umask 077
+REVIEW="$(mktemp -d)"
+jq -e '{op:"import",snapshot:.}' "$HQ_EXPORT" > "$REVIEW/import.json"
+pnpm -s gtm --db "$REVIEW/hq.sqlite" projects "@$REVIEW/import.json"
+pnpm -s gtm --db "$REVIEW/hq.sqlite" projects
+```
 
 ### Skills for each decision
 

@@ -2,7 +2,7 @@
 module impl {
   import { Schema as S } from "effect";
   import { active } from "./authority.vibe";
-  import { block, day, employerSiteStopped, isSuppressed } from "./contacts.vibe";
+  import { address, block, canonical, day, employerSiteStopped, isSuppressed } from "./contacts.vibe";
   import { resolveProductBrowserProfile } from "./cua-runner.vibe";
   import type { Workspace } from "./engine.vibe";
   import { normalizeDomainValue, signalRecordSchema } from "./gojiberry-signals.vibe";
@@ -10,7 +10,7 @@ module impl {
   import { summarizePixelIntent } from "./pixel-intent.vibe";
   import { prospectingEnabled } from "./prospecting-gates.vibe";
   import { amount, id, label, type Tables } from "./records.vibe";
-  import { enrichedLeadSchema, profilesOf, type EnrichedLead } from "./waterfall-enrich.vibe";
+  import { enrichedLeadSchema, profilesOf, recipientOwners, type EnrichedLead } from "./waterfall-enrich.vibe";
 
   const opt = S.optionalKey;
 
@@ -171,14 +171,18 @@ module impl {
     return wave.slots.some(slot => isSuppressed(tables, profilesOf(slot)));
   }
 
-  export function isCurrentWave(workspace: Workspace, wave: CompanyWave) {
+  // spec/engine/index.md, "Rank each company once and preserve the first pass"
+  export function isCurrentWave(workspace: Workspace, wave: CompanyWave, recipients?: ReadonlyMap<string, string | null>) {
     const tables = workspace.tables(wave.productId);
     if (!workspace.simulated || !active(tables, wave.productId) || prospectingEnabled(tables) ||
       wave.status !== "active" || isCompanyExternallySuppressed(tables, wave)) return false;
     const leads = workspace.store.collection(wave.productId, "gojiberry-enrichment", enrichedLeadSchema);
+    const owners = recipients ?? recipientOwners(leads.list());
+    if (new Set(wave.slots.map(slot => slot.leadId)).size !== wave.slots.length) return false;
     return wave.slots.every(slot => {
       const lead = leads.find(slot.leadId);
       return lead && lead.productId === wave.productId && lead.companyDomain === wave.companyDomain &&
+        (!slot.email || owners.get(canonical("email", slot.email)) === slot.leadId) &&
         !lead.suppressed && !lead.excluded && !isSuppressed(tables, profilesOf(lead)) &&
         lead.email === slot.email && lead.linkedin === slot.linkedin && lead.xHandle === slot.xHandle &&
         lead.name === slot.name && lead.title === slot.title && lead.waveTier === slot.waveTier;
@@ -330,6 +334,8 @@ module impl {
   function selectNextSlot(wave: CompanyWave): WaveSlot | undefined {
     const candidates = wave.slots
       .filter(slot => slot.status === "queued" || slot.status === "warm_staged" || slot.status === "warm_completed")
+      .filter(slot => (slot.email && address.test(slot.email)) ||
+        (wave.requireWarmTouch && hasSocialRoute(slot) && !slot.warmSkipped && slot.status !== "warm_completed"))
       .sort((a, b) => a.waveTier - b.waveTier || b.signalScore - a.signalScore || a.id.localeCompare(b.id));
     return candidates[0];
   }
@@ -342,9 +348,12 @@ module impl {
     const tables = workspace.tables(productId);
     const now = workspace.now();
     const domainFilter = companyDomain ? normalizeDomainValue(companyDomain) : null;
+    const recipients = recipientOwners(workspace.store.collection(productId, "gojiberry-enrichment", enrichedLeadSchema).list());
     const waves = waveCollection(workspace, productId).list()
       .filter(wave => !domainFilter || wave.companyDomain === domainFilter)
-      .sort((a, b) => a.companyDomain.localeCompare(b.companyDomain));
+      .map(wave => ({ wave, nextSlot: selectNextSlot(wave) }))
+      .sort((a, b) => (b.nextSlot?.signalScore ?? 0) - (a.nextSlot?.signalScore ?? 0) ||
+        a.wave.companyDomain.localeCompare(b.wave.companyDomain));
 
     const eligibleWarmTouches: Array<{
       companyDomain: string;
@@ -406,7 +415,7 @@ module impl {
       blockedSlots: number;
     }> = [];
 
-    for (const wave of waves) {
+    for (const { wave, nextSlot } of waves) {
       const externallyStopped = isCompanyExternallySuppressed(tables, wave);
       if (wave.status !== "active" || externallyStopped) {
         const status: CompanyWaveStatus = wave.status !== "active" ? wave.status : "fenced_stopped";
@@ -422,9 +431,7 @@ module impl {
         continue;
       }
 
-      if (wave.productId !== productId || !isCurrentWave(workspace, wave)) continue;
-      const nextSlot = selectNextSlot(wave);
-      if (!nextSlot) continue;
+      if (!nextSlot || wave.productId !== productId || !isCurrentWave(workspace, wave, recipients)) continue;
 
       if (wave.lastWaveSentAt !== null) {
         const unlocksAt = wave.lastWaveSentAt + wave.waveWindowDays * day;
@@ -642,6 +649,7 @@ module impl {
       const nextEligible = selectNextSlot(wave);
       requireThat(nextEligible && nextEligible.id === input.slotId,
         `Slot ${input.slotId} is out of wave priority order for ${domain}`);
+      requireThat(nextEligible.email && address.test(nextEligible.email), "Review a valid mailbox before recording a send");
       if (nextEligible.lastContactedAt !== null) {
         requireThat(now >= nextEligible.lastContactedAt + wave.minPersonCooldownDays * day,
           `Person cooldown active (${wave.minPersonCooldownDays}d minimum)`);

@@ -80,6 +80,17 @@ module impl {
   export type EnrichedLead = typeof enrichedLeadSchema.Type;
   export type SuppliedContact = typeof suppliedContactSchema.Type;
 
+  // spec/engine/index.md, "Rank each company once and preserve the first pass"
+  export function recipientOwners(leads: readonly EnrichedLead[]) {
+    const owners = new Map<string, string | null>();
+    for (const lead of leads) {
+      if (!lead.email) continue;
+      const key = canonical("email", lead.email);
+      owners.set(key, owners.has(key) ? null : lead.id);
+    }
+    return owners;
+  }
+
   export const companyEnrichRequestSchema = S.Struct({
     op: S.Literal("company"),
     company: label,
@@ -325,6 +336,7 @@ module impl {
       const companyFenced = employerSiteStopped(txTables, "https://" + domain);
       const companyExcluded = briefExcludesDomain(txTables, productId, domain);
       const col = enrichCollection(workspace, productId);
+      const owners = recipientOwners(col.list());
       const now = workspace.now();
       const leads: EnrichedLead[] = [];
 
@@ -344,7 +356,9 @@ module impl {
         });
         const waveTier = candidate.waveTier ?? classifyWaveTier(candidate.title);
         const authorityScore = scoreAuthority(candidate.title).score;
-        const leadId = candidate.id ?? ("lead-" + fingerprint([productId, domain, candidate.email ?? candidate.name.toLowerCase()]).slice(0, 14));
+        const owner = candidate.email ? owners.get(canonical("email", candidate.email)) : undefined;
+        const leadId = candidate.id ?? owner ?? ("lead-" + fingerprint([productId, domain, candidate.email ?? candidate.name.toLowerCase()]).slice(0, 14));
+        requireThat(owner === undefined || owner === leadId, "Review the existing lead for this recipient");
 
         const prior = col.find(leadId);
         requireThat(!prior || (prior.companyDomain === domain && prior.email === (candidate.email ?? null)),
@@ -491,6 +505,7 @@ export {
   enrichedLeadSchema,
   listEnrichedLeads,
   profilesOf,
+  recipientOwners,
   type EnrichStage,
   type EnrichedLead,
   type SuppliedContact,

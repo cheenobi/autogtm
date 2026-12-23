@@ -13,7 +13,7 @@ module impl {
   import { fingerprint, parse, requireThat, sha256Hex } from "./ledger.vibe";
   import { summarizePixelIntent } from "./pixel-intent.vibe";
   import { amount, brief, collections, id, label, product as productRecord, text } from "./records.vibe";
-  import { companyEnrichRequestSchema, enrichCompany, enrichedLeadSchema } from "./waterfall-enrich.vibe";
+  import { companyEnrichRequestSchema, enrichCompany, enrichedLeadSchema, recipientOwners } from "./waterfall-enrich.vibe";
 
   const opt = S.optionalKey;
 
@@ -533,10 +533,15 @@ module impl {
         suppressionsImported: 0,
       };
       requireThat(snapshot.projects.length && !control.find("lockdown")?.locked, "Expected projects and an unlocked simulation");
-      if (products.list().length) {
+      const receipts = workspace.store.collection("workspace", "hq-import-receipt", sha256Hex);
+      const importedState = () => {
         const current = exportSharedState(workspace, snapshot.projects.map(project => project.productId));
-        requireThat(fingerprint(current.projects) === fingerprint(snapshot.projects) &&
-          fingerprint(current.suppressionDigests) === fingerprint(snapshot.suppressionDigests),
+        return fingerprint([current.projects, current.suppressionDigests]);
+      };
+      if (products.list().length) {
+        const current = importedState();
+        requireThat(current === fingerprint([snapshot.projects, snapshot.suppressionDigests]) ||
+          current === receipts.find(snapshotDigest),
           "Cannot overwrite existing projects with a stale snapshot. Use a fresh simulation ledger");
         return result;
       }
@@ -557,6 +562,8 @@ module impl {
           sigCol.put(sig.id, sig, now, "shared state signal import");
           result.signalsImported += 1;
         }
+        // spec/engine/index.md, "Rank each company once and preserve the first pass"
+        requireThat(![...recipientOwners(proj.enrichments).values()].includes(null), "Duplicate simulation recipient");
         const enrCol = workspace.store.collection(pid, "gojiberry-enrichment", enrichedLeadSchema);
         for (const lead of proj.enrichments) {
           requireThat(!enrCol.find(lead.id), "Duplicate enrichment");
@@ -565,7 +572,8 @@ module impl {
         }
         const waveCol = workspace.store.collection(pid, "gojiberry-company-wave", companyWaveSchema);
         for (const wave of proj.waves) {
-          requireThat(!waveCol.find(wave.companyDomain) && new Set(wave.slots.map(slot => slot.id)).size === wave.slots.length,
+          requireThat(!waveCol.find(wave.companyDomain) && new Set(wave.slots.map(slot => slot.id)).size === wave.slots.length &&
+            new Set(wave.slots.map(slot => slot.leadId)).size === wave.slots.length,
             "Duplicate wave or slot");
           waveCol.put(wave.companyDomain, wave, now, "shared state wave import");
           result.wavesImported += 1;
@@ -598,6 +606,7 @@ module impl {
           result.suppressionsImported += 1;
         }
       }
+      receipts.put(snapshotDigest, importedState(), now, "recorded paused simulation import");
       return result;
     });
   }

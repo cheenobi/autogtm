@@ -518,7 +518,7 @@ function makeCleanHqFixtures() {
     pending: 1,
     safety: 0,
     receipts: 0,
-    next: null,
+    next: { group: "tasks", summary: "Review the next assignment", reason: "One task pending" },
     tasks: { ready: 0, total: 0 },
     pipeline: { open: 0, achieved: 0, lost: 0, incompleteHistory: 0 },
     outreach: { delivered: 0, replies: 0, measuredResponseBps: null, positive: 0, ambiguousReplies: 0 },
@@ -995,9 +995,24 @@ it("renders 3-column Clean HQ across channels, messaging, People, Accounts, and 
   await expect.element(page.getByText("Skydive", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Export JSON for Shaw" }).click();
   await expect.element(page.getByText(/Exported shared state JSON for Shaw/u)).toBeVisible();
+  await page.getByLabelText("Shared state JSON payload").fill(JSON.stringify(await client.exportSharedState?.()));
+  await page.getByRole("button", { name: "Import JSON" }).click();
+  await expect.element(page.getByText("The snapshot matches this ledger. No projects changed.")).toBeVisible();
 
   await page.getByRole("button", { name: "Audit", exact: true }).click();
   await expect.element(page.getByText("SIMULATION — 0 LIVE SENDS")).toBeVisible();
+  // spec/engine/index.md, "Story: Coordinate parallel agents"
+  const portfolio = page.getByRole("region", { name: "Portfolio switcher" });
+  const story = 'spec/engine/index.md, "Story: Coordinate parallel agents"';
+  await expect.element(portfolio).toHaveAttribute("data-story", story);
+  await expect.element(portfolio).toHaveAttribute("data-quint", "portfolioPriority");
+  const project = portfolio.getByRole("button", { name: /alpha-phone/u });
+  const tasks = project.getByText("0/0 tasks");
+  const next = project.getByText(/Review the next assignment/u);
+  await expect.element(tasks).toHaveAttribute("data-story", story);
+  await expect.element(tasks).toHaveAttribute("data-quint", "assignable");
+  await expect.element(next).toHaveAttribute("data-story", story);
+  await expect.element(next).toHaveAttribute("data-quint", "agendaPriority");
   await expect.element(page.getByRole("button", { name: "Prospecting" })).toBeVisible();
   await expect.element(page.getByRole("button", { name: /^GTM Pipeline/u })).toBeVisible();
   await page.getByRole("button", { name: "Clean HQ" }).click();

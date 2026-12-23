@@ -351,6 +351,9 @@ module t {
         expect(mirror.store.verify()).toEqual(empty);
       }
       expect(importSharedState(mirror, original)).toMatchObject({ projectsCreated: 2 });
+      const copied = mirror.store.verify();
+      expect(importSharedState(mirror, original)).toMatchObject({ projectsCreated: 0, projectsTotal: 2 });
+      expect(mirror.store.verify()).toEqual(copied);
       expect(mirror.tables(pid).products.get(pid)).toMatchObject({ paused: true, limits: { armed: false, sends: 0 } });
       const pending = approvalQueueCommand(mirror, pid, { status: "pending" });
       if (pending.op !== "list") throw new Error("Missing imported reviews");
@@ -364,6 +367,11 @@ module t {
       for (const row of saved) accountsCommand(w, { op: "remove", projectId: pid, id: row.id });
       expect(() => importSharedState(w, original)).toThrow();
       expect(accountsCommand(w, { projectId: pid }).accounts).toEqual([]);
+      mirror.run(pid, "resume", { reason: "Review the local roster" });
+      accountsCommand(mirror, { op: "remove", projectId: pid, id: saved[0].id });
+      const changed = mirror.store.verify();
+      expect(() => importSharedState(mirror, original)).toThrow("Cannot overwrite");
+      expect(mirror.store.verify()).toEqual(changed);
 
       const { w: local } = makeWorkspace();
       local.create({ brief: { ...first.brief, name: "A local product" } });

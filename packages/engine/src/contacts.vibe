@@ -31,7 +31,7 @@ export const postal = new Set(["email", "sales", "vc", "press", "partners", "cre
 const noSolicitation = new Set(["linkedin", "instagram", "telegram", "whatsapp", "sms", "imessage", "x", "discord", "slack"]);
 const messaging = new Set([...postal, ...noSolicitation, "facebook", "threads", "bluesky", "youtube", "reddit",
   "pinterest", "mastodon", "github", "newsletter", "community", "producthunt", "tiktok"]);
-const address = /^[^\s@,;<>]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
+export const address = /^[^\s@,;<>]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
 
 // spec/engine/index.md, "Paid intake pauses under queue pressure"
 export function restrictedLine(tables: Tables) {

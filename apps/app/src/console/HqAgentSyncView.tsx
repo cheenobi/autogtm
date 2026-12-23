@@ -216,7 +216,7 @@ export function HqAgentSyncView({
             <div>
               <div className="text-xs font-medium text-foreground">Import JSON</div>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                Select or paste a snapshot from Shaw to merge into your local ledger.
+                Select or paste a simulation snapshot to check it against this ledger. Import changes into a fresh simulation using the CLI.
               </p>
             </div>
             <Input
