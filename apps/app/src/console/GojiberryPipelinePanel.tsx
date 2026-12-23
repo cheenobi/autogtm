@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   type GojiberryApprovalItem,
   type GojiberryCompanyWave,
+  type GojiberryCuaAction,
   type GojiberryPixelAlert,
   type GojiberryPixelTotals,
   type GojiberrySignalItem,
@@ -525,6 +526,90 @@ function UnifiedApprovalSection({
   );
 }
 
+function cuaOutcomeBadge(status: string): string {
+  if (status === "staged_ready_for_click") {
+    return "rounded-full border border-ok/40 bg-ok-wash px-2.5 py-0.5 font-mono text-xs font-bold text-ok";
+  }
+  if (status.startsWith("paused_")) {
+    return "rounded-full border border-warn/40 bg-warn-wash px-2.5 py-0.5 font-mono text-xs font-bold text-warn";
+  }
+  if (status === "stopped" || status === "bounced") {
+    return "rounded-full border border-destructive/40 bg-destructive-wash px-2.5 py-0.5 font-mono text-xs font-bold text-destructive";
+  }
+  if (status === "completed_by_human" || status === "replied") {
+    return "rounded-full border border-primary/40 bg-accent px-2.5 py-0.5 font-mono text-xs font-bold text-primary";
+  }
+  return "rounded-full border border-border bg-secondary px-2.5 py-0.5 font-mono text-xs text-secondary-foreground";
+}
+
+function CuaStagedOutcomesSection({ actions }: { actions: GojiberryCuaAction[] }) {
+  return (
+    <section aria-label="CUA next action and staged outcomes" className="rounded-panel border border-border bg-card p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold text-foreground">
+            Supervised CUA Next Action &amp; Staged Outcomes (MCP Loop · 0 Auto-Sends)
+          </h3>
+          <p className="text-xs text-muted-foreground">
+            Agents pull packets via <span className="font-mono">gtm_next_action</span>, stage exact verified copy, stop before Send/Post/Publish, and log receipts via <span className="font-mono">gtm_record_outcome</span>.
+          </p>
+        </div>
+        <span className="rounded-full border border-border bg-secondary px-2.5 py-0.5 font-mono text-xs text-secondary-foreground">
+          {actions.length} recorded
+        </span>
+      </div>
+
+      {actions.length === 0 ? (
+        <p className="mt-3 rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">
+          No supervised CUA actions staged yet on this project. Run <span className="font-mono">gtm_next_action</span> via MCP or CLI to stage the next ready action.
+        </p>
+      ) : (
+        <div className="mt-3 space-y-2.5">
+          {actions.map((item) => (
+            <article key={item.actionId} className="rounded-lg border border-border bg-background p-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={cuaOutcomeBadge(item.status)}>
+                      {item.status.toUpperCase().replaceAll("_", " ")}
+                    </span>
+                    <span className="rounded bg-secondary px-2 py-0.5 font-mono text-xs font-semibold text-secondary-foreground">
+                      {item.platform} · {item.actionType}
+                    </span>
+                    {item.waveNumber ? (
+                      <span className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                        W{item.waveNumber}{item.copyVariant ? ` · Copy ${item.copyVariant}` : ""}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="mt-1 text-sm font-semibold text-foreground">
+                    {item.subject ?? item.target}
+                  </div>
+                  <div className="mt-0.5 font-mono text-xs text-muted-foreground">
+                    To/Target: {item.target} · Stop before: [{item.stopBeforeButton}] · Skill: {item.skillPath}
+                  </div>
+                </div>
+                <div className="text-right font-mono text-xs text-muted-foreground">
+                  <div>SHA-256: {item.copySha256.slice(0, 12)}…</div>
+                  <div>Profile: {item.browserProfileId}</div>
+                </div>
+              </div>
+              {item.notes ? (
+                <p className="mt-1.5 text-xs text-foreground">{item.notes}</p>
+              ) : null}
+              {item.screenshotPath ? (
+                <div className="mt-1.5 rounded border border-ok/30 bg-ok-wash px-2.5 py-1 font-mono text-xs text-ok">
+                  Screenshot proof: {item.screenshotPath}
+                </div>
+              ) : null}
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function GojiberryPipelinePanel({
   snapshot,
   reviewer,
@@ -586,6 +671,7 @@ export function GojiberryPipelinePanel({
       </section>
 
       <VariantPerformanceStrip metrics={snapshot.variantMetrics} />
+      <CuaStagedOutcomesSection actions={snapshot.cuaActions} />
       {snapshot.wow ? <WowGrowthSection wow={snapshot.wow} /> : null}
 
       <div className="grid gap-5 lg:grid-cols-2">

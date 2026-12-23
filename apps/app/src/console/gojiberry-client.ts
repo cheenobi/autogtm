@@ -3,6 +3,7 @@ import {
   type GojiberryApprovalKind,
   type GojiberryCompanyWave,
   type GojiberryContentItem,
+  type GojiberryCuaAction,
   type GojiberryPixelAlert,
   type GojiberrySignalItem,
   type GojiberrySignalTier,
@@ -271,6 +272,34 @@ function decodeApprovalQueue(raw: unknown): GojiberryApprovalItem[] {
   }));
 }
 
+function decodeCuaActions(raw: unknown): GojiberryCuaAction[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(isRec).map((item) => ({
+    actionId: str(item.actionId),
+    projectId: str(item.projectId),
+    platform: str(item.platform),
+    actionType: str(item.actionType),
+    target: str(item.target),
+    companyDomain: optStr(item.companyDomain),
+    waveNumber: optNum(item.waveNumber),
+    copyVariant: optStr(item.copyVariant),
+    subject: optStr(item.subject),
+    exactCopy: str(item.exactCopy),
+    copySha256: str(item.copySha256),
+    mediaPath: optStr(item.mediaPath),
+    browserProfileId: str(item.browserProfileId),
+    skillPath: str(item.skillPath),
+    stopBeforeButton: str(item.stopBeforeButton, "Send"),
+    status: str(item.status, "issued"),
+    screenshotPath: optStr(item.screenshotPath),
+    replyText: optStr(item.replyText),
+    notes: optStr(item.notes),
+    reviewer: optStr(item.reviewer),
+    issuedAt: num(item.issuedAt),
+    recordedAt: optNum(item.recordedAt),
+  }));
+}
+
 export function decodeGojiberrySnapshot(raw: unknown): GojiberrySnapshot | undefined {
   if (!isRec(raw)) return undefined;
   const pt = isRec(raw.pixelTotals) ? raw.pixelTotals : {};
@@ -297,5 +326,6 @@ export function decodeGojiberrySnapshot(raw: unknown): GojiberrySnapshot | undef
     contentQueue: decodeContentQueue(raw.contentQueue),
     wow: decodeWow(raw.wow),
     approvalQueue: decodeApprovalQueue(raw.approvalQueue),
+    cuaActions: decodeCuaActions(raw.cuaActions),
   };
 }

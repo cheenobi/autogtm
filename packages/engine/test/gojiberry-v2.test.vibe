@@ -8,11 +8,14 @@ module t {
   import { PassThrough } from "node:stream";
   import { mkdtempSync, rmSync } from "node:fs";
   import { tmpdir } from "node:os";
+  import { existsSync } from "node:fs";
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
   import { wavesCommand } from "../src/company-waves.vibe";
   import { day } from "../src/contacts.vibe";
+  import { nextActionCommand, recordOutcomeCommand } from "../src/cua-next-action.vibe";
+  import { ALL_CUA_PLATFORMS, EXTENDED_CUA_PLATFORMS, loadAllExtendedCuaSkills, loadCuaSkill } from "../src/cua-runner.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { GOJIBERRY_MCP_TOOLS, serveGojiberryMcp } from "../src/gojiberry-mcp.vibe";
   import { signalsCommand } from "../src/gojiberry-signals.vibe";
@@ -273,7 +276,7 @@ module t {
       if ("op" in seeded && seeded.op === "seed-v2") {
         expect(seeded.armed).toBe(false);
         expect(seeded.sends).toBe(0);
-        expect(seeded.seededProjects).toEqual(["alpha-phone", "the-network-vip", "slop-tech"]);
+        expect(seeded.seededProjects).toEqual(["alpha-phone", "the-network-vip", "slop-tech", "meat-proxy"]);
       }
 
       const queue = approvalQueueCommand(w, "alpha-phone", { op: "list" });
@@ -301,7 +304,7 @@ module t {
       const imported = await projectsCommand(second, { op: "import", snapshot: exported });
       expect("op" in imported && imported.op === "import").toBe(true);
       if ("op" in imported && imported.op === "import") {
-        expect(imported.projectsTotal).toBe(3);
+        expect(imported.projectsTotal).toBe(4);
         expect(imported.armed).toBe(false);
         expect(imported.sends).toBe(0);
       }
@@ -346,6 +349,7 @@ module t {
 
         const list = await request("tools/list") as { result: { tools: Array<{ name: string }> } };
         expect(list.result.tools.map(tool => tool.name)).toEqual([...GOJIBERRY_MCP_TOOLS]);
+        expect(list.result.tools).toHaveLength(9);
 
         const e2eReply = await request("tools/call", { name: "gtm_simulate_e2e", arguments: {} });
         const e2eData = JSON.parse(decodeText(e2eReply).result.content[0].text) as Record<string, unknown>;
@@ -356,6 +360,7 @@ module t {
           autoSend: false,
           liveSends: 0,
           sends: 0,
+          projectsSeeded: ["alpha-phone", "the-network-vip", "slop-tech", "meat-proxy"],
           pixelFilterProof: {
             filteredInstantScanners: 1,
             filteredBotAgents: 1,
@@ -368,6 +373,41 @@ module t {
             day7DprFencedByStop: true,
             wrenchPausedByReply: true,
           },
+        });
+
+        const nextReply = await request("tools/call", {
+          name: "gtm_next_action",
+          arguments: { projectId: "alpha-phone" },
+        });
+        const nextData = JSON.parse(decodeText(nextReply).result.content[0].text) as {
+          available: boolean;
+          packet: { actionId: string; platform: string; actionType: string; skillPath: string; stopBeforeButton: string; copySha256: string };
+        };
+        expect(nextData.available).toBe(true);
+        expect(nextData.packet.platform).toBe("gmail");
+        expect(nextData.packet.actionType).toBe("cold_email_draft");
+        expect(nextData.packet.skillPath).toBe("skills/cua/gmail.md");
+        expect(nextData.packet.stopBeforeButton).toBe("Send");
+        expect(nextData.packet.copySha256).toMatch(/^[a-f0-9]{64}$/u);
+
+        const outcomeReply = await request("tools/call", {
+          name: "gtm_record_outcome",
+          arguments: {
+            actionId: nextData.packet.actionId,
+            status: "staged_ready_for_click",
+            screenshotPath: "/tmp/staged-gmail-proof.png",
+            notes: "Verified pre-filled Gmail compose paused before Send",
+          },
+        });
+        const outcomeData = JSON.parse(decodeText(outcomeReply).result.content[0].text) as Record<string, unknown>;
+        expect(outcomeData).toMatchObject({
+          op: "record-outcome",
+          ok: true,
+          status: "staged_ready_for_click",
+          liveSends: 0,
+          sends: 0,
+          armed: false,
+          autoSend: false,
         });
 
         for (const [name, args] of [
@@ -388,6 +428,46 @@ module t {
         lines.close();
         output.end();
       }
+    });
+
+    test("validates extended CUA playbooks (gmail, facebook, video-upload, master skill) and propagates CUA outcomes to waves/fences", async () => {
+      const extended = loadAllExtendedCuaSkills();
+      expect(extended.skills.map(s => s.platform)).toEqual([...ALL_CUA_PLATFORMS]);
+      expect(extended.skills).toHaveLength(9);
+      for (const platform of EXTENDED_CUA_PLATFORMS) {
+        const skill = loadCuaSkill(platform);
+        expect(skill.platform).toBe(platform);
+        expect(skill.safetyGates.pauseOnLogin).toBe(true);
+        expect(skill.safetyGates.neverBypassSecurity).toBe(true);
+        expect(skill.aiDisclosureRequired).toBe(true);
+      }
+      expect(existsSync(join(extended.dir, "AUTOGTM_AGENT_SKILL.md"))).toBe(true);
+
+      const { w } = makeWorkspace();
+      await projectsCommand(w, { op: "seed-v2" });
+
+      const mpNext = nextActionCommand(w, { projectId: "meat-proxy" });
+      expect(mpNext.available).toBe(true);
+      expect(mpNext.packet?.projectId).toBe("meat-proxy");
+
+      const paused = recordOutcomeCommand(w, {
+        actionId: mpNext.packet?.actionId ?? "",
+        status: "paused_login",
+        notes: "2FA screen encountered — paused cleanly",
+      });
+      expect(paused.requiresHumanAction).toBe(true);
+      expect(paused.liveSends).toBe(0);
+
+      const stopped = recordOutcomeCommand(w, {
+        actionId: mpNext.packet?.actionId ?? "",
+        status: "stopped",
+        replyText: "STOP remove us",
+      });
+      expect(stopped.fenceTriggered).toBe("fenced_stopped");
+      expect(stopped.waveUpdated).toBe(true);
+
+      const mpAfterStop = wavesCommand(w, "meat-proxy", { op: "next", companyDomain: "soloshipmedia.io" });
+      expect(mpAfterStop.op === "next" && mpAfterStop.fencedCompanies[0]?.status === "fenced_stopped").toBe(true);
     });
 
     test("executes runGojiberryE2E directly with zero live sends", { timeout: 60_000 }, async () => {

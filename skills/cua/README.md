@@ -39,6 +39,17 @@ Every skill in this directory enforces all 6 hard `CuaSafetyGates`:
 | LinkedIn | `skills/cua/linkedin.md` | `browser` | 2 | 5 |
 | Partiful | `skills/cua/partiful.md` | `browser` | 2 | 6 |
 | Reddit | `skills/cua/reddit.md` | `browser` | 2 | 6 |
+| Gmail (Extended GTM) | `skills/cua/gmail.md` | `browser` | 3 | 10 |
+| Facebook / Messenger (Extended GTM) | `skills/cua/facebook.md` | `browser` | 2 | 6 |
+| Video Upload (Extended GTM) | `skills/cua/video-upload.md` | `browser` | 2 | 5 |
+
+## Master Agent-CUA Loop (`skills/cua/AUTOGTM_AGENT_SKILL.md`)
+
+For **Skydive, Antigravity, Claude, and Codex** agents operating headlessly over MCP (`pnpm -s gtm --db ~/.autogtm/simulation.sqlite mcp`):
+
+1. Call `gtm_next_action` to receive one ready, non-fenced CUA packet (`actionId`, `platform`, `target`, `exactCopy`, `copySha256`, `browserProfileId`, `skillPath`, `stopBeforeButton`, `safetyGates`).
+2. Follow `skillPath` inside the isolated per-product Chrome profile and **STOP RIGHT BEFORE `stopBeforeButton`** (`Send` / `Post` / `Publish` / `Follow`) — zero autonomous sends.
+3. Capture a screenshot and call `gtm_record_outcome` (`staged_ready_for_click`, `paused_login`, `paused_captcha`, `paused_dialog`, `completed_by_human`, `replied`, `bounced`, `stopped`, `skipped`) so SQLite waves, copy-variant metrics, company STOP fences, and the `:4192` dashboard stay synchronized.
 
 ## Per-Product Isolated Chrome Profile Contract
 

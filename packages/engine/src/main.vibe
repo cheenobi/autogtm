@@ -77,7 +77,7 @@ module impl {
     "            campaign-signal  campaign-links  landing-review  placement-review  assisted-sales",
     "            funnel  coverage  agent-usage  dashboard",
     "  Agents    tools  tools-http  mcp  assistant-offer  assistant-offers  assistant-withdraw",
-    "  Pipeline  signals  enrich  waves  pixel-events  approval-queue",
+    "  Pipeline  signals  enrich  waves  pixel-events  approval-queue  next-action  record-outcome",
     "  Safety    stop  forget  lockdown  unlock  pause  resume  limits  lease  account  account-release",
     "            challenge  resolve  advance  audit  status",
     "",
@@ -226,15 +226,31 @@ module impl {
   // spec/engine/index.md, "Story: Coordinate parallel agents"
   // spec/engine/index.md, "Story: Rehearse the plan offline"
   async function gojiberryRootCommand(
-    command: "projects" | "simulate-e2e" | "mcp",
+    command: "projects" | "simulate-e2e" | "mcp" | "next-action" | "record-outcome",
     first: string | undefined,
     second: string | undefined,
     db: string | undefined,
     out: string | undefined,
     live: boolean,
   ) {
-    requireThat(second === undefined, "Pass at most one JSON object or @file for " + command);
     const file = ledgerFile(db, live);
+    if (command === "next-action" || command === "record-outcome") {
+      requireThat(existsSync(file), "No ledger at " + resolve(file) + ". Check --db or seed with projects");
+      const firstIsProduct = first !== undefined && S.is(id)(first);
+      const rawPayload = firstIsProduct
+        ? (second === undefined ? {} : json(second))
+        : (first === undefined ? {} : json(first));
+      const payload = firstIsProduct && rawPayload && typeof rawPayload === "object" && !Array.isArray(rawPayload)
+        ? { projectId: first, ...rawPayload }
+        : rawPayload;
+      const w = new Workspace(file, !live);
+      try {
+        const { nextActionCommand, recordOutcomeCommand } = await import("./cua-next-action.vibe");
+        const result = command === "next-action" ? nextActionCommand(w, payload) : recordOutcomeCommand(w, payload);
+        return out ? save(output(out, ".json"), JSON.stringify(result, null, 2)) : result;
+      } finally { w.close(); }
+    }
+    requireThat(second === undefined, "Pass at most one JSON object or @file for " + command);
     if (command === "simulate-e2e") {
       requireThat(!live, "simulate-e2e runs only in simulation mode (never --live)");
       const w = new Workspace(file, true);
@@ -300,7 +316,7 @@ module impl {
     if (!command || values.help || command === "help") return help;
     requireThat(positionals.length <= 3, "Too many arguments. Pass one JSON object or @file.");
     switch (command) {
-      case "projects": case "simulate-e2e": case "mcp":
+      case "projects": case "simulate-e2e": case "mcp": case "next-action": case "record-outcome":
         return gojiberryRootCommand(command, first, second, db, out, !!live);
       // spec/engine/index.md, "Story: Coordinate parallel agents"
       // spec/engine/index.md, "Offline commands open no ledger and grant nothing"

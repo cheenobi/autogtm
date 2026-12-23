@@ -23,6 +23,31 @@ describe("Gojiberry v2 operator console bridge", () => {
       ["--import", registerUrl, defaultEngineMainPath(), "--db", dbPath, "simulate-e2e"],
       { encoding: "utf8", timeout: 60_000 },
     );
+    const nextOut = execFileSync(
+      process.execPath,
+      ["--import", registerUrl, defaultEngineMainPath(), "--db", dbPath, "next-action", "alpha-phone", "{}"],
+      { encoding: "utf8", timeout: 30_000 },
+    );
+    const nextParsed = JSON.parse(nextOut) as { packet: { actionId: string } };
+    execFileSync(
+      process.execPath,
+      [
+        "--import",
+        registerUrl,
+        defaultEngineMainPath(),
+        "--db",
+        dbPath,
+        "record-outcome",
+        "alpha-phone",
+        JSON.stringify({
+          actionId: nextParsed.packet.actionId,
+          status: "staged_ready_for_click",
+          screenshotPath: "/tmp/console-test-staged.png",
+          notes: "Staged pre-filled Gmail compose before Send",
+        }),
+      ],
+      { encoding: "utf8", timeout: 30_000 },
+    );
     server = await startConsoleBridgeServer({ dbPath, port: 0 });
   }, 60_000);
 
@@ -39,6 +64,7 @@ describe("Gojiberry v2 operator console bridge", () => {
     expect(bootstrap.mode.simulated).toBe(true);
     expect(bootstrap.portfolio.rows.map((r) => r.product).sort()).toEqual([
       "alpha-phone",
+      "meat-proxy",
       "slop-tech",
       "the-network-vip",
     ]);
@@ -56,6 +82,13 @@ describe("Gojiberry v2 operator console bridge", () => {
     expect(alpha.gojiberry?.pixelTotals.genuineClicks).toBe(3);
     expect(alpha.gojiberry?.pixelAlerts.length).toBeGreaterThanOrEqual(1);
     expect(alpha.gojiberry?.variantMetrics.length).toBeGreaterThanOrEqual(2);
+    expect(alpha.gojiberry?.cuaActions.some((a) => a.status === "staged_ready_for_click" && a.platform === "gmail")).toBe(true);
+
+    const meatRes = await fetch(`${server.origin}/api/console/products/meat-proxy`);
+    expect(meatRes.status).toBe(200);
+    const meat = (await meatRes.json()) as ProductDetail;
+    expect(meat.gojiberry?.hasData).toBe(true);
+    expect(meat.gojiberry?.signals.length).toBeGreaterThanOrEqual(2);
 
     const networkRes = await fetch(`${server.origin}/api/console/products/the-network-vip`);
     expect(networkRes.status).toBe(200);
