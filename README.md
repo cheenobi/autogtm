@@ -1792,7 +1792,18 @@ Start at [spec/index.md](spec/index.md). The app and engine write their models i
 
 The [0.7.1 QA patch](patches/vibestack@0.7.1.patch) applies [VibeStack #502](https://github.com/SlopDotCash/vibestack/pull/502) to the pinned CLI. It runs every test when a story citation appears above a VibeLang module and invalidates results from the old selector. When upgrading to a release containing that fix, remove this patch and its entries in `pnpm-workspace.yaml` and `vibestack.json`, then regenerate the lockfile and run all journeys.
 
-After a change, run `pnpm exec vibestack qa run --changed`, then `pnpm check` and `pnpm lint`. Inspect `pnpm exec vibestack qa trace --json` for missing links or stale results. The [CI workflow](.github/workflows/check.yml) checks frozen reviews and requires a passing automated journey for every story. Commit the review lock only when the checker records a reviewed change.
+The 0.7.1 CLI writes Vite 8.3.5 into the catalog on upgrade. The [workspace overrides](pnpm-workspace.yaml) resolve Vite and its peers to [8.3.8](https://github.com/advisories/GHSA-p4f5-76q4-ffq7), Quint’s tar to 8.1.12 and ts-morph’s minimatch to 11.0.22. Keep these overrides until the next compatible release resolves patched versions on its own. Verify with `pnpm exec vite --version`, `pnpm audit` and a strict frozen install.
+
+A cold engine run can take longer than the default five minutes per test process. The following commands use two Vitest workers and allow 30 minutes per process on a busy machine.
+
+```sh
+export VITEST_MAX_WORKERS=2 VIBESTACK_QA_TIMEOUT_MS=1800000
+pnpm exec vibestack qa run --changed
+pnpm check
+pnpm lint
+```
+
+Inspect `pnpm exec vibestack qa trace --json` for missing links or stale results. The [CI workflow](.github/workflows/check.yml) checks frozen reviews and requires a passing automated journey for every story. Commit the review lock only when the checker records a reviewed change.
 
 `pnpm dev` serves VibeStack Studio on http://localhost:4321 and the app on http://localhost:5173 (or the next free ports), and opens Studio in the browser. Use Studio to read and edit the stories, rules and state machines in `spec/`.
 
