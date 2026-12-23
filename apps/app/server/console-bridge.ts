@@ -31,6 +31,7 @@ import {
 } from "../src/console/types.ts";
 import {
   ID_PATTERN,
+  InvalidLedgerMode,
   SHA256_PATTERN,
   bool,
   isRecord,
@@ -1131,8 +1132,8 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
       sendJson(res, 405, { error: "Method not allowed" });
       return true;
     } catch (error) {
-      if (error instanceof ConsoleBridgeError) {
-        sendJson(res, error.status, { error: error.message });
+      if (error instanceof ConsoleBridgeError || error instanceof InvalidLedgerMode) {
+        sendJson(res, error instanceof InvalidLedgerMode ? 409 : error.status, { error: error.message });
         return true;
       }
       const message = error instanceof Error ? error.message.slice(0, 400) : "Unexpected console bridge error";

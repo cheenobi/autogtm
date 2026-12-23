@@ -1,6 +1,6 @@
 // spec/app/index.md, "Story: Browse the workspace"
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -43,7 +43,7 @@ function seedGojiberryConsoleLedger(dbPath: string, cacheDir: string): void {
         projectId: "alpha-phone",
         actionId: next.packet.actionId,
         status: "staged_ready_for_click",
-        screenshotPath: "/tmp/console-test-staged.png",
+        screenshotPath: "screenshots/alpha-phone/staged.png",
         notes: "Staged pre-filled Gmail compose before Send",
       });
     } finally {
@@ -110,6 +110,7 @@ describe("Gojiberry v2 operator console bridge", () => {
     const secretFile = join(dir, "outside-secret.md");
     writeFileSync(secretFile, "# SECRET\nSHOULD_NOT_LOAD\n", { mode: 0o600 });
     symlinkSync(secretFile, join(meetingsDir, "2026-12-22-symlink-trap.md"));
+    writeFileSync(join(meetingsDir, "invalid slug.md"), "# Invalid", { mode: 0o600 });
 
     seedGojiberryConsoleLedger(dbPath, sharedNodeCompileCacheDir());
     server = await startConsoleBridgeServer({
@@ -174,7 +175,7 @@ describe("Gojiberry v2 operator console bridge", () => {
     if (dir) rmSync(dir, { recursive: true, force: true });
   });
 
-  it("loads all 4 seeded projects and exposes Gojiberry pipeline telemetry with 0 live sends", async () => {
+  it("loads all five seeded projects and exposes Gojiberry pipeline telemetry with 0 live sends", async () => {
     if (!server) throw new Error("Bridge server not started");
     const bootRes = await fetch(`${server.origin}/api/console/bootstrap`);
     expect(bootRes.status).toBe(200);
@@ -202,6 +203,21 @@ describe("Gojiberry v2 operator console bridge", () => {
     expect(alpha.gojiberry?.pixelAlerts.length).toBeGreaterThanOrEqual(1);
     expect(alpha.gojiberry?.variantMetrics.length).toBeGreaterThanOrEqual(2);
     expect(alpha.gojiberry?.cuaActions.some((a) => a.status === "staged_ready_for_click" && a.platform === "gmail")).toBe(true);
+
+    const screenshotUrl = alpha.gojiberry?.cuaActions.find((a) => a.screenshotPath === "screenshots/alpha-phone/staged.png")?.screenshotUrl;
+    if (!screenshotUrl) throw new Error("No staged screenshot");
+    const folder = join(dir, "screenshots", "alpha-phone");
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    const image = join(folder, "staged.png");
+    const bytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+    writeFileSync(image, bytes, { mode: 0o600 });
+    const staged = await fetch(server.origin + screenshotUrl);
+    expect(staged.status).toBe(200);
+    expect(Buffer.from(await staged.arrayBuffer())).toEqual(bytes);
+    const outside = join(dir, "outside.png");
+    renameSync(image, outside);
+    symlinkSync(outside, image);
+    expect((await fetch(server.origin + screenshotUrl)).status).toBe(404);
 
     const meatRes = await fetch(`${server.origin}/api/console/products/meat-proxy`);
     expect(meatRes.status).toBe(200);
@@ -249,6 +265,8 @@ describe("Gojiberry v2 operator console bridge", () => {
   it("manages Accounts & Chrome Profiles Roster over GET/POST /api/console/accounts while rejecting raw passwords", async () => {
     if (!server) throw new Error("Bridge server not started");
 
+    expect((await fetch(server.origin + "/api/console/accounts?projectId=missing")).status).toBe(404);
+    expect((await fetch(server.origin + "/api/console/accounts?projectId=alpha-phone&projectId=slop-cash")).status).toBe(400);
     const listRes = await fetch(`${server.origin}/api/console/accounts?projectId=alpha-phone`);
     expect(listRes.status).toBe(200);
     const listed = (await listRes.json()) as {
@@ -272,7 +290,7 @@ describe("Gojiberry v2 operator console bridge", () => {
         projectId: "alpha-phone",
         platform: "gmail",
         label: "Leaked Password Attempt",
-        handleOrEmail: "bad@alphacompute.ai",
+        handleOrEmail: "bad@alphaphone.dev",
         chromeProfile: "Alpha Phone · Bad",
         owner: "nubs",
         loginStatus: "ready",
@@ -388,7 +406,7 @@ describe("Gojiberry v2 operator console bridge", () => {
     expect(first.autoSend).toBe(false);
     expect(first.liveSends).toBe(0);
     expect(first.domains.map((d) => d.domain)).toEqual([
-      "alphacompute.ai",
+      "alphaphone.dev",
       "ntwrk.party",
       "meatproxy.app",
       "slop.cash",
@@ -469,7 +487,7 @@ describe("Gojiberry v2 operator console bridge", () => {
     expect(split.mainPost).toBe("people really spent $700 on a brick");
     expect(split.firstReply).toBe("source + apk: github.com/AlphaPhone/alpha");
 
-    const cuts = buildPostDeskCuts(
+    const sources: Parameters<typeof buildPostDeskCuts> = [
       [
         {
           id: "lv-alpha-cut",
@@ -556,8 +574,9 @@ describe("Gojiberry v2 operator console bridge", () => {
         ],
         cuaActions: [],
       },
-    );
+    ];
 
+    const cuts = buildPostDeskCuts(...sources);
     expect(cuts).toHaveLength(2);
     const pendingCut = cuts.find((c) => c.id === "content:ap-viral-cut");
     expect(pendingCut?.title).toBe("Alpha Launcher Cold Open");
@@ -572,5 +591,56 @@ describe("Gojiberry v2 operator console bridge", () => {
     expect(assetCut?.srtLabel).toBe("lv-alpha.srt");
     expect(assetCut?.posterLabel).toBe("lv-alpha-poster.png");
     expect(assetCut?.firstReply).toBe("mit licensed signed apk for stock android 10+");
+
+    const [assets, snapshot] = sources;
+    const action = {
+      actionId: "cua-viral",
+      projectId: snapshot.productId,
+      platform: "video-upload",
+      actionType: "video_upload_draft",
+      target: "video-upload:astro-video",
+      companyDomain: null,
+      waveNumber: null,
+      copyVariant: null,
+      subject: "Other cut",
+      exactCopy: "Other post",
+      copySha256: "f".repeat(64),
+      mediaPath: "media/lv-alpha-cut-2.mp4",
+      browserProfileId: "alpha",
+      skillPath: "skills/cua/video-upload.md",
+      stopBeforeButton: "Publish",
+      status: "replied",
+      screenshotPath: null,
+      replyText: "Private customer response",
+      notes: null,
+      reviewer: null,
+      issuedAt: 1798782982000,
+      recordedAt: 1798782983000,
+    };
+    const reviewed = buildPostDeskCuts(assets, {
+      ...snapshot,
+      contentQueue: snapshot.contentQueue.map(item => ({ ...item, title: "Video [NEEDS IR REVIEW]" })),
+      approvalQueue: snapshot.approvalQueue.map(item => ({ ...item, title: "Video [NEEDS IR REVIEW]" })),
+      cuaActions: [action],
+    });
+    expect(reviewed.find(c => c.id === assetCut?.id)?.cuaAction).toBeNull();
+    expect(reviewed.find(c => c.id === "cua:cua-viral")).toMatchObject({
+      firstReply: null, approvalItem: null, status: "held",
+    });
+    expect(reviewed.find(c => c.id === pendingCut?.id)).toMatchObject({
+      approvalItem: null, status: "held",
+    });
+    const completed = buildPostDeskCuts(assets, {
+      ...snapshot,
+      cuaActions: [{ ...action, mediaPath: "media/lv-alpha-cut-aaaaaaaaaaaa.mp4", status: "completed_by_human" }],
+    });
+    expect(completed.find(c => c.id === assetCut?.id)).toMatchObject({
+      status: "completed", approvalItem: null, cuaAction: { actionId: action.actionId },
+    });
+    const conflicting = buildPostDeskCuts(
+      ["lv-one", "lv-two"].map(id => ({ ...assets[0], id, linkedDraftIds: ["ap-viral-cut"] })),
+      snapshot,
+    );
+    expect(conflicting.map(c => [c.status, c.approvalItem])).toEqual([["held", null], ["held", null]]);
   });
 });

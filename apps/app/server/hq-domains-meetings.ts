@@ -1,6 +1,6 @@
-import { closeSync, constants, existsSync, fstatSync, openSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import {
   type DomainAuditItem,
   type DomainCheckResponse,
@@ -25,7 +25,7 @@ export interface DefaultHqDomainMeta {
 }
 
 export const DEFAULT_HQ_DOMAINS: readonly DefaultHqDomainMeta[] = [
-  { domain: "alphacompute.ai", projectId: "alpha-phone", projectLabel: "Alpha Phone", owner: "nubs" },
+  { domain: "alphaphone.dev", projectId: "alpha-phone", projectLabel: "Alpha Phone", owner: "nubs" },
   { domain: "ntwrk.party", projectId: "the-network-vip", projectLabel: "The Network", owner: "nubs" },
   { domain: "meatproxy.app", projectId: "meat-proxy", projectLabel: "Meat Proxy", owner: "nubs" },
   { domain: "slop.cash", projectId: "slop-cash", projectLabel: "Slop.cash", owner: "shaw" },
@@ -327,187 +327,6 @@ function parseEngineDomainReport(
   };
 }
 
-function buildOfflineMockReport(domain: string): Record<string, unknown> {
-  const isGoogle = domain === "alphacompute.ai" || domain === "slop.tech";
-  const isCfResend = domain === "ntwrk.party" || domain === "nubs.site";
-  if (isCfResend) {
-    return {
-      op: "check-domain",
-      domain,
-      score: 100,
-      grade: "A+",
-      readyForColdEmail: true,
-      mx: {
-        valid: true,
-        nullMx: false,
-        providerHint: "Cloudflare Email Routing + Resend",
-        records: [
-          { exchange: "route1.mx.cloudflare.net", priority: 10 },
-          { exchange: "route2.mx.cloudflare.net", priority: 20 },
-        ],
-      },
-      spf: {
-        present: true,
-        valid: true,
-        duplicateRecords: false,
-        qualifier: "~all",
-        lookupCount: 1,
-        exceedsLookupLimit: false,
-        record: "v=spf1 include:_spf.mx.cloudflare.net ~all",
-      },
-      dmarc: {
-        present: true,
-        valid: true,
-        host: `_dmarc.${domain}`,
-        policy: "reject",
-        subdomainPolicy: null,
-        pct: 100,
-        rua: `mailto:dmarc@${domain}`,
-        record: `v=DMARC1; p=reject; pct=100; rua=mailto:dmarc@${domain}`,
-      },
-      dkim: {
-        checkedSelectors: ["default", "google", "resend", "resend1", "cf2024-1", "s1", "s2", "selector1", "selector2", "k1"],
-        verifiedSelectors: ["resend"],
-        valid: true,
-        results: [
-          {
-            selector: "resend",
-            host: `resend._domainkey.${domain}`,
-            found: true,
-            valid: true,
-            revoked: false,
-            record: "p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCoffline",
-          },
-        ],
-      },
-      fixes: [],
-      providerBlueprints: buildFallbackBlueprints(domain),
-      armed: false,
-      autoSend: false,
-      sends: 0,
-    };
-  }
-  if (isGoogle) {
-    return {
-      op: "check-domain",
-      domain,
-      score: 96,
-      grade: "A+",
-      readyForColdEmail: true,
-      mx: {
-        valid: true,
-        nullMx: false,
-        providerHint: "Google Workspace",
-        records: [{ exchange: "smtp.google.com", priority: 1 }],
-      },
-      spf: {
-        present: true,
-        valid: true,
-        duplicateRecords: false,
-        qualifier: "~all",
-        lookupCount: 1,
-        exceedsLookupLimit: false,
-        record: "v=spf1 include:_spf.google.com ~all",
-      },
-      dmarc: {
-        present: true,
-        valid: true,
-        host: `_dmarc.${domain}`,
-        policy: "quarantine",
-        subdomainPolicy: null,
-        pct: 100,
-        rua: `mailto:dmarc@${domain}`,
-        record: `v=DMARC1; p=quarantine; pct=100; rua=mailto:dmarc@${domain}`,
-      },
-      dkim: {
-        checkedSelectors: ["default", "google", "resend", "resend1", "cf2024-1", "s1", "s2", "selector1", "selector2", "k1"],
-        verifiedSelectors: ["google"],
-        valid: true,
-        results: [
-          {
-            selector: "google",
-            host: `google._domainkey.${domain}`,
-            found: true,
-            valid: true,
-            revoked: false,
-            record: "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8Aoffline",
-          },
-        ],
-      },
-      fixes: [],
-      providerBlueprints: buildFallbackBlueprints(domain),
-      armed: false,
-      autoSend: false,
-      sends: 0,
-    };
-  }
-  return {
-    op: "check-domain",
-    domain,
-    score: 25,
-    grade: "F",
-    readyForColdEmail: false,
-    mx: {
-      valid: true,
-      nullMx: false,
-      providerHint: "Cloudflare Email Routing",
-      records: [{ exchange: "route1.mx.cloudflare.net", priority: 10 }],
-    },
-    spf: {
-      present: false,
-      valid: false,
-      duplicateRecords: false,
-      qualifier: null,
-      lookupCount: 0,
-      exceedsLookupLimit: false,
-      record: null,
-    },
-    dmarc: {
-      present: false,
-      valid: false,
-      host: `_dmarc.${domain}`,
-      policy: null,
-      subdomainPolicy: null,
-      pct: null,
-      rua: null,
-      record: null,
-    },
-    dkim: {
-      checkedSelectors: ["default", "google", "resend", "resend1", "cf2024-1", "s1", "s2", "selector1", "selector2", "k1"],
-      verifiedSelectors: [],
-      valid: false,
-      results: [],
-    },
-    fixes: [
-      {
-        recordType: "SPF",
-        severity: "critical",
-        host: domain,
-        issue: "Missing SPF TXT record; receiving MTAs will flag or reject outbound cold email.",
-        suggestedRecord: `${domain}. 3600 IN TXT "v=spf1 include:_spf.mx.cloudflare.net ~all"`,
-      },
-      {
-        recordType: "DMARC",
-        severity: "critical",
-        host: `_dmarc.${domain}`,
-        issue: "Missing valid DMARC record; Gmail and Yahoo bulk sender rules require DMARC.",
-        suggestedRecord: `_dmarc.${domain}. 3600 IN TXT "v=DMARC1; p=quarantine; pct=100; rua=mailto:dmarc@${domain}; adkim=r; aspf=r"`,
-      },
-      {
-        recordType: "DKIM",
-        severity: "high",
-        host: `resend._domainkey.${domain}`,
-        issue: "No active DKIM public key found across checked selectors.",
-        suggestedRecord: `resend._domainkey.${domain}. 3600 IN TXT "p=<PASTE_RESEND_DKIM_PUBLIC_KEY>"`,
-      },
-    ],
-    providerBlueprints: buildFallbackBlueprints(domain),
-    armed: false,
-    autoSend: false,
-    sends: 0,
-  };
-}
-
 export type DomainAuditRunner = (domain: string) => Promise<unknown>;
 
 export interface DomainAuditor {
@@ -532,9 +351,7 @@ export function createDomainAuditor(options: {
     }
     const raw = options.domainChecker
       ? await options.domainChecker(domain)
-      : process.env.AUTOGTM_OFFLINE_DNS === "1"
-        ? buildOfflineMockReport(domain)
-        : await options.runEngine(["check-domain", JSON.stringify({ domain })]);
+      : await options.runEngine(["check-domain", JSON.stringify({ domain })]);
     const checkedAt = Date.now();
     const item = parseEngineDomainReport(domain, raw, checkedAt, false);
     cache.set(domain, { item, expiresAt: checkedAt + ttlMs });
@@ -564,13 +381,17 @@ export function createDomainAuditor(options: {
       const rawDomain = isRecord(rawBody) ? rawBody.domain : rawBody;
       const domain = normalizeDomainInput(rawDomain);
       if (!domain) {
-        throw makeError(400, "Provide a valid domain name (e.g. alphacompute.ai or yourdomain.com)");
+        throw makeError(400, "Provide a valid domain name (e.g. alphaphone.dev or yourdomain.com)");
       }
       const checked = await auditSingle(domain, true);
       if (!DEFAULT_DOMAIN_BY_HOST.has(domain) && !customDomains.includes(domain)) {
         customDomains.push(domain);
       }
-      const domains = await Promise.all(allTrackedDomains().map((host) => auditSingle(host, false)));
+      const domains = allTrackedDomains().flatMap((host) => {
+        if (host === domain) return [checked];
+        const entry = cache.get(host);
+        return entry && entry.expiresAt > Date.now() ? [{ ...entry.item, cached: true }] : [];
+      });
       return {
         ok: true,
         armed: false,
@@ -588,20 +409,21 @@ function expandHomePath(raw: string): string {
 }
 
 function resolvePrivateHqDir(explicitDir?: string): string {
-  const candidate = explicitDir?.trim() || process.env.AUTOGTM_PRIVATE_HQ_DIR?.trim() || join(homedir(), ".autogtm", "private-hq");
+  const home = process.env.AUTOGTM_HOME?.trim() || join(homedir(), ".autogtm");
+  const candidate = explicitDir?.trim() || process.env.AUTOGTM_PRIVATE_HQ_DIR?.trim() || join(home, "private-hq");
   return resolve(expandHomePath(candidate));
 }
 
 function readSafeMarkdownFile(filePath: string): string | null {
   let fd: number;
   try {
-    fd = openSync(filePath, constants.O_RDONLY | constants.O_NOFOLLOW);
+    fd = openSync(filePath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   } catch {
     return null;
   }
   try {
     const info = fstatSync(fd);
-    if (!info.isFile() || info.size <= 0 || info.size > MAX_MEETING_FILE_BYTES) return null;
+    if (!info.isFile() || info.nlink !== 1 || info.size <= 0 || info.size > MAX_MEETING_FILE_BYTES) return null;
     return readFileSync(fd, "utf8");
   } catch {
     return null;
@@ -693,27 +515,21 @@ function parseMeetingMarkdown(slug: string, content: string): SyncedFounderMeeti
 export function readSyncedFounderMeetings(privateHqDir?: string): SyncedMeetingsResponse {
   const rootDir = resolvePrivateHqDir(privateHqDir);
   const meetingsDir = join(rootDir, "notes", "meetings");
-  if (!existsSync(meetingsDir)) {
-    return { ok: true, armed: false, autoSend: false, liveSends: 0, meetings: [] };
-  }
-  try {
-    if (!statSync(meetingsDir).isDirectory()) {
+  for (const folder of [rootDir, join(rootDir, "notes"), meetingsDir]) {
+    if (!lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) {
       return { ok: true, armed: false, autoSend: false, liveSends: 0, meetings: [] };
     }
-  } catch {
-    return { ok: true, armed: false, autoSend: false, liveSends: 0, meetings: [] };
   }
 
   const entries = readdirSync(meetingsDir, { withFileTypes: true });
   const meetings: SyncedFounderMeeting[] = [];
   for (const entry of entries) {
-    if (!entry.name.toLowerCase().endsWith(".md")) continue;
+    if (!entry.isFile() || !/^[A-Za-z0-9][A-Za-z0-9._-]*\.md$/iu.test(entry.name)) continue;
     if (entry.name.toLowerCase() === "readme.md") continue;
-    if (entry.isSymbolicLink()) continue;
     const filePath = join(meetingsDir, entry.name);
     const content = readSafeMarkdownFile(filePath);
     if (!content) continue;
-    const slug = basename(entry.name, ".md");
+    const slug = entry.name.slice(0, -3);
     meetings.push(parseMeetingMarkdown(slug, content));
   }
 

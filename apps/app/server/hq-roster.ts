@@ -1,14 +1,13 @@
-import { closeSync, constants, fstatSync, openSync, readFileSync } from "node:fs";
-import { extname, resolve } from "node:path";
+import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, extname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
+import { Schema as S } from "effect";
 import {
   type AccountRosterEntry,
-  type AccountRosterOwner,
-  type AccountRosterStatus,
   type HqPlaybooksSnapshot,
 } from "../src/console/gojiberry-types.ts";
-import { ID_PATTERN, isRecord, num, optStr, str, strList } from "./ledger-reader.ts";
+import { ID_PATTERN, isRecord, optStr, str, strList } from "./ledger-reader.ts";
 import { type MetaBridgeErrorFactory } from "./meta-cua-bridge.ts";
 
 const MAX_SCREENSHOT_BYTES = 25 * 1024 * 1024;
@@ -41,54 +40,23 @@ const FORBIDDEN_SECRET_KEYS = new Set([
   "bearer",
 ]);
 
-const SECRET_VALUE_PATTERN = /\b(?:sk-[a-zA-Z0-9]{12,}|gh[pousr]_[a-zA-Z0-9]{12,}|github_pat_[a-zA-Z0-9_]{12,}|AKIA[A-Z0-9]{16}|xox[baprs]-[a-zA-Z0-9-]{10,}|Bearer\s+[a-zA-Z0-9._-]{16,})/u;
+const SECRET_VALUE_PATTERN = /\b(?:sk-[a-zA-Z0-9_-]{12,}|gh[pousr]_[a-zA-Z0-9]{12,}|github_pat_[a-zA-Z0-9_]{12,}|AKIA[A-Z0-9]{16}|xox[baprs]-[a-zA-Z0-9-]{10,}|Bearer\s+[a-zA-Z0-9._-]{16,}|(?:password|api[_-]?key|(?:access|refresh)[_-]?token|cookie|authorization)\s*[:=]\s*\S+)/iu;
 
-function parseOwner(value: unknown): AccountRosterOwner {
-  return value === "shaw" ? "shaw" : "nubs";
-}
+const decodeRosterDoc = S.decodeUnknownOption(S.Struct({
+  id: S.NonEmptyString,
+  projectId: S.NonEmptyString,
+  platform: S.NonEmptyString,
+  label: S.NonEmptyString,
+  handleOrEmail: S.NonEmptyString,
+  chromeProfile: S.NonEmptyString,
+  owner: S.Literals(["nubs", "shaw"]),
+  loginStatus: S.Literals(["ready", "needs_login", "warm"]),
+  vaultRef: S.NonEmptyString,
+  notes: S.NullOr(S.String),
+  updatedAt: S.Int,
+}));
 
-function parseStatus(value: unknown): AccountRosterStatus {
-  if (value === "ready" || value === "warm") return value;
-  return "needs_login";
-}
-
-function parseRosterDoc(doc: Record<string, unknown>): AccountRosterEntry | null {
-  const id = str(doc.id);
-  const projectId = str(doc.projectId);
-  if (!id || !projectId) return null;
-  const status = parseStatus(doc.loginStatus ?? doc.status);
-  return {
-    id,
-    projectId,
-    platform: str(doc.platform, "gmail"),
-    label: str(doc.label, id),
-    handleOrEmail: str(doc.handleOrEmail),
-    chromeProfile: str(doc.chromeProfile),
-    owner: parseOwner(doc.owner),
-    loginStatus: status,
-    status,
-    vaultRef: str(doc.vaultRef),
-    notes: optStr(doc.notes),
-    updatedAt: num(doc.updatedAt),
-  };
-}
-
-let cachedStarterRoster: AccountRosterEntry[] | undefined;
 let cachedPlaybooks: HqPlaybooksSnapshot | undefined;
-
-export function loadStarterRosterFixture(): AccountRosterEntry[] {
-  if (cachedStarterRoster) return cachedStarterRoster;
-  const fixturePath = fileURLToPath(
-    new URL("../../../packages/engine/fixtures/launch/account-roster-seed.json", import.meta.url),
-  );
-  const raw: unknown = JSON.parse(readFileSync(fixturePath, "utf8"));
-  const list = isRecord(raw) && Array.isArray(raw.entries) ? raw.entries : [];
-  cachedStarterRoster = list
-    .filter(isRecord)
-    .map(parseRosterDoc)
-    .filter((entry): entry is AccountRosterEntry => entry !== null);
-  return cachedStarterRoster;
-}
 
 export function loadHqPlaybooksFixture(): HqPlaybooksSnapshot {
   if (cachedPlaybooks) return cachedPlaybooks;
@@ -184,10 +152,9 @@ export function assertNoApiSecrets(value: unknown, makeError: MetaBridgeErrorFac
 export function readAccountRosterFromDb(dbPath: string, projectId?: string): AccountRosterEntry[] {
   const db = new DatabaseSync(dbPath, { readOnly: true, timeout: 5000 });
   try {
-    const starters = loadStarterRosterFixture();
     const productIds = projectId
       ? [projectId]
-      : (db.prepare("SELECT key FROM documents WHERE scope='workspace' AND collection='product' ORDER BY key").all() as Array<{ key?: unknown }>)
+      : (db.prepare("SELECT key FROM documents WHERE scope='workspace' AND collection='product' ORDER BY key").all())
           .map((row) => str(row.key))
           .filter((key) => ID_PATTERN.test(key));
 
@@ -195,24 +162,19 @@ export function readAccountRosterFromDb(dbPath: string, projectId?: string): Acc
     for (const pid of productIds) {
       const rows = db
         .prepare("SELECT data FROM documents WHERE scope=? AND collection='gojiberry-account-roster' AND version=1 ORDER BY rowid")
-        .all(pid) as Array<{ data?: unknown }>;
-      const persisted: AccountRosterEntry[] = [];
+        .all(pid);
       for (const row of rows) {
         if (typeof row.data !== "string") continue;
         try {
           const parsed: unknown = JSON.parse(row.data);
-          if (isRecord(parsed)) {
-            const entry = parseRosterDoc(parsed);
-            if (entry) persisted.push(entry);
+          const entry = decodeRosterDoc(parsed);
+          if (entry._tag === "Some" && entry.value.projectId === pid) {
+            assertNoApiSecrets(entry.value, (_, message) => new Error(message));
+            results.push({ ...entry.value, status: entry.value.loginStatus });
           }
         } catch {
           continue;
         }
-      }
-      if (persisted.length > 0) {
-        results.push(...persisted);
-      } else {
-        results.push(...starters.filter((entry) => entry.projectId === pid));
       }
     }
     return results.sort(
@@ -223,10 +185,9 @@ export function readAccountRosterFromDb(dbPath: string, projectId?: string): Acc
   }
 }
 
-export interface VerifiedCuaScreenshot {
-  path: string;
+interface VerifiedCuaScreenshot {
+  bytes: Buffer;
   format: string;
-  size: number;
 }
 
 export function readVerifiedCuaScreenshot(
@@ -240,10 +201,12 @@ export function readVerifiedCuaScreenshot(
   try {
     const row = db
       .prepare("SELECT data FROM documents WHERE scope=? AND collection='gojiberry-cua-action' AND key=? AND version=1")
-      .get(productId, actionId) as { data?: unknown } | undefined;
+      .get(productId, actionId);
     if (typeof row?.data === "string") {
       const parsed: unknown = JSON.parse(row.data);
-      if (isRecord(parsed)) screenshotPath = optStr(parsed.screenshotPath);
+      if (isRecord(parsed) && parsed.actionId === actionId && parsed.projectId === productId) {
+        screenshotPath = optStr(parsed.screenshotPath);
+      }
     }
   } catch {
     return null;
@@ -251,19 +214,28 @@ export function readVerifiedCuaScreenshot(
     db.close();
   }
   if (!screenshotPath) return null;
-  const resolved = resolve(screenshotPath);
+  const ledgerDir = dirname(dbPath);
+  const resolved = resolve(ledgerDir, screenshotPath);
+  const folder = join(ledgerDir, "screenshots", productId);
+  if (dirname(resolved) !== folder) return null;
   const format = IMAGE_MIME_BY_EXT.get(extname(resolved).toLowerCase());
   if (!format) return null;
   let fd: number;
   try {
+    if (realpathSync(folder) !== join(realpathSync(ledgerDir), "screenshots", productId)) return null;
     fd = openSync(resolved, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   } catch {
     return null;
   }
   try {
     const info = fstatSync(fd);
-    if (!info.isFile() || info.size <= 0 || info.size > MAX_SCREENSHOT_BYTES) return null;
-    return { path: resolved, format, size: info.size };
+    if (!info.isFile() || info.nlink !== 1 || info.size <= 0 || info.size > MAX_SCREENSHOT_BYTES) return null;
+    const bytes = readFileSync(fd);
+    if (bytes.length !== info.size) return null;
+    if (format === "image/png" && bytes.toString("hex", 0, 8) !== "89504e470d0a1a0a") return null;
+    if (format === "image/jpeg" && bytes.toString("hex", 0, 3) !== "ffd8ff") return null;
+    if (format === "image/webp" && (bytes.toString("ascii", 0, 4) !== "RIFF" || bytes.toString("ascii", 8, 12) !== "WEBP")) return null;
+    return { bytes, format };
   } finally {
     closeSync(fd);
   }

@@ -1,4 +1,3 @@
-import { createReadStream } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   type AccountRosterOwner,
@@ -16,11 +15,32 @@ import { ID_PATTERN, SHA256_PATTERN, isRecord, num, readWorkspaceMeta } from "./
 import { type MetaBridgeContext } from "./meta-cua-bridge.ts";
 
 const LABEL_PATTERN = /^[^\p{Cc}]{1,320}$/u;
-const VALID_KINDS = new Set<GojiberryApprovalKind>(["outreach_draft", "warm_touch", "content_item"]);
-const VALID_OWNERS = new Set<AccountRosterOwner>(["nubs", "shaw"]);
-const VALID_STATUSES = new Set<AccountRosterStatus>(["ready", "needs_login", "warm"]);
+type SimulationContext = Pick<MetaBridgeContext,
+  "dbPath" | "sendJson" | "makeError" | "runEngine" | "buildMutationResult"> & {
+    productIds: readonly string[];
+    enqueueMutation: <T>(productId: string | undefined, work: () => Promise<T>) => Promise<T>;
+  };
 
-function decodeId(raw: string | undefined, name: string, ctx: MetaBridgeContext): string {
+export function simulationContext(ctx: MetaBridgeContext): SimulationContext | null {
+  const { mode, productIds } = readWorkspaceMeta(ctx.dbPath);
+  if (!mode.simulated) return null;
+  return {
+    dbPath: ctx.dbPath,
+    productIds,
+    sendJson: ctx.sendJson,
+    makeError: ctx.makeError,
+    buildMutationResult: ctx.buildMutationResult,
+    runEngine: (args) => ctx.runEngine([...ctx.dbArgs(true), ...args]),
+    enqueueMutation: (productId, work) => ctx.enqueueMutation(() => {
+      const current = readWorkspaceMeta(ctx.dbPath);
+      if (!current.mode.simulated) throw ctx.makeError(409, "This operation requires a simulation ledger");
+      if (productId && !current.productIds.includes(productId)) throw ctx.makeError(404, "Unknown product");
+      return work();
+    }),
+  };
+}
+
+function decodeId(raw: string | undefined, name: string, ctx: SimulationContext): string {
   try {
     const value = decodeURIComponent(raw ?? "");
     if (!ID_PATTERN.test(value)) throw ctx.makeError(400, `Invalid ${name}`);
@@ -31,86 +51,49 @@ function decodeId(raw: string | undefined, name: string, ctx: MetaBridgeContext)
   }
 }
 
-function validateFingerprint(value: unknown, ctx: MetaBridgeContext): string {
+function validateFingerprint(value: unknown, ctx: SimulationContext): string {
   if (typeof value !== "string" || !SHA256_PATTERN.test(value)) {
     throw ctx.makeError(400, "Exact 64-character SHA-256 fingerprint is required");
   }
   return value;
 }
 
-function validateLabel(value: unknown, name: string, ctx: MetaBridgeContext): string {
+function validateLabel(value: unknown, name: string, ctx: SimulationContext): string {
   if (typeof value !== "string") throw ctx.makeError(400, `${name} is required`);
   const trimmed = value.trim();
   if (!trimmed || !LABEL_PATTERN.test(trimmed)) throw ctx.makeError(400, `Invalid ${name}`);
   return trimmed;
 }
 
-function validateKind(raw: string | undefined, ctx: MetaBridgeContext): GojiberryApprovalKind {
-  const value = (raw ?? "") as GojiberryApprovalKind;
-  if (!VALID_KINDS.has(value)) {
-    throw ctx.makeError(400, "kind must be outreach_draft, warm_touch, or content_item");
-  }
-  return value;
+function validateKind(raw: string | undefined, ctx: SimulationContext): GojiberryApprovalKind {
+  if (raw === "outreach_draft" || raw === "warm_touch" || raw === "content_item") return raw;
+  throw ctx.makeError(400, "kind must be outreach_draft, warm_touch, or content_item");
 }
 
-function validateOwner(value: unknown, ctx: MetaBridgeContext): AccountRosterOwner {
-  if (typeof value === "string" && VALID_OWNERS.has(value as AccountRosterOwner)) {
-    return value as AccountRosterOwner;
-  }
+function validateOwner(value: unknown, ctx: SimulationContext): AccountRosterOwner {
+  if (value === "nubs" || value === "shaw") return value;
   throw ctx.makeError(400, "owner must be nubs or shaw");
 }
 
-function validateRosterStatus(value: unknown, ctx: MetaBridgeContext): AccountRosterStatus {
-  if (typeof value === "string" && VALID_STATUSES.has(value as AccountRosterStatus)) {
-    return value as AccountRosterStatus;
-  }
+function validateRosterStatus(value: unknown, ctx: SimulationContext): AccountRosterStatus {
+  if (value === "ready" || value === "needs_login" || value === "warm") return value;
   throw ctx.makeError(400, "loginStatus must be ready, needs_login, or warm");
 }
 
-function streamScreenshotFile(
-  req: IncomingMessage | undefined,
-  res: ServerResponse,
-  filePath: string,
-  format: string,
-  size: number,
-): Promise<void> {
-  return new Promise((resolveStream) => {
-    res.writeHead(200, {
-      "Content-Type": format,
-      "Content-Length": String(size),
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-    });
-    if (req?.method === "HEAD") {
-      res.end();
-      resolveStream();
-      return;
-    }
-    const stream = createReadStream(filePath);
-    stream.on("error", () => {
-      if (!res.headersSent) res.writeHead(500);
-      res.end();
-      resolveStream();
-    });
-    res.on("close", () => {
-      stream.destroy();
-      resolveStream();
-    });
-    stream.on("end", () => resolveStream());
-    stream.pipe(res);
-  });
-}
-
 export async function handleGojiberryGetRoute(
-  ctx: MetaBridgeContext,
+  ctx: SimulationContext,
   pathname: string,
   res: ServerResponse,
-  searchParams?: URLSearchParams,
-  req?: IncomingMessage,
+  req: IncomingMessage,
 ): Promise<boolean> {
-  if (pathname === "/api/console/accounts") {
-    const rawProjectId = searchParams?.get("projectId")?.trim() || undefined;
-    const projectId = rawProjectId ? decodeId(rawProjectId, "projectId", ctx) : undefined;
+  const [routePath, query] = pathname.split("?", 2);
+  if (routePath === "/api/console/accounts") {
+    const params = new URLSearchParams(query);
+    if (params.size > 1 || (params.size === 1 && !params.has("projectId"))) {
+      throw ctx.makeError(400, "Select a single projectId");
+    }
+    const projectId = params.get("projectId") ?? undefined;
+    if (projectId !== undefined && !ctx.productIds.includes(projectId)) throw ctx.makeError(404, "Unknown product");
     const accounts = readAccountRosterFromDb(ctx.dbPath, projectId);
     ctx.sendJson(res, 200, {
       ok: true,
@@ -130,12 +113,7 @@ export async function handleGojiberryGetRoute(
   }
 
   if (pathname === "/api/console/gojiberry/export") {
-    const meta = readWorkspaceMeta(ctx.dbPath);
-    const snapshot = await ctx.runEngine([
-      ...ctx.dbArgs(meta.mode.simulated),
-      "projects",
-      JSON.stringify({ op: "export" }),
-    ]);
+    const snapshot = await ctx.runEngine(["projects", JSON.stringify({ op: "export" })]);
     ctx.sendJson(res, 200, snapshot);
     return true;
   }
@@ -144,19 +122,25 @@ export async function handleGojiberryGetRoute(
   if (screenshotMatch) {
     const productId = decodeId(screenshotMatch[1], "product ID", ctx);
     const actionId = decodeId(screenshotMatch[2], "action ID", ctx);
+    if (!ctx.productIds.includes(productId)) throw ctx.makeError(404, "Unknown product");
     const verified = readVerifiedCuaScreenshot(ctx.dbPath, productId, actionId);
     if (!verified) {
       throw ctx.makeError(404, "Staged CUA screenshot file not found");
     }
-    await streamScreenshotFile(req, res, verified.path, verified.format, verified.size);
+    res.writeHead(200, {
+      "Content-Type": verified.format,
+      "Content-Length": String(verified.bytes.length),
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+    res.end(req.method === "HEAD" ? undefined : verified.bytes);
     return true;
   }
 
   const match = /^\/api\/console\/products\/([^/]+)\/gojiberry$/u.exec(pathname);
   if (!match) return false;
   const productId = decodeId(match[1], "product ID", ctx);
-  const meta = readWorkspaceMeta(ctx.dbPath);
-  if (!meta.productIds.includes(productId)) {
+  if (!ctx.productIds.includes(productId)) {
     throw ctx.makeError(404, `Unknown product: ${productId}`);
   }
   ctx.sendJson(res, 200, readGojiberrySnapshot(ctx.dbPath, productId));
@@ -164,25 +148,21 @@ export async function handleGojiberryGetRoute(
 }
 
 export async function handleGojiberryPostRoute(
-  ctx: MetaBridgeContext,
+  ctx: SimulationContext,
   pathname: string,
   body: Record<string, unknown>,
   res: ServerResponse,
 ): Promise<boolean> {
   if (pathname === "/api/console/accounts") {
     assertNoApiSecrets(body, ctx.makeError);
-    const op = body.op === "remove" ? "remove" : "upsert";
-    const projectId = decodeId(typeof body.projectId === "string" ? body.projectId : "", "projectId", ctx);
-    const meta = readWorkspaceMeta(ctx.dbPath);
-    if (!meta.productIds.includes(projectId)) {
-      throw ctx.makeError(404, `Unknown product: ${projectId}`);
+    if (body.op !== undefined && body.op !== "remove" && body.op !== "upsert") {
+      throw ctx.makeError(400, "Unsupported account operation");
     }
-    if (op === "remove") {
+    const projectId = decodeId(typeof body.projectId === "string" ? body.projectId : "", "projectId", ctx);
+    if (body.op === "remove") {
       const id = decodeId(typeof body.id === "string" ? body.id : "", "account id", ctx);
-      const result = await ctx.enqueueMutation(async () => {
-        const currentMeta = readWorkspaceMeta(ctx.dbPath);
+      const result = await ctx.enqueueMutation(projectId, async () => {
         await ctx.runEngine([
-          ...ctx.dbArgs(currentMeta.mode.simulated),
           "accounts",
           JSON.stringify({ op: "remove", projectId, id }),
         ]);
@@ -229,10 +209,8 @@ export async function handleGojiberryPostRoute(
       notes,
     };
 
-    const result = await ctx.enqueueMutation(async () => {
-      const currentMeta = readWorkspaceMeta(ctx.dbPath);
+    const result = await ctx.enqueueMutation(projectId, async () => {
       const rawRes = await ctx.runEngine([
-        ...ctx.dbArgs(currentMeta.mode.simulated),
         "accounts",
         JSON.stringify(payload),
       ]);
@@ -255,15 +233,13 @@ export async function handleGojiberryPostRoute(
   if (pathname === "/api/console/gojiberry/import") {
     assertNoApiSecrets(body, ctx.makeError);
     const snapshot = isRecord(body.snapshot) ? body.snapshot : body;
-    const result = await ctx.enqueueMutation(async () => {
-      const meta = readWorkspaceMeta(ctx.dbPath);
+    const result = await ctx.enqueueMutation(undefined, async () => {
       const rawImport = await ctx.runEngine([
-        ...ctx.dbArgs(meta.mode.simulated),
         "projects",
         JSON.stringify({ op: "import", snapshot }),
       ]);
       const doc = isRecord(rawImport) ? rawImport : {};
-      const portfolio = await ctx.runEngine([...ctx.dbArgs(meta.mode.simulated), "portfolio"]);
+      const portfolio = await ctx.runEngine(["portfolio"]);
       return {
         ok: true as const,
         armed: false as const,
@@ -291,11 +267,7 @@ export async function handleGojiberryPostRoute(
     ? validateLabel(body.reason, "reason", ctx)
     : undefined;
 
-  const result = await ctx.enqueueMutation(async () => {
-    const meta = readWorkspaceMeta(ctx.dbPath);
-    if (!meta.productIds.includes(productId)) {
-      throw ctx.makeError(404, `Unknown product: ${productId}`);
-    }
+  const result = await ctx.enqueueMutation(productId, async () => {
     const payload: Record<string, unknown> = {
       op,
       kind,
@@ -305,7 +277,6 @@ export async function handleGojiberryPostRoute(
       ...(reason ? { reason } : {}),
     };
     await ctx.runEngine([
-      ...ctx.dbArgs(meta.mode.simulated),
       "approval-queue",
       productId,
       JSON.stringify(payload),

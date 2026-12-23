@@ -241,6 +241,8 @@ function buildAssetGates(
   ];
 }
 
+export class InvalidLedgerMode extends Error {}
+
 export interface WorkspaceLedgerMeta {
   mode: ConsoleMode;
   lockdown: LockdownState | null;
@@ -251,12 +253,18 @@ export interface WorkspaceLedgerMeta {
 export function readWorkspaceMeta(dbPath: string): WorkspaceLedgerMeta {
   const db = new DatabaseSync(dbPath, { readOnly: true, timeout: 5000 });
   try {
-    const modeRow = db.prepare("SELECT data FROM documents WHERE scope='workspace' AND collection='mode' AND key='clock'").get();
+    const modeRow = db.prepare("SELECT data FROM documents WHERE scope='workspace' AND collection='mode' AND key='clock' AND version=1").get();
     const modeDoc = parseDocData(isRecord(modeRow) ? modeRow.data : undefined);
+    if (!modeDoc || typeof modeDoc.simulated !== "boolean" || typeof modeDoc.time !== "number" ||
+        !Number.isSafeInteger(modeDoc.time) || modeDoc.time < 0 ||
+        (modeDoc.simulated ? modeDoc.principal !== undefined && modeDoc.principal !== "simulation"
+          : modeDoc.time !== 0 || typeof modeDoc.principal !== "string" || !SHA256_PATTERN.test(modeDoc.principal))) {
+      throw new InvalidLedgerMode("Missing or invalid workspace mode. Select an initialized ledger.");
+    }
     const mode: ConsoleMode = {
-      simulated: bool(modeDoc?.simulated, true),
-      principal: str(modeDoc?.principal, "simulation"),
-      time: num(modeDoc?.time, 0),
+      simulated: modeDoc.simulated,
+      principal: str(modeDoc.principal, "simulation"),
+      time: modeDoc.time,
     };
     const lockRow = db.prepare("SELECT data FROM documents WHERE scope='workspace' AND collection='control' AND key='lockdown'").get();
     const lockDoc = parseDocData(isRecord(lockRow) ? lockRow.data : undefined);
