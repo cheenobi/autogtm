@@ -255,7 +255,7 @@ export function prospectStanding(source: Tables, productId: string, at: number, 
       emails.length > 1 ? contacted + ". The one follow-up was sent" :
       touched && !original.email ? contacted :
       touched && !followup ? contacted + ". Add a reviewed follow-up to this segment" :
-      touched && remaining ? contacted + ". The follow-up waits for " + remaining + " first contacts" :
+      touched && remaining ? contacted + ". The follow-up waits for " + remaining + " first contact" + (remaining === 1 ? "" : "s") :
       touched && sinceFirst < prospectFollowupWait ? contacted + ". The follow-up opens on " + shortDay(original.at + prospectFollowupWait) :
       !first ? "A higher-ranked buyer is first" : !ready ? "Wait 48 hours after the last company attempt" :
       touched ? "Follow-up candidate. Check sender, timing and quotas" :

@@ -1185,28 +1185,52 @@
         "e8f6d9a35ca1"
       ],
       "## Story: Run a local prospecting pipeline": [
-        "859037bc3b78"
+        "6560bf5f8cda"
       ],
       "Story: Run a local prospecting pipeline / Review an audience before working on its companies": [
         "99637a07f819",
         "28bb530f4b21"
       ],
       "Story: Run a local prospecting pipeline / Rank each company once and preserve the first pass": [
-        "dd8856c470d8",
+        "b40fa34ad075",
         "6f94f174b32c"
+      ],
+      "Story: Run a local prospecting pipeline / Follow up once after the list is exhausted": [
+        "d8c426ff95bb",
+        "6c023a7df836"
+      ],
+      "Story: Run a local prospecting pipeline / Open a first email with one reviewed sentence": [
+        "0c512f2d27d1",
+        "5062cd4b5ce4"
+      ],
+      "Story: Run a local prospecting pipeline / Close a bounced address without closing its company": [
+        "c2749cd73e15",
+        "5cb6227c31d7"
       ],
       "Story: Run a local prospecting pipeline / Keep paid discovery and social review separate from delivery": [
         "04ebcbc25511",
         "26371ec19676",
         "a18570fe71eb"
       ],
+      "Story: Run a local prospecting pipeline / Warm up a public profile without holding email": [
+        "eed3225e3cf6",
+        "3789035ec9f1"
+      ],
+      "Story: Run a local prospecting pipeline / Give every person and company a stage": [
+        "2b8c1fb851c7",
+        "7f66ed82539a"
+      ],
+      "Story: Run a local prospecting pipeline / Learn why early users leave": [
+        "b91113269881",
+        "785e17acc470"
+      ],
       "Story: Run a local prospecting pipeline / Reconcile a mailbox within its project": [
         "452298f7b9ff",
         "6a3535cb8ddc"
       ],
       "Story: Run a local prospecting pipeline / Share progress without delegating dispatch": [
-        "b4aa22ce990b",
-        "fdb036567851"
+        "f347f3ca88fb",
+        "4184fe4f5955"
       ]
     },
     "spec/engine/setup.md": {
@@ -1252,6 +1276,43 @@
       "Story: Answer each setup question once / A freelancer's marketplace profiles, rates and limits feed the gigs settings": [
         "9d4cf331c7cb",
         "fcb501ab6139"
+      ]
+    },
+    "spec/engine/wave.md": {
+      "@document": [
+        "782ffeb230a4"
+      ],
+      "## Reach two companies in one wave": [
+        "e3b0c44298fc"
+      ],
+      "Reach two companies in one wave / Each person starts without any contact": [
+        "c79b83793de7",
+        "a7d1b5eaefa4"
+      ],
+      "Reach two companies in one wave / Email the highest ranked person once and follow up after everyone": [
+        "3a7808d392bf",
+        "41012191bcac",
+        "f8408fd271c8"
+      ],
+      "Reach two companies in one wave / A person receives one first email": [
+        "e3b0c44298fc",
+        "96c6d99451aa",
+        "f8408fd271c8"
+      ],
+      "Reach two companies in one wave / A company receives one email in 48 hours": [
+        "e3b0c44298fc",
+        "c9be9a49298c",
+        "f8408fd271c8"
+      ],
+      "Reach two companies in one wave / Nothing goes out after STOP": [
+        "e3b0c44298fc",
+        "24fbb75f51dd",
+        "f8408fd271c8"
+      ],
+      "Reach two companies in one wave / A person receives at most one follow-up": [
+        "e3b0c44298fc",
+        "cc6bd83a0eaa",
+        "f8408fd271c8"
       ]
     },
     "spec/index.md": {

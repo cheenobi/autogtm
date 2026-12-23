@@ -35,7 +35,7 @@ module t {
     advance(15);
     expect(view().pass).toEqual({ number: 1, remainingFirst: 1, opensAt: null });
     expect(ready()).toEqual(["ben"]);
-    expect(person("ana")).toMatchObject({ stage: "Emailed", reason: "Already contacted in this project. The follow-up waits for 1 first contacts" });
+    expect(person("ana")).toMatchObject({ stage: "Emailed", reason: "Already contacted in this project. The follow-up waits for 1 first contact" });
     expect(send("cat")).toBe(false);
     expect(send("ben")).toBe(true);
     expect(view().pass).toEqual({ number: 2, remainingFirst: 0, opensAt: w.now() - dayMs });
