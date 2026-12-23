@@ -5,7 +5,7 @@ export function Input({ type = "text", autoComplete = "off", ...props }: Compone
   return <input type={type} autoComplete={autoComplete} {...props} />;
 }
 
-// spec/engine/index.md, "Story: Coordinate parallel agents"
+// spec/app/index.md, "Story: Browse the workspace"
 export function Textarea({ autoComplete = "off", ...props }: ComponentProps<"textarea">) {
   return <textarea autoComplete={autoComplete} {...props} />;
 }
