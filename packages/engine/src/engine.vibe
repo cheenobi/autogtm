@@ -13,6 +13,7 @@ module impl {
   import { socialTriage, forgetSocialTriage } from "./social-triage.vibe";
   import { forgetAnalytics } from "./analytics.vibe";
   import { forgetPixelEvents } from "./pixel-intent.vibe";
+  import { forgetRoutes } from "./prospect-routes.vibe";
   import { forgetRetired } from "./retired-pipeline.vibe";
   import { forgetCoverage } from "./coverage.vibe";
   import { forgetInquiries, inquiryCandidate } from "./inquiries.vibe";
@@ -330,6 +331,7 @@ module impl {
             requireThat(!related.some(reserved), "Reconcile pending actions before erasing");
             forgetPixelEvents(this.store, productId, contactId, new Set(related.map(row => row.packet.id)), at);
             forgetRetired(this.store, contact, at);
+            for (const { brief: { id: other } } of this.store.collection("workspace", "product", productRecord).list()) forgetRoutes(this.tables(other), contact, at);
             block(tables, contact.profiles, at, "erased");
             forgetCommunity(this,productId,contactId,at);
             forgetSocialTriage(this,productId,contactId,at);

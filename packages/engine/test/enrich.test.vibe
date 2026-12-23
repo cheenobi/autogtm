@@ -10,6 +10,7 @@ module t {
   import { startApolloEmulator } from "../src/apollo.vibe";
   import { enrich } from "../src/enrich.vibe";
   import { Workspace } from "../src/engine.vibe";
+  import { routeKey } from "../src/prospect-routes.vibe";
   import { defaults } from "../src/records.vibe";
   import { rankTitle } from "../src/titles.vibe";
   import { attach, brief, firm, page, product, reviewer } from "./outreach-fixture.vibe";
@@ -79,8 +80,11 @@ module t {
       people: expect.arrayContaining([expect.objectContaining({ contactId: "cleo", stage: expect.stringMatching(/Enriched|Ready/u) })]) });
     await find({ op: "reject", ...decision, source: page(domain) });
     expect(view()).toMatchObject({ wave: [{ ready: false }] });
+    w.create({ brief: { ...brief, id: "second", name: "Second", url: "https://second.example/" } });
+    const copies = w.tables("second").prospectRoutes;
+    w.store.transaction(() => { for (const row of w.tables(product).prospectRoutes.list()) copies.put(routeKey(row.email), { ...row, contactId: null }, w.now(), "copied lookup"); });
     w.run(product, "forget", { id: "cleo" });
-    expect(JSON.stringify(w.tables(product).prospectRoutes.list())).not.toContain("cleo");
+    for (const id of [product, "second"]) expect(JSON.stringify(w.tables(id).prospectRoutes.list())).not.toMatch(/cleo/iu);
     expect(await find({ name: "Cleo Marsh", domain })).toMatchObject({ route: null });
   });
 
