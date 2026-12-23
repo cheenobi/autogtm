@@ -22,6 +22,38 @@ pure def lawNoChannelNoLaunch(product: str, audience: str, markets: int, goals: 
   not(launchReady(product, audience, markets, goals, 0))
 ```
 
+### A project is added whole or not at all
+
+A project is added from its name, public page, offer, audience, goal and markets, with the Gmail address it sends
+from if it has one. A project whose sender is refused, such as an address another project already uses, is not
+added. Nothing about it is written to the codebase.
+
+```quint
+pure def projectAdded(briefReady: bool, newId: bool, withSender: bool, senderAccepted: bool): bool =
+  briefReady and newId and (not(withSender) or senderAccepted)
+
+pure def lawRefusedSenderAddsNothing(briefReady: bool, newId: bool): bool =
+  not(projectAdded(briefReady, newId, true, false))
+
+pure def lawAddingNeverReplaces(briefReady: bool, withSender: bool, senderAccepted: bool): bool =
+  not(projectAdded(briefReady, false, withSender, senderAccepted))
+```
+
+### Projects are kept outside the codebase
+
+Unless the operator names a ledger, projects, opt-outs and Gmail profiles are kept in the operator's own AutoGTM
+folder, never in the checkout. While a live ledger is still in the checkout, live work stops until the operator
+moves it or names a ledger, so its opt-outs are never left behind.
+
+```quint
+pure def ledgerOpens(named: bool, live: bool, liveLeftInCheckout: bool): bool =
+  named or not(live and liveLeftInCheckout)
+
+pure def lawForgottenLiveLedgerStops(live: bool): bool = ledgerOpens(false, live, true) == not(live)
+
+pure def lawNamedLedgerOpens(live: bool, liveLeftInCheckout: bool): bool = ledgerOpens(true, live, liveLeftInCheckout)
+```
+
 ### A launch kit proposes one unarmed pilot campaign
 
 A launch kit proposes one pilot campaign. Research and email suit every motion; sales suits `product` and
@@ -250,6 +282,19 @@ pure val isolatedValues = Set(
   List({ first: "dating.example", second: "jobs.example" }),
   List({ first: "jobs.example", second: "maps.example" }, { first: "dating.example", second: "maps.example" })
 )
+```
+
+### A site's prepared replies belong to that site's own product
+
+Some commands write replies and join links for one named group of sites. They work only for a product whose own
+website is one of those sites. Any other product is refused, so its accounts never carry another product's
+promotion.
+
+```quint
+pure def preparedReplyAllowed(sourceBrand: str, siteBrands: List[str]): bool = siteBrands.includes(sourceBrand)
+
+pure def lawOtherProductsNeverCarryPreparedReplies(sourceBrand: str, targetBrand: str): bool =
+  preparedReplyAllowed(sourceBrand, List(targetBrand)) == (sourceBrand == targetBrand)
 ```
 
 ## Story: Research markets

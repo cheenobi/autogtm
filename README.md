@@ -6,6 +6,18 @@ Start with the [product overview](spec/index.md), the [campaign rules](spec/engi
 
 [Watch the narrated walkthrough](https://raw.githubusercontent.com/eliza-research/autogtm/archive-2026-12-16/presentation/AutoGTM.mp4) (7:42). The 23 chapters follow a campaign from its first goal through approval, delivery and measurement.
 
+## Add your own projects
+
+Your projects live in `~/.autogtm`, never in this codebase. Set `AUTOGTM_HOME` to keep them elsewhere. Add as many as you like, each with its own Gmail:
+
+```sh
+pnpm -s gtm --live create '{"name":"Field Notes","url":"https://field-notes.example/","offer":"A self-guided audio walk.","audience":"Independent venue operators","goal":"Book a venue pilot","markets":["Brooklyn"],"gmail":"studio@field-notes.example","postalAddress":"100 Example Plaza, Brooklyn NY 11201"}'
+pnpm -s gtm --live mail-signin field-notes '{"id":"gmail"}'
+pnpm -s gtm --live portfolio
+```
+
+The project ID comes from the name unless you give an `id`. Leave out `gmail` and `postalAddress` to add them later with `account`. A project whose Gmail address another project already uses is refused and nothing is saved. Without `--live` the same commands rehearse in a separate ledger. Everything is drafted first and only `mail-confirm` sends it. Settings such as `exclusions` and `isolatedBrands` need [a full brief](packages/engine/fixtures/launch/product.json). The files under `packages/engine/fixtures/` describe samples.
+
 ## Start with a goal
 
 AutoGTM runs from the command line. Pick one goal per product brief, then give an agent a bounded assignment. `agenda PRODUCT` lists work in priority order. It links to local reports without returning message text or people’s identities. Review the full private record before making a decision.
@@ -25,7 +37,7 @@ AutoGTM runs from the command line. Pick one goal per product brief, then give a
 
 The demos use fictional contacts and simulated receipts. None requires a provider token. The live capability matrix, supported workflows, known gaps and external account requirements are below.
 
-Use `pnpm -s gtm --db .autogtm/simulation.sqlite portfolio --out .autogtm/NEW_FOLDER/workspace.html` on an existing workspace to see which product needs attention first. Each product name opens its [campaign dashboard](prototype/campaign.html), written beside it as `PRODUCT.html`. To inspect only selected products, pass `portfolio '{"products":["field-notes","alpha-phone"]}'` with IDs from the **same** ledger. Omit `--out` for JSON. The [offline dashboard](prototype/index.html) separates measured spend, budget exposure, sales, capital commitments and receipts. Rates use each product’s own recipients. Follow `agenda PRODUCT` on the same ledger for private details.
+Run `mkdir ~/.autogtm/overview`, then `pnpm -s gtm portfolio --out ~/.autogtm/overview/workspace.html` on an existing workspace to see which product needs attention first. Each product name opens its [campaign dashboard](prototype/campaign.html), written beside it as `PRODUCT.html`. To inspect only selected products, pass `portfolio '{"products":["field-notes","alpha-phone"]}'` with IDs from the **same** ledger. Omit `--out` for JSON. The [offline dashboard](prototype/index.html) separates measured spend, budget exposure, sales, capital commitments and receipts. Rates use each product’s own recipients. Follow `agenda PRODUCT` on the same ledger for private details.
 
 ### Try a brief for your goal
 
@@ -88,12 +100,13 @@ Start with Node 26, pnpm 10.24, Chromium and FFmpeg with ffprobe, libx264, drawt
 pnpm install --frozen-lockfile
 pnpm exec vibestack doctor --install
 pnpm gen
+mkdir -p -m 700 .autogtm
 pnpm -s gtm demo
 ```
 
 The demo creates a private rehearsal directory under `.autogtm/`. It runs Chromium, an Apollo match against a local service, one positive reply, a STOP, a social post, a paid placement, a video, an attributed sale and a signup. Open the returned `overview` offline: it is the one demo workspace, five fictional products with Field Notes' dashboard, [growth](prototype/growth.html), [research](prototype/research.html), [buyers](prototype/buyers.html) and [drafts](prototype/drafts.html) tabs and Paper Trail's [roles](prototype/roles.html), that the app and the prototypes show too, from `packages/engine/src/demo-workspace.vibe`. The MP4 and editable EffectCraft project sit beside the SQLite ledger, and `pnpm -s gtm --db PATH_FROM_DEMO dashboard field-notes --out rehearsal.html` shows what the rehearsal itself recorded. Every person, receipt and financial outcome in this example is fictional. `pnpm -s gtm demo --out /existing/directory` keeps the outputs elsewhere.
 
-Use `pnpm -s gtm --help` for commands. Most commands accept inline JSON, `@file.json` or `-` for stdin. Use files for `economics`, `continue-reel` and any `inbox-import` payload. These three commands refuse `--out`. Use a private file or stdin for sensitive inputs. Specifying `--db` selects an existing ledger or creates one. Output paths must be new. The examples below use the default simulation ledger, separate from the demo. Use a new ledger for each independent rehearsal.
+Use `pnpm -s gtm --help` for commands. Most commands accept inline JSON, `@file.json` or `-` for stdin. Use files for `economics`, `continue-reel` and any `inbox-import` payload. These three commands refuse `--out`. Use a private file or stdin for sensitive inputs. Specifying `--db` selects an existing ledger or creates one. Output paths must be new. The examples below use the default simulation ledger in `~/.autogtm`, separate from the demo. Use a new ledger for each independent rehearsal.
 
 ### Rehearse in shared websites
 
@@ -235,7 +248,7 @@ Review the returned packet, including the actual recipient, sender, claims, righ
 pnpm -s gtm approve field-notes '{"id":"invite","fingerprint":"COPY_THE_FINGERPRINT","reviewer":"Demo operator"}'
 pnpm -s gtm deliver field-notes '{"id":"invite","fingerprint":"COPY_THE_FINGERPRINT","intent":"rehearse"}'
 pnpm -s gtm status field-notes
-pnpm -s gtm dashboard field-notes --out .autogtm/first-report.html
+pnpm -s gtm dashboard field-notes --out ~/.autogtm/first-report.html
 pnpm -s gtm audit field-notes
 ```
 
@@ -253,11 +266,11 @@ Try this on a fresh rehearsal database. No provider accounts or API keys are nee
 pnpm -s gtm target-test @packages/engine/fixtures/targets/contribution.json
 pnpm -s gtm target-test @packages/engine/fixtures/targets/contribution.json @packages/engine/fixtures/targets/contribution-cases.json
 pnpm -s gtm create @packages/engine/fixtures/launch/alpha-phone.json
-pnpm -s gtm create @packages/engine/fixtures/launch/the-network.json
+pnpm -s gtm create @packages/engine/fixtures/launch/supper-club.json
 pnpm -s gtm audiences alpha-phone
 pnpm -s gtm plan alpha-phone '{"audienceId":"contributors"}'
-pnpm -s gtm plan the-network '{"audienceId":"gatherings"}'
-pnpm -s gtm dashboard alpha-phone --out .autogtm/alpha-report.html
+pnpm -s gtm plan supper-club '{"audienceId":"gatherings"}'
+pnpm -s gtm dashboard alpha-phone --out ~/.autogtm/alpha-report.html
 ```
 
 For a new outcome, copy [the contribution adapter](packages/engine/fixtures/targets/contribution.json). Give it a distinct ID, a name, a human-readable outcome, eligible contact roles, evidence requirements and ordered stages starting at `research`. The last stage records success. The engine reserves `lost` for closure without success. Each forward step requires qualification and evidence. A successful custom milestone carries no price. Attribute a verified sale or refund separately.
@@ -273,8 +286,8 @@ Set `brief.target` inline or pass the file as the second argument to `create @pr
 | [Alpha Phone](packages/engine/fixtures/launch/alpha-phone.json) | contributors | alpha-contributors | Verified first build recorded as an activation |
 | Alpha Phone | enthusiasts | alpha-enthusiasts | Trial signup |
 | Alpha Phone | enterprise | alpha-enterprise | Evaluation meeting |
-| [The Network](packages/engine/fixtures/launch/the-network.json) | gatherings | nyc-gatherings | Confirmation of a requested invitation |
-| The Network | introductions | nyc-introductions | Confirmation of a requested invitation |
+| [Supper Club](packages/engine/fixtures/launch/supper-club.json) | gatherings | club-gatherings | Confirmation of a requested invitation |
+| Supper Club | introductions | club-introductions | Confirmation of a requested invitation |
 
 Each entry in `brief.audiences` needs its own ID, campaign, hypothesis, audience description, channels selected from the brief, and `successMetric`. Use `outcome` for the final stage or a result event such as `signup` or `meeting`. Use the audience ID as the contact segment. Include the matching campaign on opportunities and drafts. For example, `contributors.prepare-email` belongs to the contributors queue. Pass `audienceId` to `plan`, `claim` or `work` to select one experiment.
 
@@ -1197,7 +1210,7 @@ Run `release-plan PRODUCT @your-plan.json` to preview. Submit the same inputs wi
 | Supervised handoff | `--live` with `intent:"handoff"` reserves one packet and gives the operator the destination and instructions. This covers channels such as LinkedIn, press desks, wire submissions, manual campaigns and ad buys. Confirm completion or cancellation separately. |
 | Mail | `mail-verify` checks the sender and saves a reviewed allowlist. `mail-draft` takes `id, fingerprint, path, destination`. It writes a private .eml and optionally an unsent Gmail draft. Use `file`, `rehearse` or `gmail` as appropriate. Gmail uses `AUTOGTM_GMAIL_TOKEN`. Only a separate sent receipt counts. `mail-poll` reads the confirmed thread. See the [mail contract](packages/engine/data/operations/mail.json). |
 | Gmail in the browser | Enroll the email `account` with `browser:true` and the exact address Gmail shows to use Gmail without a token. Each product keeps its own Chrome profile beside the ledger. `mail-signin PRODUCT '{"id":"ACCOUNT"}' --live` opens that profile for you to sign in. `mail-draft` then saves the approved email in Gmail Drafts, and `mail-confirm` with `id, fingerprint, reviewer` rechecks permission, quiet hours and limits, then sends it. Both stop before writing if the profile or the From field shows any address other than the sender, and the body must name the product. If a send ends uncertain, repeat `mail-confirm` with `"intent":"recover"` to look for the Sent copy without resending. Import replies with `inbox-import`, using the `mail-confirm` receipt as the first reply's `inReplyTo` and the part after `gmail-web:` as `threadId`. Each account holds one unsent draft at a time. To rehearse both commands, keep `node packages/emulators/.shared/emulators/thenetwork/cli.ts --port 47860` running, post `{"accountsBySlot":{"0":"SENDER"}}` to its `/_mock/gmail/config` and set `GMAIL_WEB_URL=http://127.0.0.1:47860`. |
-| Add or correct a product | Run `create`, then `account`, with the same `--db` or `--live` ledger and folder as your other products. Sender ownership, opt-outs and lockdown stop at the ledger file. `portfolio` lists the address each product sends from. `account-release PRODUCT '{"id":"ACCOUNT"}'` frees an address enrolled on the wrong product, as long as nothing was drafted from it. |
+| Add or correct a product | Run [`create`](#add-your-own-projects) on the same ledger as your other products. Sender ownership, opt-outs and lockdown stop at the ledger file. `portfolio` lists the address each product sends from. `account-release PRODUCT '{"id":"ACCOUNT"}'` frees an address enrolled on the wrong product, as long as nothing was drafted from it. |
 | Official providers | `provider:true` selects a supported integration. Use an enrolled `providerId`. X supports text or one original MP4. Facebook Pages support text and original Reels. Threads, Bluesky and Mastodon support text. Pinterest supports original image Pins. LinkedIn member sharing is interactive. Instagram uses a reviewed JPEG or Reel, YouTube an MP4 with explicit privacy, audience and disclosure choices, and TikTok sends an MP4 to the creator inbox for review. Upload success alone cannot confirm publication. Check the [capability and credential matrix](packages/engine/data/social/capabilities.json). |
 | Conversation | Use `community-pull` and `community-inbox` with `postId` on a confirmed Instagram or YouTube post. Rehearsal can first use `community-seed`. `community-link` takes `postId, key, contactId, reviewer, evidence` for a checked alias. `community-draft` takes `postId, key, digest, id, text`. Approve the resulting action and call `community-release` with the ID and fingerprint. A changed comment, suppressed author or ambiguous attempt stops another reply. See [community rules](packages/engine/data/social/community.json). |
 

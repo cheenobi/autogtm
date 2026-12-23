@@ -115,8 +115,8 @@ module impl {
   function readPacket(site: Site, state: State, kind: Operation, data: URLSearchParams, asset?: Attachment): Packet {
     if (site.section === "Launch") {
       const goal = goalFor(site.id, kind);
-      const network = site.id === "the-network";
-      check(data.get("goal") === goal && (network ? data.size === 3 && data.get("adult") === "yes" &&
+      const invitation = site.id === "supper-club";
+      check(data.get("goal") === goal && (invitation ? data.size === 3 && data.get("adult") === "yes" &&
         data.get("requested") === "yes" : data.size === 1));
       return { id: randomUUID(), productId: "launch", accountId: "pilot", channel: site.id, kind,
         target: "guest@team.example", subject: "Your requested " + site.label + " update",

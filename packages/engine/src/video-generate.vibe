@@ -15,6 +15,7 @@ module impl {
   import { active } from "./authority.vibe";
   import type { Workspace } from "./engine.vibe";
   import { decode, parse, requireThat, sha256Hex } from "./ledger.vibe";
+  import { dataHome } from "./project.vibe";
   import { id, label } from "./records.vibe";
 
   const execFileAsync = promisify(execFile);
@@ -250,7 +251,7 @@ module impl {
   }
 
   function ensurePrivateMediaDir(rawDir?: string): string {
-    const chosen = rawDir ? expandHome(rawDir) : resolve(".autogtm/media");
+    const chosen = rawDir ? expandHome(rawDir) : join(dataHome(), "media");
     validateNoTraversal(chosen, "Private media directory cannot contain parent traversal");
     const target = resolve(chosen);
     mkdirSync(target, { recursive: true, mode: 0o700 });

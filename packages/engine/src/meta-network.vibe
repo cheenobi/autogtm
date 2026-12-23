@@ -5,7 +5,7 @@
 module impl {
   import { createHash } from "node:crypto";
   import { Schema as S } from "effect";
-  import { suppress } from "../gen/engine.ts";
+  import { preparedReplyAllowed, suppress } from "../gen/engine.ts";
   import { active } from "./authority.vibe";
   import { classifyPublicComment } from "./community-read.vibe";
   import { block, canonical, isSuppressed, linkAliases, targetFor } from "./contacts.vibe";
@@ -16,6 +16,7 @@ module impl {
   import { replySignals } from "./inbound.vibe";
   import { decode, fingerprint, parse, requireThat, sha256Hex } from "./ledger.vibe";
   import { GTM_K_ANONYMITY_FLOOR } from "./network-bridge-crypto.vibe";
+  import { brandOf } from "./policy.vibe";
   import { looksPrivate } from "./privacy.vibe";
   import { amount, id, label, text, type Tables } from "./records.vibe";
   import { publicUrl } from "./research.vibe";
@@ -319,6 +320,9 @@ module impl {
   }
 
   function checkGlobalFences(tables: Tables, productId: string) {
+    // spec/engine/index.md, "A site's prepared replies belong to that site's own product"
+    requireThat(preparedReplyAllowed(brandOf(tables.products.get(productId).brief.url), Object.values(META_DOOR_DOMAINS)),
+      "meta-network writes replies for The Network's own sites. " + productId + " is a different product, so nothing was drafted");
     requireThat(active(tables, productId), "Global STOP, lockdown or product pause blocks meta-network operation");
     requireThat(!tables.suppressed.find(fingerprint("global:stop")), "Global STOP marker blocks meta-network operation");
   }
