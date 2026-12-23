@@ -1777,6 +1777,8 @@ pnpm dev
 
 Start at [spec/index.md](spec/index.md). The app and engine write their models in checked English. VibeStack compiles the `rules` blocks into Quint for simulation, proofs and code generation. The 0.7.1 conversion preserves the existing definitions, review records and executable code. Keep the [Vite patch](patches/vibelang-vite@0.0.16.patch) with the workspace lockfile so the compiler can read the entire input on large builds.
 
+The [0.7.1 QA patch](patches/vibestack@0.7.1.patch) applies [VibeStack #502](https://github.com/SlopDotCash/vibestack/pull/502) to the pinned CLI. It runs every test when a story citation appears above a VibeLang module and invalidates results from the old selector. When upgrading to a release containing that fix, remove this patch and its entries in `pnpm-workspace.yaml` and `vibestack.json`, then regenerate the lockfile and run all journeys.
+
 After a change, run `pnpm exec vibestack qa run --changed`, then `pnpm check` and `pnpm lint`. Inspect `pnpm exec vibestack qa trace --json` for missing links or stale results. The [CI workflow](.github/workflows/check.yml) checks frozen reviews and requires a passing automated journey for every story. Commit the review lock only when the checker records a reviewed change.
 
 `pnpm dev` serves VibeStack Studio on http://localhost:4321 and the app on http://localhost:5173 (or the next free ports), and opens Studio in the browser. Use Studio to read and edit the stories, rules and state machines in `spec/`.

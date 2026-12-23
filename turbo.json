@@ -103,7 +103,7 @@
       "env": ["VIBESTACK_QUINT_ENGINE", "NODE_ENV", "NODE_OPTIONS", "NODE_PATH", "NODE_PRESERVE_SYMLINKS", "NODE_PRESERVE_SYMLINKS_MAIN", "TZ", "CI"]
     },
     "//#check": {
-      "dependsOn": ["//#typecheck", "//#test", "@autogtm/app#build", "@autogtm/app#typecheck", "@autogtm/app#test", "@autogtm/app#test:browser"],
+      "dependsOn": ["//#typecheck", "//#test", "@autogtm/app#build", "@autogtm/app#typecheck", "@autogtm/app#test", "@autogtm/app#test:browser", "@autogtm/app#test:deploy", "@autogtm/cli#test", "@autogtm/engine#test"],
       "cache": false
     },
     "//#lint:js": {
