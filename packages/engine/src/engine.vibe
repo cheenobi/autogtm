@@ -21,6 +21,11 @@ module impl {
   import { forgetInquiries, inquiryCandidate } from "./inquiries.vibe";
   import { forgetCandidates } from "./candidate-review.vibe";
   import { forgetMeetings } from "./meeting-review.vibe";
+  import { forgetNetworkContact, networkContacts, networkProfiles } from "./brand-acquisition.vibe";
+  import { forgetCuaRecords } from "./cua-runner.vibe";
+  import { forgetEventAttributions } from "./events-bridge.vibe";
+  import { forgetInstantReplies } from "./instantly.vibe";
+  import { forgetMetaTriage } from "./meta-network.vibe";
   import { campaign } from "./campaign.vibe";
   import { chatReview, purgeReviewSelections } from "./chat-review.vibe";
   import { reviewAsset } from "./assets.vibe";
@@ -384,13 +389,26 @@ module impl {
           }
           case "forget": {
             const { id: contactId } = parse(key, value);
+            const network = tables.contacts.find(contactId) ? undefined : networkProfiles(this, productId, contactId);
+            const profiles = network ?? tables.contacts.get(contactId).profiles;
+            const remaining = this.store.collection("workspace", "product", productRecord).list().flatMap(({ brief: { id: other } }) => [
+              ...sameRecipient(this.tables(other), profiles).filter(row => network || other !== productId || row.id !== contactId)
+                .map(row => ({ productId: other, contactId: row.id })),
+              ...networkContacts(this, other, profiles).filter(row => !network || other !== productId || row.id !== contactId)
+                .map(row => ({ productId: other, contactId: row.id, network: true }))]);
+            const result = { erased: true, ...(remaining.length ? { remaining } : {}) };
+            if (network) {
+              block(tables, network, at, "erased");
+              forgetNetworkContact(this, productId, contactId, at);
+              forgetInstantReplies(tables, at);
+              this.purge(at);
+              return result;
+            }
             const contact = tables.contacts.get(contactId);
             const related = tables.actions.list().filter(row => row.packet.contactId === contactId);
-            const remaining = this.store.collection("workspace", "product", productRecord).list().flatMap(({ brief: { id: other } }) =>
-              sameRecipient(this.tables(other), contact.profiles).filter(row => other !== productId || row.id !== contactId)
-                .map(row => ({ productId: other, contactId: row.id })));
             requireThat(!related.some(reserved), "Reconcile pending actions before erasing");
-            forgetPipelineContact(this.store, tables, productId, contact, new Set(related.map(row => row.packet.id)), at);
+            const actionIds = new Set(related.map(row => row.packet.id));
+            forgetPipelineContact(this.store, tables, productId, contact, actionIds, at);
             block(tables, contact.profiles, at, "erased");
             forgetCommunity(this,productId,contactId,at);
             forgetSocialTriage(this,productId,contactId,at);
@@ -407,6 +425,9 @@ module impl {
             forgetInquiries(this, productId, contactId, at);
             // spec/engine/index.md, "Distinguish a booking from a completed conversation"
             forgetMeetings(this, productId, contactId, at);
+            forgetEventAttributions(this, productId, contactId, actionIds, at);
+            forgetCuaRecords(this, productId, actionIds, at);
+            forgetMetaTriage(this, productId, contact, actionIds, at);
             // spec/engine/index.md, "Track candidates independently under a watched mandate"
             forgetCandidates(this, productId, contactId, at);
             const targets = new Set(Object.values(contact.profiles).map(v => canonical("email",v)));
@@ -436,8 +457,9 @@ module impl {
             forgetQualifications(tables, contactId, at);
             if (tables.permissions.find(contactId)) tables.permissions.erase(contactId,at);
             tables.contacts.erase(contactId, at);
+            forgetInstantReplies(tables, at);
             this.purge(at, { productId, segment: contact.segment });
-            return { erased: true, ...(remaining.length ? { remaining } : {}) };
+            return result;
           }
           // spec/engine/index.md, "Story: Advance an opportunity"
           // spec/engine/index.md, "Preview qualification without changing the opportunity"

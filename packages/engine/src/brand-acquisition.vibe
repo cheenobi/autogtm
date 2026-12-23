@@ -6,7 +6,7 @@ import {
   inviteOutcomeAllowed, inviteOutcomeRecordable,
   postStep, resourceApprovable, stageAfterEdit, tagAllowed, xDraftOk,
 } from "../gen/engine__acquisition.ts";
-import { block, canonical, day, employerDomain, excluded, isSuppressed, personalMail, privateEmployerHost, senderKeys } from "./contacts.vibe";
+import { block, canonical, day, employerDomain, excluded, isSuppressed, linkAliases, linkedKeys, personalMail, privateEmployerHost, senderKeys } from "./contacts.vibe";
 import type { Workspace } from "./engine.vibe";
 import { fingerprint, parse, requireThat } from "./ledger.vibe";
 import { parseOp } from "./op-input.vibe";
@@ -173,6 +173,36 @@ function records(w: Workspace, productId: string, terminal: boolean) {
 }
 type Records = ReturnType<typeof records>;
 
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+export function networkContacts(w: Workspace, productId: string, profiles: Record<string, string>) {
+  const r = records(w, productId, false);
+  const keys = linkedKeys(r.tables, profiles);
+  return r.contacts.list().filter(c => [...linkedKeys(r.tables, r.profiles(c))].some(key => keys.has(key)));
+}
+
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+export function networkProfiles(w: Workspace, productId: string, contactId: string) {
+  const r = records(w, productId, false);
+  const c = r.contacts.find(contactId);
+  return c && r.profiles(c);
+}
+
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+export function forgetNetworkContact(w: Workspace, productId: string, contactId: string, at: number) {
+  const r = records(w, productId, false);
+  const c = r.contacts.get(contactId);
+  const history = c.history.filter(e => e.kind === "invite:sent").map(({ detail: _detail, ...sent }) => sent);
+  for (const p of r.posts.list()) {
+    const tags = p.tags.filter(item => item.contactId !== contactId);
+    if (tags.length !== p.tags.length) r.posts.put(p.id, { ...p, tags }, at, "forgotten person untagged");
+  }
+  if (!history.length) return r.contacts.erase(contactId, at);
+  r.contacts.put(contactId, {
+    id: contactId, sourceId: "", firstName: "", lastName: "", title: "", company: "", city: "", state: "", country: "", linkedinUrl: "",
+    linkedinKey: "", email: "", segment: "other", status: "do_not_contact", source: "withheld", importedAt: c.importedAt, history,
+  }, at, "erased network contact");
+}
+
 function defaultNote(w: Workspace, productId: string, saved: Settings) {
   if (saved.note) return saved.note;
   const named = [setupAnswer(w, productId, "preferred_first"), setupAnswer(w, productId, "legal_first")].find(value => typeof value === "string");
@@ -222,9 +252,16 @@ function importRows(w: Workspace, productId: string, r: Records, input: Extract<
       }
       const prior = known.find(c => !!key && c.linkedinKey === key) ?? known.find(c => !!mail && emailKey(c.email) === mail) ??
         known.find(c => !!next.sourceId && c.sourceId === next.sourceId);
-      if (prior) {
-        const filled = { ...prior, linkedinKey: importedField(prior.linkedinKey, key),
-          ...Object.fromEntries(fields.map(field => [field, importedField(prior[field], next[field])])) };
+      const filled = prior && { ...prior, linkedinKey: importedField(prior.linkedinKey, key),
+        ...Object.fromEntries(fields.map(field => [field, importedField(prior[field], next[field])])) };
+      // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+      const routes = [r.profiles(next), ...(filled ? [r.profiles(filled)] : [])];
+      for (const profiles of routes) linkAliases(r.tables, profiles, at);
+      if (routes.some(profiles => isSuppressed(r.tables, profiles))) {
+        refusedRows.push({ row: index + 1, reason: "This person is on the suppression list. Leave them out" });
+        continue;
+      }
+      if (prior && filled) {
         const merged = { ...filled, segment: prior.title ? prior.segment : segmentOf(filled.title) };
         matched++;
         if (fingerprint(merged) === fingerprint(prior)) continue;

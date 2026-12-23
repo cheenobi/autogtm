@@ -597,6 +597,44 @@ module t {
             id: approved.actionId, fingerprint: approved.actionFingerprint,
           })).toThrow(/suppressed/i);
           expect(w.tables(PRODUCT).actions.get(approved.actionId!).state.phase).toBe("Approved");
+
+          // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+          w.run(PRODUCT, "contact", {
+            id: "c-dm-gone", name: "Robin Vale", company: "Brooklyn Studio", segment: "ntwrk-nyc-sf", role: "customer",
+            profiles: { x: "@robin_vale" }, sources: ["https://ntwrk.party/join"], timeZone: "America/New_York", basis: "consent",
+            permission: "Requested NYC room invite via X DM", minor: false, banned: false,
+            fit: { audience: true, market: true, stage: true, size: true },
+          });
+          const inbound = { platform: "x", sourceType: "api", authorRef: "@robin_vale", text: "Yes please send me the link!",
+            city: "nyc", door: "ntwrk", campaignId: "the-network-v1-ntwrk-nyc-sf", observedAt: NOW };
+          const ingest = () => {
+            const result = metaNetworkCommand(w, PRODUCT, { op: "triage-ingest", items: [
+              { ...inbound, externalId: "x-dm-gone-1", eventKind: "dm", contactId: "c-dm-gone" },
+              { ...inbound, externalId: "x-dm-gone-2", eventKind: "dm", contactId: "c-dm-gone" },
+              { ...inbound, externalId: "x-mention-gone", eventKind: "mention", threadUrl: "https://x.com/robin_vale/status/1900000000000000777" },
+            ] });
+            if (result.op !== "triage-ingest") throw new Error("Expected triage-ingest");
+            return result;
+          };
+          const goneItems = ingest().items;
+          const [first] = goneItems;
+          metaNetworkCommand(w, PRODUCT, { op: "triage-approve", triageId: first.id, draftFingerprint: first.draftFingerprint!,
+            reviewer: REVIEWER, createAction: true, accountId: "acc-x" });
+          const triage = () => {
+            const result = metaNetworkCommand(w, PRODUCT, { op: "triage-queue" });
+            if (result.op !== "triage-queue") throw new Error("Expected triage-queue");
+            return result.items;
+          };
+          const gone = new Set(goneItems.map(item => item.id));
+          const others = triage().filter(item => !gone.has(item.id));
+          expect(w.run(PRODUCT, "forget", { id: "c-dm-gone" })).toEqual({ erased: true });
+          const kept = triage().filter(item => gone.has(item.id));
+          expect(new Map(kept.map(item => [item.id, item.status]))).toEqual(new Map(goneItems.map((item, index) =>
+            [item.id, index ? "blocked_suppressed" : "approved"])));
+          expect(JSON.stringify(kept)).not.toMatch(/gone|1900000000000000777|contactId|draftReply/u);
+          expect(triage().filter(item => !gone.has(item.id))).toEqual(others);
+          expect(ingest()).toMatchObject({ pendingApproval: 0, blockedSuppressed: 3 });
+          expect(JSON.stringify(triage())).not.toContain("c-dm-gone");
         } finally {
           w.close();
         }

@@ -131,6 +131,59 @@ module t {
     expect(() => run({ op: "contact", by: "agent", id: contact("Ana"), status: "prioritized" })).toThrow(/Only the owner/u);
   });
 
+  // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+  it("carries a stop by email to the same person's LinkedIn address in another product's queue", () => {
+    const { w, run, contact } = setup();
+    w.create({ brief: { ...brief, id: "other", name: "Other", url: "https://other.example/" } });
+    acquisitionCommand(w, "other", { op: "import", by: "owner", rows: ["jane-doe", "sam-lee"].map(slug =>
+      ({ firstName: slug, linkedinUrl: "https://www.linkedin.com/in/" + slug })) }, "terminal");
+    const waiting = () => listed(acquisitionCommand(w, "other", { op: "queue" })).items.map(item => item.firstName);
+    expect(waiting()).toEqual(["jane-doe", "sam-lee"]);
+    w.store.transaction(() => block(w.tables(product), { email: "sam@globex.example" }, w.now(), "stop"));
+    expect(waiting()).toEqual(["jane-doe"]);
+    run({ op: "import", by: "owner", rows: [{ sourceId: "a1", email: "jane@acme.example" }] });
+    w.store.transaction(() => block(w.tables(product), { email: "jane@acme.example" }, w.now(), "stop"));
+    expect(waiting()).toEqual([]);
+    expect(() => run({ op: "invite", by: "owner", id: contact("Jane"), outcome: "queued" })).toThrow(/do not contact/u);
+  });
+
+  // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+  it("names a forgotten person's network records in every product, erases one by its id and refuses to import them again", () => {
+    const { w, run, contact, queue } = setup();
+    w.create({ brief: { ...brief, id: "other", name: "Other", url: "https://other.example/" } });
+    const elsewhere = (value: unknown) => acquisitionCommand(w, "other", value, "terminal");
+    elsewhere({ op: "import", by: "owner", rows: [{ firstName: "Sam", linkedinUrl: "https://www.linkedin.com/in/sam-lee" }] });
+    const twin = listed(elsewhere({ op: "queue" })).items[0].id;
+    w.run(product, "contact", { id: "sam", name: "Sam Lee", company: "Globex", segment: "Founders", role: "buyer",
+      profiles: { email: "sam@globex.example" }, sources: ["https://globex.example/team"], timeZone: "UTC", basis: "research",
+      minor: false, banned: false, fit: { audience: true, market: true, stage: true, size: true } });
+    const sam = contact("Sam");
+    run({ op: "settings", by: "owner", dailyInviteLimit: 1 });
+    const post = saved(run({ op: "post", by: "owner", idea: "A rebrand story", audience: "exec", companies: ["Globex"] }));
+    run({ op: "tag", by: "owner", postId: post.id, contactId: sam, reason: "Sam Lee led it" });
+    run({ op: "contact", by: "owner", id: sam, note: "Sam has two kids" });
+    run({ op: "invite", by: "owner", id: sam, outcome: "sent", note: "Hi Sam, glad to connect." });
+
+    expect(w.run(product, "forget", { id: "sam" })).toEqual({ erased: true, remaining: [
+      { productId: product, contactId: sam, network: true }, { productId: "other", contactId: twin, network: true }] });
+    expect(w.run(product, "forget", { id: sam })).toEqual({ erased: true, remaining: [{ productId: "other", contactId: twin, network: true }] });
+    expect(w.run("other", "forget", { id: twin })).toEqual({ erased: true });
+    const documents = (id: string) => JSON.stringify(["acquisition-contact", "acquisition-post"].map(name => w.store.collection(id, name, S.Json).list()));
+    expect(documents(product)).not.toMatch(/sam/iu);
+    expect(documents(product)).toContain("jane-doe");
+    expect(documents("other")).toBe("[[],[]]");
+    expect(run({ op: "queue" })).toMatchObject({ sentToday: 1, limitReached: true });
+    expect(queue().map(item => item.firstName)).toEqual(["Jane"]);
+
+    const rows = [{ firstName: "Sam", email: "sam@globex.example" }, { firstName: "Sam", linkedinUrl: "https://www.linkedin.com/in/sam-lee" },
+      { sourceId: "a1", firstName: "Jane", city: "Dallas" }, { firstName: "Kim", email: "kim@globex.example" }];
+    expect(run({ op: "import", by: "owner", rows })).toMatchObject({ added: 1, matched: 1, refused: 2, refusedRows: [
+      { row: 1, reason: expect.stringMatching(/suppression list/u) }, { row: 2, reason: expect.stringMatching(/suppression list/u) }] });
+    expect(elsewhere({ op: "import", by: "owner", rows: rows.slice(0, 2) })).toMatchObject({ added: 0, refused: 2 });
+    expect(documents(product)).not.toMatch(/sam/iu);
+    expect(() => w.run(product, "forget", { id: "nobody" })).toThrow(/Unknown contact/u);
+  });
+
   // spec/engine/acquisition.md, "A connection note introduces the owner in at most 200 characters with no pitch"
   it("suggests a plain introduction and refuses a pitch or a note past 200 characters", () => {
     const { w, run, contact, queue } = setup();

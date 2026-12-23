@@ -6,6 +6,7 @@ module t {
   import { mkdtempSync, rmSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
+  import { Schema as S } from "effect";
   import { afterEach, expect, it } from "vitest";
   import { startOutreachEmulator } from "../../emulators/.shared/emulators/gtm/api/outreach-emulator.vibe";
   import { Workspace } from "../src/engine.vibe";
@@ -213,6 +214,27 @@ module t {
       if (listed.op !== "list") throw new Error("Expected list");
       expect(listed.count).toBe(1);
       expect(listed.totals).toMatchObject({ rsvps: 2, checkedIn: 1, attended: 1, metLeads: 6, attributedCents: 250000 });
+
+      // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+      w.run("nyc-app", "contact", {
+        id: "jane-doe", name: "Jane Doe", company: "Loft Studio", segment: "builders", role: "customer",
+        profiles: { email: "jane@loft.example" }, sources: ["https://loft.example/team"], timeZone: "UTC", basis: "consent",
+        permission: "Asked for the event list", minor: false, banned: false,
+        fit: { audience: true, market: true, stage: true, size: true },
+      });
+      const attribute = (id: string, contactId?: string) => eventsBridgeCommand(w, "nyc-app", {
+        op: "attribute", id, eventId: partiful.event.id, campaign: "nyc-irl-q4", status: "attended", metLeadsCount: 1, valueCents: 100,
+        evidence: (contactId ? "Jane Doe jane@loft.example" : "A walk-in guest") + " at the door", reviewer: "nubs", ...(contactId ? { contactId } : {}),
+      });
+      await attribute("named", "jane-doe");
+      await attribute("walk-in");
+      const before = await eventsBridgeCommand(w, "nyc-app", { op: "list" });
+      expect(w.run("nyc-app", "forget", { id: "jane-doe" })).toEqual({ erased: true });
+      const kept = w.store.collection("nyc-app", "irl-attribution", S.Json);
+      expect(JSON.stringify(kept.list())).not.toMatch(/jane/iu);
+      expect(kept.get("named")).toMatchObject({ status: "attended", metLeadsCount: 1, valueCents: 100, evidence: "withheld", reviewer: "nubs" });
+      expect(kept.get("walk-in")).toMatchObject({ evidence: "A walk-in guest at the door" });
+      expect(await eventsBridgeCommand(w, "nyc-app", { op: "list" })).toEqual(before);
     } finally {
       w.close();
       rmSync(dir, { recursive: true, force: true });

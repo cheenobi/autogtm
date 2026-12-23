@@ -483,7 +483,7 @@ export function collections(store: Ledger, scope: string) {
     // spec/engine/index.md, "Story: Run a local prospecting pipeline"
     instantlyInbox: store.collection(scope, "instantly-scan", S.Struct({
       accountId:id, scope:digest, binding:digest, failed:flag, reading:opt(digest), checkedAt:amount, lastReadAt:S.NullOr(amount),
-      entries:S.Array(S.Struct({ key:digest, thread:digest, digest, safety:flag, reviewed:flag,
+      entries:S.Array(S.Struct({ key:digest, thread:digest, digest, sender:opt(digest), safety:flag, reviewed:flag,
         suppression:opt(S.Struct({ commitment:digest, reviewerHash:digest, proof:digest })) })),
     })),
   };

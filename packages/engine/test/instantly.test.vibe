@@ -208,6 +208,28 @@ module t {
     expect(JSON.stringify(tables.instantlyInbox.list())).not.toContain(from);
   });
 
+  // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+  test("settles the unreviewed replies of a forgotten person without credit, and keeps a stopped person's reply on hold", async () => {
+    const { w, run, tables, advance, poll, invitation, control } = await rehearsal();
+    const positive = await invitation("avery","Orbit Tools","orbit.example",2);
+    await invitation("devin","Pine Labs","pine.example",1);
+    advance();
+    run("forget",{id:"devin"});
+    expect(await poll()).toMatchObject({status:"review",messages:2,pending:1,safety:0,
+      items:[{id:positive.parents[0].id,reviewed:false},{type:"stop",reviewed:true}]});
+    run("stop",{contactId:"avery",reason:"Asked by phone"});
+    expect(await poll()).toMatchObject({status:"review",pending:1,safety:0});
+    run("forget",{id:"avery"});
+    expect(instantlySummary(w,product)).toMatchObject([{status:"clear",messages:2,pending:0}]);
+    expect(await poll()).toMatchObject({status:"clear",pending:0});
+    await control.armFault({ path:"/api/v2/emails", status:200, body:{items:[]} });
+    expect(await poll()).toMatchObject({status:"clear",pending:0,items:[]});
+    expect(instantlyClear(tables,w.now())).toBe(true);
+    expect(tables.replies.list()).toEqual([]);
+    expect(isSuppressed(tables,{email:"avery@orbit.example"})).toBe(true);
+    expect(JSON.stringify(tables.instantlyInbox.list())).not.toContain("sender");
+  });
+
   test("rejects wrong account, mode, organization, permissions, non-loopback rehearsal and challenged sender", async () => {
     const { w, run, poll, advance, control, tables } = await rehearsal();
     advance();
