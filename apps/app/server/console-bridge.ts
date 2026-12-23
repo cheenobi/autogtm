@@ -81,6 +81,7 @@ export interface ConsoleBridgeOptions {
   engineMainPath?: string;
   skillsDir?: string;
   privateHqDir?: string;
+  localMeetingsDir?: string;
   domainChecker?: DomainAuditRunner;
   domainCacheTtlMs?: number;
 }
@@ -906,7 +907,7 @@ async function prospectOperation(
   const schema = social ? prospectSocialInput : prospectingInput;
   const parsed = body && S.decodeUnknownOption(schema, { onExcessProperty: "error" })(body);
   if (parsed?._tag === "None") throw new ConsoleBridgeError(400, "Invalid local review operation");
-  const raw = await runEngineOneShot(engineMainPath, args, parsed?.value);
+  const raw = parsed ? await runEngineOneShot(engineMainPath, args, parsed.value) : await context.runEngine(args);
   if (social && body) {
     const item = S.decodeUnknownOption(prospectSocialItem)(raw);
     if (item._tag !== "Some") throw new ConsoleBridgeError(502, "Refresh to check the social decision");
@@ -1070,7 +1071,7 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
         return true;
       }
       if (pathname === "/api/console/meetings") {
-        sendJson(res, 200, readSyncedFounderMeetings(privateHqDir));
+        sendJson(res, 200, readSyncedFounderMeetings(privateHqDir, options.localMeetingsDir));
         return true;
       }
       if (await handleGojiberryGetRoute(simulation, pathname, res, req)) return true;

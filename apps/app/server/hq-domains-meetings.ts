@@ -408,10 +408,12 @@ function expandHomePath(raw: string): string {
   return raw.replace(/^~(?=\/|$)/u, homedir());
 }
 
-function resolvePrivateHqDir(explicitDir?: string): string {
+type MeetingsSourceKind = "local-meetings" | "private-hq";
+
+function meetingsRoot(source: MeetingsSourceKind, explicit?: string): string {
   const home = process.env.AUTOGTM_HOME?.trim() || join(homedir(), ".autogtm");
-  const candidate = explicitDir?.trim() || process.env.AUTOGTM_PRIVATE_HQ_DIR?.trim() || join(home, "private-hq");
-  return resolve(expandHomePath(candidate));
+  const configured = source === "local-meetings" ? process.env.AUTOGTM_MEETINGS_DIR : process.env.AUTOGTM_PRIVATE_HQ_DIR;
+  return resolve(expandHomePath(explicit?.trim() || configured?.trim() || join(home, source)));
 }
 
 function readSafeMarkdownFile(filePath: string): string | null {
@@ -441,7 +443,7 @@ function cleanMarkdownText(raw: string): string {
     .trim();
 }
 
-function parseMeetingMarkdown(slug: string, content: string): SyncedFounderMeeting {
+function parseMeetingMarkdown(slug: string, content: string, source: MeetingsSourceKind): SyncedFounderMeeting {
   const transcriptIdx = content.indexOf("\n## Transcript");
   const preamble = transcriptIdx >= 0 ? content.slice(0, transcriptIdx) : content.slice(0, 4000);
   const lines = preamble.split(/\r?\n/u);
@@ -487,18 +489,20 @@ function parseMeetingMarkdown(slug: string, content: string): SyncedFounderMeeti
   const summary =
     rawSummary.length > 360 ? `${rawSummary.slice(0, 357).trimEnd()}...` : rawSummary || "Synced founder meeting notes.";
 
+  const meetingsScript =
+    source === "local-meetings" ? "~/.autogtm/local-meetings/meetings.sh" : "~/.autogtm/private-hq/meetings.sh";
   const copyPrompt = [
-    `Use our Private AutoGTM meeting "${title}" as context.`,
+    `Use our ${source === "local-meetings" ? "Local" : "Private"} AutoGTM meeting "${title}" as context.`,
     "",
     "Read its summary and transcript:",
-    `  ~/.autogtm/private-hq/meetings.sh show ${slug}`,
+    `  ${meetingsScript} show ${slug}`,
     "",
     "Read summary only first:",
-    `  ~/.autogtm/private-hq/meetings.sh show ${slug} --summary`,
+    `  ${meetingsScript} show ${slug} --summary`,
     "",
     "Find a topic, then read around the time it came up:",
-    `  ~/.autogtm/private-hq/meetings.sh search --meeting ${slug} "<words>"`,
-    `  ~/.autogtm/private-hq/meetings.sh show ${slug} --from <mm:ss> --to <mm:ss>`,
+    `  ${meetingsScript} search --meeting ${slug} "<words>"`,
+    `  ${meetingsScript} show ${slug} --from <mm:ss> --to <mm:ss>`,
   ].join("\n");
 
   return {
@@ -512,13 +516,12 @@ function parseMeetingMarkdown(slug: string, content: string): SyncedFounderMeeti
   };
 }
 
-export function readSyncedFounderMeetings(privateHqDir?: string): SyncedMeetingsResponse {
-  const rootDir = resolvePrivateHqDir(privateHqDir);
-  const meetingsDir = join(rootDir, "notes", "meetings");
-  for (const folder of [rootDir, join(rootDir, "notes"), meetingsDir]) {
-    if (!lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) {
-      return { ok: true, armed: false, autoSend: false, liveSends: 0, meetings: [] };
-    }
+function readMeetingsFromDir(source: MeetingsSourceKind, explicit?: string): SyncedFounderMeeting[] {
+  const root = meetingsRoot(source, explicit);
+  const local = source === "local-meetings";
+  const meetingsDir = local ? root : join(root, "notes", "meetings");
+  for (const folder of local ? [root] : [root, join(root, "notes"), meetingsDir]) {
+    if (!lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) return [];
   }
 
   const entries = readdirSync(meetingsDir, { withFileTypes: true });
@@ -530,7 +533,7 @@ export function readSyncedFounderMeetings(privateHqDir?: string): SyncedMeetings
     const content = readSafeMarkdownFile(filePath);
     if (!content) continue;
     const slug = entry.name.slice(0, -3);
-    meetings.push(parseMeetingMarkdown(slug, content));
+    meetings.push(parseMeetingMarkdown(slug, content, source));
   }
 
   meetings.sort((a, b) => {
@@ -542,11 +545,14 @@ export function readSyncedFounderMeetings(privateHqDir?: string): SyncedMeetings
     return b.slug.localeCompare(a.slug);
   });
 
-  return {
-    ok: true,
-    armed: false,
-    autoSend: false,
-    liveSends: 0,
-    meetings,
-  };
+  return meetings;
+}
+
+export function readSyncedFounderMeetings(privateHqDir?: string, localMeetingsDir?: string): SyncedMeetingsResponse {
+  const defaults = privateHqDir === undefined && localMeetingsDir === undefined;
+  const local = defaults || localMeetingsDir !== undefined ? readMeetingsFromDir("local-meetings", localMeetingsDir) : [];
+  const meetings = local.length || (!defaults && privateHqDir === undefined)
+    ? local
+    : readMeetingsFromDir("private-hq", privateHqDir);
+  return { ok: true, armed: false, autoSend: false, liveSends: 0, meetings };
 }

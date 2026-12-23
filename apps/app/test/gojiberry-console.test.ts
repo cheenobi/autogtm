@@ -478,6 +478,39 @@ describe("Gojiberry v2 operator console bridge", () => {
     const missing = readSyncedFounderMeetings(join(dir, "does-not-exist-private-hq"));
     expect(missing.ok).toBe(true);
     expect(missing.meetings).toEqual([]);
+
+    const localMeetingsDir = join(dir, "local-meetings");
+    mkdirSync(localMeetingsDir, { recursive: true, mode: 0o700 });
+    writeFileSync(
+      join(localMeetingsDir, "2026-12-23-local-founder-sync.md"),
+      [
+        "# Local Founder Sync",
+        "",
+        "- Started: 2026-12-23T09:00:00-08:00",
+        "- Duration: 14:10",
+        "",
+        "## Summary",
+        "",
+        "- **Local only:** Verified `~/.autogtm/local-meetings/` loads first without private repo transcripts.",
+      ].join("\n"),
+      { mode: 0o600 },
+    );
+    const fromLocal = readSyncedFounderMeetings(join(dir, "does-not-exist-private-hq"), localMeetingsDir);
+    expect(fromLocal.ok).toBe(true);
+    expect(fromLocal.meetings).toHaveLength(1);
+    expect(fromLocal.meetings[0]?.slug).toBe("2026-12-23-local-founder-sync");
+    expect(fromLocal.meetings[0]?.copyPrompt).toContain(
+      "~/.autogtm/local-meetings/meetings.sh show 2026-12-23-local-founder-sync",
+    );
+
+    const fallbackFromPrivate = readSyncedFounderMeetings(join(dir, "private-hq"), join(dir, "missing-local-meetings"));
+    expect(fallbackFromPrivate.ok).toBe(true);
+    expect(fallbackFromPrivate.meetings).toHaveLength(2);
+    expect(fallbackFromPrivate.meetings[0]?.copyPrompt).toContain("~/.autogtm/private-hq/meetings.sh show");
+
+    const bothMissing = readSyncedFounderMeetings(join(dir, "does-not-exist-private-hq"), join(dir, "missing-local-meetings"));
+    expect(bothMissing.ok).toBe(true);
+    expect(bothMissing.meetings).toEqual([]);
   }, 30_000);
 
   it("extracts Post Desk (Viral Cuts) bundles with Main Post + First Reply split and zero banned dev strings", () => {
