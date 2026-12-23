@@ -231,8 +231,8 @@ module t {
       copyFileSync(join(root,"ledger.sqlite"),copy);
       const observer = new Workspace(copy);
       try {
-        const [card] = S.decodeUnknownSync(S.Struct({items:S.Array(S.Struct({selection:S.Record(S.String,S.Unknown)}))}))
-          (observer.run(product,"inbox-import")).items;
+        const targets = S.decodeUnknownSync(S.Struct({items:S.Array(S.Struct({selection:S.Record(S.String,S.Unknown)}))}));
+        const [card] = targets(observer.run(product,"inbox-import")).items;
         expect(() => observer.run(product,"inbox-import",{op:"browser-read",source:"gmail-web",permitted:true,simulated:true,
           selection:card.selection,threadId:receipt.slice("gmail-web:".length),observedAt:observer.now(),complete:true,
           messageIds:["reply-1","reply-2"],proof:createHash("sha256").update("observer evidence").digest("hex")}))
