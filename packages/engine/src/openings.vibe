@@ -329,7 +329,7 @@ module impl {
       const token = url.searchParams.get("token") ?? url.searchParams.get("gh_jid");
       const [board, jobs, id] = path[0] === "embed" ? [forBoard, "jobs", token] : path;
       requireThat(ok(board) && jobs === "jobs" && ok(id) && /^\d+$/u.test(id), "Use a Greenhouse job link");
-      const link = "https://job-boards." + (hostIs(host, "eu.greenhouse.io") ? "eu." : "") + "greenhouse.io/" + board + "/jobs/" + id;
+      const link = (hostIs(host, "eu.greenhouse.io") ? "https://job-boards.eu.greenhouse.io/" : "https://job-boards.greenhouse.io/") + board + "/jobs/" + id;
       return { provider: "greenhouse", board, postingId: id, url: link, applyUrl: link };
     }
     if (host === "jobs.lever.co" || host === "jobs.eu.lever.co") {

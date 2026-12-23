@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { get } from "node:http";
@@ -7,12 +7,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { defaultEngineMainPath, resolveConsoleDbPath, sharedNodeCompileCacheDir, startConsoleBridgeServer, type ConsoleHttpServer } from "../server/console-bridge.ts";
 import { createHttpConsoleClient } from "../src/console/client.ts";
 import { type ConsoleBootstrap, type ConsoleMutationResponse, type ProductDetail } from "../src/console/types.ts";
 
-function seedLedger(dbPath: string, cacheDir: string, script: string, ...args: string[]): void {
+async function seedLedger(dbPath: string, cacheDir: string, script: string, ...args: string[]): Promise<void> {
   const registerUrl = pathToFileURL(createRequire(import.meta.url).resolve("vibelang/register")).href;
   const engineUrl = pathToFileURL(join(dirname(defaultEngineMainPath()), "engine.vibe")).href;
   const source = `
@@ -20,15 +21,15 @@ function seedLedger(dbPath: string, cacheDir: string, script: string, ...args: s
     const { Workspace } = await import(engine);
     ${script}
   `;
-  execFileSync(process.execPath, ["--import", registerUrl, "--input-type=module", "-e", source, dbPath, ...args], {
+  await promisify(execFile)(process.execPath, ["--import", registerUrl, "--input-type=module", "-e", source, dbPath, ...args], {
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
     env: { ...process.env, NODE_COMPILE_CACHE: cacheDir },
   });
 }
 
-function seedFixtureLedger(dbPath: string, videoFile: string, cacheDir: string): void {
-  seedLedger(dbPath, cacheDir, `
+async function seedFixtureLedger(dbPath: string, videoFile: string, cacheDir: string): Promise<void> {
+  await seedLedger(dbPath, cacheDir, `
     const { registerAsset } = await import(new URL("assets.vibe", engine));
     const [dbPath, videoFile] = process.argv.slice(1);
     const workspace = new Workspace(dbPath, true);
@@ -196,7 +197,7 @@ describe("Local ledger API bridge", () => {
     writeFileSync(secretFile, "DO-NOT-EXFILTRATE", { mode: 0o600 });
     symlinkSync(secretFile, join(mediaDir, "symlink-trap.mp4"));
 
-    seedFixtureLedger(dbPath, videoFile, sharedNodeCompileCacheDir());
+    await seedFixtureLedger(dbPath, videoFile, sharedNodeCompileCacheDir());
 
     chmodSync(dbPath, 0o600);
     server = await startConsoleBridgeServer({ dbPath, mediaDir, port: 0 });
@@ -312,7 +313,7 @@ describe("Local ledger API bridge", () => {
     const approvedData = (await approvedRes.json()) as ConsoleMutationResponse;
     expect(approvedData.detail.drafts.find((item) => item.id === "draft-approve-me")?.phase).toBe("Approved");
 
-    seedLedger(dbPath, sharedNodeCompileCacheDir(), `
+    await seedLedger(dbPath, sharedNodeCompileCacheDir(), `
       const { reserve } = await import(new URL("dispatch.vibe", engine));
       const w = new Workspace(process.argv[1], true);
       try {
@@ -332,7 +333,7 @@ describe("Local ledger API bridge", () => {
     expect(handedOff.status).toBe(409);
     const held = (await (await fetch(`${server.origin}/api/console/products/pilot-alpha`)).json()) as ProductDetail;
     expect(held.drafts.find((item) => item.id === "draft-approve-me")).toMatchObject({ phase: "Reserved", attempts: 1 });
-    seedLedger(dbPath, sharedNodeCompileCacheDir(), `
+    await seedLedger(dbPath, sharedNodeCompileCacheDir(), `
       const w = new Workspace(process.argv[1], true);
       try {
         w.run("pilot-alpha", "reconcile", { id: "draft-approve-me", outcome: "cancelled",
@@ -421,7 +422,7 @@ describe("Local ledger API bridge", () => {
     vi.stubEnv("AUTOGTM_OPERATOR_KEY_FILE", undefined);
     onTestFinished(() => { vi.unstubAllEnvs(); });
     const livePath = join(tempDir, "supervised.sqlite");
-    seedLedger(livePath, sharedNodeCompileCacheDir(), `
+    await seedLedger(livePath, sharedNodeCompileCacheDir(), `
       const workspace = new Workspace(process.argv[1], false);
       try {
         workspace.create({ brief: { id: "alpha-phone", name: "Pilot", url: "https://pilot.example/",
@@ -539,7 +540,7 @@ describe("Local ledger API bridge", () => {
   // spec/engine/index.md, "Reconcile a mailbox within its project"
   it("keeps human replies, mismatched opt-outs and pending receipts distinct in a simulated inbox", async () => {
     const inboxDb = join(tempDir, "inbox.sqlite");
-    seedLedger(inboxDb, sharedNodeCompileCacheDir(), `
+    await seedLedger(inboxDb, sharedNodeCompileCacheDir(), `
       const { reserve } = await import(new URL("dispatch.vibe", engine));
       const w = new Workspace(process.argv[1], true);
       try {
