@@ -3,9 +3,11 @@ module impl {
   import { once } from "node:events";
   import type { Readable, Writable } from "node:stream";
   import { Schema as S } from "effect";
+  import { researchAccountCommand } from "./account-research.vibe";
   import { accountsCommand } from "./account-roster.vibe";
   import { wavesCommand } from "./company-waves.vibe";
   import { nextActionCommand, recordOutcomeCommand } from "./cua-next-action.vibe";
+  import { verifyEmailsCommand } from "./deliverability.vibe";
   import type { Workspace } from "./engine.vibe";
   import { signalsCommand } from "./gojiberry-signals.vibe";
   import { parse, requireThat } from "./ledger.vibe";
@@ -50,6 +52,8 @@ module impl {
     "gtm_next_action",
     "gtm_record_outcome",
     "gtm_accounts",
+    "gtm_verify_email",
+    "gtm_research_account",
   ] as const;
 
   const toolNameSchema = S.Literals(GOJIBERRY_MCP_TOOLS);
@@ -231,7 +235,7 @@ module impl {
         properties: {
           projectId: { type: "string" },
           productId: { type: "string" },
-          preferredPlatform: { type: "string", enum: ["x", "instagram", "tiktok", "linkedin", "partiful", "reddit", "gmail", "facebook", "video-upload"] },
+          preferredPlatform: { type: "string", enum: ["x", "instagram", "tiktok", "linkedin", "partiful", "reddit", "gmail", "facebook", "video-upload", "telegram", "imessage", "freefall"] },
           actionType: { type: "string", enum: ["cold_email_draft", "warm_social_touch", "social_post_draft", "video_upload_draft"] },
         },
         additionalProperties: false,
@@ -293,6 +297,46 @@ module impl {
         additionalProperties: false,
       },
     },
+    {
+      name: "gtm_verify_email",
+      description: "Verify email addresses locally (syntax, disposable domain, role inbox, live DNS MX) or audit a sending domain's MX/SPF/DMARC/DKIM deliverability grade (A+ to F) with copy-paste DNS fixes (0 sends).",
+      annotations: safeAnnotations,
+      inputSchema: {
+        type: "object",
+        properties: {
+          op: { type: "string", enum: ["verify-email", "check-domain"] },
+          email: { type: "string" },
+          emails: { type: "array", items: { type: "string" } },
+          checkMx: { type: "boolean" },
+          domain: { type: "string" },
+          dkimSelector: { type: "string" },
+          dkimSelectors: { type: "array", items: { type: "string" } },
+        },
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "gtm_research_account",
+      description: "Build and persist a Claygent-style local Account Research Dossier in SQLite from project ICP, buying signals, wave state, enriched leads, and claims guardrails, including a 1-sweep Freefall/Skydive/Crawl4AI checklist (0 sends).",
+      annotations: safeAnnotations,
+      inputSchema: {
+        type: "object",
+        required: ["productId"],
+        properties: {
+          productId: { type: "string" },
+          op: { type: "string", enum: ["research", "list", "get"] },
+          company: { type: "string" },
+          domain: { type: "string" },
+          companyDomain: { type: "string" },
+          notes: { type: "string" },
+          extraSignals: { type: "array", items: { type: "string" } },
+          targetRole: { type: "string" },
+          minScore: { type: "integer" },
+          tier: { type: "string", enum: ["tier_1_hot", "tier_2_warm", "tier_3_watch", "excluded_or_fenced"] },
+        },
+        additionalProperties: false,
+      },
+    },
   ];
 
   async function executeTool(workspace: Workspace, name: (typeof GOJIBERRY_MCP_TOOLS)[number], args: Record<string, unknown>) {
@@ -311,12 +355,16 @@ module impl {
     if (name === "gtm_accounts") {
       return accountsCommand(workspace, args);
     }
+    if (name === "gtm_verify_email") {
+      return await verifyEmailsCommand(args);
+    }
     const { productId: rawProductId, ...rest } = args;
     const productId = parse(id, rawProductId);
     if (name === "gtm_signals") return signalsCommand(workspace, productId, rest);
     if (name === "gtm_enrich") return await enrichCommand(workspace, productId, rest);
     if (name === "gtm_waves") return wavesCommand(workspace, productId, rest);
     if (name === "gtm_pixel_events") return pixelEventsCommand(workspace, productId, rest);
+    if (name === "gtm_research_account") return researchAccountCommand(workspace, productId, rest);
     return approvalQueueCommand(workspace, productId, rest);
   }
 

@@ -10,15 +10,18 @@ Start the stdio JSON-RPC 2.0 MCP server against your local SQLite ledger (outsid
 pnpm -s gtm --db ~/.autogtm/simulation.sqlite mcp
 ```
 
-Exposed 9 MCP tools (always `armed: false`, `autoSend: false`, `sends: 0`):
-- `gtm_projects` — list projects, seed simulation briefs (`alpha-phone`, `the-network-vip`, `slop-tech`, `meat-proxy`), export/import zero-secret JSON sync, update 10% WoW tracker
+Exposed 12 MCP tools (always `armed: false`, `autoSend: false`, `sends: 0`):
+- `gtm_projects` — list projects, seed simulation briefs (`alpha-phone`, `the-network-vip`, `slop-tech`, `meat-proxy`, `slop-cash`), export/import zero-secret JSON sync, update 10% WoW tracker
 - `gtm_signals` — ingest/score buying signals (`relevance`, `authority`, `intent`, `compositeScore`) + hyper-specific ICP cohort filters (`employeeRange`, `foundedYear`, `activelyHiring`, `geography`) + `scan-luma`
 - `gtm_enrich` — local waterfall enrichment (Apollo emulator + CSV + public bundle) into Wave 1/2/3 buying committees
 - `gtm_waves` — enforce max 1 contact/company/wave window, warm social touch prerequisite, company-wide STOP/reply/bounce fences, and low-volume `copyVariant` (`A`/`B`) metrics
 - `gtm_pixel_events` — `<3s` instant-scanner & Proofpoint/Mimecast bot filter + `>=3x` repeat high-intent alerts
 - `gtm_approval_queue` — unified SHA-256 approval/skip queue across drafts, warm touches, and content items
 - `gtm_next_action` — pull the single next ready, non-fenced CUA packet
-- `gtm_record_outcome` — persist staged/paused/human-completed/replied/stopped/bounced outcomes back into SQLite + live `:4192` dashboard
+- `gtm_record_outcome` — persist staged/paused/human-completed/replied/stopped/bounced outcomes back into SQLite + live HQ console
+- `gtm_accounts` — list, seed, upsert, or remove zero-password Accounts & Chrome Profile bindings (`vaultRef` only; strictly rejects passwords/secrets)
+- `gtm_verify_email` — verify email syntax, disposable/role risk, and live DNS MX records OR audit a sending domain's MX/SPF/DMARC/DKIM grade (`A+` to `F`) with copy-paste DNS fixes
+- `gtm_research_account` — build & persist a Claygent-style local Account Research Dossier from SQLite signals/waves/leads + 1-sweep Freefall/Skydive/Crawl4AI checklist
 - `gtm_simulate_e2e` — run the full loopback simulator end-to-end proof (`liveSends: 0`)
 
 ## 2. The 5-Step Supervised Agent-CUA Loop
@@ -30,7 +33,7 @@ Exposed 9 MCP tools (always `armed: false`, `autoSend: false`, `sends: 0`):
    - `subject`, `exactCopy`, `copySha256`, `mediaPath`
    - `browserProfileId`, `skillPath`, `stopBeforeButton`, `safetyGates`
 2. **Read the Bound Platform Playbook (`skillPath`):**
-   Load `skillPath` (`skills/cua/gmail.md`, `skills/cua/linkedin.md`, `skills/cua/x.md`, `skills/cua/facebook.md`, `skills/cua/instagram.md`, `skills/cua/tiktok.md`, `skills/cua/reddit.md`, `skills/cua/partiful.md`, or `skills/cua/video-upload.md`).
+   Load `skillPath` (`skills/cua/gmail.md`, `skills/cua/linkedin.md`, `skills/cua/x.md`, `skills/cua/facebook.md`, `skills/cua/instagram.md`, `skills/cua/tiktok.md`, `skills/cua/reddit.md`, `skills/cua/partiful.md`, `skills/cua/video-upload.md`, `skills/cua/telegram.md`, `skills/cua/imessage.md`, or `skills/cua/freefall.md`).
 3. **Open Isolated Chrome Profile & Check Safety Gates:**
    Use ONLY the dedicated per-product Chrome profile (`browserProfileId`, `--user-data-dir=<profileDir>`).
    If you encounter login/2FA, CAPTCHA/Turnstile, payment/boost prompts, or policy dialogs, **STOP IMMEDIATELY** and call `gtm_record_outcome` with `status: "paused_login" | "paused_captcha" | "paused_dialog"`. Never bypass security gates.
