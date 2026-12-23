@@ -1,0 +1,1366 @@
+// spec/engine/index.md, "Projects are kept outside the codebase"
+// spec/engine/index.md, "Story: Review an action before release"
+module impl {
+  import { Schema as S } from "effect";
+  import { companyWaveSchema, planCompanyWaves, recordWarmTouch, warmTouchSchema, type WarmTouchRecord } from "./company-waves.vibe";
+  import { approve, settle } from "./dispatch.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { eventsBridgeCommand } from "./events-bridge.vibe";
+  import { ingestSignalsInTx, scanLumaSignals, signalRecordSchema } from "./gojiberry-signals.vibe";
+  import { fingerprint, parse, requireThat, sha256Hex } from "./ledger.vibe";
+  import { summarizePixelIntent } from "./pixel-intent.vibe";
+  import { amount, brief, id, label, limits, product as productRecord, text } from "./records.vibe";
+  import { enrichCompany, enrichedLeadSchema } from "./waterfall-enrich.vibe";
+
+  const opt = S.optionalKey;
+
+  export const CONTENT_PERSONAS = ["official", "cami-ai", "astro-video", "technical-blog"] as const;
+  export type ContentPersona = (typeof CONTENT_PERSONAS)[number];
+  export type ContentStatus = "pending_approval" | "approved" | "skipped";
+
+  export const contentItemSchema = S.Struct({
+    id,
+    productId: id,
+    persona: S.Literals(CONTENT_PERSONAS),
+    channel: id,
+    title: label,
+    body: text,
+    aiDisclosed: S.Boolean,
+    complianceChecked: S.Boolean,
+    status: S.Literals(["pending_approval", "approved", "skipped"]),
+    contentFingerprint: sha256Hex,
+    reviewer: S.NullOr(label),
+    reviewedAt: S.NullOr(amount),
+    createdAt: amount,
+  });
+
+  export const wowMilestoneSchema = S.Struct({
+    week: amount,
+    targetUsers: amount,
+    label,
+  });
+
+  export const wowTrackerSchema = S.Struct({
+    productId: id,
+    baselineUsers: amount,
+    targetUsers: amount,
+    weeklyRateBps: amount,
+    currentWeek: amount,
+    currentUsers: amount,
+    lumaEventsPlanned: amount,
+    lumaEventsCompleted: amount,
+    milestones: S.Array(wowMilestoneSchema),
+    updatedAt: amount,
+  });
+
+  export type ContentQueueItem = typeof contentItemSchema.Type;
+  export type WowTrackerRecord = typeof wowTrackerSchema.Type;
+
+  const safeLimitsSchema = S.Struct({
+    ...limits.fields,
+    sends: S.Literal(0),
+    armed: S.Literal(false),
+  });
+
+  const exportedProjectSchema = S.Struct({
+    productId: id,
+    brief,
+    limits: safeLimitsSchema,
+    signals: S.Array(signalRecordSchema),
+    enrichments: S.Array(enrichedLeadSchema),
+    waves: S.Array(companyWaveSchema),
+    warmTouches: S.Array(warmTouchSchema),
+    contentQueue: S.Array(contentItemSchema),
+    wow: S.NullOr(wowTrackerSchema),
+    pixelSummary: S.Struct({
+      rawHits: amount,
+      genuineOpens: amount,
+      genuineClicks: amount,
+      filteredInstantScanners: amount,
+      filteredBotAgents: amount,
+      highIntentAlerts: amount,
+    }),
+  });
+
+  export const sharedStateExportSchema = S.Struct({
+    schemaVersion: S.Literal("autogtm-shared-state/v2"),
+    exportedAt: amount,
+    simulated: S.Boolean,
+    armed: S.Literal(false),
+    autoSend: S.Literal(false),
+    zeroSecretsVerified: S.Literal(true),
+    projects: S.Array(exportedProjectSchema),
+    suppressionDigests: S.Array(sha256Hex),
+    snapshotDigest: sha256Hex,
+  });
+
+  export type SharedStateSnapshot = typeof sharedStateExportSchema.Type;
+
+  const listProjectsSchema = S.Struct({ op: opt(S.Literal("list")) });
+  const seedV2Schema = S.Struct({ op: S.Literal("seed-v2") });
+  const exportProjectsSchema = S.Struct({
+    op: S.Literal("export"),
+    productIds: opt(S.Array(id).check(S.isMaxLength(20))),
+  });
+  const importProjectsSchema = S.Struct({
+    op: S.Literal("import"),
+    snapshot: S.Unknown,
+  });
+  const wowUpdateSchema = S.Struct({
+    op: S.Literal("wow-update"),
+    productId: id,
+    currentWeek: opt(amount),
+    currentUsers: opt(amount),
+    lumaEventsPlanned: opt(amount),
+    lumaEventsCompleted: opt(amount),
+  });
+  const contentQueueSchema = S.Struct({
+    op: S.Literal("content-queue"),
+    productId: id,
+    add: opt(S.Struct({
+      id: opt(id),
+      persona: S.Literals(CONTENT_PERSONAS),
+      channel: id,
+      title: label,
+      body: text,
+      aiDisclosed: S.Boolean,
+      complianceChecked: opt(S.Boolean),
+    })),
+  });
+
+  const projectsCommandSchema = S.Union([
+    listProjectsSchema,
+    seedV2Schema,
+    exportProjectsSchema,
+    importProjectsSchema,
+    wowUpdateSchema,
+    contentQueueSchema,
+  ]);
+
+  const approvalKindSchema = S.Literals(["outreach_draft", "warm_touch", "content_item"]);
+  export type ApprovalItemKind = typeof approvalKindSchema.Type;
+
+  const approvalListSchema = S.Struct({
+    op: opt(S.Literal("list")),
+    kind: opt(approvalKindSchema),
+    status: opt(S.Literals(["pending", "approved", "skipped", "all"])),
+  });
+
+  const approvalApproveSchema = S.Struct({
+    op: S.Literal("approve"),
+    kind: approvalKindSchema,
+    id,
+    fingerprint: sha256Hex,
+    reviewer: label,
+  });
+
+  const approvalSkipSchema = S.Struct({
+    op: S.Literal("skip"),
+    kind: approvalKindSchema,
+    id,
+    fingerprint: sha256Hex,
+    reviewer: label,
+    reason: opt(label),
+  });
+
+  const approvalCommandSchema = S.Union([approvalListSchema, approvalApproveSchema, approvalSkipSchema]);
+
+  const forbiddenSecretKeys = new Set([
+    "cookie", "cookies", "token", "accessToken", "refreshToken", "apiKey", "secret", "password", "authorization", "credentials",
+  ]);
+
+  function assertNoSecretKeys(value: unknown): void {
+    if (!value || typeof value !== "object") return;
+    if (Array.isArray(value)) {
+      for (const item of value) assertNoSecretKeys(item);
+      return;
+    }
+    for (const [key, nested] of Object.entries(value)) {
+      requireThat(!forbiddenSecretKeys.has(key.toLowerCase()), `Refused secret/cookie field "${key}" in shared state`);
+      assertNoSecretKeys(nested);
+    }
+  }
+
+  function contentCollection(workspace: Workspace, productId: string) {
+    return workspace.store.collection(productId, "gojiberry-content", contentItemSchema);
+  }
+
+  function wowCollection(workspace: Workspace, productId: string) {
+    return workspace.store.collection(productId, "gojiberry-wow", wowTrackerSchema);
+  }
+
+  export function buildWowMilestones(baselineUsers: number, targetUsers: number, weeklyRate = 0.1): Array<{ week: number; targetUsers: number; label: string }> {
+    const milestones: Array<{ week: number; targetUsers: number; label: string }> = [];
+    const checkpoints = [0, 1, 2, 3, 4, 6, 8, 12, 16, 20, 24, 30, 36];
+    for (const week of checkpoints) {
+      const projected = Math.round(baselineUsers * Math.pow(1 + weeklyRate, week));
+      milestones.push({
+        week,
+        targetUsers: projected,
+        label: week === 0 ? `W0 Baseline (${projected})` : projected >= targetUsers ? `W${week} Target (${projected})` : `W${week} (${projected})`,
+      });
+    }
+    return milestones;
+  }
+
+  function makeContentItem(
+    productId: string,
+    input: { id: string; persona: ContentPersona; channel: string; title: string; body: string; aiDisclosed: boolean; complianceChecked: boolean },
+    at: number,
+  ): ContentQueueItem {
+    const contentFingerprint = fingerprint({
+      productId,
+      id: input.id,
+      persona: input.persona,
+      channel: input.channel,
+      title: input.title,
+      body: input.body,
+      aiDisclosed: input.aiDisclosed,
+    });
+    return {
+      id: input.id,
+      productId,
+      persona: input.persona,
+      channel: input.channel,
+      title: input.title,
+      body: input.body,
+      aiDisclosed: input.aiDisclosed,
+      complianceChecked: input.complianceChecked,
+      status: "pending_approval",
+      contentFingerprint,
+      reviewer: null,
+      reviewedAt: null,
+      createdAt: at,
+    };
+  }
+
+  function ensureProductAndAccounts(
+    workspace: Workspace,
+    briefInput: typeof brief.Type,
+    accounts: readonly { id: string; channel: string; sender: string; postalAddress?: string; linkFree: boolean }[],
+  ) {
+    const existing = workspace.store.collection("workspace", "product", productRecord).find(briefInput.id);
+    if (!existing) {
+      workspace.create({
+        brief: briefInput,
+        limits: { turns: 50, sends: 0, perTask: 0, daily: 0, monthly: 0, armed: false },
+      });
+    }
+    const tables = workspace.tables(briefInput.id);
+    for (const acc of accounts) {
+      if (!tables.accounts.find(acc.id)) {
+        workspace.run(briefInput.id, "account", {
+          id: acc.id,
+          channel: acc.channel,
+          sender: acc.sender,
+          dailyCap: 10,
+          warmupDay: 14,
+          risk: 0,
+          linkFree: acc.linkFree,
+          suspended: false,
+          ...(acc.postalAddress ? { postalAddress: acc.postalAddress } : {}),
+        });
+      }
+    }
+  }
+
+  async function seedAlphaPhoneProject(workspace: Workspace, now: number) {
+    ensureProductAndAccounts(
+      workspace,
+      {
+        id: "alpha-phone",
+        name: "Alpha Phone Enterprise",
+        url: "https://alphacompute.ai",
+        description: "Alpha Enterprise Edition: free MIT agentic Android launcher APK on managed Android fleets plus rugged handhelds and Alpha Compute confidential-compute GPU cloud (~$230K enterprise pilot).",
+        audience: "VP Field Operations, Director of Mobility/EUC, CIO/CTO/CISO at enterprise field service, construction, and logistics fleets",
+        goals: ["Book $75K-$250K enterprise pilots (~$230K ACV) across field service, construction, and logistics"],
+        markets: ["United States Enterprise", "Field Service", "Construction", "Logistics"],
+        channels: ["email", "linkedin", "x", "youtube"],
+        evidence: ["https://alphacompute.ai", "https://github.com/AlphaPhone/alpha"],
+        exclusions: ["SAFE accelerators", "Suffolk BOOST", "GXO Accelerator", "Unheld SOC2/HIPAA claims", "Offline agent wording"],
+        audiences: [
+          {
+            id: "field-service-ops",
+            campaign: "alpha-enterprise-wave",
+            audience: "VP Field Operations and Mobility Directors",
+            hypothesis: "Managed Android fleets adopting on-device agent workflows with approval cards convert fastest via MDM launcher APK pilots",
+            channels: ["email", "linkedin", "x"],
+            successMetric: "meeting",
+          },
+        ],
+      },
+      [
+        { id: "alpha-mail", channel: "email", sender: "enterprise@alphacompute.ai", postalAddress: "548 Market St, San Francisco, CA 94104", linkFree: false },
+        { id: "alpha-linkedin", channel: "linkedin", sender: "alphaphone-enterprise", linkFree: false },
+        { id: "alpha-x", channel: "x", sender: "@alphaphone", linkFree: false },
+      ],
+    );
+
+    workspace.store.transaction(() => {
+      ingestSignalsInTx(workspace, "alpha-phone", [
+        {
+          id: "ap-sig-otis-vp",
+          kind: "hiring_spike",
+          company: "Otis Worldwide",
+          companyDomain: "otis.com",
+          personName: "Elena Vance",
+          personTitle: "VP Field Operations",
+          email: "elena.vance@otis.com",
+          linkedin: "https://www.linkedin.com/in/elena-vance-otis",
+          vertical: "Field Service (Elevators)",
+          summary: "Hiring 14 field mobility & Android service technician platform roles across North America",
+          sourceUrl: "https://otis.com/careers",
+          keywords: ["field", "service", "android", "mobility", "enterprise", "fleet"],
+          employeeRange: "1000+",
+          foundedYear: 1853,
+          activelyHiring: true,
+          geography: "US",
+          observedAt: now - 12 * 3_600_000,
+          relevanceHint: 96,
+        },
+        {
+          id: "ap-sig-dpr-dir",
+          kind: "competitor_engagement",
+          company: "DPR Construction",
+          companyDomain: "dpr.com",
+          personName: "Marcus Sterling",
+          personTitle: "Director of Mobility & EUC",
+          email: "m.sterling@dpr.com",
+          linkedin: "https://www.linkedin.com/in/marcus-sterling-dpr",
+          xHandle: "@msterling_ops",
+          vertical: "Construction & Engineering",
+          summary: "Engaged with rugged Android MDM & Procore field workflow automation posts",
+          sourceUrl: "https://dpr.com",
+          keywords: ["construction", "android", "mdm", "enterprise", "field", "pilot"],
+          employeeRange: "1000+",
+          foundedYear: 1990,
+          activelyHiring: true,
+          geography: "US - California",
+          observedAt: now - 24 * 3_600_000,
+          relevanceHint: 92,
+        },
+        {
+          id: "ap-sig-wrench-vp",
+          kind: "funding_event",
+          company: "Wrench Group",
+          companyDomain: "wrenchgroup.com",
+          personName: "Devon Brooks",
+          personTitle: "Head of Service Digital",
+          email: "dbrooks@wrenchgroup.com",
+          linkedin: "https://www.linkedin.com/in/devon-brooks-wrench",
+          vertical: "Field Service (HVAC)",
+          summary: "Expanding PE-backed ServiceTitan technician fleet rollout across 24 metro branches",
+          sourceUrl: "https://wrenchgroup.com",
+          keywords: ["field", "service", "fleet", "enterprise", "android"],
+          employeeRange: "201-1000",
+          foundedYear: 2016,
+          activelyHiring: true,
+          geography: "US - Southeast",
+          observedAt: now - 48 * 3_600_000,
+          relevanceHint: 90,
+        },
+        {
+          id: "ap-sig-gxo-gm",
+          kind: "job_change",
+          company: "GXO Logistics",
+          companyDomain: "gxo.com",
+          personName: "Priya Nair",
+          personTitle: "VP Operations Technology",
+          email: "priya.nair@gxo.com",
+          linkedin: "https://www.linkedin.com/in/priya-nair-gxo",
+          vertical: "Logistics & Warehousing",
+          summary: "Newly appointed VP Ops Tech evaluating wearable & handheld automation for warehouse associates",
+          sourceUrl: "https://gxo.com",
+          keywords: ["logistics", "handheld", "enterprise", "android", "pilot"],
+          employeeRange: "1000+",
+          foundedYear: 2021,
+          activelyHiring: true,
+          geography: "US - Northeast",
+          observedAt: now - 36 * 3_600_000,
+          relevanceHint: 89,
+        },
+      ]);
+    });
+
+    await enrichCompany(workspace, "alpha-phone", {
+      op: "company",
+      company: "Otis Worldwide",
+      companyDomain: "otis.com",
+      segment: "field-service-ops",
+      employeeRange: "1000+",
+      foundedYear: 1853,
+      activelyHiring: true,
+      geography: "US",
+      syncContacts: true,
+      contacts: [
+        {
+          id: "otis-elena-vp",
+          name: "Elena Vance",
+          title: "VP Field Operations",
+          email: "elena.vance@otis.com",
+          linkedin: "https://www.linkedin.com/in/elena-vance-otis",
+          sourceUrl: "https://otis.com/leadership",
+          waveTier: 1,
+        },
+        {
+          id: "otis-david-cto",
+          name: "David Chen",
+          title: "CTO",
+          email: "david.chen@otis.com",
+          linkedin: "https://www.linkedin.com/in/david-chen-otis",
+          sourceUrl: "https://otis.com/leadership",
+          waveTier: 2,
+        },
+        {
+          id: "otis-sam-lead",
+          name: "Sam Rivera",
+          title: "EMM Platform Lead",
+          email: "sam.rivera@otis.com",
+          linkedin: "https://www.linkedin.com/in/sam-rivera-otis",
+          sourceUrl: "https://otis.com/careers",
+          waveTier: 3,
+        },
+      ],
+    });
+
+    await enrichCompany(workspace, "alpha-phone", {
+      op: "company",
+      company: "DPR Construction",
+      companyDomain: "dpr.com",
+      segment: "field-service-ops",
+      employeeRange: "1000+",
+      foundedYear: 1990,
+      activelyHiring: true,
+      geography: "US - California",
+      syncContacts: true,
+      contacts: [
+        {
+          id: "dpr-marcus-dir",
+          name: "Marcus Sterling",
+          title: "Director of Mobility & EUC",
+          email: "m.sterling@dpr.com",
+          linkedin: "https://www.linkedin.com/in/marcus-sterling-dpr",
+          xHandle: "@msterling_ops",
+          sourceUrl: "https://dpr.com/team",
+          waveTier: 1,
+        },
+        {
+          id: "dpr-claire-ciso",
+          name: "Claire Wu",
+          title: "CISO",
+          email: "claire.wu@dpr.com",
+          linkedin: "https://www.linkedin.com/in/claire-wu-dpr",
+          sourceUrl: "https://dpr.com/team",
+          waveTier: 2,
+        },
+      ],
+    });
+
+    await enrichCompany(workspace, "alpha-phone", {
+      op: "company",
+      company: "GXO Logistics",
+      companyDomain: "gxo.com",
+      segment: "field-service-ops",
+      employeeRange: "1000+",
+      foundedYear: 2021,
+      activelyHiring: true,
+      geography: "US - Northeast",
+      syncContacts: true,
+      contacts: [
+        {
+          id: "gxo-priya-vp",
+          name: "Priya Nair",
+          title: "VP Operations Technology",
+          email: "priya.nair@gxo.com",
+          linkedin: "https://www.linkedin.com/in/priya-nair-gxo",
+          sourceUrl: "https://gxo.com",
+          waveTier: 1,
+        },
+        {
+          id: "gxo-tomas-cio",
+          name: "Tomas Lindqvist",
+          title: "CIO",
+          email: "tomas.lindqvist@gxo.com",
+          linkedin: "https://www.linkedin.com/in/tomas-lindqvist-gxo",
+          sourceUrl: "https://gxo.com",
+          waveTier: 2,
+        },
+      ],
+    });
+
+    planCompanyWaves(workspace, "alpha-phone", { waveWindowDays: 7, minPersonCooldownDays: 14, requireWarmTouch: true, warmDelayHours: 24 });
+    const gxoWave = workspace.store.collection("alpha-phone", "gojiberry-company-wave", companyWaveSchema).find("gxo.com");
+    if (gxoWave?.slots[0] && gxoWave.slots[0].status === "queued") {
+      recordWarmTouch(workspace, "alpha-phone", {
+        op: "record-warm",
+        companyDomain: "gxo.com",
+        slotId: gxoWave.slots[0].id,
+        action: "stage",
+        platform: "linkedin",
+        touchKind: "follow",
+      });
+    }
+
+    seedAlphaPhoneContent(workspace, now);
+  }
+
+  function seedAlphaPhoneContent(workspace: Workspace, now: number) {
+    workspace.store.transaction(() => {
+      const contentCol = contentCollection(workspace, "alpha-phone");
+      const alphaItems = [
+        makeContentItem("alpha-phone", {
+          id: "ap-official-launch",
+          persona: "official",
+          channel: "linkedin",
+          title: "@alphaphone Official — Enterprise MDM Android Launcher Pilot",
+          body: "Deploy the MIT-licensed Alpha Enterprise launcher APK onto your existing Intune/Esper Android fleet in 60 days: on-device agent with explicit approval cards, offline chat, and Alpha Compute confidential-compute GPU inference.",
+          aiDisclosed: false,
+          complianceChecked: true,
+        }, now),
+        makeContentItem("alpha-phone", {
+          id: "ap-cami-persona",
+          persona: "cami-ai",
+          channel: "x",
+          title: "Cami (AI Persona) — Field Tech Hands-Free Demo Thread",
+          body: "Hi, I'm Cami (AI host for Alpha Phone). Watch how a field technician uses our on-device agent and offline chat on managed Android devices with approval receipts before any work order updates.",
+          aiDisclosed: true,
+          complianceChecked: true,
+        }, now),
+        makeContentItem("alpha-phone", {
+          id: "ap-astro-video",
+          persona: "astro-video",
+          channel: "youtube",
+          title: "Astro Explainer Video — 60s Field Service Approval-Card Architecture",
+          body: "Astro storyboard: Scene 1 (0-12s) gloved HVAC tech invokes Alpha launcher on existing rugged Android; Scene 2 (12-38s) on-device agent drafts ServiceTitan parts order with 1-tap approval card; Scene 3 (38-60s) confidential-compute GPU attestation & pilot CTA.",
+          aiDisclosed: true,
+          complianceChecked: true,
+        }, now),
+        makeContentItem("alpha-phone", {
+          id: "ap-show-hn",
+          persona: "technical-blog",
+          channel: "hackernews",
+          title: "Show HN Draft — Open-source MIT Android Agent Launcher + Confidential GPU Cloud",
+          body: "Technical breakdown of Alpha Phone Enterprise: why we started with a free MIT launcher APK for managed Android fleets, explicit human-approval action receipts, and hardware-attested confidential inference (human-reviewed submission only).",
+          aiDisclosed: false,
+          complianceChecked: true,
+        }, now),
+      ];
+      for (const item of alphaItems) {
+        if (!contentCol.find(item.id)) contentCol.put(item.id, item, now, "alpha content seeded");
+      }
+    });
+  }
+
+  async function seedTheNetworkVipProject(workspace: Workspace, now: number) {
+    ensureProductAndAccounts(
+      workspace,
+      {
+        id: "the-network-vip",
+        name: "The Network VIP + SF Luma",
+        url: "https://ntwrk.party",
+        description: "Exclusive high-status SF & NYC member network for founders, CEOs, tier-1 investors, and AI researchers, paired with curated SF Luma IRL salons targeting 10% WoW compounding growth (10 -> 300).",
+        audience: "Founders, CEOs, top AI researchers, tier-1 investors, and SF Luma salon hosts (18+ only)",
+        goals: ["Grow active VIP cohort 10% WoW from 10 to 300 via high-status warm intros and SF Luma salons"],
+        markets: ["San Francisco (SF)", "New York City (NYC)"],
+        channels: ["email", "x", "linkedin", "events"],
+        evidence: ["https://ntwrk.party", "https://lu.ma"],
+        exclusions: ["Minors (under 18)", "Cold mass spam"],
+        audiences: [
+          {
+            id: "vip-sf-founders",
+            campaign: "network-vip-sf-luma",
+            audience: "SF Founders, CEOs, Investors, and AI Researchers",
+            hypothesis: "High-status curated salon invites + warm X/LinkedIn touch drive 10% WoW compounding member density",
+            channels: ["email", "x", "linkedin", "events"],
+            successMetric: "signup",
+          },
+        ],
+      },
+      [
+        { id: "nw-mail", channel: "email", sender: "hosts@ntwrk.party", postalAddress: "548 Market St, San Francisco, CA 94104", linkFree: false },
+        { id: "nw-x", channel: "x", sender: "@thenetwork_vip", linkFree: false },
+        { id: "nw-linkedin", channel: "linkedin", sender: "thenetwork-hosts", linkFree: false },
+        { id: "nw-events", channel: "events", sender: "luma-sf-hosts", linkFree: false },
+      ],
+    );
+
+    const existingEvents = workspace.store.collection("the-network-vip", "irl-event", S.Unknown).list();
+    if (existingEvents.length === 0) {
+      await eventsBridgeCommand(workspace, "the-network-vip", {
+        op: "import",
+        campaign: "network-vip-sf-luma",
+        events: [
+          {
+            provider: "luma",
+            title: "SF Frontier AI Founders & Investors Salon",
+            url: "https://lu.ma/sf-frontier-ai-salon",
+            startAt: "2026-12-28T19:00:00Z",
+            city: "San Francisco",
+            venue: "Jackson Square Private Loft",
+            organizer: "Aria Lin (General Partner)",
+            attendanceMode: "in-person",
+            free: true,
+            capacity: 45,
+          },
+          {
+            provider: "luma",
+            title: "Mission District Agent Systems Roundtable",
+            url: "https://lu.ma/mission-agent-roundtable",
+            startAt: "2026-12-30T18:30:00Z",
+            city: "San Francisco",
+            venue: "South Park Commons Annex",
+            organizer: "Julian Park (AI Researcher)",
+            attendanceMode: "in-person",
+            free: true,
+            capacity: 30,
+          },
+        ],
+      });
+    }
+    scanLumaSignals(workspace, "the-network-vip", "San Francisco");
+
+    workspace.store.transaction(() => {
+      ingestSignalsInTx(workspace, "the-network-vip", [
+        {
+          id: "nw-sig-ceo-sf",
+          kind: "social_post",
+          company: "Meridian Labs",
+          companyDomain: "meridianlabs.ai",
+          personName: "Sora Takahashi",
+          personTitle: "CEO & Co-Founder",
+          email: "sora@meridianlabs.ai",
+          xHandle: "@sora_builds",
+          linkedin: "https://www.linkedin.com/in/sora-takahashi",
+          vertical: "SF AI Founders",
+          summary: "Posted asking for small high-signal SF founder dinners without vendor pitches",
+          sourceUrl: "https://x.com/sora_builds",
+          keywords: ["founders", "san francisco", "salon", "vip", "ai", "researchers"],
+          employeeRange: "5-20",
+          foundedYear: 2024,
+          activelyHiring: true,
+          geography: "US - San Francisco",
+          observedAt: now - 8 * 3_600_000,
+          relevanceHint: 95,
+        },
+        {
+          id: "nw-sig-gp-sf",
+          kind: "funding_event",
+          company: "Northstar Ventures",
+          companyDomain: "northstarvc.example",
+          personName: "Liam O'Connor",
+          personTitle: "Managing Partner",
+          email: "liam@northstarvc.example",
+          xHandle: "@liam_nsvc",
+          linkedin: "https://www.linkedin.com/in/liam-oconnor-vc",
+          vertical: "Tier-1 SF Investors",
+          summary: "Led $18M seed round in autonomous infrastructure; hosting SF founder office hours",
+          sourceUrl: "https://northstarvc.example",
+          keywords: ["investors", "founders", "san francisco", "luma", "vip"],
+          employeeRange: "5-20",
+          foundedYear: 2022,
+          activelyHiring: false,
+          geography: "US - San Francisco",
+          observedAt: now - 20 * 3_600_000,
+          relevanceHint: 91,
+        },
+      ]);
+
+      const wowCol = wowCollection(workspace, "the-network-vip");
+      if (!wowCol.find("tracker")) {
+        wowCol.put("tracker", {
+          productId: "the-network-vip",
+          baselineUsers: 10,
+          targetUsers: 300,
+          weeklyRateBps: 1000,
+          currentWeek: 2,
+          currentUsers: 13,
+          lumaEventsPlanned: 4,
+          lumaEventsCompleted: 2,
+          milestones: buildWowMilestones(10, 300, 0.1),
+          updatedAt: now,
+        }, now, "wow growth tracker seeded");
+      }
+
+      const nwContent = contentCollection(workspace, "the-network-vip");
+      const nwDraft = makeContentItem("the-network-vip", {
+        id: "nw-luma-salon-invite",
+        persona: "official",
+        channel: "x",
+        title: "SF Luma Salon Sponsorship & Curated Host Note (18+)",
+        body: "Hosting a 30-person SF founder, investor & AI researcher salon next week via Luma. Curated table, zero vendor decks. Reply or tap ntwrk.party to request a seat (18+ only, reply STOP anytime).",
+        aiDisclosed: false,
+        complianceChecked: true,
+      }, now);
+      if (!nwContent.find(nwDraft.id)) nwContent.put(nwDraft.id, nwDraft, now, "network content seeded");
+    });
+
+    await enrichCompany(workspace, "the-network-vip", {
+      op: "company",
+      company: "Meridian Labs",
+      companyDomain: "meridianlabs.ai",
+      segment: "vip-sf-founders",
+      employeeRange: "5-20",
+      foundedYear: 2024,
+      activelyHiring: true,
+      geography: "US - San Francisco",
+      syncContacts: true,
+      contacts: [
+        {
+          id: "meridian-sora-ceo",
+          name: "Sora Takahashi",
+          title: "CEO & Co-Founder",
+          role: "investor",
+          email: "sora@meridianlabs.ai",
+          xHandle: "@sora_builds",
+          linkedin: "https://www.linkedin.com/in/sora-takahashi",
+          sourceUrl: "https://meridianlabs.ai",
+          waveTier: 1,
+        },
+      ],
+    });
+    planCompanyWaves(workspace, "the-network-vip", { waveWindowDays: 7, minPersonCooldownDays: 14, requireWarmTouch: true, warmDelayHours: 24 });
+  }
+
+  async function seedSlopTechProject(workspace: Workspace, now: number) {
+    ensureProductAndAccounts(
+      workspace,
+      {
+        id: "slop-tech",
+        name: "Slop.tech & Slop.cash",
+        url: "https://slop.tech",
+        description: "Hosted Vibestack web app builder (slop.tech) paired with the slop.cash USDC open-source bounty marketplace for live-coding streamers, indie AI builders, and rapid-delivery dev agencies.",
+        audience: "Live-coding streamers, indie AI builders, and rapid-delivery software agencies",
+        goals: ["Activate live-coding streamers, indie AI builders, and agencies shipping production Vibestack apps"],
+        markets: ["Indie AI Builders", "Live-Coding Streamers", "Dev Agencies"],
+        channels: ["email", "x", "linkedin", "reddit", "youtube"],
+        evidence: ["https://slop.tech", "https://slop.cash"],
+        exclusions: ["Spam comment bots", "Minors (under 18)"],
+        audiences: [
+          {
+            id: "streamers-builders-agencies",
+            campaign: "slop-tech-builders",
+            audience: "Streamers, Indie AI Builders, and Agencies",
+            hypothesis: "Live build challenges + USDC bounties convert high-visibility streamers and boutique agencies",
+            channels: ["email", "x", "linkedin", "reddit"],
+            successMetric: "activation",
+          },
+        ],
+      },
+      [
+        { id: "slop-mail", channel: "email", sender: "builders@slop.tech", postalAddress: "548 Market St, San Francisco, CA 94104", linkFree: false },
+        { id: "slop-x", channel: "x", sender: "@slop_tech", linkFree: false },
+        { id: "slop-linkedin", channel: "linkedin", sender: "slop-tech", linkFree: false },
+      ],
+    );
+
+    workspace.store.transaction(() => {
+      ingestSignalsInTx(workspace, "slop-tech", [
+        {
+          id: "slop-sig-streamer",
+          kind: "reddit_hn_thread",
+          company: "ShipFast Studio",
+          companyDomain: "shipfaststudio.dev",
+          personName: "Kai Mercer",
+          personTitle: "Agency Owner & Streamer",
+          email: "kai@shipfaststudio.dev",
+          xHandle: "@kaimercer_dev",
+          vertical: "Dev Agencies & Streamers",
+          summary: "Asked on HN/Reddit for a spec-verified Vibestack alternative to brittle AI app generators for client sprints",
+          sourceUrl: "https://news.ycombinator.com",
+          keywords: ["vibestack", "builder", "agencies", "streamers", "bounty", "slop"],
+          employeeRange: "5-20",
+          foundedYear: 2024,
+          activelyHiring: true,
+          geography: "US",
+          observedAt: now - 10 * 3_600_000,
+          relevanceHint: 93,
+        },
+        {
+          id: "slop-sig-agency",
+          kind: "competitor_engagement",
+          company: "TurboShip Labs",
+          companyDomain: "turboship.io",
+          personName: "Nina Patel",
+          personTitle: "VP Engineering",
+          email: "nina@turboship.io",
+          linkedin: "https://www.linkedin.com/in/nina-patel-turboship",
+          vertical: "Rapid-Delivery Agencies",
+          summary: "Comparing hosted AI app platforms with real TypeScript + CI receipts for agency delivery",
+          sourceUrl: "https://turboship.io",
+          keywords: ["agencies", "builders", "vibestack", "apps"],
+          employeeRange: "11-50",
+          foundedYear: 2023,
+          activelyHiring: true,
+          geography: "US - Austin",
+          observedAt: now - 18 * 3_600_000,
+          relevanceHint: 88,
+        },
+      ]);
+
+      const slopContent = contentCollection(workspace, "slop-tech");
+      const slopDraft = makeContentItem("slop-tech", {
+        id: "slop-show-hn-bounty",
+        persona: "technical-blog",
+        channel: "hackernews",
+        title: "Slop.tech + Slop.cash — Spec-Verified Vibestack Builder & USDC Bounty Sprint",
+        body: "Live 48-hour builder sprint: ship a real verified web app on slop.tech and claim open USDC issues on slop.cash. Zero boilerplate, full Quint + Vitest proof receipts.",
+        aiDisclosed: false,
+        complianceChecked: true,
+      }, now);
+      if (!slopContent.find(slopDraft.id)) slopContent.put(slopDraft.id, slopDraft, now, "slop content seeded");
+    });
+
+    await enrichCompany(workspace, "slop-tech", {
+      op: "company",
+      company: "TurboShip Labs",
+      companyDomain: "turboship.io",
+      segment: "streamers-builders-agencies",
+      employeeRange: "11-50",
+      foundedYear: 2023,
+      activelyHiring: true,
+      geography: "US - Austin",
+      syncContacts: true,
+      contacts: [
+        {
+          id: "turboship-nina-vp",
+          name: "Nina Patel",
+          title: "VP Engineering",
+          email: "nina@turboship.io",
+          linkedin: "https://www.linkedin.com/in/nina-patel-turboship",
+          sourceUrl: "https://turboship.io",
+          waveTier: 1,
+        },
+        {
+          id: "turboship-alex-ceo",
+          name: "Alex Romero",
+          title: "Founder & CEO",
+          email: "alex@turboship.io",
+          xHandle: "@alex_turboship",
+          sourceUrl: "https://turboship.io",
+          waveTier: 2,
+        },
+      ],
+    });
+    planCompanyWaves(workspace, "slop-tech", { waveWindowDays: 7, minPersonCooldownDays: 14, requireWarmTouch: true, warmDelayHours: 24 });
+  }
+
+  export async function seedV2Projects(workspace: Workspace) {
+    requireThat(workspace.simulated, "seed-v2 is allowed only on a simulation ledger (never --live)");
+    const now = workspace.now();
+    await seedAlphaPhoneProject(workspace, now);
+    await seedTheNetworkVipProject(workspace, now);
+    await seedSlopTechProject(workspace, now);
+    return {
+      op: "seed-v2" as const,
+      simulated: true as const,
+      armed: false as const,
+      autoSend: false as const,
+      sends: 0 as const,
+      seededProjects: ["alpha-phone", "the-network-vip", "slop-tech"],
+      projects: listProjectsSummary(workspace).projects,
+    };
+  }
+
+  export function listProjectsSummary(workspace: Workspace) {
+    const allProducts = workspace.store.collection("workspace", "product", productRecord).list()
+      .sort((a, b) => a.brief.id.localeCompare(b.brief.id));
+    const projects = allProducts.map(prod => {
+      const pid = prod.brief.id;
+      const signals = workspace.store.collection(pid, "gojiberry-signal", signalRecordSchema).list();
+      const waves = workspace.store.collection(pid, "gojiberry-company-wave", companyWaveSchema).list();
+      const warmTouches = workspace.store.collection(pid, "gojiberry-warm-touch", warmTouchSchema).list();
+      const content = contentCollection(workspace, pid).list();
+      const wow = wowCollection(workspace, pid).find("tracker") ?? null;
+      const pixel = summarizePixelIntent(workspace, pid);
+      const pendingDrafts = workspace.tables(pid).actions.list().filter(row => row.state.phase === "Draft").length;
+      const pendingWarm = warmTouches.filter(row => row.status === "staged").length;
+      const pendingContent = content.filter(row => row.status === "pending_approval").length;
+      return {
+        productId: pid,
+        name: prod.brief.name,
+        url: prod.brief.url,
+        paused: prod.paused,
+        armed: false as const,
+        autoSend: false as const,
+        sends: 0 as const,
+        signalsCount: signals.filter(s => !s.excluded).length,
+        hotSignalsCount: signals.filter(s => !s.excluded && s.tier === "hot").length,
+        companiesCount: waves.length,
+        fencedCompaniesCount: waves.filter(w => w.status !== "active").length,
+        pixelAlertsCount: pixel.totals.highIntentAlerts,
+        pendingApprovalsCount: pendingDrafts + pendingWarm + pendingContent,
+        contentQueueCount: content.length,
+        wow: wow ? {
+          currentWeek: wow.currentWeek,
+          currentUsers: wow.currentUsers,
+          baselineUsers: wow.baselineUsers,
+          targetUsers: wow.targetUsers,
+          weeklyRateBps: wow.weeklyRateBps,
+          lumaEventsPlanned: wow.lumaEventsPlanned,
+          lumaEventsCompleted: wow.lumaEventsCompleted,
+        } : null,
+      };
+    });
+    return {
+      op: "list" as const,
+      simulated: workspace.simulated,
+      armed: false as const,
+      autoSend: false as const,
+      sends: 0 as const,
+      count: projects.length,
+      projects,
+    };
+  }
+
+  export function exportSharedState(workspace: Workspace, productIds?: readonly string[]): SharedStateSnapshot {
+    const allProducts = workspace.store.collection("workspace", "product", productRecord).list()
+      .filter(prod => !productIds || productIds.length === 0 || productIds.includes(prod.brief.id))
+      .sort((a, b) => a.brief.id.localeCompare(b.brief.id));
+
+    const exportedProjects = allProducts.map(prod => {
+      const pid = prod.brief.id;
+      const signals = workspace.store.collection(pid, "gojiberry-signal", signalRecordSchema).list()
+        .sort((a, b) => a.id.localeCompare(b.id));
+      const enrichments = workspace.store.collection(pid, "gojiberry-enrichment", enrichedLeadSchema).list()
+        .sort((a, b) => a.id.localeCompare(b.id));
+      const waves = workspace.store.collection(pid, "gojiberry-company-wave", companyWaveSchema).list()
+        .sort((a, b) => a.companyDomain.localeCompare(b.companyDomain));
+      const warmTouches = workspace.store.collection(pid, "gojiberry-warm-touch", warmTouchSchema).list()
+        .sort((a, b) => a.id.localeCompare(b.id));
+      const contentQueue = contentCollection(workspace, pid).list()
+        .sort((a, b) => a.id.localeCompare(b.id));
+      const wow = wowCollection(workspace, pid).find("tracker") ?? null;
+      const pixel = summarizePixelIntent(workspace, pid);
+      return {
+        productId: pid,
+        brief: prod.brief,
+        limits: { ...prod.limits, sends: 0 as const, armed: false as const },
+        signals,
+        enrichments,
+        waves,
+        warmTouches,
+        contentQueue,
+        wow,
+        pixelSummary: {
+          rawHits: pixel.totals.rawHits,
+          genuineOpens: pixel.totals.genuineOpens,
+          genuineClicks: pixel.totals.genuineClicks,
+          filteredInstantScanners: pixel.totals.filteredInstantScanners,
+          filteredBotAgents: pixel.totals.filteredBotAgents,
+          highIntentAlerts: pixel.totals.highIntentAlerts,
+        },
+      };
+    });
+
+    const suppressionRows = workspace.store.db.prepare(
+      "SELECT key FROM documents WHERE scope='workspace' AND collection='suppression' AND version=1 ORDER BY key",
+    ).all() as Array<{ key?: unknown }>;
+    const suppressionDigests = suppressionRows
+      .map(row => (typeof row.key === "string" ? row.key : ""))
+      .filter(key => /^[a-f0-9]{64}$/u.test(key))
+      .sort();
+
+    const base = {
+      schemaVersion: "autogtm-shared-state/v2" as const,
+      exportedAt: workspace.now(),
+      simulated: workspace.simulated,
+      armed: false as const,
+      autoSend: false as const,
+      zeroSecretsVerified: true as const,
+      projects: exportedProjects,
+      suppressionDigests,
+    };
+    const snapshotDigest = fingerprint(base);
+    return { ...base, snapshotDigest };
+  }
+
+  export function importSharedState(workspace: Workspace, rawSnapshot: unknown) {
+    assertNoSecretKeys(rawSnapshot);
+    const snapshot = parse(sharedStateExportSchema, rawSnapshot);
+    const { snapshotDigest, ...withoutDigest } = snapshot;
+    requireThat(fingerprint(withoutDigest) === snapshotDigest, "Shared state snapshotDigest mismatch");
+
+    let projectsCreated = 0;
+    let signalsImported = 0;
+    let enrichmentsImported = 0;
+    let wavesImported = 0;
+    let warmTouchesImported = 0;
+    let contentImported = 0;
+    let suppressionsImported = 0;
+    const now = workspace.now();
+
+    for (const proj of snapshot.projects) {
+      const existing = workspace.store.collection("workspace", "product", productRecord).find(proj.productId);
+      if (!existing) {
+        workspace.create({
+          brief: proj.brief,
+          limits: { ...proj.limits, sends: 0, armed: false },
+        });
+        projectsCreated += 1;
+      }
+      workspace.store.transaction(() => {
+        const sigCol = workspace.store.collection(proj.productId, "gojiberry-signal", signalRecordSchema);
+        for (const sig of proj.signals) {
+          sigCol.put(sig.id, sig, now, "shared state signal import");
+          signalsImported += 1;
+        }
+        const enrCol = workspace.store.collection(proj.productId, "gojiberry-enrichment", enrichedLeadSchema);
+        for (const lead of proj.enrichments) {
+          enrCol.put(lead.id, lead, now, "shared state enrichment import");
+          enrichmentsImported += 1;
+        }
+        const waveCol = workspace.store.collection(proj.productId, "gojiberry-company-wave", companyWaveSchema);
+        for (const wave of proj.waves) {
+          waveCol.put(wave.companyDomain, wave, now, "shared state wave import");
+          wavesImported += 1;
+        }
+        const warmCol = workspace.store.collection(proj.productId, "gojiberry-warm-touch", warmTouchSchema);
+        for (const warm of proj.warmTouches) {
+          warmCol.put(warm.id, warm, now, "shared state warm touch import");
+          warmTouchesImported += 1;
+        }
+        const cCol = contentCollection(workspace, proj.productId);
+        for (const item of proj.contentQueue) {
+          cCol.put(item.id, item, now, "shared state content import");
+          contentImported += 1;
+        }
+        if (proj.wow) {
+          wowCollection(workspace, proj.productId).put("tracker", proj.wow, now, "shared state wow import");
+        }
+      });
+    }
+
+    if (snapshot.suppressionDigests.length > 0) {
+      workspace.store.transaction(() => {
+        const supCol = workspace.store.collection("workspace", "suppression", S.Struct({ at: amount, reason: label, personalOnly: opt(S.Literal(true)) }));
+        for (const digest of snapshot.suppressionDigests) {
+          if (!supCol.find(digest)) {
+            supCol.put(digest, { at: now, reason: "shared-state-import" }, now, "shared state suppression import");
+            suppressionsImported += 1;
+          }
+        }
+      });
+    }
+
+    return {
+      op: "import" as const,
+      schemaVersion: snapshot.schemaVersion,
+      snapshotDigest,
+      armed: false as const,
+      autoSend: false as const,
+      sends: 0 as const,
+      projectsTotal: snapshot.projects.length,
+      projectsCreated,
+      signalsImported,
+      enrichmentsImported,
+      wavesImported,
+      warmTouchesImported,
+      contentImported,
+      suppressionsImported,
+    };
+  }
+
+  export async function projectsCommand(workspace: Workspace, value: unknown) {
+    const input = parse(projectsCommandSchema, value ?? { op: "list" });
+    if (input.op === "seed-v2") return await seedV2Projects(workspace);
+    if (input.op === "export") return exportSharedState(workspace, input.productIds);
+    if (input.op === "import") return importSharedState(workspace, input.snapshot);
+    if (input.op === "wow-update") {
+      return workspace.store.transaction(() => {
+        workspace.tables(input.productId);
+        const now = workspace.now();
+        const col = wowCollection(workspace, input.productId);
+        const current = col.find("tracker") ?? {
+          productId: input.productId,
+          baselineUsers: 10,
+          targetUsers: 300,
+          weeklyRateBps: 1000,
+          currentWeek: 0,
+          currentUsers: 10,
+          lumaEventsPlanned: 0,
+          lumaEventsCompleted: 0,
+          milestones: buildWowMilestones(10, 300, 0.1),
+          updatedAt: now,
+        };
+        const updated: WowTrackerRecord = {
+          ...current,
+          currentWeek: input.currentWeek ?? current.currentWeek,
+          currentUsers: input.currentUsers ?? current.currentUsers,
+          lumaEventsPlanned: input.lumaEventsPlanned ?? current.lumaEventsPlanned,
+          lumaEventsCompleted: input.lumaEventsCompleted ?? current.lumaEventsCompleted,
+          updatedAt: now,
+        };
+        col.put("tracker", updated, now, "wow growth tracker updated");
+        const expectedAtWeek = Math.round(updated.baselineUsers * Math.pow(1 + updated.weeklyRateBps / 10_000, updated.currentWeek));
+        return {
+          op: "wow-update" as const,
+          productId: input.productId,
+          expectedAtWeek,
+          deltaUsers: updated.currentUsers - expectedAtWeek,
+          onTrack: updated.currentUsers >= expectedAtWeek,
+          tracker: updated,
+        };
+      });
+    }
+    if (input.op === "content-queue") {
+      workspace.tables(input.productId);
+      const col = contentCollection(workspace, input.productId);
+      if (input.add) {
+        const created = workspace.store.transaction(() => {
+          const now = workspace.now();
+          const itemId = input.add?.id ?? ("cnt-" + fingerprint([input.productId, input.add?.title, now]).slice(0, 12));
+          const record = makeContentItem(input.productId, {
+            id: itemId,
+            persona: input.add?.persona ?? "official",
+            channel: input.add?.channel ?? "x",
+            title: input.add?.title ?? "Draft",
+            body: input.add?.body ?? "Draft",
+            aiDisclosed: input.add?.aiDisclosed ?? false,
+            complianceChecked: input.add?.complianceChecked ?? true,
+          }, now);
+          return col.put(record.id, record, now, "content item queued");
+        });
+        return { op: "content-queue" as const, productId: input.productId, added: created, items: col.list() };
+      }
+      return { op: "content-queue" as const, productId: input.productId, items: col.list() };
+    }
+    return listProjectsSummary(workspace);
+  }
+
+  export interface UnifiedApprovalItem {
+    id: string;
+    kind: ApprovalItemKind;
+    title: string;
+    channel: string;
+    target: string;
+    preview: string;
+    status: "pending" | "approved" | "skipped";
+    rawStatus: string;
+    fingerprint: string;
+    createdAt: number;
+    autoSend: false;
+  }
+
+  export function approvalQueueCommand(workspace: Workspace, productId: string, value: unknown) {
+    const input = parse(approvalCommandSchema, value ?? { op: "list" });
+    if (input.op === "approve") {
+      return workspace.store.transaction(() => {
+        const tables = workspace.tables(productId);
+        const now = workspace.now();
+        if (input.kind === "outreach_draft") {
+          const approved = approve(tables, { id: input.id, fingerprint: input.fingerprint, reviewer: input.reviewer }, now);
+          return {
+            op: "approve" as const,
+            productId,
+            kind: input.kind,
+            id: input.id,
+            status: "approved" as const,
+            fingerprint: approved.fingerprint,
+            reviewer: input.reviewer,
+            autoSend: false as const,
+            sends: 0 as const,
+          };
+        }
+        if (input.kind === "warm_touch") {
+          const warmCol = workspace.store.collection(productId, "gojiberry-warm-touch", warmTouchSchema);
+          const item = warmCol.get(input.id);
+          requireThat(item.contentFingerprint === input.fingerprint, "Warm touch fingerprint mismatch");
+          const updated: WarmTouchRecord = { ...item, status: "approved", reviewer: input.reviewer };
+          warmCol.put(item.id, updated, now, "warm touch approved");
+          return {
+            op: "approve" as const,
+            productId,
+            kind: input.kind,
+            id: item.id,
+            status: "approved" as const,
+            fingerprint: item.contentFingerprint,
+            reviewer: input.reviewer,
+            autoSend: false as const,
+            sends: 0 as const,
+          };
+        }
+        const contentCol = contentCollection(workspace, productId);
+        const content = contentCol.get(input.id);
+        requireThat(content.contentFingerprint === input.fingerprint, "Content item fingerprint mismatch");
+        const updated: ContentQueueItem = { ...content, status: "approved", reviewer: input.reviewer, reviewedAt: now };
+        contentCol.put(content.id, updated, now, "content item approved");
+        return {
+          op: "approve" as const,
+          productId,
+          kind: input.kind,
+          id: content.id,
+          status: "approved" as const,
+          fingerprint: content.contentFingerprint,
+          reviewer: input.reviewer,
+          autoSend: false as const,
+          sends: 0 as const,
+        };
+      });
+    }
+
+    if (input.op === "skip") {
+      return workspace.store.transaction(() => {
+        const tables = workspace.tables(productId);
+        const now = workspace.now();
+        const reason = input.reason ?? "Skipped by operator";
+        if (input.kind === "outreach_draft") {
+          const action = tables.actions.get(input.id);
+          requireThat(action.fingerprint === input.fingerprint, "Draft fingerprint mismatch");
+          settle(tables, { id: input.id, outcome: "cancelled", evidence: reason, reviewer: input.reviewer }, now);
+          return {
+            op: "skip" as const,
+            productId,
+            kind: input.kind,
+            id: input.id,
+            status: "skipped" as const,
+            fingerprint: input.fingerprint,
+            reviewer: input.reviewer,
+            autoSend: false as const,
+            sends: 0 as const,
+          };
+        }
+        if (input.kind === "warm_touch") {
+          const warmCol = workspace.store.collection(productId, "gojiberry-warm-touch", warmTouchSchema);
+          const item = warmCol.get(input.id);
+          requireThat(item.contentFingerprint === input.fingerprint, "Warm touch fingerprint mismatch");
+          warmCol.put(item.id, { ...item, status: "skipped", reviewer: input.reviewer }, now, "warm touch skipped");
+          const waveCol = workspace.store.collection(productId, "gojiberry-company-wave", companyWaveSchema);
+          const wave = waveCol.find(item.companyDomain);
+          if (wave) {
+            const nextSlots = wave.slots.map(slot =>
+              slot.id === item.slotId ? { ...slot, warmSkipped: true, status: slot.status === "warm_staged" ? ("queued" as const) : slot.status } : slot);
+            waveCol.put(wave.companyDomain, { ...wave, slots: nextSlots, updatedAt: now }, now, "wave warm skipped");
+          }
+          return {
+            op: "skip" as const,
+            productId,
+            kind: input.kind,
+            id: item.id,
+            status: "skipped" as const,
+            fingerprint: item.contentFingerprint,
+            reviewer: input.reviewer,
+            autoSend: false as const,
+            sends: 0 as const,
+          };
+        }
+        const contentCol = contentCollection(workspace, productId);
+        const content = contentCol.get(input.id);
+        requireThat(content.contentFingerprint === input.fingerprint, "Content item fingerprint mismatch");
+        contentCol.put(content.id, { ...content, status: "skipped", reviewer: input.reviewer, reviewedAt: now }, now, "content item skipped");
+        return {
+          op: "skip" as const,
+          productId,
+          kind: input.kind,
+          id: content.id,
+          status: "skipped" as const,
+          fingerprint: content.contentFingerprint,
+          reviewer: input.reviewer,
+          autoSend: false as const,
+          sends: 0 as const,
+        };
+      });
+    }
+
+    const tables = workspace.tables(productId);
+    const items: UnifiedApprovalItem[] = [];
+
+    for (const action of tables.actions.list()) {
+      if (action.erased) continue;
+      if (!["Draft", "Approved", "Cancelled"].includes(action.state.phase)) continue;
+      const status: UnifiedApprovalItem["status"] =
+        action.state.phase === "Draft" ? "pending" : action.state.phase === "Approved" ? "approved" : "skipped";
+      items.push({
+        id: action.packet.id,
+        kind: "outreach_draft",
+        title: action.packet.subject ?? `${action.packet.channel} ${action.packet.kind}`,
+        channel: action.packet.channel,
+        target: action.packet.target,
+        preview: action.packet.body.slice(0, 200),
+        status,
+        rawStatus: action.state.phase,
+        fingerprint: action.fingerprint,
+        createdAt: action.created,
+        autoSend: false,
+      });
+    }
+
+    for (const warm of workspace.store.collection(productId, "gojiberry-warm-touch", warmTouchSchema).list()) {
+      const status: UnifiedApprovalItem["status"] =
+        warm.status === "staged" ? "pending" : warm.status === "skipped" ? "skipped" : "approved";
+      items.push({
+        id: warm.id,
+        kind: "warm_touch",
+        title: `${warm.platform.toUpperCase()} warm ${warm.touchKind} -> ${warm.name} (${warm.companyDomain})`,
+        channel: warm.platform,
+        target: warm.targetProfile,
+        preview: `CUA dry-run (${warm.skillPath}, profile ${warm.browserProfileId})`,
+        status,
+        rawStatus: warm.status,
+        fingerprint: warm.contentFingerprint,
+        createdAt: warm.stagedAt,
+        autoSend: false,
+      });
+    }
+
+    for (const content of contentCollection(workspace, productId).list()) {
+      const status: UnifiedApprovalItem["status"] =
+        content.status === "pending_approval" ? "pending" : content.status === "approved" ? "approved" : "skipped";
+      items.push({
+        id: content.id,
+        kind: "content_item",
+        title: content.title,
+        channel: content.channel,
+        target: content.persona,
+        preview: content.body.slice(0, 200),
+        status,
+        rawStatus: content.status,
+        fingerprint: content.contentFingerprint,
+        createdAt: content.createdAt,
+        autoSend: false,
+      });
+    }
+
+    const filtered = items.filter(item => {
+      if (input.kind && item.kind !== input.kind) return false;
+      if (input.status && input.status !== "all" && item.status !== input.status) return false;
+      return true;
+    }).sort((a, b) =>
+      Number(a.status !== "pending") - Number(b.status !== "pending") || b.createdAt - a.createdAt || a.id.localeCompare(b.id));
+
+    return {
+      op: "list" as const,
+      productId,
+      armed: false as const,
+      autoSend: false as const,
+      sends: 0 as const,
+      counts: {
+        total: filtered.length,
+        pending: filtered.filter(i => i.status === "pending").length,
+        approved: filtered.filter(i => i.status === "approved").length,
+        skipped: filtered.filter(i => i.status === "skipped").length,
+      },
+      items: filtered,
+    };
+  }
+}
+
+export {
+  CONTENT_PERSONAS,
+  approvalQueueCommand,
+  buildWowMilestones,
+  contentItemSchema,
+  exportSharedState,
+  importSharedState,
+  listProjectsSummary,
+  projectsCommand,
+  seedV2Projects,
+  sharedStateExportSchema,
+  wowTrackerSchema,
+  type ApprovalItemKind,
+  type ContentPersona,
+  type ContentQueueItem,
+  type ContentStatus,
+  type SharedStateSnapshot,
+  type UnifiedApprovalItem,
+  type WowTrackerRecord,
+} from impl;

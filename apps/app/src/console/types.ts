@@ -1,3 +1,10 @@
+import {
+  type GojiberryApprovalKind,
+  type GojiberrySnapshot,
+} from "./gojiberry-types.ts";
+
+export * from "./gojiberry-types.ts";
+
 export interface ConsoleMode {
   simulated: boolean;
   principal: string;
@@ -439,6 +446,7 @@ export interface ProductDetail {
   suppressions: SuppressionEntry[];
   channelRules: Record<string, string>;
   metaCua?: MetaCuaSnapshot;
+  gojiberry?: GojiberrySnapshot;
 }
 
 export interface ConsoleBootstrap {
@@ -511,4 +519,19 @@ export interface ConsoleClient {
   approveMetaTriage(productId: string, triageId: string, input: ApproveMetaTriageInput): Promise<MetaTriageMutationResponse>;
   dismissMetaTriage(productId: string, triageId: string, input: DismissMetaTriageInput): Promise<MetaTriageMutationResponse>;
   generateMetaHandoffLink(productId: string, input: GenerateMetaHandoffInput): Promise<MetaHandoffLinkResponse>;
+  approveGojiberryItem?(
+    productId: string,
+    kind: GojiberryApprovalKind,
+    itemId: string,
+    fingerprint: string,
+    reviewer: string,
+  ): Promise<ConsoleMutationResponse>;
+  skipGojiberryItem?(
+    productId: string,
+    kind: GojiberryApprovalKind,
+    itemId: string,
+    fingerprint: string,
+    reviewer: string,
+    reason?: string,
+  ): Promise<ConsoleMutationResponse>;
 }
