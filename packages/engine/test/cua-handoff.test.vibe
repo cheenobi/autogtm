@@ -163,9 +163,9 @@ module t {
     try {
       const { fingerprint: approved } = w.run("cua-prod", "draft", {
         id: "x-owner", accountId: "acc-x", channel: "x", kind: "post", target: "public", body: "The founders' build log is open.",
-        source: "operator-brief", campaign: "launch-week", review: "Approved by Nubs", rights: "Original copy",
+        source: "operator-brief", campaign: "launch-week", review: "Approved by Robin", rights: "Original copy",
       }) as { fingerprint: string };
-      w.run("cua-prod", "approve", { id: "x-owner", fingerprint: approved, reviewer: "nubs" });
+      w.run("cua-prod", "approve", { id: "x-owner", fingerprint: approved, reviewer: "robin" });
       const packet = cuaHandoffCommand(w, "cua-prod", { id: "x-owner", fingerprint: approved });
       if (packet.op !== "prepare") throw new Error("Expected prepare packet");
       expect(packet.reserved).toBe(true);
@@ -470,12 +470,12 @@ module t {
     const packet = {
       id, accountId: "acc-community", channel, kind: "post" as const, body: "Approved copy for " + id, target,
       source: "operator-brief", campaign: "launch-week", review: "Approved", rights: "Original", productId: "cua-prod",
-      sender: "nubs-" + channel, accountHash: fingerprint({ id: "acc-community" }), ...extra,
+      sender: "robin-" + channel, accountHash: fingerprint({ id: "acc-community" }), ...extra,
     };
     const print = fingerprint(packet);
     w.store.transaction(() => {
       w.tables("cua-prod").actions.put(id, {
-        packet, fingerprint: print, state: { phase: "Reserved", attempts: 1 }, created: w.now(), reviewedBy: "nubs", reservedAt: w.now(),
+        packet, fingerprint: print, state: { phase: "Reserved", attempts: 1 }, created: w.now(), reviewedBy: "robin", reservedAt: w.now(),
       }, w.now(), "reserved handoff");
     });
     return { id, fingerprint: print };
@@ -486,22 +486,22 @@ module t {
   it("records each platform's real permalink and gives every sent Gmail message its own receipt", () => {
     const { dir, w } = setupWorkspace();
     const record = (row: { id: string; fingerprint: string }, postUrl: string) => {
-      const saved = cuaHandoffCommand(w, "cua-prod", { op: "record", ...row, postUrl, reviewer: "nubs" });
+      const saved = cuaHandoffCommand(w, "cua-prod", { op: "record", ...row, postUrl, reviewer: "robin" });
       if (saved.op !== "record") throw new Error("Expected record");
       expect(saved.action.state.phase).toBe("Confirmed");
       return saved.receipt.postUrl;
     };
     try {
       for (const [channel, url] of [
-        ["tiktok", "https://www.tiktok.com/@nubs.studio/video/7300000000000000001"],
-        ["threads", "https://www.threads.net/@nubs/post/C8abcDEF"],
-        ["mastodon", "https://mastodon.social/@nubs@hachyderm.io/112233445566778899"],
+        ["tiktok", "https://www.tiktok.com/@robin.studio/video/7300000000000000001"],
+        ["threads", "https://www.threads.net/@robin/post/C8abcDEF"],
+        ["mastodon", "https://mastodon.social/@robin@hachyderm.io/112233445566778899"],
         ["reddit", "https://www.reddit.com/r/nycevents/comments/abc123/where_to_register_for_the_meetup/"],
-        ["producthunt", "https://www.producthunt.com/posts/login-with-nubs"],
+        ["producthunt", "https://www.producthunt.com/posts/login-with-robin"],
       ]) {
         const row = reserveRow(w, "post-" + channel, channel, "public");
-        for (const refused of ["https://evil.example/@nubs/video/7300000000000000001", url.replace("https://", "https://nubs:pass@"),
-          url.replace("https:", "http:"), url + "?token=private", new URL("/nubs@example.org/1", url).href,
+        for (const refused of ["https://evil.example/@robin/video/7300000000000000001", url.replace("https://", "https://robin:pass@"),
+          url.replace("https:", "http:"), url + "?token=private", new URL("/robin@example.org/1", url).href,
           ...["/login", "/login.php", "/register/", "/checkpoint/lg/login-submit", "/checkpoint/rp/request-password-reset", "/uas/login-submit"]
             .map(path => new URL(path, url).href)]) {
           if (channel === "mastodon" && refused.startsWith("https://evil.example")) continue;
@@ -522,7 +522,7 @@ module t {
         "#search/in:sent+bob/FMfcgzQbfVqLkQZqNGRrJcKfkBNFgzWs", "#sent/FMfcgzQbfVqLkQZqNGRrJcKfkBNFgzWs?compose=new"]) {
         const same = "https://mail.google.com/mail/u/0/" + view;
         expect(() => record(bob, same)).toThrow(/already attributed/i);
-        expect(() => cuaHandoffCommand(w, "cua-prod", { op: "record", ...bob, receipt: same, reviewer: "nubs" })).toThrow(/already attributed/i);
+        expect(() => cuaHandoffCommand(w, "cua-prod", { op: "record", ...bob, receipt: same, reviewer: "robin" })).toThrow(/already attributed/i);
       }
       expect(record(bob, sent + "FMfcgzQbfVqLkQZqNGRrJcKfkBNFgzXt")).toBe(sent + "FMfcgzQbfVqLkQZqNGRrJcKfkBNFgzXt");
       const ana = reserveRow(w, "mail-ana", "email", "ana@example.org");
@@ -555,13 +555,13 @@ module t {
       try {
         live.create({ brief: w.tables("cua-prod").products.get("cua-prod").brief });
         live.run("cua-prod", "account", {
-          id: "acc-x", channel: "x", sender: "nubs-x", dailyCap: 1, warmupDay: 1, risk: 0, linkFree: false, suspended: false,
+          id: "acc-x", channel: "x", sender: "robin-x", dailyCap: 1, warmupDay: 1, risk: 0, linkFree: false, suspended: false,
         });
         const draft = live.run("cua-prod", "draft", {
           id: "live-1", accountId: "acc-x", channel: "x", kind: "post", target: "public", body: "Open house on Friday.",
           source: "operator-brief", campaign: "launch-week", review: "Approved", rights: "Original",
         }) as { fingerprint: string };
-        live.run("cua-prod", "approve", { id: "live-1", fingerprint: draft.fingerprint, reviewer: "nubs" });
+        live.run("cua-prod", "approve", { id: "live-1", fingerprint: draft.fingerprint, reviewer: "robin" });
         const preview = cuaHandoffCommand(live, "cua-prod", { id: "live-1", fingerprint: draft.fingerprint, previewOnly: true });
         if (preview.op !== "prepare") throw new Error("Expected prepare");
         expect(preview.recordCommandHint).toMatch(/^pnpm -s gtm --live --db '\S+live\.sqlite' cua-handoff cua-prod '\{.*\}'$/u);
@@ -590,7 +590,7 @@ module t {
         id: "sms-1", accountId: "acc-sms", channel: "sms", kind: "message", contactId: "alex",
         body: "The address you asked for. Reply STOP to opt out.", source: "https://example.com/pilot", campaign: "launch-week",
       }) as { fingerprint: string };
-      w.run("cua-prod", "approve", { id: "sms-1", fingerprint: draft.fingerprint, reviewer: "nubs" });
+      w.run("cua-prod", "approve", { id: "sms-1", fingerprint: draft.fingerprint, reviewer: "robin" });
       const request = { id: "sms-1", fingerprint: draft.fingerprint };
       expect(cuaHandoffCommand(w, "cua-prod", request)).toMatchObject({ reserved: true });
 

@@ -62,7 +62,7 @@ services:
       - no-new-privileges:true
 
   # ---------------------------------------------------------------------------
-  # 3. SEARCH: Local JSON Metasearch for gtm_research_account (AGPL-3.0)
+  # 3. SEARCH: Local JSON Metasearch for company research (AGPL-3.0)
   #    Supply SEARXNG_SECRET via local .env or 1Password shell env (never commit).
   # ---------------------------------------------------------------------------
   searxng:
@@ -88,7 +88,7 @@ services:
       - SETUID
 
   # ---------------------------------------------------------------------------
-  # 4. SIGNALS: Hiring / Pricing / Luma Page-Diff Watcher -> gtm_signals (Apache-2.0)
+  # 4. SIGNALS: Hiring / Pricing / Luma Page-Diff Watcher for buying signals (Apache-2.0)
   # ---------------------------------------------------------------------------
   changedetection:
     image: ${CHANGEDETECTION_IMAGE:-ghcr.io/dgtlmoon/changedetection.io:latest}

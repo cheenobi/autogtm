@@ -1724,7 +1724,7 @@ Check humanReply(kind of string) when
 Check lawStopAlwaysSuppresses(kind of string) when (kind is "stop") implies suppress(kind).
 ```
 
-Opt-outs pulled from The Network with a shared key can be matched to a person only with that key. A ledger that
+Opt-outs pulled from another system with a shared key can be matched to a person only with that key. A ledger that
 holds any refuses every message to a contact, from every product, while the key is not set.
 
 ```rules

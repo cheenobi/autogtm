@@ -376,7 +376,7 @@ module t {
         ["riley", "checked_in", 4, 3, 2], ["riley", "no_show", 4, 2, 2],
       ] as const).entries()) {
         expect(await eventsBridgeCommand(w, "nyc-app", {
-          op: "attribute", eventId: partiful.event.id, campaign: "nyc-irl-q4", status, contactId, evidence: contactId + " " + status + " " + step, reviewer: "nubs",
+          op: "attribute", eventId: partiful.event.id, campaign: "nyc-irl-q4", status, contactId, evidence: contactId + " " + status + " " + step, reviewer: "robin",
         }), contactId + " " + status).toMatchObject({ event: { rsvpCount, checkedInCount, attendedCount } });
       }
       expect(await eventsBridgeCommand(w, "nyc-app", { op: "list", provider: "partiful" }))
@@ -391,7 +391,7 @@ module t {
       });
       const attribute = (id: string, contactId?: string) => eventsBridgeCommand(w, "nyc-app", {
         op: "attribute", id, eventId: partiful.event.id, campaign: "nyc-irl-q4", status: "attended", metLeadsCount: 1, valueCents: 100,
-        evidence: (contactId ? "Jane Doe jane@loft.example" : "A walk-in guest") + " at the door", reviewer: "nubs", ...(contactId ? { contactId } : {}),
+        evidence: (contactId ? "Jane Doe jane@loft.example" : "A walk-in guest") + " at the door", reviewer: "robin", ...(contactId ? { contactId } : {}),
       });
       await attribute("named", "jane-doe");
       await attribute("walk-in");
@@ -399,7 +399,7 @@ module t {
       expect(w.run("nyc-app", "forget", { id: "jane-doe" })).toEqual({ erased: true });
       const kept = w.store.collection("nyc-app", "irl-attribution", S.Json);
       expect(JSON.stringify(kept.list())).not.toMatch(/jane/iu);
-      expect(kept.get("named")).toMatchObject({ status: "attended", metLeadsCount: 1, valueCents: 100, evidence: "withheld", reviewer: "nubs" });
+      expect(kept.get("named")).toMatchObject({ status: "attended", metLeadsCount: 1, valueCents: 100, evidence: "withheld", reviewer: "robin" });
       expect(kept.get("walk-in")).toMatchObject({ evidence: "A walk-in guest at the door" });
       expect(await eventsBridgeCommand(w, "nyc-app", { op: "list" })).toEqual(before);
     } finally {

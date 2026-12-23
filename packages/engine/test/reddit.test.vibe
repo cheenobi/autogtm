@@ -322,9 +322,9 @@ module t {
       const actions = w.tables("prod-r").actions;
       const post = (id: string, copy: Record<string, string>) => {
         w.run("prod-r", "draft", { id, accountId: "red-1", channel: "reddit", kind: "post", target: "r/SideProject",
-          source: "operator-brief", campaign: "reddit-launch", review: "Approved by Nubs", rights: "Original writeup", ...copy });
+          source: "operator-brief", campaign: "reddit-launch", review: "Approved by Robin", rights: "Original writeup", ...copy });
         const input = { id, fingerprint: actions.get(id).fingerprint };
-        w.run("prod-r", "approve", { ...input, reviewer: "nubs" });
+        w.run("prod-r", "approve", { ...input, reviewer: "robin" });
         return (extra: object = {}) => redditCommand(w, "prod-r",
           { op: "submit", ...input, approvedSubreddits: ["SideProject"], ...extra }, transport);
       };

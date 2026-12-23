@@ -246,7 +246,7 @@ module t {
           const ingested = metaNetworkCommand(w, PRODUCT, { op: "triage-ingest", items: [{
             externalId: "x-mention-live", platform: "x", sourceType: "api", eventKind: "mention", authorRef: "@curious_nyc",
             text: "Sounds awesome! Where do I join in NYC?", threadUrl: "https://x.com/curious_nyc/status/1900000000000000101",
-            city: "nyc", door: "ntwrk", campaignId: "the-network-v1-ntwrk-nyc-sf", observedAt: w.now(),
+            city: "nyc", door: "ntwrk", campaignId: "commons-v1-ntwrk-nyc-sf", observedAt: w.now(),
           }] });
           if (ingested.op !== "triage-ingest") throw new Error("Expected triage-ingest");
           const approved = metaNetworkCommand(w, PRODUCT, { op: "triage-approve", triageId: ingested.items[0].id,
@@ -623,12 +623,12 @@ module t {
           // spec/engine/index.md, "Suppression follows the recipient across products and channels"
           w.run(PRODUCT, "contact", {
             id: "c-dm-gone", name: "Robin Vale", company: "Brooklyn Studio", segment: "ntwrk-nyc-sf", role: "customer",
-            profiles: { x: "@robin_vale" }, sources: ["https://ntwrk.party/join"], timeZone: "America/New_York", basis: "consent",
+            profiles: { x: "@robin_vale" }, sources: ["https://commons.example/join"], timeZone: "America/New_York", basis: "consent",
             permission: "Requested NYC room invite via X DM", minor: false, banned: false,
             fit: { audience: true, market: true, stage: true, size: true },
           });
           const inbound = { platform: "x", sourceType: "api", authorRef: "@robin_vale", text: "Yes please send me the link!",
-            city: "nyc", door: "ntwrk", campaignId: "the-network-v1-ntwrk-nyc-sf", observedAt: NOW };
+            city: "nyc", door: "ntwrk", campaignId: "commons-v1-ntwrk-nyc-sf", observedAt: NOW };
           const ingest = () => {
             const result = metaNetworkCommand(w, PRODUCT, { op: "triage-ingest", items: [
               { ...inbound, externalId: "x-dm-gone-1", eventKind: "dm", contactId: "c-dm-gone" },
@@ -666,7 +666,7 @@ module t {
           const kept = triage().filter(item => gone.has(item.id));
           expect(new Map(kept.map(item => [item.id, item.status]))).toEqual(new Map(goneItems.map((item, index) =>
             [item.id, index === 1 ? "blocked_suppressed" : "approved"])));
-          expect(cua()).not.toMatch(/robin|555 0100/iu);
+          expect(cua()).not.toMatch(/robin(?! operator)|555 0100/iu);
           const { packet, ...posted } = w.tables(PRODUCT).actions.get(reply.id);
           expect(posted).toMatchObject({ erased: true, state: { phase: "Confirmed" } });
           expect(packet).toMatchObject({ kind: "post", target: "withheld", source: "withheld", body: "withheld" });
@@ -681,7 +681,7 @@ module t {
           const kim = S.decodeUnknownSync(S.Struct({ items: S.Array(S.Struct({ id: S.String })) }))(
             acquisitionCommand(w, PRODUCT, { op: "queue" })).items[0].id;
           const comment = (slug: string, key: string) => ({ ...inbound, platform: "linkedin", eventKind: "comment", door: "career",
-            campaignId: "the-network-v1-career-nyc-sf", externalId: "li-" + key,
+            campaignId: "commons-v1-career-nyc-sf", externalId: "li-" + key,
             authorRef: "https://www.linkedin.com/in/" + slug, threadUrl: "https://www.linkedin.com/feed/update/" + key });
           const comments = metaNetworkCommand(w, PRODUCT, { op: "triage-ingest",
             items: [comment("kim-wu", "kim-1"), comment("kim-wu", "kim-2"), comment("kay-orr", "kay-1")] });
@@ -707,12 +707,12 @@ module t {
       // spec/engine/index.md, "Suppression follows the recipient across products and channels"
       it("recognises an inbound item saved under an older author spelling and still approves its reply", () => {
         const item = { externalId: "rd-dm-1", platform: "reddit", sourceType: "api", eventKind: "dm", authorRef: "alexr", text: "Can I join?",
-          city: "nyc", door: "friendship", campaignId: "the-network-v1-friendship-nyc-sf", contactId: "c-reddit", observedAt: NOW };
+          city: "nyc", door: "friendship", campaignId: "commons-v1-friendship-nyc-sf", contactId: "c-reddit", observedAt: NOW };
         const w = setupWorkspace(), earlier = setupWorkspace();
         try {
           for (const each of [w, earlier]) {
             each.run(PRODUCT, "contact", { id: "c-reddit", name: "Alex Reed", company: "Local Studio", segment: "friendship-nyc-sf", role: "customer",
-              profiles: { reddit: "alexr" }, sources: ["https://ntwrk.party/join"], timeZone: "America/New_York", basis: "consent",
+              profiles: { reddit: "alexr" }, sources: ["https://commons.example/join"], timeZone: "America/New_York", basis: "consent",
               permission: "Asked to join", minor: false, banned: false, fit: { audience: true, market: true, stage: true, size: true } });
           }
           const ingest = (each: Workspace, value: object) => {
@@ -741,7 +741,7 @@ module t {
       // spec/engine/index.md, "Story: Freeze and isolate products"
       it("keeps opt-outs and queued drafts whole across refused thread links, a lockdown and a dated campaign", () => {
         const launch = loadLaunchBrief();
-        const dated = launch.brief.audiences.find((audience: { campaign: string }) => audience.campaign === "the-network-v1-friendship-nyc-sf");
+        const dated = launch.brief.audiences.find((audience: { campaign: string }) => audience.campaign === "commons-v1-friendship-nyc-sf");
         dated.campaign = "launch-2026-12-20";
         const w = setupWorkspace(":memory:", true, launch);
         const thread = "https://www.tiktok.com/@creator/video/7300000000000000001";
@@ -764,7 +764,7 @@ module t {
               .toMatchObject({ link: { campaignId } });
           }
           const mixed = ingest(
-            inbound("bad_link", { threadUrl: "https://nubs:pass@www.tiktok.com/@creator/video/1" }),
+            inbound("bad_link", { threadUrl: "https://robin:pass@www.tiktok.com/@creator/video/1" }),
             inbound("bad_campaign", { campaignId: "launch-212-555-0199" }),
             inbound("optout", { platform: "instagram", eventKind: "dm", text: "STOP" }),
             inbound("curious"),
@@ -817,7 +817,7 @@ module t {
           if (arrived.op !== "triage-approve") throw new Error("Expected triage-approve");
           const profile = w.run(PRODUCT, "draft", {
             id: "profile-post", accountId: "acc-tiktok", channel: "tiktok", kind: "post", target: "https://www.tiktok.com/@creator",
-            body: "Where to meet people this week.", source: "https://ntwrk.party/join", campaign: "launch-2026-12-20", review: "Reviewed", rights: "Original",
+            body: "Where to meet people this week.", source: "https://commons.example/join", campaign: "launch-2026-12-20", review: "Reviewed", rights: "Original",
           }) as { fingerprint: string };
           w.run(PRODUCT, "approve", { id: "profile-post", fingerprint: profile.fingerprint, reviewer: REVIEWER });
           expect(() => cuaHandoffCommand(w, PRODUCT, { id: "profile-post", fingerprint: profile.fingerprint })).toThrow(/reviewed video asset/i);

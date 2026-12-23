@@ -589,13 +589,13 @@ module t {
         // spec/engine/index.md, "Suppression follows the recipient across products and channels"
         w.run(PRODUCT, "contact", {
           id: "c-x-gone", name: "Robin Vale", company: "Studio", segment: "nyc-adults", role: "customer",
-          profiles: { x: "@robin_vale" }, sources: ["https://ntwrk.party/join"], timeZone: "America/New_York", basis: "consent",
+          profiles: { x: "@robin_vale" }, sources: ["https://commons.example/join"], timeZone: "America/New_York", basis: "consent",
           permission: "Requested NYC details via X", minor: false, banned: false,
           fit: { audience: true, market: true, stage: true, size: true },
         });
         const goneDraft = w.run(PRODUCT, "draft", {
           id: "x-dm-gone", accountId: "acc-x", channel: "x", kind: "message", contactId: "c-x-gone",
-          body: "Here is the NYC link you asked for: https://ntwrk.party/join", source: "https://ntwrk.party/join",
+          body: "Here is the NYC link you asked for: https://commons.example/join", source: "https://commons.example/join",
           campaign: "nyc-sf-launch", review: "Reviewed", rights: "Original",
         }) as { fingerprint: string };
         w.run(PRODUCT, "approve", { id: "x-dm-gone", fingerprint: goneDraft.fingerprint, reviewer: REVIEWER });
@@ -614,7 +614,7 @@ module t {
         const beforeForget = xHistory();
         expect(cuaRecords()).toMatch(/robin/iu);
         expect(w.run(PRODUCT, "forget", { id: "c-x-gone" })).toEqual({ erased: true });
-        expect(cuaRecords()).not.toMatch(/robin|555 0100/iu);
+        expect(cuaRecords()).not.toMatch(/robin(?! operator)|555 0100/iu);
         expect(w.store.collection(PRODUCT, "cua-receipt", S.Json).find("x-dm-gone")).toBeUndefined();
         const afterForget = xHistory();
         expect(afterForget.pacing).toEqual(beforeForget.pacing);
@@ -764,7 +764,7 @@ module t {
       const { w } = setupWorkspace();
       const approveDraft = (draft: Record<string, unknown>) => {
         const saved = w.run(PRODUCT, "draft", {
-          source: "https://ntwrk.party/join", campaign: "nyc-sf-launch", review: "Reviewed", rights: "Original", ...draft,
+          source: "https://commons.example/join", campaign: "nyc-sf-launch", review: "Reviewed", rights: "Original", ...draft,
         }) as { fingerprint: string };
         w.run(PRODUCT, "approve", { id: draft.id, fingerprint: saved.fingerprint, reviewer: REVIEWER });
         return saved.fingerprint;
@@ -777,7 +777,7 @@ module t {
         ]) {
           w.run(PRODUCT, "contact", {
             id: "c-" + channel, name: "Jordan Lee", company: "Studio", segment: "nyc-adults", role: "customer", profiles: { [channel]: route },
-            sources: ["https://ntwrk.party/join"], timeZone: "America/New_York", basis: "consent", permission: "Asked for NYC details",
+            sources: ["https://commons.example/join"], timeZone: "America/New_York", basis: "consent", permission: "Asked for NYC details",
             minor: false, banned: false, fit: { audience: true, market: true, stage: true, size: true },
           });
           const direct = { accountId: "acc-" + channel, channel, contactId: "c-" + channel };

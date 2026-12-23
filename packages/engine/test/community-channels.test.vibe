@@ -390,10 +390,10 @@ module t {
     const sent: string[] = [];
     const post = (id: string, copy: Record<string, string> = {}) => {
       w.run("demo-prod", "draft", { id, accountId: "acc-1", channel: "slack", kind: "post", target: "general",
-        body: "Office hours today at 5pm", source: "operator-brief", campaign: "office-hours", review: "Checked by Nubs",
+        body: "Office hours today at 5pm", source: "operator-brief", campaign: "office-hours", review: "Checked by Robin",
         rights: "Original copy", ...copy });
       const input = { id, fingerprint: actions.get(id).fingerprint };
-      w.run("demo-prod", "approve", { ...input, reviewer: "nubs" });
+      w.run("demo-prod", "approve", { ...input, reviewer: "robin" });
       return broadcastCommunity(w, "demo-prod", { ...input, mode: "webhook" }, request => {
         sent.push(request.body ?? "");
         return Promise.resolve({ status: 200, headers: {}, body: "ok" });
@@ -429,10 +429,10 @@ module t {
     const actions = w.tables("demo-prod").actions;
     const post = (id: string, target: string) => {
       w.run("demo-prod", "draft", { id, accountId: "acc-1", channel, kind: "post", target,
-        body: "Office hours today at 5pm", source: "operator-brief", campaign: "office-hours", review: "Checked by Nubs",
+        body: "Office hours today at 5pm", source: "operator-brief", campaign: "office-hours", review: "Checked by Robin",
         rights: "Original copy" });
       const input = { id, fingerprint: actions.get(id).fingerprint };
-      w.run("demo-prod", "approve", { ...input, reviewer: "nubs" });
+      w.run("demo-prod", "approve", { ...input, reviewer: "robin" });
       return broadcastCommunity(w, "demo-prod", input);
     };
     await expect(post("named", named)).rejects.toThrow(reason);

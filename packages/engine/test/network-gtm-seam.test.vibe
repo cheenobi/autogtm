@@ -643,11 +643,11 @@ module impl {
         const tables = w.tables(PRODUCT);
         expect(digests.map(digest => tables.suppressionBridges.get(digest).source)).toEqual(["network", "network", "network"]);
         delete process.env.AUTOGTM_SUPPRESSION_HMAC_KEY;
-        expect(open).toThrow("opt-outs from The Network");
+        expect(open).toThrow("opt-outs from another system");
         w.store.transaction(() => {
           for (const digest of digests) tables.suppressionBridges.put(digest, { ...tables.suppressionBridges.get(digest), source: "autogtm" }, NOW, "earlier pull");
         });
-        expect(open).toThrow("opt-outs from The Network");
+        expect(open).toThrow("opt-outs from another system");
         w.run(PRODUCT, "contact", makeContact("c-keyless", "keyless@example.org", "+12125550164"));
         process.env.AUTOGTM_SUPPRESSION_HMAC_KEY = HMAC_KEY;
         w.run(PARTNER, "contact", makeContact("p-keyless", "keyless@example.org"));
@@ -688,7 +688,7 @@ module impl {
           ? { ok: true, kFloor: 5, generatedAt: new Date(NOW).toISOString(), deficits: [], supplyGapSignals: [] }
           : { ok: true, kFloor: 5, since, until: new Date(NOW).toISOString(), signups: [], funnelEvents: [] });
       }) as typeof fetch;
-      const deps = { fetchFn, env: { NETWORK_GTM_BRIDGE_ORIGIN: "https://api.ntwrk.party", GTM_BRIDGE_SECRET: BRIDGE_SECRET, AUTOGTM_SUPPRESSION_HMAC_KEY: HMAC_KEY } };
+      const deps = { fetchFn, env: { NETWORK_GTM_BRIDGE_ORIGIN: "https://api.commons.example", GTM_BRIDGE_SECRET: BRIDGE_SECRET, AUTOGTM_SUPPRESSION_HMAC_KEY: HMAC_KEY } };
       const week = new Date(NOW - 7 * day).toISOString();
       const w = setupWorkspace();
       const later = setupWorkspace();
@@ -762,9 +762,9 @@ module impl {
             tables.media.put(actionId + "_cut", { id: actionId + "_cut", digest: bridgeContactDigest("email", actionId + "@example.org")!.digest,
               format: "video/mp4", description: "Launch cut " + actionId, created: NOW }, NOW, "registered test video");
           });
-          w.run(PRODUCT, "draft", { id: actionId, accountId: "tiktok-nyc", channel: "tiktok", kind: "post", target: "@slopdate",
+          w.run(PRODUCT, "draft", { id: actionId, accountId: "tiktok-nyc", channel: "tiktok", kind: "post", target: "@datesapp",
             rights: "Studio owned", review: "Checked locally", body: "Meet offline in NYC, " + actionId + " " + link,
-            source: "https://slop.date/pilot", campaign, asset: actionId + "_cut" });
+            source: "https://dates.example/pilot", campaign, asset: actionId + "_cut" });
           w.run(PRODUCT, "approve", { id: actionId, fingerprint: tables.actions.get(actionId).fingerprint, reviewer: REVIEWER });
           w.store.transaction(() => {
             tables.actions.put(actionId, { ...tables.actions.get(actionId), state: { phase: "Confirmed", attempts: 1 },
@@ -772,9 +772,9 @@ module impl {
           });
         };
         const hour = 3_600_000;
-        publish("post-one", "c_one", "https://slop.date/r/nyc-1.", NOW - 3 * hour);
-        publish("post-ten", "c_two", "https://slop.date/r/nyc-10", NOW - 2 * hour);
-        publish("post-tagged", "c_three", "https://slop.date/join?utm_campaign=spring&utm_content=v-10", NOW - 2 * hour);
+        publish("post-one", "c_one", "https://dates.example/r/nyc-1.", NOW - 3 * hour);
+        publish("post-ten", "c_two", "https://dates.example/r/nyc-10", NOW - 2 * hour);
+        publish("post-tagged", "c_three", "https://dates.example/join?utm_campaign=spring&utm_content=v-10", NOW - 2 * hour);
         const bucket = { appId: "love", entrySurface: "sms", utmSource: null, utmMedium: null, utmCampaign: null, utmContent: null,
           qrCode: null, mcCode: null, signups: 6, adultVerifiedSignups: 6, firstAt: new Date(NOW - 10 * hour).toISOString(),
           lastAt: new Date(NOW - hour).toISOString() };
@@ -819,7 +819,7 @@ module impl {
         const sources = ["tiktok", "instagram"].map((utmSource, index) => ({ utmCampaign: "c_two", utmSource, signups: 9 - index, adultVerifiedSignups: 0 }));
         expect(await sync(sources, review)).toEqual({ recorded: 2, posts: ["post-ten", "post-ten"] });
         expect(await sync({ utmCampaign: "c_one" }, review)).toEqual({ recorded: 1, posts: ["post-one"] });
-        publish("post-next", "c_one", "https://slop.date/join", NOW - hour / 2);
+        publish("post-next", "c_one", "https://dates.example/join", NOW - hour / 2);
         const grown = { utmCampaign: "c_one", signups: 7, adultVerifiedSignups: 7, lastAt: new Date(NOW - 60_000).toISOString() };
         expect(await sync(grown, review)).toEqual({ recorded: 0, posts: ["post-one"] });
         expect(await sync({ ...grown, utmMedium: "story" }, review)).toEqual({ recorded: 1, posts: ["post-next"] });
