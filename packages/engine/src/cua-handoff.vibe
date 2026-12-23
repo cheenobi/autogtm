@@ -12,6 +12,7 @@ module impl {
   import { metaReplyRoute, replyIsCurrent, reserve, settle } from "./dispatch.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, parse, requireThat, sha256Hex } from "./ledger.vibe";
+  import { gtmCommand } from "./project.vibe";
   import { amount, id, label, text, type Action, type Tables } from "./records.vibe";
   import { publicUrl } from "./research.vibe";
   import { MAX_VIDEO_BYTES } from "./video-generate.vibe";
@@ -217,11 +218,6 @@ module impl {
     } catch {
       return;
     }
-  }
-
-  export function shellCommand(workspace: Workspace, command: string, productId: string, payload: unknown) {
-    return "pnpm gtm " + (workspace.simulated ? "" : "--live ") + command + " " + productId + " '" +
-      JSON.stringify(payload).replaceAll("'", "'\\''") + "'";
   }
 
   function validateChannelUrl(channel: string, rawUrl: string): string {
@@ -521,7 +517,7 @@ module impl {
       const recordHintPayload = surface === "browser" && !directKind(packet.kind)
         ? { op: "record", id: packet.id, fingerprint: row.fingerprint, postUrl: "<LIVE_POST_URL>", reviewer: "<OPERATOR_NAME>" }
         : { op: "record", id: packet.id, fingerprint: row.fingerprint, receipt: "<POST_URL_OR_NATIVE_RECEIPT>", surface, ...(nativeApp ? { nativeApp } : {}), reviewer: "<OPERATOR_NAME>" };
-      const recordCommandHint = shellCommand(workspace, "cua-handoff", productId, recordHintPayload);
+      const recordCommandHint = gtmCommand(workspace, "cua-handoff", productId, recordHintPayload);
 
       const base = {
         schemaVersion: "cua-handoff/v1" as const,
@@ -562,7 +558,6 @@ export {
   directKind,
   existingItemKind,
   platformUrl,
-  shellCommand,
   type CuaHandoffPacket,
   type CuaMediaAttachment,
   type CuaSafetyGates,

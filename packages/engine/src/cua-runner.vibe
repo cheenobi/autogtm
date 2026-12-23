@@ -19,7 +19,6 @@ module impl {
     directKind,
     existingItemKind,
     platformUrl,
-    shellCommand,
     type CuaHandoffPacket,
     type CuaMediaAttachment,
     type CuaSafetyGates,
@@ -28,6 +27,7 @@ module impl {
   import { reserve, settle } from "./dispatch.vibe";
   import type { Workspace } from "./engine.vibe";
   import { decode, fingerprint, parse, requireThat, sha256Hex } from "./ledger.vibe";
+  import { gtmCommand } from "./project.vibe";
   import { amount, id, label, text, type Action, type Tables } from "./records.vibe";
   import { MAX_VIDEO_BYTES } from "./video-generate.vibe";
 
@@ -1421,7 +1421,7 @@ module impl {
         unexpectedDialog: "paused_dialog" as const,
       },
       steps,
-      settleCommandHint: shellCommand(workspace, "cua-runner", productId, settleHintPayload),
+      settleCommandHint: gtmCommand(workspace, "cua-runner", productId, settleHintPayload),
     };
     const planDigest = fingerprint(base);
     if (!dryRun) {

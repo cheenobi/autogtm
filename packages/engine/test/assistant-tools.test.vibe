@@ -13,7 +13,8 @@ module t {
       id: "field", name: "Private Studio", url: "https://field.example/", description: "Ask owner@field.example for a trial.",
       markets: ["West"], audience: "Venues", channels: ["email"], goals: ["Arrange a trial"],
     };
-    const setup = { protocolVersion: "2025-06-18", clientInfo: { name: "test", version: "1" }, capabilities: {} };
+    const setup = { protocolVersion: "2025-06-18", clientInfo: { name: "test", version: "1", title: "Test client",
+      description: "A local client", websiteUrl: "https://client.example", icons: [{ src: "https://client.example/icon.png" }] }, capabilities: {} };
     const refused = { result: { isError: true } };
     const invalid = { error: { code: -32602 } };
     const claim = { taskId: "evidence" };
@@ -71,6 +72,7 @@ module t {
         expect(await client.send('{"jsonrpc":"2.0","id":null,"method":"tools/list"}')).toMatchObject({ error: { code: -32600 } });
         expect(await client.send('{"jsonrpc":"2.0","id":"sk-private","method":"ping"}')).toMatchObject({ id: null, error: { code: -32600 } });
         expect(await client.request("initialize", {})).toMatchObject(invalid);
+        expect(await client.request("initialize", { ...setup, clientInfo: { ...setup.clientInfo, token: "private" } })).toMatchObject(invalid);
         expect(await client.call("gtm_claim", claim)).toMatchObject({ error: { code: -32002 } });
         await client.start();
         client.notify("tools/call", { name: "gtm_claim", arguments: claim });

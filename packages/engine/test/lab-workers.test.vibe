@@ -75,7 +75,8 @@ module t {
 
     test("matches the local HTTP request and response contracts with no provider credentials", async () => {
       const runner = fileURLToPath(new URL("../../emulators/traffic.mjs", __metaUrl));
-      const { stdout } = await execute(process.execPath, ["--import", vibelangRegister, runner], { env: {}, encoding: "utf8" });
+      const { stdout, stderr } = await execute(process.execPath, ["--import", vibelangRegister, runner, "--write"], { env: {}, encoding: "utf8" });
+      expect(stderr).toContain("Saved candidate HTTP examples to " + fileURLToPath(new URL("../../../.cache/gtm", __metaUrl)) + "\n");
       const result: unknown = JSON.parse(stdout);
       expect(result).toEqual({
         synthetic: true, shared, exchanges: 251,

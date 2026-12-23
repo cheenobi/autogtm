@@ -323,6 +323,8 @@ module impl {
 
   async function execute(positionals: string[], { out, live, db }: { out?: string; live?: boolean; db?: string }) {
     const [command, first, second] = positionals;
+    requireThat(out === undefined || !["plays", "examples", "target-test", "qualify", "jobs", "policy-examples", "policy", "social-examples"].includes(command),
+      "Use " + command + " without --out");
     switch (command) {
       case "verify-email": case "check-domain":
         return deliverabilityCliCommand(command, first, second, out);
@@ -962,10 +964,15 @@ module impl {
     return { ...made, ledger: resolve(file), ...(empty ? { started: "A new ledger. Keep every live product in one ledger." } : {}) };
   }
 
+  const outCommands = ["portfolio", "candidate-review", "cua-runner", "meta-network", "tools", "role-review", "field-proof", "continue-reel",
+    "paid-close", "allocation", "event-watch", "events-bridge", "community-broadcast", "reddit", "video-generate", "cua-handoff", "application",
+    "video-produce", "video-brief", "apply", "signal-watch", "analytics", "analytics-serve", "tools-http", "visibility", "dashboard"];
+
   async function workspaceCommand(command: string, first: string | undefined, second: string | undefined,
     db: string | undefined, out: string | undefined, live: boolean) {
     const file = ledgerFile(db, live);
     checkPrivateInput(file, command, second, out);
+    requireThat(out === undefined || outCommands.includes(command), "Use " + command + " without --out");
     // spec/engine/index.md, "One canonical sender belongs to a single account and product"
     requireThat(existsSync(file) || command === "create", "No ledger at " + resolve(file) + ". Check --db, --live and the folder, or start one with create");
     if (command === "candidate-review") return candidateCommand(file, !live, productOf(command, first), second, out);

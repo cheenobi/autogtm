@@ -26,7 +26,7 @@ export async function runEmulate(
   const args = buildDelegatedArgs({
     positionals,
     strings: [
-      ["--manifest", flags.manifest ?? "emulators/manifest.json"],
+      ["--manifest", flags.manifest],
       ["--service", flags.service],
       ["--url", flags.url],
       ["--method", flags.method],

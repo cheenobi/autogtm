@@ -1,9 +1,12 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
 
 module t {
+  import { spawn } from "node:child_process";
+  import { once } from "node:events";
   import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
+  import { fileURLToPath } from "node:url";
   import { expect, onTestFinished, test, vi } from "vitest";
   import { agenda } from "../src/agenda.vibe";
   import { agentUsage } from "../src/agent-budget.vibe";
@@ -11,6 +14,7 @@ module t {
   import { Workspace } from "../src/engine.vibe";
   import { fingerprint } from "../src/ledger.vibe";
   import { work } from "../src/worker.vibe";
+  import { testUrl, vibelangRegister } from "./cli-paths.vibe";
 
   const product = "field";
   const brief = { id: product, name: "Field", audience: "Pilot partners", description: "Private launch detail",
@@ -62,10 +66,14 @@ module t {
       'const fs = require("node:fs");',
       "const args = process.argv.slice(2);",
       "const done = " + JSON.stringify(done) + ";",
-      "process.stdin.on('end', () => {",
+      "let prompt = '';",
+      "process.stdin.on('data', chunk => { prompt += chunk; }).on('end', () => {",
+      "  const response = " + JSON.stringify(response) + ";",
+      "  const [, names] = /exactly once in this set — (.+?)\\. Include/u.exec(prompt);",
+      "  response.deliverables = names.split(', ').map(name => ({ name, content: 'Private work', sourceIds: ['overview'] }));",
       "  fs.appendFileSync(" + JSON.stringify(log) + ", args.join(' ') + '\\n');",
       "  if (args[0] === 'exec') {",
-      "    fs.writeFileSync(args[args.indexOf('-o') + 1], " + JSON.stringify(JSON.stringify(response)) + ");",
+      "    fs.writeFileSync(args[args.indexOf('-o') + 1], JSON.stringify(response));",
       "    const emit = object => process.stdout.write(JSON.stringify(object) + '\\n');",
       "    emit({ type:'turn.started' });",
       "    if (!args.includes('missing')) emit(done);",
@@ -73,13 +81,89 @@ module t {
       "    if (args.includes('failed')) process.exitCode = 1;",
       "  } else process.stdout.write(" + JSON.stringify(JSON.stringify(claude)) + ");",
       "});",
-      "process.stdin.resume();",
     ].join("\n"), { mode: 0o700, flag: "wx" });
     vi.stubEnv("AUTOGTM_CODEX", command);
     vi.stubEnv("PATH", dir);
     const calls = () => readFileSync(log, "utf8").split("\n").filter(Boolean);
-    return { w, db, configure, run, calls };
+    return { w, db, dir, configure, run, calls };
   }
+
+  // spec/engine/index.md, "Execute one bounded campaign cycle"
+  test("renews a cycle's lease before each agent turn, holds off a second cycle and never revives an expired lease", async () => {
+    const minutes = { each: 9 };
+    async function start(id: string, each: number, turns: number) {
+      const { w, configure, calls } = setup();
+      configure({ billing: "subscription", dailyTokenCap: 10_000, dailyCostCapMicros: 10_000 });
+      const plan = { id, productId: product, agents: { ...fixed, parallel: 1, turns } };
+      const selection = await cycle(w, product, { plan });
+      if (selection.op !== "preview") throw new Error("Expected preview");
+      const now = Date.now.bind(Date);
+      minutes.each = each;
+      const clock = vi.spyOn(Date, "now").mockImplementation(() => now() + calls().length * minutes.each * 60_000);
+      onTestFinished(() => clock.mockRestore());
+      return { w, calls, plan, clock, running: cycle(w, product, { plan, preview: selection.preview, reviewer }) };
+    }
+    const healthy = await start("steady", 9, 4);
+    await vi.waitFor(() => expect(healthy.calls()).toHaveLength(3), { interval: 1, timeout: 30_000 });
+    await expect(cycle(healthy.w, product, { plan: { ...healthy.plan, id: "second" } })).rejects.toThrow("no active cycle");
+    expect(await healthy.running).toMatchObject({ status: "complete", stale: false, progress: [{ name: "agents", completed: 4, held: 0 }] });
+    expect(await cycle(healthy.w, product, { plan: { ...healthy.plan, id: "second" } })).toMatchObject({ op: "preview" });
+    healthy.clock.mockRestore();
+    const expired = await start("overdue", 16, 2);
+    expect(await expired.running).toMatchObject({ status: "review", pending: "agents", progress: [] });
+    expect(expired.calls()).toHaveLength(1);
+  }, 60_000);
+
+  test("ends the whole agent call behind a launcher on excess output, on timeout and when the operator stops the command", async () => {
+    const { w, db, dir, configure } = setup();
+    configure({ billing: "subscription", dailyTokenCap: 10_000, dailyCostCapMicros: 10_000 });
+    const pid = join(dir, "native.pid");
+    function launcher(output: string) {
+      const native = join(dir, "native.cjs");
+      writeFileSync(native, "process.on('SIGTERM', () => {}); process.stdout.write(" + output + ");\n" +
+        "require('node:fs').writeFileSync(" + JSON.stringify(pid) + ", String(process.pid)); setInterval(() => {}, 1000);");
+      const command = join(dir, "launcher");
+      writeFileSync(command, "#!" + process.execPath + "\nconst { spawn } = require('node:child_process');\n" +
+        "const child = spawn(process.execPath, [" + JSON.stringify(native) + "], { stdio: 'inherit' });\n" +
+        "process.on('SIGTERM', () => child.kill('SIGTERM')); child.on('exit', () => process.exit(1));", { mode: 0o700 });
+      vi.stubEnv("AUTOGTM_CODEX", command);
+      rmSync(pid, { force: true });
+    }
+    const started = () => vi.waitFor(() => expect(Number(readFileSync(pid, "utf8"))).toBeGreaterThan(0), { timeout: 30_000 });
+    const ended = () => vi.waitFor(() => expect(() => process.kill(Number(readFileSync(pid, "utf8")), 0)).toThrow("ESRCH"), { timeout: 10_000 });
+    const settle = () => {
+      const [call] = usage(w).unresolved;
+      agentUsage(w, product, { id: call.id, actualTokens: 0, actualCostMicros: 0, proof: fingerprint(call.id), reviewer });
+    };
+    const blocked = [{ report: { status: "blocked" }, usage: { state: "review", held: true } }];
+    launcher("'x'.repeat(3_000_000)");
+    expect(await work(w, product, fixed)).toMatchObject(blocked);
+    await ended();
+    settle();
+
+    launcher("''");
+    const limit = new AbortController();
+    const deadline = vi.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
+    onTestFinished(() => deadline.mockRestore());
+    const late = work(w, product, { ...fixed, taskId: "evidence" });
+    await started();
+    expect(deadline.mock.calls).toEqual([[600_000]]);
+    limit.abort();
+    expect(await late).toMatchObject(blocked);
+    await ended();
+    settle();
+    deadline.mockRestore();
+
+    launcher("''");
+    const main = fileURLToPath(new URL("../src/main.vibe", testUrl));
+    const terminal = spawn(process.execPath, ["--import", vibelangRegister, main, "--db", db, "work", product,
+      JSON.stringify({ ...fixed, taskId: "evidence" })], { env: { ...process.env, PATH: dir }, stdio: "ignore" });
+    const closed = once(terminal, "close");
+    await started();
+    terminal.kill("SIGINT");
+    expect(await closed).toEqual([null, "SIGINT"]);
+    await ended();
+  }, 90_000);
 
   test("requires an explicit CLI budget without changing manual claims or bypassing lockdown", async () => {
     const { w, configure, run, calls } = setup();

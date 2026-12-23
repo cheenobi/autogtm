@@ -9,7 +9,7 @@ module impl {
   import { active } from "./authority.vibe";
   import { classifyPublicComment } from "./community-read.vibe";
   import { block, isSuppressed, linkAliases, linkedKeys, senderKeys, targetFor } from "./contacts.vibe";
-  import { platformUrl, shellCommand, type CuaSurface } from "./cua-handoff.vibe";
+  import { platformUrl, type CuaSurface } from "./cua-handoff.vibe";
   import { CUA_PLATFORMS, cuaRunnerCommand, loadCuaSkill, type CuaPlatform, type CuaRunnerOptions } from "./cua-runner.vibe";
   import { approve, metaReplyRoute, propose } from "./dispatch.vibe";
   import type { Workspace } from "./engine.vibe";
@@ -18,6 +18,7 @@ module impl {
   import { GTM_K_ANONYMITY_FLOOR } from "./network-bridge-crypto.vibe";
   import { brandOf } from "./policy.vibe";
   import { looksPrivate } from "./privacy.vibe";
+  import { gtmCommand } from "./project.vibe";
   import { amount, id, label, text, type Contact, type Tables } from "./records.vibe";
 
   export const META_CITIES = ["nyc", "sf", "la", "chicago", "miami"] as const;
@@ -741,7 +742,7 @@ module impl {
         ...(actionId && actionFingerprint ? {
           actionId,
           actionFingerprint,
-          cuaRunnerHint: shellCommand(workspace, "cua-runner", productId, {
+          cuaRunnerHint: gtmCommand(workspace, "cua-runner", productId, {
             op: "plan",
             actionId,
             fingerprint: actionFingerprint,
