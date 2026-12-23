@@ -333,7 +333,7 @@ importers:
     devDependencies:
       '@types/react':
         specifier: 'catalog:'
-        version: 19.3.3
+        version: 19.3.4
       tailwindcss:
         specifier: 'catalog:'
         version: 4.3.5
