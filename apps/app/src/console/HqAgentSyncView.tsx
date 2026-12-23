@@ -1,18 +1,43 @@
 import { type ChangeEvent, useState } from "react";
-import { type HqPlaybooksSnapshot } from "./gojiberry-types.ts";
+import { type HqPlaybooksSnapshot, type SyncedFounderMeeting } from "./gojiberry-types.ts";
 import { HqInput, HqTextarea } from "./HqControls.tsx";
 
 export interface HqAgentSyncViewProps {
   projectId: string;
   playbooks: HqPlaybooksSnapshot;
+  meetings: SyncedFounderMeeting[] | null;
+  meetingsLoading: boolean;
   busyKey: string | null;
   onExportJson: () => Promise<string | null>;
   onImportJson: (rawJson: string) => Promise<boolean>;
 }
 
+function formatMeetingMeta(started: string | null, duration: string | null): string {
+  const parts: string[] = [];
+  if (started) {
+    const parsed = Date.parse(started);
+    if (Number.isFinite(parsed)) {
+      parts.push(
+        new Intl.DateTimeFormat("en-US", {
+          month: "short",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        }).format(new Date(parsed)),
+      );
+    } else {
+      parts.push(started);
+    }
+  }
+  if (duration) parts.push(duration);
+  return parts.join(" · ");
+}
+
 export function HqAgentSyncView({
   projectId,
   playbooks,
+  meetings,
+  meetingsLoading,
   busyKey,
   onExportJson,
   onImportJson,
@@ -20,6 +45,7 @@ export function HqAgentSyncView({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [exportedText, setExportedText] = useState<string | null>(null);
   const [importText, setImportText] = useState("");
+  const meetingList = meetings ?? [];
 
   const copyText = (key: string, value: string) => {
     void navigator.clipboard?.writeText(value).catch(() => undefined);
@@ -87,6 +113,60 @@ export function HqAgentSyncView({
             </button>
           </div>
         </div>
+
+        <section aria-label="Synced Founder Calls" className="space-y-2 border-b border-border pb-6">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              Synced Founder Calls
+            </h2>
+            <span className="text-xs tabular-nums text-muted-foreground">
+              {meetingsLoading && meetingList.length === 0
+                ? "Loading..."
+                : `${meetingList.length} synced`}
+            </span>
+          </div>
+
+          {meetingList.length === 0 ? (
+            <p className="py-1 text-xs text-muted-foreground">
+              {meetingsLoading
+                ? "Reading local founder call notes..."
+                : "No local synced founder calls found. Run ~/.autogtm/private-hq/sync.sh to sync shared call transcripts."}
+            </p>
+          ) : (
+            <div className="divide-y divide-border">
+              {meetingList.map((meeting) => {
+                const key = `meeting:${meeting.slug}`;
+                const meta = formatMeetingMeta(meeting.started, meeting.duration);
+                return (
+                  <div key={meeting.slug} className="flex items-start justify-between gap-4 py-3 first:pt-1">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        <span className="text-xs font-medium text-foreground">{meeting.title}</span>
+                        {meta ? (
+                          <span className="text-xs tabular-nums text-muted-foreground">{meta}</span>
+                        ) : null}
+                      </div>
+                      <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                        {meeting.summary}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => copyText(key, meeting.copyPrompt)}
+                      className={
+                        copiedKey === key
+                          ? "shrink-0 rounded-md border border-ok/40 bg-ok-wash px-2.5 py-1 text-xs font-medium text-ok"
+                          : "shrink-0 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary"
+                      }
+                    >
+                      {copiedKey === key ? "Copied" : "Copy for Agent"}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
 
         <div className="space-y-2 border-b border-border pb-6">
           <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">

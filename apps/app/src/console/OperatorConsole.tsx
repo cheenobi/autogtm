@@ -9,6 +9,7 @@ import { OverviewTasksPanel } from "./OverviewTasksPanel.tsx";
 import {
   type ConsoleBootstrap,
   type ConsoleClient,
+  type DomainAuditItem,
   type DraftAction,
   type GenerateMetaHandoffInput,
   type GojiberryApprovalItem,
@@ -18,6 +19,7 @@ import {
   type MetaTriageItem,
   type PortfolioSummary,
   type ProductDetail,
+  type SyncedFounderMeeting,
 } from "./types.ts";
 import { VideoScreeningPanel } from "./VideoScreeningPanel.tsx";
 
@@ -67,6 +69,8 @@ export interface OperatorConsoleProps {
   initialBootstrap: ConsoleBootstrap;
   initialProduct: ProductDetail | null;
   initialPlaybooks?: HqPlaybooksSnapshot | null;
+  initialDomains?: DomainAuditItem[] | null;
+  initialMeetings?: SyncedFounderMeeting[] | null;
   defaultView?: "hq" | "classic";
   client: ConsoleClient;
   onShowDemo?: () => void;
@@ -762,6 +766,8 @@ export function OperatorConsole({
   initialBootstrap,
   initialProduct,
   initialPlaybooks,
+  initialDomains,
+  initialMeetings,
   defaultView,
   client,
   onShowDemo,
@@ -904,6 +910,8 @@ export function OperatorConsole({
         detail={detail}
         activeProductId={activeProductId}
         playbooks={initialPlaybooks ?? null}
+        initialDomains={initialDomains ?? null}
+        initialMeetings={initialMeetings ?? null}
         reviewer={reviewer}
         busyKey={busyKey}
         notice={notice}

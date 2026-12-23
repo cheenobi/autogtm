@@ -27,14 +27,17 @@ async function renderConsole(runtime: Viewer) {
   let initialBootstrap = null;
   let initialProduct = null;
   let initialPlaybooks = null;
+  let initialMeetings = null;
   let bootError: string | null = null;
   try {
-    const [boot, playbooks] = await Promise.all([
+    const [boot, playbooks, meetingsRes] = await Promise.all([
       client.loadBootstrap(),
       client.loadPlaybooks ? client.loadPlaybooks().catch(() => null) : Promise.resolve(null),
+      client.loadMeetings ? client.loadMeetings().catch(() => null) : Promise.resolve(null),
     ]);
     initialBootstrap = boot;
     initialPlaybooks = playbooks;
+    initialMeetings = meetingsRes?.meetings ?? null;
     if (initialBootstrap.defaultProductId) {
       initialProduct = await client.loadProduct(initialBootstrap.defaultProductId);
     }
@@ -55,6 +58,7 @@ async function renderConsole(runtime: Viewer) {
           initialBootstrap={initialBootstrap}
           initialProduct={initialProduct}
           initialPlaybooks={initialPlaybooks}
+          initialMeetings={initialMeetings}
           bootError={bootError}
         />
       </StrictMode>,

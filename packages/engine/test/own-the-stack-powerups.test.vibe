@@ -164,6 +164,53 @@ module t {
       expect(weak.fixes.some(fix => fix.recordType === "DKIM" && /revoked/i.test(fix.issue))).toBe(true);
     });
 
+    test("detects Cloudflare Email Routing + Resend DNS and generates zero-secret providerBlueprints", async () => {
+      const resolver = makeMockResolver({
+        mx: {
+          "nubs.site": [
+            { exchange: "route1.mx.cloudflare.net", priority: 10 },
+            { exchange: "route2.mx.cloudflare.net", priority: 20 },
+          ],
+          "send.nubs.site": [{ exchange: "feedback-smtp.us-east-1.amazonses.com", priority: 10 }],
+        },
+        txt: {
+          "nubs.site": [["v=spf1 include:_spf.mx.cloudflare.net ~all"]],
+          "send.nubs.site": [["v=spf1 include:amazonses.com ~all"]],
+          "_dmarc.nubs.site": [["v=DMARC1; p=reject; pct=100; rua=mailto:dmarc@nubs.site"]],
+          "resend._domainkey.nubs.site": [["p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC1234567890abcdef"]],
+        },
+      });
+
+      const report = await checkDomainDeliverability("nubs.site", { resolver });
+      expect(report.grade).toBe("A+");
+      expect(report.score).toBe(100);
+      expect(report.readyForColdEmail).toBe(true);
+      expect(report.mx.providerHint).toBe("Cloudflare Email Routing + Resend");
+      expect(report.dkim.checkedSelectors).toEqual(
+        expect.arrayContaining(["resend", "resend1", "cf2024-1", "google", "default", "s1", "s2", "k1"]),
+      );
+      expect(report.dkim.verifiedSelectors).toContain("resend");
+      expect(report.armed).toBe(false);
+      expect(report.autoSend).toBe(false);
+      expect(report.sends).toBe(0);
+
+      expect(report.providerBlueprints).toHaveLength(2);
+      const cfResend = report.providerBlueprints.find(item => item.id === "cloudflare-resend");
+      const googleGmail = report.providerBlueprints.find(item => item.id === "google-workspace-gmail");
+      expect(cfResend).toBeTruthy();
+      expect(googleGmail).toBeTruthy();
+      expect(cfResend?.records.some(rec => rec.host === "send.nubs.site" && rec.value.includes("amazonses.com"))).toBe(true);
+      expect(cfResend?.records.some(rec => rec.host === "resend._domainkey.nubs.site")).toBe(true);
+      expect(cfResend?.records.some(rec => rec.value.includes("mx.cloudflare.net"))).toBe(true);
+      expect(cfResend?.secretRefs.join(" ")).toMatch(/Cloudflare API token/i);
+      expect(cfResend?.secretRefs.join(" ")).toMatch(/Resend API key/i);
+      expect(cfResend?.secretRefs.join(" ")).toContain("1Password");
+      expect(googleGmail?.outboundPath).toContain("skills/cua/gmail.md");
+      expect(googleGmail?.records.some(rec => rec.host === "google._domainkey.nubs.site")).toBe(true);
+      const serialized = JSON.stringify(report.providerBlueprints);
+      expect(serialized).not.toMatch(/https?:\/\//iu);
+    });
+
     test("builds and persists Claygent-style account dossiers with claims guardrails, CUA checklists, and STOP fencing", async () => {
       const { w } = makeWorkspace();
       await projectsCommand(w, { op: "seed-v2" });

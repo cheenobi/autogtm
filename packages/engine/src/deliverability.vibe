@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Qualify contacts"
 // spec/engine/index.md, "Story: Research markets"
 module impl {
-  import { resolveMx as nodeResolveMx, resolveTxt as nodeResolveTxt } from "node:dns/promises";
+  import { Resolver as NodeDnsResolver } from "node:dns/promises";
   import { Schema as S } from "effect";
   import { employerDomain } from "./contacts.vibe";
   import { parse, requireThat } from "./ledger.vibe";
@@ -77,6 +77,26 @@ module impl {
     record: string | null;
   }
 
+  export interface ProviderDnsRecordBlueprint {
+    type: "MX" | "TXT" | "CNAME";
+    host: string;
+    value: string;
+    priority?: number;
+    ttl: number;
+    purpose: string;
+  }
+
+  export interface ProviderSetupBlueprint {
+    id: "cloudflare-resend" | "google-workspace-gmail";
+    name: string;
+    summary: string;
+    inboundPath: string;
+    outboundPath: string;
+    secretRefs: string[];
+    notes: string[];
+    records: ProviderDnsRecordBlueprint[];
+  }
+
   export interface DomainDeliverabilityReport {
     op: "check-domain";
     domain: string;
@@ -115,6 +135,7 @@ module impl {
       results: DkimSelectorCheck[];
     };
     fixes: DnsFixRecommendation[];
+    providerBlueprints: ProviderSetupBlueprint[];
     smtpUpgrade: {
       reacherConfigured: boolean;
       reacherLoopbackSafe: boolean;
@@ -254,7 +275,18 @@ module impl {
     "webmaster",
   ]);
 
-  const DEFAULT_DKIM_SELECTORS = ["default", "google", "selector1", "selector2", "k1"] as const;
+  const DEFAULT_DKIM_SELECTORS = [
+    "default",
+    "google",
+    "resend",
+    "resend1",
+    "cf2024-1",
+    "s1",
+    "s2",
+    "selector1",
+    "selector2",
+    "k1",
+  ] as const;
   const LOCAL_PART_RE = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/iu;
   const SELECTOR_RE = /^[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?$/iu;
 
@@ -269,13 +301,15 @@ module impl {
     op: opt(S.Literal("check-domain")),
     domain: label,
     dkimSelector: opt(label),
-    dkimSelectors: opt(S.Array(label).check(S.isBetweenLength(1, 10))),
+    dkimSelectors: opt(S.Array(label).check(S.isBetweenLength(1, 16))),
   });
+
+  const boundedDns = new NodeDnsResolver({ timeout: 2500, tries: 1 });
 
   export const defaultDnsResolver: DnsResolver = {
     async resolveMx(domain: string): Promise<DnsMxRecord[]> {
       try {
-        const records = await nodeResolveMx(domain);
+        const records = await boundedDns.resolveMx(domain);
         return records.map(row => ({ exchange: row.exchange, priority: row.priority }));
       } catch {
         return [];
@@ -283,7 +317,7 @@ module impl {
     },
     async resolveTxt(domain: string): Promise<string[][]> {
       try {
-        return await nodeResolveTxt(domain);
+        return await boundedDns.resolveTxt(domain);
       } catch {
         return [];
       }
@@ -669,6 +703,160 @@ module impl {
     return "F";
   }
 
+  export function buildProviderBlueprints(domain: string): ProviderSetupBlueprint[] {
+    return [
+      {
+        id: "cloudflare-resend",
+        name: "Cloudflare Email Routing + Resend",
+        summary: "Free inbound forwarding via Cloudflare Email Routing to your personal inbox paired with Resend authenticated outbound delivery.",
+        inboundPath: `Cloudflare Email Routing (*.mx.cloudflare.net) -> forward @${domain} to personal inbox`,
+        outboundPath: `Resend outbound bounce subdomain (send.${domain}) + DKIM (resend._domainkey.${domain})`,
+        secretRefs: [
+          "Cloudflare API token (1Password · GTM Vault or local env — never stored in repo or SQLite)",
+          "Resend API key (1Password · GTM Vault or local env — never stored in repo or SQLite)",
+        ],
+        notes: [
+          "Enable Email Routing in Cloudflare DNS to provision route1/route2/route3.mx.cloudflare.net MX records and forward replies to your personal email.",
+          `Add ${domain} in Resend to verify the region-specific feedback-smtp host on send.${domain} and paste your exact RSA key into resend._domainkey.${domain}.`,
+          "Keep Cloudflare API tokens and Resend API keys strictly in local environment variables or 1Password.",
+        ],
+        records: [
+          {
+            type: "MX",
+            host: domain,
+            priority: 10,
+            ttl: 3600,
+            value: "route1.mx.cloudflare.net",
+            purpose: "Cloudflare Email Routing inbound (primary)",
+          },
+          {
+            type: "MX",
+            host: domain,
+            priority: 20,
+            ttl: 3600,
+            value: "route2.mx.cloudflare.net",
+            purpose: "Cloudflare Email Routing inbound (secondary)",
+          },
+          {
+            type: "MX",
+            host: domain,
+            priority: 30,
+            ttl: 3600,
+            value: "route3.mx.cloudflare.net",
+            purpose: "Cloudflare Email Routing inbound (tertiary)",
+          },
+          {
+            type: "TXT",
+            host: domain,
+            ttl: 3600,
+            value: "v=spf1 include:_spf.mx.cloudflare.net ~all",
+            purpose: "Root SPF authorizing Cloudflare Email Routing",
+          },
+          {
+            type: "MX",
+            host: `send.${domain}`,
+            priority: 10,
+            ttl: 3600,
+            value: "feedback-smtp.us-east-1.amazonses.com",
+            purpose: "Resend outbound bounce / Return-Path MX (match your Resend region)",
+          },
+          {
+            type: "TXT",
+            host: `send.${domain}`,
+            ttl: 3600,
+            value: "v=spf1 include:amazonses.com ~all",
+            purpose: "Resend outbound SPF on send subdomain",
+          },
+          {
+            type: "TXT",
+            host: `resend._domainkey.${domain}`,
+            ttl: 3600,
+            value: "p=<PASTE_RESEND_DKIM_PUBLIC_KEY>",
+            purpose: "Resend DKIM public key (copy exact p= string from Resend Domains)",
+          },
+          {
+            type: "TXT",
+            host: `_dmarc.${domain}`,
+            ttl: 3600,
+            value: `v=DMARC1; p=quarantine; pct=100; rua=mailto:dmarc@${domain}; adkim=r; aspf=r`,
+            purpose: "DMARC policy required by Gmail and Yahoo bulk sender rules",
+          },
+        ],
+      },
+      {
+        id: "google-workspace-gmail",
+        name: "Google Workspace / Personal Gmail",
+        summary: "Direct Google Workspace custom-domain DNS, or Cloudflare Email Routing forwarding into a Personal Gmail isolated Chrome profile.",
+        inboundPath: "Google Workspace MX (smtp.google.com) or Cloudflare Email Routing -> Personal Gmail",
+        outboundPath: "Google Workspace mailbox or Personal Gmail supervised CUA profile via skills/cua/gmail.md (STOP before Send)",
+        secretRefs: [
+          "1Password · GTM Vault (isolated Chrome profile login — never plaintext passwords)",
+          "skills/cua/gmail.md (supervised staging only; armed: false, autoSend: false, sends: 0)",
+        ],
+        notes: [
+          "For Google Workspace seats: publish smtp.google.com MX, _spf.google.com SPF, and google._domainkey DKIM from Google Admin.",
+          "For Personal Gmail without Workspace seats: keep Cloudflare Email Routing MX records forwarding to your personal Gmail, and bind a dedicated Chrome profile via skills/cua/gmail.md.",
+          "AutoGTM always stops before Send in Gmail compose until a human reviews and clicks Send.",
+        ],
+        records: [
+          {
+            type: "MX",
+            host: domain,
+            priority: 1,
+            ttl: 3600,
+            value: "smtp.google.com",
+            purpose: "Google Workspace inbound MX (modern single-MX record)",
+          },
+          {
+            type: "TXT",
+            host: domain,
+            ttl: 3600,
+            value: "v=spf1 include:_spf.google.com ~all",
+            purpose: "Google Workspace SPF authorization",
+          },
+          {
+            type: "TXT",
+            host: `google._domainkey.${domain}`,
+            ttl: 3600,
+            value: "v=DKIM1; k=rsa; p=<PASTE_GOOGLE_WORKSPACE_DKIM_KEY>",
+            purpose: "Google Workspace DKIM key (Admin Console -> Gmail -> Authenticate email)",
+          },
+          {
+            type: "TXT",
+            host: `_dmarc.${domain}`,
+            ttl: 3600,
+            value: `v=DMARC1; p=quarantine; pct=100; rua=mailto:dmarc@${domain}; adkim=s; aspf=s`,
+            purpose: "DMARC alignment policy for Google Workspace sending",
+          },
+        ],
+      },
+    ];
+  }
+
+  function inferCombinedMailProvider(
+    rootMx: readonly DnsMxRecord[],
+    rootSpfRecord: string | null,
+    sendMx: readonly DnsMxRecord[],
+    sendSpfRecord: string | null,
+    verifiedSelectors: readonly string[],
+  ): string | null {
+    const baseProvider = inferMailProvider(rootMx);
+    const hasCloudflareMx = rootMx.some(r => r.exchange.includes("mx.cloudflare.net"));
+    const hasCloudflareSpf = /_spf\.mx\.cloudflare\.net/iu.test(rootSpfRecord ?? "");
+    const hasCloudflareRouting = hasCloudflareMx || hasCloudflareSpf;
+
+    const hasResendSendMx = sendMx.some(r => r.exchange.includes("amazonses.com") || r.exchange.includes("resend"));
+    const hasResendSendSpf = /amazonses\.com|resend/iu.test(sendSpfRecord ?? "");
+    const hasResendDkim = verifiedSelectors.includes("resend") || verifiedSelectors.includes("resend1");
+    const hasResend = hasResendSendMx || hasResendSendSpf || hasResendDkim;
+
+    if (hasCloudflareRouting && hasResend) return "Cloudflare Email Routing + Resend";
+    if (baseProvider && hasResend && baseProvider !== "Amazon SES") return `${baseProvider} + Resend`;
+    if (hasResend) return "Resend (Amazon SES)";
+    if (hasCloudflareRouting) return "Cloudflare Email Routing";
+    return baseProvider;
+  }
+
   export async function checkDomainDeliverability(
     rawDomain: string,
     options?: { dkimSelectors?: readonly string[]; resolver?: DnsResolver },
@@ -684,17 +872,20 @@ module impl {
     ).map(s => s.trim().toLowerCase()).filter(s => SELECTOR_RE.test(s));
     requireThat(selectors.length > 0, "Provide valid DNS-safe DKIM selector names");
 
-    const [rawMx, rawRootTxt, rawDmarcTxt] = await Promise.all([
+    const [rawMx, rawRootTxt, rawDmarcTxt, rawSendMx, rawSendTxt] = await Promise.all([
       resolver.resolveMx(domain),
       resolver.resolveTxt(domain),
       resolver.resolveTxt(`_dmarc.${domain}`),
+      resolver.resolveMx(`send.${domain}`),
+      resolver.resolveTxt(`send.${domain}`),
     ]);
 
     const { validRecords: mxRecords, nullMx } = cleanMxRecords(rawMx);
+    const { validRecords: sendMxRecords } = cleanMxRecords(rawSendMx);
     const mxValid = mxRecords.length > 0;
-    const providerHint = inferMailProvider(mxRecords);
 
     const spf = analyzeSpf(joinTxtRecords(rawRootTxt));
+    const sendSpf = analyzeSpf(joinTxtRecords(rawSendTxt));
     const dmarc = analyzeDmarc(domain, joinTxtRecords(rawDmarcTxt));
 
     const dkimResults: DkimSelectorCheck[] = await Promise.all(
@@ -715,6 +906,14 @@ module impl {
 
     const verifiedSelectors = dkimResults.filter(item => item.valid).map(item => item.selector);
     const dkimValid = verifiedSelectors.length > 0;
+    const providerHint = inferCombinedMailProvider(
+      mxRecords,
+      spf.record,
+      sendMxRecords,
+      sendSpf.record,
+      verifiedSelectors,
+    );
+    const providerBlueprints = buildProviderBlueprints(domain);
 
     let score = 0;
     if (mxValid) score += 25;
@@ -829,6 +1028,7 @@ module impl {
         results: dkimResults,
       },
       fixes,
+      providerBlueprints,
       smtpUpgrade,
       armed: false,
       autoSend: false,
@@ -878,6 +1078,7 @@ module impl {
 export {
   DOMAIN_GRADES,
   EMAIL_VERDICTS,
+  buildProviderBlueprints,
   checkDomainCommand,
   checkDomainDeliverability,
   defaultDnsResolver,
@@ -894,4 +1095,6 @@ export {
   type DomainGrade,
   type EmailVerdict,
   type EmailVerifyResult,
+  type ProviderDnsRecordBlueprint,
+  type ProviderSetupBlueprint,
 } from impl;

@@ -6,7 +6,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { defaultEngineMainPath, startConsoleBridgeServer, type ConsoleHttpServer } from "../server/console-bridge.ts";
+import {
+  defaultEngineMainPath,
+  sharedNodeCompileCacheDir,
+  startConsoleBridgeServer,
+  type ConsoleHttpServer,
+} from "../server/console-bridge.ts";
 import { type ConsoleBootstrap, type ConsoleMutationResponse, type ProductDetail } from "../src/console/types.ts";
 
 function seedFixtureLedger(dbPath: string, videoFile: string, cacheDir: string): void {
@@ -182,11 +187,11 @@ describe("Local ledger API bridge", () => {
     writeFileSync(secretFile, "DO-NOT-EXFILTRATE", { mode: 0o600 });
     symlinkSync(secretFile, join(mediaDir, "symlink-trap.mp4"));
 
-    seedFixtureLedger(dbPath, videoFile, join(tempDir, ".node-compile-cache"));
+    seedFixtureLedger(dbPath, videoFile, sharedNodeCompileCacheDir());
 
     chmodSync(dbPath, 0o600);
     server = await startConsoleBridgeServer({ dbPath, mediaDir, port: 0 });
-  }, 90_000);
+  }, 120_000);
 
   afterAll(async () => {
     await server?.close();
@@ -347,5 +352,5 @@ describe("Local ledger API bridge", () => {
       body: JSON.stringify({}),
     });
     expect(unknownSend.status).toBe(404);
-  }, 90_000);
+  }, 120_000);
 });

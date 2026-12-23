@@ -25,8 +25,11 @@ import {
 import {
   decodeAccountRosterEntry,
   decodeAccountRosterResponse,
+  decodeDomainCheckResponse,
+  decodeDomainsAuditResponse,
   decodeGojiberrySnapshot,
   decodeHqPlaybooksSnapshot,
+  decodeSyncedMeetingsResponse,
 } from "./gojiberry-client.ts";
 import { decodeMetaCuaSnapshot, decodeMetaHandoffResponse } from "./meta-client.ts";
 
@@ -599,6 +602,16 @@ export function createHttpConsoleClient(baseUrl = ""): ConsoleClient {
         updatedAt: Date.now(),
       };
       return { ...base, entry };
+    },
+    async loadDomains(options) {
+      const query = options?.refresh ? "?refresh=1" : "";
+      return decodeDomainsAuditResponse(await fetchJson(`${baseUrl}/api/console/domains${query}`));
+    },
+    async checkDomain(domain) {
+      return decodeDomainCheckResponse(await post("/api/console/domains/check", { domain }));
+    },
+    async loadMeetings() {
+      return decodeSyncedMeetingsResponse(await fetchJson(`${baseUrl}/api/console/meetings`));
     },
     async loadPlaybooks() {
       return decodeHqPlaybooksSnapshot(await fetchJson(`${baseUrl}/api/console/playbooks`));

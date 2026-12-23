@@ -3,11 +3,13 @@ import {
   type AccountRosterEntry,
   type ConsoleBootstrap,
   type ConsoleClient,
+  type DomainAuditItem,
   type GojiberryApprovalItem,
   type GojiberrySnapshot,
   type HqPlaybooksSnapshot,
   type PortfolioSummary,
   type ProductDetail,
+  type SyncedFounderMeeting,
   type UpsertAccountRosterInput,
 } from "./types.ts";
 import { HqAccountsView } from "./HqAccountsView.tsx";
@@ -35,6 +37,8 @@ export interface CleanHqConsoleProps {
   detail: ProductDetail | null;
   activeProductId: string | null;
   playbooks: HqPlaybooksSnapshot | null;
+  initialDomains?: DomainAuditItem[] | null;
+  initialMeetings?: SyncedFounderMeeting[] | null;
   reviewer: string;
   busyKey: string | null;
   notice: { tone: "ok" | "error"; text: string } | null;
@@ -79,11 +83,127 @@ function emptyGojiberrySnapshot(productId: string): GojiberrySnapshot {
   };
 }
 
+function computeChannelCounts(messages: ReturnType<typeof buildInboxMessages>): Record<ChannelKey, number> {
+  const activeItems = messages.filter((m) => m.bucket === "review" || m.bucket === "staged");
+  return {
+    all: activeItems.length,
+    email: activeItems.filter((m) => m.channelKey === "email").length,
+    x: activeItems.filter((m) => m.channelKey === "x").length,
+    linkedin: activeItems.filter((m) => m.channelKey === "linkedin").length,
+    messaging: activeItems.filter((m) => m.channelKey === "messaging").length,
+    social: activeItems.filter((m) => m.channelKey === "social").length,
+    reddit: activeItems.filter((m) => m.channelKey === "reddit").length,
+    luma: activeItems.filter((m) => m.channelKey === "luma").length,
+    github: activeItems.filter((m) => m.channelKey === "github").length,
+  };
+}
+
+function CleanHqMainContent({
+  selection,
+  projectId,
+  messages,
+  accounts,
+  snapshot,
+  resolvedPlaybooks,
+  domains,
+  domainsLoading,
+  meetings,
+  meetingsLoading,
+  busyKey,
+  onApproveGojiberryItem,
+  onSkipGojiberryItem,
+  onOpenAccounts,
+  onSaveAccount,
+  onRefreshDomains,
+  onCheckDomain,
+  onExportJson,
+  onImportJson,
+}: {
+  selection: NavSelection;
+  projectId: string;
+  messages: ReturnType<typeof buildInboxMessages>;
+  accounts: AccountRosterEntry[];
+  snapshot: GojiberrySnapshot;
+  resolvedPlaybooks: HqPlaybooksSnapshot;
+  domains: DomainAuditItem[] | null;
+  domainsLoading: boolean;
+  meetings: SyncedFounderMeeting[] | null;
+  meetingsLoading: boolean;
+  busyKey: string | null;
+  onApproveGojiberryItem: (item: GojiberryApprovalItem) => void;
+  onSkipGojiberryItem: (item: GojiberryApprovalItem) => void;
+  onOpenAccounts: () => void;
+  onSaveAccount: (input: UpsertAccountRosterInput) => Promise<boolean>;
+  onRefreshDomains: () => void;
+  onCheckDomain: (domain: string) => Promise<DomainAuditItem | null>;
+  onExportJson: () => Promise<string | null>;
+  onImportJson: (rawJson: string) => Promise<boolean>;
+}) {
+  if (selection.kind === "channel") {
+    return (
+      <HqInboxView
+        key={`${projectId}:${selection.channel}`}
+        channel={selection.channel}
+        messages={messages}
+        accounts={accounts}
+        variantMetrics={snapshot.variantMetrics}
+        busyKey={busyKey}
+        onApproveItem={onApproveGojiberryItem}
+        onSkipItem={onSkipGojiberryItem}
+        onOpenAccounts={onOpenAccounts}
+      />
+    );
+  }
+  if (selection.section === "people") {
+    return <HqPeopleView key={projectId} snapshot={snapshot} />;
+  }
+  if (selection.section === "accounts") {
+    return (
+      <HqAccountsView
+        key={projectId}
+        projectId={projectId}
+        accounts={accounts}
+        domains={domains}
+        domainsLoading={domainsLoading}
+        busyKey={busyKey}
+        onSaveAccount={onSaveAccount}
+        onRefreshDomains={onRefreshDomains}
+        onCheckDomain={onCheckDomain}
+      />
+    );
+  }
+  if (selection.section === "campaigns") {
+    return (
+      <HqCampaignsView
+        key={projectId}
+        projectId={projectId}
+        playbooks={resolvedPlaybooks}
+        variantMetrics={snapshot.variantMetrics}
+        wow={snapshot.wow}
+      />
+    );
+  }
+  return (
+    <HqAgentSyncView
+      key={projectId}
+      projectId={projectId}
+      playbooks={resolvedPlaybooks}
+      meetings={meetings}
+      meetingsLoading={meetingsLoading}
+      busyKey={busyKey}
+      onExportJson={onExportJson}
+      onImportJson={onImportJson}
+    />
+  );
+}
+
 export function CleanHqConsole({
   bootstrap,
   detail,
   activeProductId,
   playbooks,
+  initialDomains,
+  initialMeetings,
   busyKey,
   notice,
   client,
@@ -99,6 +219,10 @@ export function CleanHqConsole({
   const [selection, setSelection] = useState<NavSelection>({ kind: "channel", channel: "all" });
   const [theme, setTheme] = useState<HqThemeSetting>(() => readInitialTheme());
   const [accountsByProject, setAccountsByProject] = useState<Record<string, AccountRosterEntry[]>>({});
+  const [domains, setDomains] = useState<DomainAuditItem[] | null>(initialDomains ?? null);
+  const [domainsLoading, setDomainsLoading] = useState(false);
+  const [meetings, setMeetings] = useState<SyncedFounderMeeting[] | null>(initialMeetings ?? null);
+  const [meetingsLoading, setMeetingsLoading] = useState(false);
 
   const resolvedPlaybooks = playbooks ?? DEFAULT_HQ_PLAYBOOKS;
   const selectedProjectId = detail?.productId ?? activeProductId ?? bootstrap.defaultProductId ?? "alpha-phone";
@@ -113,23 +237,71 @@ export function CleanHqConsole({
   const campaignsCount = resolvedPlaybooks.projectPlaybooks[projectId]?.campaigns.length ?? 0;
   const renderedTheme = resolveRenderedTheme(theme);
 
-  const activeItems = messages.filter((m) => m.bucket === "review" || m.bucket === "staged");
-  const channelCounts: Record<ChannelKey, number> = {
-    all: activeItems.length,
-    email: activeItems.filter((m) => m.channelKey === "email").length,
-    x: activeItems.filter((m) => m.channelKey === "x").length,
-    linkedin: activeItems.filter((m) => m.channelKey === "linkedin").length,
-    messaging: activeItems.filter((m) => m.channelKey === "messaging").length,
-    social: activeItems.filter((m) => m.channelKey === "social").length,
-    reddit: activeItems.filter((m) => m.channelKey === "reddit").length,
-    luma: activeItems.filter((m) => m.channelKey === "luma").length,
-    github: activeItems.filter((m) => m.channelKey === "github").length,
-  };
+  const channelCounts = computeChannelCounts(messages);
 
   const handleToggleTheme = () => {
     const next = nextTwoStateTheme(theme);
     applyThemePreference(next);
     setTheme(next);
+  };
+
+  const loadDomainsList = async (refresh = false): Promise<void> => {
+    if (!client.loadDomains) return;
+    setDomainsLoading(true);
+    try {
+      const res = await client.loadDomains({ refresh });
+      setDomains(res.domains);
+    } catch (error) {
+      onSetNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to audit domains" });
+    } finally {
+      setDomainsLoading(false);
+    }
+  };
+
+  const loadMeetingsList = async (): Promise<void> => {
+    if (!client.loadMeetings) return;
+    setMeetingsLoading(true);
+    try {
+      const res = await client.loadMeetings();
+      setMeetings(res.meetings);
+    } catch {
+      setMeetings([]);
+    } finally {
+      setMeetingsLoading(false);
+    }
+  };
+
+  const handleCheckDomain = async (rawDomain: string): Promise<DomainAuditItem | null> => {
+    if (!client.checkDomain) {
+      onSetNotice({ tone: "error", text: "Domain DNS audit API is unavailable" });
+      return null;
+    }
+    onSetBusyKey("domain-check");
+    onSetNotice(null);
+    try {
+      const res = await client.checkDomain(rawDomain);
+      setDomains(res.domains);
+      onSetNotice({
+        tone: "ok",
+        text: `Audited ${res.domain.domain} — Grade ${res.domain.grade} (${res.domain.score}/100)`,
+      });
+      return res.domain;
+    } catch (error) {
+      onSetNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to check domain" });
+      return null;
+    } finally {
+      onSetBusyKey(null);
+    }
+  };
+
+  const handleSelectNav = (next: NavSelection) => {
+    setSelection(next);
+    if (next.kind === "workspace" && next.section === "accounts" && domains === null && !domainsLoading) {
+      void loadDomainsList(false);
+    }
+    if (next.kind === "workspace" && next.section === "agent" && meetings === null && !meetingsLoading) {
+      void loadMeetingsList();
+    }
   };
 
   const handleSaveAccount = async (input: UpsertAccountRosterInput): Promise<boolean> => {
@@ -215,7 +387,7 @@ export function CleanHqConsole({
           onSelectProduct(pid);
           if (selection.kind === "channel") setSelection({ kind: "channel", channel: "all" });
         }}
-        onSelectNav={setSelection}
+        onSelectNav={handleSelectNav}
         onToggleTheme={handleToggleTheme}
         onOpenClassic={onOpenClassic}
       />
@@ -239,46 +411,27 @@ export function CleanHqConsole({
           </div>
         ) : null}
 
-        {selection.kind === "channel" ? (
-          <HqInboxView
-            key={`${projectId}:${selection.channel}`}
-            channel={selection.channel}
-            messages={messages}
-            accounts={accounts}
-            variantMetrics={snapshot.variantMetrics}
-            busyKey={busyKey}
-            onApproveItem={onApproveGojiberryItem}
-            onSkipItem={onSkipGojiberryItem}
-            onOpenAccounts={() => setSelection({ kind: "workspace", section: "accounts" })}
-          />
-        ) : selection.section === "people" ? (
-          <HqPeopleView key={projectId} snapshot={snapshot} />
-        ) : selection.section === "accounts" ? (
-          <HqAccountsView
-            key={projectId}
-            projectId={projectId}
-            accounts={accounts}
-            busyKey={busyKey}
-            onSaveAccount={handleSaveAccount}
-          />
-        ) : selection.section === "campaigns" ? (
-          <HqCampaignsView
-            key={projectId}
-            projectId={projectId}
-            playbooks={resolvedPlaybooks}
-            variantMetrics={snapshot.variantMetrics}
-            wow={snapshot.wow}
-          />
-        ) : (
-          <HqAgentSyncView
-            key={projectId}
-            projectId={projectId}
-            playbooks={resolvedPlaybooks}
-            busyKey={busyKey}
-            onExportJson={handleExportJson}
-            onImportJson={handleImportJson}
-          />
-        )}
+        <CleanHqMainContent
+          selection={selection}
+          projectId={projectId}
+          messages={messages}
+          accounts={accounts}
+          snapshot={snapshot}
+          resolvedPlaybooks={resolvedPlaybooks}
+          domains={domains}
+          domainsLoading={domainsLoading}
+          meetings={meetings}
+          meetingsLoading={meetingsLoading}
+          busyKey={busyKey}
+          onApproveGojiberryItem={onApproveGojiberryItem}
+          onSkipGojiberryItem={onSkipGojiberryItem}
+          onOpenAccounts={() => handleSelectNav({ kind: "workspace", section: "accounts" })}
+          onSaveAccount={handleSaveAccount}
+          onRefreshDomains={() => void loadDomainsList(true)}
+          onCheckDomain={handleCheckDomain}
+          onExportJson={handleExportJson}
+          onImportJson={handleImportJson}
+        />
       </main>
     </div>
   );

@@ -3,6 +3,12 @@ import {
   type AccountRosterOwner,
   type AccountRosterResponse,
   type AccountRosterStatus,
+  type DomainAuditItem,
+  type DomainCheckResponse,
+  type DomainDeliverabilityFix,
+  type DomainDeliverabilityGrade,
+  type DomainDkimSelectorCheck,
+  type DomainsAuditResponse,
   type GojiberryApprovalItem,
   type GojiberryApprovalKind,
   type GojiberryCompanyWave,
@@ -17,6 +23,10 @@ import {
   type GojiberryWaveSlot,
   type GojiberryWowTracker,
   type HqPlaybooksSnapshot,
+  type ProviderDnsRecordBlueprint,
+  type ProviderSetupBlueprint,
+  type SyncedFounderMeeting,
+  type SyncedMeetingsResponse,
 } from "./gojiberry-types.ts";
 
 function isRec(value: unknown): value is Record<string, unknown> {
@@ -447,5 +457,193 @@ export function decodeGojiberrySnapshot(raw: unknown): GojiberrySnapshot | undef
     approvalQueue: decodeApprovalQueue(raw.approvalQueue),
     cuaActions: decodeCuaActions(raw.cuaActions),
     accountRoster: decodeAccountRosterList(raw.accountRoster),
+  };
+}
+
+function decodeDomainGrade(value: unknown): DomainDeliverabilityGrade {
+  if (value === "A+" || value === "A" || value === "B" || value === "C" || value === "D") return value;
+  return "F";
+}
+
+function decodeDomainOwner(value: unknown): DomainAuditItem["owner"] {
+  if (value === "nubs" || value === "shaw") return value;
+  return "custom";
+}
+
+function decodeBlueprintRecordType(value: unknown): ProviderDnsRecordBlueprint["type"] {
+  if (value === "MX" || value === "CNAME") return value;
+  return "TXT";
+}
+
+function decodeDomainFixType(value: unknown): DomainDeliverabilityFix["recordType"] {
+  if (value === "MX" || value === "SPF" || value === "DMARC") return value;
+  return "DKIM";
+}
+
+function decodeDomainFixSeverity(value: unknown): DomainDeliverabilityFix["severity"] {
+  if (value === "critical" || value === "high" || value === "medium") return value;
+  return "info";
+}
+
+function decodeProviderBlueprints(raw: unknown): ProviderSetupBlueprint[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(isRec).map((item) => ({
+    id: item.id === "google-workspace-gmail" ? "google-workspace-gmail" : "cloudflare-resend",
+    name: str(item.name),
+    summary: str(item.summary),
+    inboundPath: str(item.inboundPath),
+    outboundPath: str(item.outboundPath),
+    secretRefs: strList(item.secretRefs),
+    notes: strList(item.notes),
+    records: Array.isArray(item.records)
+      ? item.records.filter(isRec).map((rec) => ({
+          type: decodeBlueprintRecordType(rec.type),
+          host: str(rec.host),
+          value: str(rec.value),
+          ...(typeof rec.priority === "number" && Number.isFinite(rec.priority) ? { priority: rec.priority } : {}),
+          ttl: num(rec.ttl, 3600),
+          purpose: str(rec.purpose),
+        }))
+      : [],
+  }));
+}
+
+export function decodeDomainAuditItem(raw: unknown): DomainAuditItem | null {
+  if (!isRec(raw)) return null;
+  const domain = str(raw.domain);
+  if (!domain) return null;
+  const mxDoc = isRec(raw.mx) ? raw.mx : {};
+  const spfDoc = isRec(raw.spf) ? raw.spf : {};
+  const dmarcDoc = isRec(raw.dmarc) ? raw.dmarc : {};
+  const dkimDoc = isRec(raw.dkim) ? raw.dkim : {};
+  const dkimResults: DomainDkimSelectorCheck[] = Array.isArray(dkimDoc.results)
+    ? dkimDoc.results.filter(isRec).map((row) => ({
+        selector: str(row.selector),
+        host: str(row.host),
+        found: bool(row.found),
+        valid: bool(row.valid),
+        revoked: bool(row.revoked),
+        record: optStr(row.record),
+      }))
+    : [];
+  const fixes: DomainDeliverabilityFix[] = Array.isArray(raw.fixes)
+    ? raw.fixes.filter(isRec).map((fix) => ({
+        recordType: decodeDomainFixType(fix.recordType),
+        severity: decodeDomainFixSeverity(fix.severity),
+        host: str(fix.host),
+        issue: str(fix.issue),
+        suggestedRecord: str(fix.suggestedRecord),
+      }))
+    : [];
+
+  return {
+    domain,
+    projectId: optStr(raw.projectId),
+    projectLabel: str(raw.projectLabel, "Custom"),
+    owner: decodeDomainOwner(raw.owner),
+    custom: bool(raw.custom),
+    checkedAt: num(raw.checkedAt),
+    cached: bool(raw.cached),
+    score: num(raw.score),
+    grade: decodeDomainGrade(raw.grade),
+    readyForColdEmail: bool(raw.readyForColdEmail),
+    mx: {
+      valid: bool(mxDoc.valid),
+      nullMx: bool(mxDoc.nullMx),
+      providerHint: optStr(mxDoc.providerHint),
+      records: Array.isArray(mxDoc.records)
+        ? mxDoc.records.filter(isRec).map((row) => ({
+            exchange: str(row.exchange),
+            priority: num(row.priority),
+          }))
+        : [],
+    },
+    spf: {
+      present: bool(spfDoc.present),
+      valid: bool(spfDoc.valid),
+      duplicateRecords: bool(spfDoc.duplicateRecords),
+      qualifier: optStr(spfDoc.qualifier),
+      lookupCount: num(spfDoc.lookupCount),
+      exceedsLookupLimit: bool(spfDoc.exceedsLookupLimit),
+      record: optStr(spfDoc.record),
+    },
+    dmarc: {
+      present: bool(dmarcDoc.present),
+      valid: bool(dmarcDoc.valid),
+      host: str(dmarcDoc.host, `_dmarc.${domain}`),
+      policy: optStr(dmarcDoc.policy),
+      subdomainPolicy: optStr(dmarcDoc.subdomainPolicy),
+      pct: optNum(dmarcDoc.pct),
+      rua: optStr(dmarcDoc.rua),
+      record: optStr(dmarcDoc.record),
+    },
+    dkim: {
+      checkedSelectors: strList(dkimDoc.checkedSelectors),
+      verifiedSelectors: strList(dkimDoc.verifiedSelectors),
+      valid: bool(dkimDoc.valid),
+      results: dkimResults,
+    },
+    fixes,
+    providerBlueprints: decodeProviderBlueprints(raw.providerBlueprints),
+    armed: false,
+    autoSend: false,
+    sends: 0,
+  };
+}
+
+export function decodeDomainsAuditResponse(raw: unknown): DomainsAuditResponse {
+  const doc = isRec(raw) ? raw : {};
+  const domains = Array.isArray(doc.domains)
+    ? doc.domains.map(decodeDomainAuditItem).filter((item): item is DomainAuditItem => item !== null)
+    : [];
+  return {
+    ok: true,
+    armed: false,
+    autoSend: false,
+    liveSends: 0,
+    checkedAt: num(doc.checkedAt),
+    domains,
+  };
+}
+
+export function decodeDomainCheckResponse(raw: unknown): DomainCheckResponse {
+  const doc = isRec(raw) ? raw : {};
+  const domains = Array.isArray(doc.domains)
+    ? doc.domains.map(decodeDomainAuditItem).filter((item): item is DomainAuditItem => item !== null)
+    : [];
+  const item = decodeDomainAuditItem(doc.domain) ?? domains[domains.length - 1];
+  if (!item) throw new Error("Domain check returned an empty payload");
+  return {
+    ok: true,
+    armed: false,
+    autoSend: false,
+    liveSends: 0,
+    domain: item,
+    domains,
+  };
+}
+
+export function decodeSyncedMeetingsResponse(raw: unknown): SyncedMeetingsResponse {
+  const doc = isRec(raw) ? raw : {};
+  const meetings: SyncedFounderMeeting[] = Array.isArray(doc.meetings)
+    ? doc.meetings
+        .filter(isRec)
+        .map((item) => ({
+          slug: str(item.slug),
+          title: str(item.title),
+          started: optStr(item.started),
+          duration: optStr(item.duration),
+          hexId: optStr(item.hexId),
+          summary: str(item.summary),
+          copyPrompt: str(item.copyPrompt),
+        }))
+        .filter((item) => item.slug.length > 0)
+    : [];
+  return {
+    ok: true,
+    armed: false,
+    autoSend: false,
+    liveSends: 0,
+    meetings,
   };
 }

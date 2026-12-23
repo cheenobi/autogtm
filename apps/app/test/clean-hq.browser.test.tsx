@@ -7,8 +7,10 @@ import {
   type ConsoleBootstrap,
   type ConsoleClient,
   type ConsoleMutationResponse,
+  type DomainAuditItem,
   type GojiberrySnapshot,
   type ProductDetail,
+  type SyncedFounderMeeting,
 } from "../src/console/types.ts";
 
 const mounted: { container: HTMLDivElement; root: Root }[] = [];
@@ -534,6 +536,144 @@ function makeCleanHqFixtures() {
     defaultProductId: "alpha-phone",
   };
 
+  const makeDomainAudit = (
+    domain: string,
+    projectLabel: string,
+    owner: "nubs" | "shaw" | "custom",
+    providerHint: string,
+    grade: DomainAuditItem["grade"],
+    score: number,
+  ): DomainAuditItem => ({
+    domain,
+    projectId: projectLabel === "Alpha Phone" ? "alpha-phone" : null,
+    projectLabel,
+    owner,
+    custom: owner === "custom",
+    checkedAt: 1798782982000,
+    cached: false,
+    score,
+    grade,
+    readyForColdEmail: score >= 85,
+    mx: {
+      valid: true,
+      nullMx: false,
+      providerHint,
+      records: [{ exchange: "route1.mx.cloudflare.net", priority: 10 }],
+    },
+    spf: {
+      present: true,
+      valid: true,
+      duplicateRecords: false,
+      qualifier: "~all",
+      lookupCount: 1,
+      exceedsLookupLimit: false,
+      record: "v=spf1 include:_spf.mx.cloudflare.net ~all",
+    },
+    dmarc: {
+      present: true,
+      valid: true,
+      host: `_dmarc.${domain}`,
+      policy: score >= 95 ? "reject" : "none",
+      subdomainPolicy: null,
+      pct: 100,
+      rua: `mailto:dmarc@${domain}`,
+      record: `v=DMARC1; p=${score >= 95 ? "reject" : "none"}; pct=100; rua=mailto:dmarc@${domain}`,
+    },
+    dkim: {
+      checkedSelectors: ["default", "google", "resend", "resend1", "cf2024-1", "s1", "s2", "k1"],
+      verifiedSelectors: score >= 85 ? ["resend"] : [],
+      valid: score >= 85,
+      results: [],
+    },
+    fixes: [],
+    providerBlueprints: [
+      {
+        id: "cloudflare-resend",
+        name: "Cloudflare Email Routing + Resend",
+        summary: "Inbound forwarding via Cloudflare Email Routing paired with Resend authenticated outbound.",
+        inboundPath: `Cloudflare Email Routing (*.mx.cloudflare.net) -> personal inbox`,
+        outboundPath: `Resend outbound (send.${domain} + resend._domainkey.${domain})`,
+        secretRefs: ["CLOUDFLARE_API_TOKEN (env or 1Password)", "RESEND_API_KEY (env or 1Password)"],
+        notes: ["Never store keys in git or SQLite."],
+        records: [
+          {
+            type: "MX",
+            host: domain,
+            priority: 10,
+            ttl: 3600,
+            value: "route1.mx.cloudflare.net",
+            purpose: "Cloudflare Email Routing inbound",
+          },
+          {
+            type: "MX",
+            host: `send.${domain}`,
+            priority: 10,
+            ttl: 3600,
+            value: "feedback-smtp.us-east-1.amazonses.com",
+            purpose: "Resend outbound bounce MX",
+          },
+          {
+            type: "TXT",
+            host: `resend._domainkey.${domain}`,
+            ttl: 3600,
+            value: "p=<PASTE_RESEND_DKIM_PUBLIC_KEY>",
+            purpose: "Resend DKIM key",
+          },
+        ],
+      },
+      {
+        id: "google-workspace-gmail",
+        name: "Google Workspace / Personal Gmail",
+        summary: "Direct Workspace DNS or Cloudflare forwarding into Personal Gmail CUA profile.",
+        inboundPath: "Google Workspace MX (smtp.google.com) or Cloudflare Email Routing -> Personal Gmail",
+        outboundPath: "Personal Gmail isolated Chrome profile via skills/cua/gmail.md (STOP before Send)",
+        secretRefs: ["1Password · GTM Vault"],
+        notes: ["Supervised staging only."],
+        records: [
+          {
+            type: "MX",
+            host: domain,
+            priority: 1,
+            ttl: 3600,
+            value: "smtp.google.com",
+            purpose: "Google Workspace inbound MX",
+          },
+        ],
+      },
+    ],
+    armed: false,
+    autoSend: false,
+    sends: 0,
+  });
+
+  const domains: DomainAuditItem[] = [
+    makeDomainAudit("alphacompute.ai", "Alpha Phone", "nubs", "Google Workspace", "A+", 96),
+    makeDomainAudit("nubs.site", "Personal", "nubs", "Cloudflare Email Routing + Resend", "A+", 100),
+  ];
+
+  const meetings: SyncedFounderMeeting[] = [
+    {
+      slug: "2026-12-22-fr0sted-pmf-guerrilla-irl",
+      title: "fr0sted — PMF, SF Guerrilla Stunts, IRL Clubs & 60s Bounce Feedback",
+      started: "2026-12-22T19:10:08-08:00",
+      duration: "47:27",
+      hexId: "1797995408608-1712",
+      summary: "47-minute PMF & distribution teardown with fr0sted focusing on 60-second bounce interviews and IRL clubs.",
+      copyPrompt:
+        "Use our Private AutoGTM meeting \"fr0sted\" as context.\n\nRead its summary and transcript:\n  ~/.autogtm/private-hq/meetings.sh show 2026-12-22-fr0sted-pmf-guerrilla-irl",
+    },
+    {
+      slug: "2026-12-22-gojiberry-instantly-outbound",
+      title: "Gojiberry -> Instantly & 1-Channel-First Cold Email Outbound",
+      started: "2026-12-22T18:22:39-08:00",
+      duration: "18:54",
+      hexId: "1797992559757-1712",
+      summary: "19-minute outbound teardown on 1-channel-first cold email and Gong copy physics.",
+      copyPrompt:
+        "Use our Private AutoGTM meeting \"Gojiberry -> Instantly\" as context.\n\nRead its summary and transcript:\n  ~/.autogtm/private-hq/meetings.sh show 2026-12-22-gojiberry-instantly-outbound",
+    },
+  ];
+
   return {
     bootstrap,
     details: {
@@ -541,6 +681,9 @@ function makeCleanHqFixtures() {
       "the-network-vip": makeDetail("the-network-vip", "The Network VIP", networkGojiberry),
     } as Record<string, ProductDetail>,
     accounts: alphaAccounts,
+    domains,
+    meetings,
+    makeDomainAudit,
   };
 }
 
@@ -551,6 +694,8 @@ it("renders 3-column Clean HQ across channels, messaging, People, Accounts, and 
     bootstrap: fixtures.bootstrap,
     details: { ...fixtures.details },
     accounts: [...fixtures.accounts],
+    domains: [...fixtures.domains],
+    meetings: [...fixtures.meetings],
     calls: [] as string[],
   };
 
@@ -633,6 +778,37 @@ it("renders 3-column Clean HQ across channels, messaging, People, Accounts, and 
         accounts: state.accounts,
       });
     },
+    loadDomains: () =>
+      Promise.resolve({
+        ok: true,
+        armed: false,
+        autoSend: false,
+        liveSends: 0,
+        checkedAt: 1798782982000,
+        domains: state.domains,
+      }),
+    checkDomain: (rawDomain) => {
+      const clean = rawDomain.trim().toLowerCase();
+      state.calls.push(`domain-check:${clean}`);
+      const checked = fixtures.makeDomainAudit(clean, "Custom", "custom", "Cloudflare Email Routing + Resend", "A", 90);
+      state.domains = [...state.domains.filter((d) => d.domain !== clean), checked];
+      return Promise.resolve({
+        ok: true,
+        armed: false,
+        autoSend: false,
+        liveSends: 0,
+        domain: checked,
+        domains: state.domains,
+      });
+    },
+    loadMeetings: () =>
+      Promise.resolve({
+        ok: true,
+        armed: false,
+        autoSend: false,
+        liveSends: 0,
+        meetings: state.meetings,
+      }),
     exportSharedState: () =>
       Promise.resolve({ schemaVersion: "autogtm-shared-state/v2", armed: false, zeroSecretsVerified: true }),
     importSharedState: () =>
@@ -719,6 +895,26 @@ it("renders 3-column Clean HQ across channels, messaging, People, Accounts, and 
   await page.getByRole("button", { name: /^Accounts\b/u }).click();
   await expect.element(page.getByText("enterprise@alphacompute.ai")).toBeVisible();
   await expect.element(page.getByText("@alphaphone_ops")).toBeVisible();
+  await expect.element(page.getByRole("heading", { name: "Domains & Email DNS" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "nubs.site" })).toBeVisible();
+  await page.getByRole("button", { name: "nubs.site" }).click();
+  await expect.element(page.getByRole("complementary", { name: "Domain DNS setup" })).toBeVisible();
+  await expect.element(page.getByText("send.nubs.site", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("resend._domainkey.nubs.site", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Copy All DNS" }).click();
+  await expect.element(page.getByRole("button", { name: "Copied" }).first()).toBeVisible();
+  await page.getByRole("tab", { name: "Google Workspace / Gmail" }).click();
+  await expect.element(page.getByText("smtp.google.com", { exact: true })).toBeVisible();
+  await expect.element(page.getByText(/skills\/cua\/gmail\.md/u)).toBeVisible();
+  await page.getByRole("button", { name: "Close domain DNS setup" }).click();
+
+  await page.getByLabelText("Check another domain").fill("my-startup.dev");
+  await page.getByRole("button", { name: "Check", exact: true }).click();
+  await expect.element(page.getByRole("button", { name: "my-startup.dev" })).toBeVisible();
+  await expect.element(page.getByRole("complementary", { name: "Domain DNS setup" })).toBeVisible();
+  expect(state.calls).toContain("domain-check:my-startup.dev");
+  await page.getByRole("button", { name: "Close domain DNS setup" }).click();
+
   await page.getByRole("button", { name: "+ Add Account" }).click();
   await page.getByLabelText("Account Label").fill("Alpha YouTube");
   await page.getByLabelText("Handle or Email").fill("@alphaphone_yt");
@@ -739,6 +935,11 @@ it("renders 3-column Clean HQ across channels, messaging, People, Accounts, and 
   await expect.element(page.getByText("Dense IRL Clubs Cross-Pollination + 60-Second Bounce Loop")).toBeVisible();
 
   await page.getByRole("button", { name: /^Agent & Sync\b/u }).click();
+  await expect.element(page.getByRole("heading", { name: "Synced Founder Calls" })).toBeVisible();
+  await expect.element(page.getByText(/fr0sted — PMF, SF Guerrilla Stunts/u)).toBeVisible();
+  await expect.element(page.getByText(/Gojiberry -> Instantly/u)).toBeVisible();
+  await page.getByRole("button", { name: "Copy for Agent" }).first().click();
+  await expect.element(page.getByRole("button", { name: "Copied" }).first()).toBeVisible();
   await expect.element(page.getByText("Skydive", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Export JSON for Shaw" }).click();
   await expect.element(page.getByText(/Exported shared state JSON for Shaw/u)).toBeVisible();

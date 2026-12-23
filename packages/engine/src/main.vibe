@@ -1288,6 +1288,14 @@ module impl {
     return error.message.slice(0,1200);
   }
 
+  export function formatCliError(error: unknown) {
+    return plainError(error);
+  }
+
+  export async function executeCli(args: string[]) {
+    return execute(args);
+  }
+
   export async function runMain() {
     try {
       const result = await execute(process.argv.slice(2));
@@ -1300,6 +1308,8 @@ module impl {
   }
 
 }
+
+export { executeCli, formatCliError } from impl;
 
 import { runMain } from impl;
 

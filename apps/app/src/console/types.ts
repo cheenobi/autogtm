@@ -1,9 +1,12 @@
 import {
   type AccountRosterEntry,
   type AccountRosterResponse,
+  type DomainCheckResponse,
+  type DomainsAuditResponse,
   type GojiberryApprovalKind,
   type GojiberrySnapshot,
   type HqPlaybooksSnapshot,
+  type SyncedMeetingsResponse,
   type UpsertAccountRosterInput,
 } from "./gojiberry-types.ts";
 
@@ -540,6 +543,9 @@ export interface ConsoleClient {
   ): Promise<ConsoleMutationResponse>;
   loadAccounts?(projectId?: string): Promise<AccountRosterResponse>;
   upsertAccount?(input: UpsertAccountRosterInput): Promise<AccountRosterResponse & { entry: AccountRosterEntry }>;
+  loadDomains?(options?: { refresh?: boolean }): Promise<DomainsAuditResponse>;
+  checkDomain?(domain: string): Promise<DomainCheckResponse>;
+  loadMeetings?(): Promise<SyncedMeetingsResponse>;
   loadPlaybooks?(): Promise<HqPlaybooksSnapshot>;
   exportSharedState?(): Promise<Record<string, unknown>>;
   importSharedState?(snapshot: unknown): Promise<{

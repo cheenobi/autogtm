@@ -303,3 +303,127 @@ export interface GojiberrySnapshot {
   cuaActions: GojiberryCuaAction[];
   accountRoster?: AccountRosterEntry[];
 }
+
+export type DomainDeliverabilityGrade = "A+" | "A" | "B" | "C" | "D" | "F";
+
+export interface ProviderDnsRecordBlueprint {
+  type: "MX" | "TXT" | "CNAME";
+  host: string;
+  value: string;
+  priority?: number;
+  ttl: number;
+  purpose: string;
+}
+
+export interface ProviderSetupBlueprint {
+  id: "cloudflare-resend" | "google-workspace-gmail";
+  name: string;
+  summary: string;
+  inboundPath: string;
+  outboundPath: string;
+  secretRefs: string[];
+  notes: string[];
+  records: ProviderDnsRecordBlueprint[];
+}
+
+export interface DomainDeliverabilityFix {
+  recordType: "MX" | "SPF" | "DMARC" | "DKIM";
+  severity: "critical" | "high" | "medium" | "info";
+  host: string;
+  issue: string;
+  suggestedRecord: string;
+}
+
+export interface DomainDkimSelectorCheck {
+  selector: string;
+  host: string;
+  found: boolean;
+  valid: boolean;
+  revoked: boolean;
+  record: string | null;
+}
+
+export interface DomainAuditItem {
+  domain: string;
+  projectId: string | null;
+  projectLabel: string;
+  owner: "nubs" | "shaw" | "custom";
+  custom: boolean;
+  checkedAt: number;
+  cached: boolean;
+  score: number;
+  grade: DomainDeliverabilityGrade;
+  readyForColdEmail: boolean;
+  mx: {
+    valid: boolean;
+    nullMx: boolean;
+    providerHint: string | null;
+    records: Array<{ exchange: string; priority: number }>;
+  };
+  spf: {
+    present: boolean;
+    valid: boolean;
+    duplicateRecords: boolean;
+    qualifier: string | null;
+    lookupCount: number;
+    exceedsLookupLimit: boolean;
+    record: string | null;
+  };
+  dmarc: {
+    present: boolean;
+    valid: boolean;
+    host: string;
+    policy: string | null;
+    subdomainPolicy: string | null;
+    pct: number | null;
+    rua: string | null;
+    record: string | null;
+  };
+  dkim: {
+    checkedSelectors: string[];
+    verifiedSelectors: string[];
+    valid: boolean;
+    results: DomainDkimSelectorCheck[];
+  };
+  fixes: DomainDeliverabilityFix[];
+  providerBlueprints: ProviderSetupBlueprint[];
+  armed: false;
+  autoSend: false;
+  sends: 0;
+}
+
+export interface DomainsAuditResponse {
+  ok: true;
+  armed: false;
+  autoSend: false;
+  liveSends: 0;
+  checkedAt: number;
+  domains: DomainAuditItem[];
+}
+
+export interface DomainCheckResponse {
+  ok: true;
+  armed: false;
+  autoSend: false;
+  liveSends: 0;
+  domain: DomainAuditItem;
+  domains: DomainAuditItem[];
+}
+
+export interface SyncedFounderMeeting {
+  slug: string;
+  title: string;
+  started: string | null;
+  duration: string | null;
+  hexId: string | null;
+  summary: string;
+  copyPrompt: string;
+}
+
+export interface SyncedMeetingsResponse {
+  ok: true;
+  armed: false;
+  autoSend: false;
+  liveSends: 0;
+  meetings: SyncedFounderMeeting[];
+}

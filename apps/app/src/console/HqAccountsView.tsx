@@ -3,16 +3,22 @@ import {
   type AccountRosterEntry,
   type AccountRosterOwner,
   type AccountRosterStatus,
+  type DomainAuditItem,
   type UpsertAccountRosterInput,
 } from "./gojiberry-types.ts";
 import { HqInput } from "./HqControls.tsx";
+import { HqDomainDnsDrawer } from "./HqDomainDnsDrawer.tsx";
 import { formatChannelName } from "./hq-helpers.ts";
 
 export interface HqAccountsViewProps {
   projectId: string;
   accounts: AccountRosterEntry[];
+  domains: DomainAuditItem[] | null;
+  domainsLoading: boolean;
   busyKey: string | null;
   onSaveAccount: (input: UpsertAccountRosterInput) => Promise<boolean>;
+  onRefreshDomains: () => void;
+  onCheckDomain: (domain: string) => Promise<DomainAuditItem | null>;
 }
 
 const PLATFORM_OPTIONS = [
@@ -268,22 +274,232 @@ function AddAccountDrawer({
   );
 }
 
+function DnsCheckDot({ ok, warn }: { ok: boolean; warn?: boolean }) {
+  const cls = ok
+    ? "size-1.5 shrink-0 rounded-full bg-ok"
+    : warn
+      ? "size-1.5 shrink-0 rounded-full bg-warn"
+      : "size-1.5 shrink-0 rounded-full bg-destructive";
+  return <span aria-hidden="true" className={cls} />;
+}
+
+function DomainGradeText({ grade, score }: { grade: DomainAuditItem["grade"]; score: number }) {
+  const color =
+    grade === "A+" || grade === "A"
+      ? "text-ok"
+      : grade === "B" || grade === "C"
+        ? "text-warn"
+        : "text-destructive";
+  return (
+    <span className={`font-mono font-semibold tabular-nums ${color}`} title={`Deliverability score ${score}/100`}>
+      {grade}
+    </span>
+  );
+}
+
+function DomainsDnsSection({
+  domainList,
+  domainsLoading,
+  busyKey,
+  selectedDomainName,
+  customDomain,
+  onCustomDomainChange,
+  onSelectDomain,
+  onCheckSubmit,
+  onRefreshDomains,
+}: {
+  domainList: DomainAuditItem[];
+  domainsLoading: boolean;
+  busyKey: string | null;
+  selectedDomainName: string | null;
+  customDomain: string;
+  onCustomDomainChange: (value: string) => void;
+  onSelectDomain: (domain: string) => void;
+  onCheckSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onRefreshDomains: () => void;
+}) {
+  return (
+    <section aria-label="Domains and Email DNS" className="border-t border-border">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background px-5 py-3">
+        <div className="flex items-center gap-3">
+          <h2 className="text-xs font-medium text-foreground">Domains &amp; Email DNS</h2>
+          <span className="text-xs tabular-nums text-muted-foreground">
+            {domainsLoading && domainList.length === 0
+              ? "Auditing DNS..."
+              : `${domainList.length} domains · Click a row for Cloudflare + Resend or Gmail DNS`}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <form onSubmit={onCheckSubmit} className="flex items-center gap-1.5">
+            <HqInput
+              type="text"
+              aria-label="Check another domain"
+              value={customDomain}
+              onChange={(event) => onCustomDomainChange(event.target.value)}
+              placeholder="Check another domain..."
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              className="w-48 rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground placeholder:text-muted-foreground"
+            />
+            <button
+              type="submit"
+              disabled={busyKey !== null || !customDomain.trim()}
+              className="rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary disabled:opacity-45"
+            >
+              {busyKey === "domain-check" ? "Checking..." : "Check"}
+            </button>
+          </form>
+
+          <button
+            type="button"
+            disabled={domainsLoading || busyKey !== null}
+            onClick={onRefreshDomains}
+            className="rounded-md border border-border bg-background px-2.5 py-1 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-45"
+          >
+            {domainsLoading ? "Refreshing..." : "Refresh"}
+          </button>
+        </div>
+      </div>
+
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label="Domains and Email DNS table"
+        data-hq-table-wrap=""
+        className="min-w-0 overflow-x-auto"
+      >
+        <table className="w-full min-w-[580px] table-fixed border-collapse text-left text-xs">
+          <thead className="border-b border-border bg-muted text-muted-foreground">
+            <tr>
+              <th scope="col" className="w-[20%] px-5 py-2 font-medium">Domain</th>
+              <th scope="col" className="w-[17%] px-2.5 py-2 font-medium">Project / Owner</th>
+              <th scope="col" className="w-[20%] px-2.5 py-2 font-medium">Provider</th>
+              <th scope="col" className="w-[34%] px-2.5 py-2 font-medium">MX / SPF / DMARC / DKIM</th>
+              <th scope="col" className="w-[9%] pr-5 pl-2 py-2 text-right font-medium">Grade</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {domainsLoading && domainList.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-5 py-8 text-center text-muted-foreground">
+                  Running read-only DNS audit for sending domains...
+                </td>
+              </tr>
+            ) : domainList.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-5 py-8 text-center text-muted-foreground">
+                  No domains audited yet. Click Refresh or check a domain above.
+                </td>
+              </tr>
+            ) : (
+              domainList.map((item) => {
+                const active = selectedDomainName === item.domain;
+                const ownerLabel =
+                  item.owner === "shaw" ? "Shaw" : item.owner === "nubs" ? "Nubs" : "Custom";
+                return (
+                  <tr
+                    key={item.domain}
+                    onClick={() => onSelectDomain(item.domain)}
+                    className={
+                      active
+                        ? "cursor-pointer bg-secondary"
+                        : "cursor-pointer transition-colors hover:bg-secondary/50"
+                    }
+                  >
+                    <th scope="row" className="truncate px-5 py-2.5 font-mono font-medium text-foreground">
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onSelectDomain(item.domain);
+                        }}
+                        className="w-full truncate text-left font-mono font-medium text-foreground hover:underline"
+                      >
+                        {item.domain}
+                      </button>
+                    </th>
+                    <td className="truncate px-2.5 py-2.5 text-foreground" title={`${item.projectLabel} · ${ownerLabel}`}>
+                      {item.projectLabel} · <span className="text-muted-foreground">{ownerLabel}</span>
+                    </td>
+                    <td className="truncate px-2.5 py-2.5 text-muted-foreground" title={item.mx.providerHint ?? "Not configured"}>
+                      {item.mx.providerHint ?? "Not configured"}
+                    </td>
+                    <td className="whitespace-nowrap px-2.5 py-2.5">
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                        <span className="inline-flex items-center gap-1">
+                          <DnsCheckDot ok={item.mx.valid} />
+                          <span className={item.mx.valid ? "text-foreground" : undefined}>MX</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <DnsCheckDot ok={item.spf.valid} warn={item.spf.present && !item.spf.valid} />
+                          <span className={item.spf.valid ? "text-foreground" : undefined}>SPF</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <DnsCheckDot
+                            ok={item.dmarc.valid && item.dmarc.policy !== "none"}
+                            warn={item.dmarc.present && item.dmarc.policy === "none"}
+                          />
+                          <span className={item.dmarc.valid ? "text-foreground" : undefined}>DMARC</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <DnsCheckDot ok={item.dkim.valid} />
+                          <span className={item.dkim.valid ? "text-foreground" : undefined}>DKIM</span>
+                        </span>
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap pr-5 pl-2 py-2.5 text-right">
+                      <DomainGradeText grade={item.grade} score={item.score} />
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 export function HqAccountsView({
   projectId,
   accounts,
+  domains,
+  domainsLoading,
   busyKey,
   onSaveAccount,
+  onRefreshDomains,
+  onCheckDomain,
 }: HqAccountsViewProps) {
   const [adding, setAdding] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [selectedDomainName, setSelectedDomainName] = useState<string | null>(null);
+  const [customDomain, setCustomDomain] = useState("");
 
   const readyCount = accounts.filter((a) => a.loginStatus === "ready").length;
   const warmCount = accounts.filter((a) => a.loginStatus === "warm").length;
   const needsLoginCount = accounts.filter((a) => a.loginStatus === "needs_login").length;
+  const domainList = domains ?? [];
+  const selectedDomain = selectedDomainName
+    ? domainList.find((item) => item.domain === selectedDomainName) ?? null
+    : null;
 
   const copyValue = (key: string, value: string) => {
     void navigator.clipboard?.writeText(value).catch(() => undefined);
     setCopiedKey(key);
+  };
+
+  const handleCheckDomainSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const cleaned = customDomain.trim();
+    if (!cleaned) return;
+    const checked = await onCheckDomain(cleaned);
+    if (checked) {
+      setCustomDomain("");
+      setSelectedDomainName(checked.domain);
+    }
   };
 
   const updateStatus = (entry: AccountRosterEntry, nextStatus: AccountRosterStatus) => {
@@ -330,104 +546,128 @@ export function HqAccountsView({
         />
       ) : null}
 
-      <div
-        tabIndex={0}
-        role="region"
-        aria-label="Accounts table"
-        data-hq-table-wrap=""
-        className="min-h-0 min-w-0 flex-1 overflow-auto"
-      >
-        <table className="w-full table-fixed border-collapse text-left text-xs">
-          <thead className="border-b border-border bg-muted text-muted-foreground">
-            <tr>
-              <th scope="col" className="w-[11%] px-5 py-2 font-medium">Platform</th>
-              <th scope="col" className="w-[26%] px-3 py-2 font-medium">Account / Handle</th>
-              <th scope="col" className="w-[23%] px-3 py-2 font-medium">Chrome Profile</th>
-              <th scope="col" className="w-[7%] px-3 py-2 font-medium">Owner</th>
-              <th scope="col" className="w-[13%] px-3 py-2 font-medium">Status</th>
-              <th scope="col" className="w-[20%] px-3 py-2 font-medium">1Password</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {accounts.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="px-5 py-10 text-center text-muted-foreground">
-                  No accounts added yet.
-                </td>
-              </tr>
-            ) : (
-              accounts.map((entry) => {
-                const handleKey = `handle:${entry.id}`;
-                const profileKey = `profile:${entry.id}`;
-                return (
-                  <tr key={entry.id} className="transition-colors hover:bg-secondary/50">
-                    <th scope="row" className="truncate px-5 py-2.5 font-medium text-foreground">
-                      {formatChannelName(entry.platform)}
-                    </th>
-                    <td className="px-3 py-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="truncate font-mono text-foreground" title={entry.handleOrEmail}>
-                            {entry.handleOrEmail}
-                          </div>
-                          <div className="truncate text-muted-foreground" title={entry.label}>
-                            {entry.label}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => copyValue(handleKey, entry.handleOrEmail)}
-                          className="shrink-0 rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground"
-                        >
-                          {copiedKey === handleKey ? "Copied" : "Copy"}
-                        </button>
-                      </div>
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-foreground" title={entry.chromeProfile}>
-                          {entry.chromeProfile}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => copyValue(profileKey, entry.chromeProfile)}
-                          className="shrink-0 rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground"
-                        >
-                          {copiedKey === profileKey ? "Copied" : "Copy"}
-                        </button>
-                      </div>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-foreground">
-                      {entry.owner === "shaw" ? "Shaw" : "Nubs"}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2.5">
-                      <span className="inline-flex items-center gap-1.5">
-                        <StatusDot status={entry.loginStatus} />
-                        <select
-                          aria-label={`Login status for ${entry.label}`}
-                          disabled={busyKey !== null}
-                          value={entry.loginStatus}
-                          onChange={(event) => {
-                            const val = event.target.value;
-                            updateStatus(entry, val === "ready" || val === "warm" ? val : "needs_login");
-                          }}
-                          className="w-28 bg-transparent pr-2 text-xs text-foreground outline-none"
-                        >
-                          <option value="ready">Ready</option>
-                          <option value="warm">Warm</option>
-                          <option value="needs_login">Needs Login</option>
-                        </select>
-                      </span>
-                    </td>
-                    <td className="truncate px-3 py-2.5 text-muted-foreground" title={entry.vaultRef}>
-                      {entry.vaultRef.replace(/^1Password\s*·\s*/u, "")}
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Accounts table"
+            data-hq-table-wrap=""
+            className="min-w-0 overflow-x-auto"
+          >
+            <table className="w-full min-w-[780px] table-fixed border-collapse text-left text-xs">
+              <thead className="border-b border-border bg-muted text-muted-foreground">
+                <tr>
+                  <th scope="col" className="w-[12%] px-5 py-2 font-medium">Platform</th>
+                  <th scope="col" className="w-[24%] px-3 py-2 font-medium">Account / Handle</th>
+                  <th scope="col" className="w-[22%] px-3 py-2 font-medium">Chrome Profile</th>
+                  <th scope="col" className="w-[7%] px-3 py-2 font-medium">Owner</th>
+                  <th scope="col" className="w-[15%] px-3 py-2 font-medium">Status</th>
+                  <th scope="col" className="w-[20%] px-3 py-2 font-medium">1Password</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {accounts.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-5 py-10 text-center text-muted-foreground">
+                      No accounts added yet.
                     </td>
                   </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
+                ) : (
+                  accounts.map((entry) => {
+                    const handleKey = `handle:${entry.id}`;
+                    const profileKey = `profile:${entry.id}`;
+                    return (
+                      <tr key={entry.id} className="transition-colors hover:bg-secondary/50">
+                        <th scope="row" className="truncate px-5 py-2.5 font-medium text-foreground">
+                          {formatChannelName(entry.platform)}
+                        </th>
+                        <td className="px-3 py-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="truncate font-mono text-foreground" title={entry.handleOrEmail}>
+                                {entry.handleOrEmail}
+                              </div>
+                              <div className="truncate text-muted-foreground" title={entry.label}>
+                                {entry.label}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => copyValue(handleKey, entry.handleOrEmail)}
+                              className="shrink-0 rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground"
+                            >
+                              {copiedKey === handleKey ? "Copied" : "Copy"}
+                            </button>
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-foreground" title={entry.chromeProfile}>
+                              {entry.chromeProfile}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => copyValue(profileKey, entry.chromeProfile)}
+                              className="shrink-0 rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground"
+                            >
+                              {copiedKey === profileKey ? "Copied" : "Copy"}
+                            </button>
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-foreground">
+                          {entry.owner === "shaw" ? "Shaw" : "Nubs"}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <span className="flex w-full min-w-0 items-center gap-1.5 overflow-hidden">
+                            <StatusDot status={entry.loginStatus} />
+                            <select
+                              aria-label={`Login status for ${entry.label}`}
+                              disabled={busyKey !== null}
+                              value={entry.loginStatus}
+                              onChange={(event) => {
+                                const val = event.target.value;
+                                updateStatus(entry, val === "ready" || val === "warm" ? val : "needs_login");
+                              }}
+                              className="min-w-0 flex-1 truncate bg-transparent pr-1 text-xs text-foreground outline-none"
+                            >
+                              <option value="ready">Ready</option>
+                              <option value="warm">Warm</option>
+                              <option value="needs_login">Needs Login</option>
+                            </select>
+                          </span>
+                        </td>
+                        <td className="truncate px-3 py-2.5 text-muted-foreground" title={entry.vaultRef}>
+                          {entry.vaultRef.replace(/^1Password\s*·\s*/u, "")}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <DomainsDnsSection
+            domainList={domainList}
+            domainsLoading={domainsLoading}
+            busyKey={busyKey}
+            selectedDomainName={selectedDomain?.domain ?? null}
+            customDomain={customDomain}
+            onCustomDomainChange={setCustomDomain}
+            onSelectDomain={setSelectedDomainName}
+            onCheckSubmit={(event) => void handleCheckDomainSubmit(event)}
+            onRefreshDomains={onRefreshDomains}
+          />
+        </div>
+
+        {selectedDomain ? (
+          <HqDomainDnsDrawer
+            key={selectedDomain.domain}
+            item={selectedDomain}
+            onClose={() => setSelectedDomainName(null)}
+          />
+        ) : null}
       </div>
     </section>
   );

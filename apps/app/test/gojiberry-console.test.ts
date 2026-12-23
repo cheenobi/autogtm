@@ -1,13 +1,26 @@
 // spec/app/index.md, "Story: Browse the workspace"
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { defaultEngineMainPath, startConsoleBridgeServer, type ConsoleHttpServer } from "../server/console-bridge.ts";
-import { type ConsoleBootstrap, type ConsoleMutationResponse, type ProductDetail } from "../src/console/types.ts";
+import {
+  defaultEngineMainPath,
+  sharedNodeCompileCacheDir,
+  startConsoleBridgeServer,
+  type ConsoleHttpServer,
+} from "../server/console-bridge.ts";
+import { readSyncedFounderMeetings } from "../server/hq-domains-meetings.ts";
+import {
+  type ConsoleBootstrap,
+  type ConsoleMutationResponse,
+  type DomainCheckResponse,
+  type DomainsAuditResponse,
+  type ProductDetail,
+  type SyncedMeetingsResponse,
+} from "../src/console/types.ts";
 
 function seedGojiberryConsoleLedger(dbPath: string, cacheDir: string): void {
   const registerUrl = pathToFileURL(createRequire(import.meta.url).resolve("vibelang/register")).href;
@@ -46,13 +59,113 @@ function seedGojiberryConsoleLedger(dbPath: string, cacheDir: string): void {
 describe("Gojiberry v2 operator console bridge", () => {
   let dir = "";
   let dbPath = "";
+  let privateHqDir = "";
+  let domainAuditCalls = 0;
   let server: ConsoleHttpServer | undefined;
 
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), "autogtm-gojiberry-console-"));
     dbPath = join(dir, "sim-console.sqlite");
-    seedGojiberryConsoleLedger(dbPath, join(dir, ".node-compile-cache"));
-    server = await startConsoleBridgeServer({ dbPath, port: 0 });
+    privateHqDir = join(dir, "private-hq");
+    const meetingsDir = join(privateHqDir, "notes", "meetings");
+    mkdirSync(meetingsDir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(meetingsDir, "README.md"), "# README should be ignored\n", { mode: 0o600 });
+    writeFileSync(
+      join(meetingsDir, "2026-12-22-fr0sted-pmf-guerrilla-irl.md"),
+      [
+        "# fr0sted — PMF, SF Guerrilla Stunts, IRL Clubs & 60s Bounce Feedback",
+        "",
+        "- Meeting: 1797995408608-1712",
+        "- Started: 2026-12-22T19:10:08-08:00",
+        "- Duration: 47:27",
+        "",
+        "## Summary",
+        "",
+        "47-minute PMF teardown with **fr0sted**.",
+        "- **60-Second Bounce Rule:** Interview users who leave within 60s.",
+        "",
+        "## Transcript",
+        "",
+        "**You** · 00:01",
+        "Hey",
+      ].join("\n"),
+      { mode: 0o600 },
+    );
+    writeFileSync(
+      join(meetingsDir, "2026-12-22-gojiberry-instantly-outbound.md"),
+      [
+        "# Gojiberry -> Instantly & 1-Channel-First Cold Email Outbound",
+        "",
+        "- Meeting: 1797992559757-1712",
+        "- Started: 2026-12-22T18:22:39-08:00",
+        "- Duration: 18:54",
+        "",
+        "## Summary",
+        "",
+        "19-minute outbound teardown focused on 1-channel-first cold email.",
+      ].join("\n"),
+      { mode: 0o600 },
+    );
+    const secretFile = join(dir, "outside-secret.md");
+    writeFileSync(secretFile, "# SECRET\nSHOULD_NOT_LOAD\n", { mode: 0o600 });
+    symlinkSync(secretFile, join(meetingsDir, "2026-12-22-symlink-trap.md"));
+
+    seedGojiberryConsoleLedger(dbPath, sharedNodeCompileCacheDir());
+    server = await startConsoleBridgeServer({
+      dbPath,
+      port: 0,
+      privateHqDir,
+      domainChecker: (domain) => {
+        domainAuditCalls += 1;
+        const isCfResend = domain === "nubs.site" || domain === "ntwrk.party";
+        return Promise.resolve({
+          op: "check-domain",
+          domain,
+          score: isCfResend ? 100 : 75,
+          grade: isCfResend ? "A+" : "B",
+          readyForColdEmail: isCfResend,
+          mx: {
+            valid: true,
+            nullMx: false,
+            providerHint: isCfResend ? "Cloudflare Email Routing + Resend" : "Google Workspace",
+            records: isCfResend
+              ? [{ exchange: "route1.mx.cloudflare.net", priority: 10 }]
+              : [{ exchange: "smtp.google.com", priority: 1 }],
+          },
+          spf: {
+            present: true,
+            valid: true,
+            duplicateRecords: false,
+            qualifier: "~all",
+            lookupCount: 1,
+            exceedsLookupLimit: false,
+            record: isCfResend
+              ? "v=spf1 include:_spf.mx.cloudflare.net ~all"
+              : "v=spf1 include:_spf.google.com ~all",
+          },
+          dmarc: {
+            present: true,
+            valid: true,
+            host: `_dmarc.${domain}`,
+            policy: isCfResend ? "reject" : "none",
+            subdomainPolicy: null,
+            pct: 100,
+            rua: `mailto:dmarc@${domain}`,
+            record: `v=DMARC1; p=${isCfResend ? "reject" : "none"}; pct=100; rua=mailto:dmarc@${domain}`,
+          },
+          dkim: {
+            checkedSelectors: ["default", "google", "resend", "resend1", "cf2024-1", "s1", "s2", "selector1", "selector2", "k1"],
+            verifiedSelectors: isCfResend ? ["resend"] : ["google"],
+            valid: true,
+            results: [],
+          },
+          fixes: [],
+          armed: false,
+          autoSend: false,
+          sends: 0,
+        });
+      },
+    });
   }, 120_000);
 
   afterAll(async () => {
@@ -263,4 +376,88 @@ describe("Gojiberry v2 operator console bridge", () => {
     const skipped = (await skipRes.json()) as ConsoleMutationResponse;
     expect(skipped.detail.gojiberry?.approvalQueue.find((i) => i.id === nextPending.id)?.status).toBe("skipped");
   }, 120_000);
+
+  it("audits default and custom domains with TTL caching and providerBlueprints over /api/console/domains", async () => {
+    if (!server) throw new Error("Bridge server not started");
+    const firstRes = await fetch(`${server.origin}/api/console/domains`);
+    expect(firstRes.status).toBe(200);
+    const first = (await firstRes.json()) as DomainsAuditResponse;
+    expect(first.ok).toBe(true);
+    expect(first.armed).toBe(false);
+    expect(first.autoSend).toBe(false);
+    expect(first.liveSends).toBe(0);
+    expect(first.domains.map((d) => d.domain)).toEqual([
+      "alphacompute.ai",
+      "ntwrk.party",
+      "meatproxy.app",
+      "slop.cash",
+      "slop.tech",
+      "nubs.site",
+    ]);
+    const nubsDomain = first.domains.find((d) => d.domain === "nubs.site");
+    expect(nubsDomain?.mx.providerHint).toBe("Cloudflare Email Routing + Resend");
+    expect(nubsDomain?.providerBlueprints.map((bp) => bp.id)).toEqual([
+      "cloudflare-resend",
+      "google-workspace-gmail",
+    ]);
+    const callsAfterFirst = domainAuditCalls;
+    expect(callsAfterFirst).toBe(6);
+
+    const cachedRes = await fetch(`${server.origin}/api/console/domains`);
+    expect(cachedRes.status).toBe(200);
+    const cached = (await cachedRes.json()) as DomainsAuditResponse;
+    expect(domainAuditCalls).toBe(callsAfterFirst);
+    expect(cached.domains.every((d) => d.cached)).toBe(true);
+
+    const checkRes = await fetch(`${server.origin}/api/console/domains/check`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ domain: "https://www.founders-lab.dev/team" }),
+    });
+    expect(checkRes.status).toBe(200);
+    const checked = (await checkRes.json()) as DomainCheckResponse;
+    expect(checked.ok).toBe(true);
+    expect(checked.domain.domain).toBe("founders-lab.dev");
+    expect(checked.domain.custom).toBe(true);
+    expect(checked.domain.providerBlueprints).toHaveLength(2);
+    expect(checked.domains.some((d) => d.domain === "founders-lab.dev")).toBe(true);
+
+    const badDomain = await fetch(`${server.origin}/api/console/domains/check`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ domain: "not a domain" }),
+    });
+    expect(badDomain.status).toBe(400);
+
+    const secretPayload = await fetch(`${server.origin}/api/console/domains/check`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ domain: "founders-lab.dev", apiKey: "sk-secret1234567890" }),
+    });
+    expect(secretPayload.status).toBe(400);
+  }, 60_000);
+
+  it("reads synced founder calls over GET /api/console/meetings, skips README/symlinks, and handles missing dirs", async () => {
+    if (!server) throw new Error("Bridge server not started");
+    const res = await fetch(`${server.origin}/api/console/meetings`);
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as SyncedMeetingsResponse;
+    expect(data.ok).toBe(true);
+    expect(data.armed).toBe(false);
+    expect(data.liveSends).toBe(0);
+    expect(data.meetings).toHaveLength(2);
+    expect(data.meetings[0]?.slug).toBe("2026-12-22-fr0sted-pmf-guerrilla-irl");
+    expect(data.meetings[0]?.duration).toBe("47:27");
+    expect(data.meetings[0]?.hexId).toBe("1797995408608-1712");
+    expect(data.meetings[0]?.copyPrompt).toContain(
+      "~/.autogtm/private-hq/meetings.sh show 2026-12-22-fr0sted-pmf-guerrilla-irl",
+    );
+    expect(data.meetings[0]?.copyPrompt).toContain("--summary");
+    expect(data.meetings.some((m) => m.slug.toLowerCase().includes("readme"))).toBe(false);
+    expect(data.meetings.some((m) => m.slug.includes("symlink-trap"))).toBe(false);
+
+    const missing = readSyncedFounderMeetings(join(dir, "does-not-exist-private-hq"));
+    expect(missing.ok).toBe(true);
+    expect(missing.meetings).toEqual([]);
+  }, 30_000);
 });
