@@ -348,6 +348,32 @@ module t {
     expect(sent).toHaveLength(2);
   });
 
+  // spec/engine/index.md, "A post publishes only when approved, authorized, healthy, due and unpaused"
+  // spec/engine/index.md, "Story: Publish social posts"
+  it.each([
+    ["discord", "announcements", "111222333444555666", "numeric snowflake"],
+    ["telegram", "announcements", "@announcements", "numeric chatId"],
+    ["slack", "general", "C0123456789", "Slack channelId"],
+  ] as const)("keeps a %s approval whose target the bot cannot post to", async (channel, named, exact, reason) => {
+    const { dir, w } = setupWorkspace(channel);
+    onTestFinished(() => {
+      w.close();
+      rmSync(dir, { recursive: true, force: true });
+    });
+    const actions = w.tables("demo-prod").actions;
+    const post = (id: string, target: string) => {
+      w.run("demo-prod", "draft", { id, accountId: "acc-1", channel, kind: "post", target,
+        body: "Office hours today at 5pm", source: "operator-brief", campaign: "office-hours", review: "Checked by Nubs",
+        rights: "Original copy" });
+      const input = { id, fingerprint: actions.get(id).fingerprint };
+      w.run("demo-prod", "approve", { ...input, reviewer: "nubs" });
+      return broadcastCommunity(w, "demo-prod", input);
+    };
+    await expect(post("named", named)).rejects.toThrow(reason);
+    expect(actions.get("named").state).toEqual({ phase: "Approved", attempts: 0 });
+    expect((await post("exact", exact)).action.state.phase).toBe("Confirmed");
+  });
+
   // spec/engine/index.md, "Only a local simulation may submit to the rehearsal service"
   // spec/engine/index.md, "Story: Publish social posts"
   it("confirms a simulated broadcast against a loopback message and refuses replay", async () => {

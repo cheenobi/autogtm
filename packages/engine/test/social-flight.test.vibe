@@ -477,7 +477,7 @@ module t {
     expect(action.pendingReceipt).toBeUndefined();
     expect(action.providerStage).toBeUndefined();
     for (const [id,body] of [["kanji","漢".repeat(141)],["emoji","☕".repeat(141)],
-      ["linked","https://example.com/a"+"漢".repeat(129)]]) {
+      ["linked","https://example.com/a"+"漢".repeat(129)],["bare","a".repeat(262)+" acme.io"]]) {
       const refused = post(id,body);
       await expect(refused()).rejects.toThrow("Check post length");
       expect(tables.actions.get(id).state).toEqual({phase:"Approved",attempts:0});

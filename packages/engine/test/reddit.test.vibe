@@ -341,6 +341,10 @@ module t {
       untouched("red-image");
       await expect(post("red-long", { subject: "s".repeat(301), body: "Look" })()).rejects.toThrow("300 characters");
       untouched("red-long");
+      for (const [id, copy] of [["red-key", { body: "Try sk-learn-contrib today" }], ["red-bidi", { subject: "Show \u202eus", body: "Look" }]] as const) {
+        await expect(post(id, copy)()).rejects.toThrow("secrets or bidi");
+        untouched(id);
+      }
       expect(await spaced()).toMatchObject({ outcome: { state: "confirmed" }, action: { state: { phase: "Confirmed" } } });
       expect(await post("red-cut", { body: "x".repeat(299) + " more words here" })()).toMatchObject({ action: { state: { phase: "Confirmed" } } });
       expect(sent).toMatchObject([

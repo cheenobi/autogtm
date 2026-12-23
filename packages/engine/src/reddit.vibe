@@ -597,6 +597,7 @@ module impl {
       "Reddit submit sends only the approved title and text. Post approved media through a supervised handoff.");
     const title = packet.subject ?? packet.body.split(/\r?\n/u, 1)[0].slice(0, 300).trim();
     requireThat(title.length <= 300, "Reddit titles hold 300 characters. Draft a shorter subject.");
+    requireThat(!unsafeCopy.test(title) && !unsafeCopy.test(packet.body), "Reddit copy contains disallowed secrets or bidi controls.");
     if (!workspace.simulated || transport) redditUserAgent();
     const token = randomUUID();
     const claimed = workspace.store.transaction(() => {

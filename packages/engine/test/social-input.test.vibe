@@ -62,6 +62,19 @@ module t {
     });
 
     // spec/engine/index.md, "Story: Publish social posts"
+    it.each([
+      ["1\ufe0f\u20e3 2\ufe0f\u20e3 3\ufe0f\u20e3 #\u20e3 ", 12], ["© ® ", 4], ["©\ufe0f ", 3], ["™ ", 3],
+      ["acme.io ", 24], ["Acme.studio/pricing?plan=pro, ", 25], ["(www.acme.co.uk/a_(b)) ", 26], ["acme.io. ", 25],
+      ["https://acme.io/x. ", 25], ["https://acme.io/a_(b) ", 24], ["(https://acme.io) ", 26],
+      ["Node.js ", 8], ["next.config.js ", 15], ["index.html ", 11], ["3.5 e.g. ", 9], ["wait...what ", 12],
+    ] as const)("measures %j as X does", (lead, weight) => {
+      const text = lead + "a".repeat(weight % 2) + "漢".repeat(Math.floor((280 - weight) / 2));
+      const read = (copy: string) => readPublish({ ...socialExamples.x, text: copy }, "http://127.0.0.1:8000");
+      expect(read(text)).toMatchObject({ text });
+      expect(() => read(text + "a")).toThrow("Check post length");
+    });
+
+    // spec/engine/index.md, "Story: Publish social posts"
     it("refuses unsafe packet and receipt shapes before account lookup", async () => {
       const { x, instagram, youtube, tiktok } = socialExamples;
       const local = { origin: "http://127.0.0.1:8000" };
