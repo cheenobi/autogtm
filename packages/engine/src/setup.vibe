@@ -4,11 +4,11 @@ import {
   answerSaved, askedCountry, carried, eligibilityAsked, eligibilityShapes, feeAccepted, heldFact, keptFactCountry, questionStatus, usShaped,
 } from "../gen/engine__setup.ts";
 import type { Workspace } from "./engine.vibe";
-import { defaultSettings, gigStore, type Marketplace, type Settings } from "./gig-store.vibe";
+import { gigStore, settingsSource, type Marketplace, type Settings } from "./gig-store.vibe";
 import { fingerprint, parse, requireThat } from "./ledger.vibe";
 import { defaultSwitches, openingStore } from "./opening-store.vibe";
 import { parseOp } from "./op-input.vibe";
-import { looksPrivate, privacyNotice } from "./privacy.vibe";
+import { looksPrivate, plainEmail, privacyNotice } from "./privacy.vibe";
 import { amount, label, text } from "./records.vibe";
 
 type Kind = "text" | "phone" | "month" | "month_range" | "yes_no" | "choice" | "multi_choice" | "money" | "url" | "list";
@@ -291,7 +291,7 @@ const factOf = new Map<string, readonly Fact[]>([
   ["sponsorship_now", ["needsSponsorship"]], ["sponsorship_future", ["needsSponsorship"]], ["floor_hourly", ["payFloors"]], ["floor_yearly", ["payFloors"]],
 ]);
 
-const version = S.Struct({ status: S.Literals(["answered", "skipped"]), value: S.optionalKey(S.Json), at: amount, via: S.optionalKey(label) });
+const version = S.Struct({ status: S.Literals(["answered", "skipped", "open"]), value: S.optionalKey(S.Json), at: amount, via: S.optionalKey(label) });
 const entry = S.Struct({ ...version.fields, history: S.Array(version) });
 type Entry = typeof entry.Type;
 const command = S.Union([
@@ -380,6 +380,9 @@ function webAddress(value: unknown, host?: string) {
   return "https://" + name + path;
 }
 
+const oneLine = (value: string) => value.replace(/[\p{Cc}\s]+/gu, " ").trim();
+const longText = 1000;
+
 type Checked = { value: Value } | { error: string };
 
 // spec/engine/setup.md, "An answer is checked, kept with its history and changed only by the owner"
@@ -389,7 +392,7 @@ export function checkAnswer(item: Question, value: Value, us = true): Checked {
   switch (item.kind) {
     case "text": {
       if (typeof value !== "string" && typeof value !== "number") return fail("Type an answer");
-      const text = String(value).trim();
+      const text = (item.max ?? 0) < longText ? oneLine(String(value)) : String(value).trim();
       const local = !us && (item.id === "home_state" || item.id === "home_zip");
       if (!text || text.length > (item.max ?? (local ? 100 : 500))) return fail("Type an answer of up to " + (item.max ?? (local ? 100 : 500)) + " characters");
       if (local && item.id === "home_zip") return /^[A-Za-z0-9][A-Za-z0-9 -]{1,11}$/u.test(text) ? { value: text.toUpperCase() } : fail("Type the postal code");
@@ -406,9 +409,9 @@ export function checkAnswer(item: Question, value: Value, us = true): Checked {
       return { value: item.id === "home_state" ? text.toUpperCase() : text };
     }
     case "phone": {
-      const text = typeof value === "string" ? value.trim() : "";
+      const text = typeof value === "string" ? oneLine(value) : "";
       const digits = text.replace(/\D/gu, "").length;
-      return /^\+?[\d\s().-]+$/u.test(text) && digits >= 10 && digits <= 15 ? { value: text } : fail("Type a phone number, like +1 555 010 9999");
+      return /^\+?[\d\s().-]{10,300}$/u.test(text) && digits >= 10 && digits <= 15 ? { value: text } : fail("Type a phone number, like +1 555 010 9999");
     }
     case "month": return month(value) ? { value } : fail("Pick the month and the year, like 2026-03");
     case "month_range": {
@@ -438,13 +441,14 @@ export function checkAnswer(item: Question, value: Value, us = true): Checked {
     }
     case "url": {
       const address = webAddress(value, item.host);
+      if (address && address.length > 320) return fail("Paste a shorter address, of up to 320 characters");
       if (address) return { value: address };
       return fail(item.host ? "Paste the address of your own page on " + item.host : "Paste a plain web address, like https://studio.example");
     }
     case "list": {
       const lines = Array.isArray(value) ? value : typeof value === "string" ? value.split(/\r?\n/u) : [];
       if (lines.some(line => typeof line !== "string" || line.length > 300)) return fail("Write one item of up to 300 characters per line");
-      const items = [...new Set(lines.map(line => String(line).trim()).filter(Boolean))];
+      const items = [...new Set(lines.map(line => oneLine(String(line))).filter(Boolean))];
       if (!items.length || items.length > 50) return fail("Write between 1 and 50 items, one per line");
       if (item.id !== "work_countries") return { value: items };
       // spec/engine/setup.md, "Eligibility is asked for each country the owner chooses, and the address follows the owner's country"
@@ -471,8 +475,10 @@ function record(prior: Entry | undefined, next: typeof version.Type): Entry {
   return { ...next, history: [...past, before] };
 }
 
+const carriedFrom = "carried from ";
+
 // spec/engine/setup.md, "A shared answer fills the other side only where it is unanswered"
-function carry(saved: Saved, source: string, value: Value, at: number) {
+function carry(w: Workspace, productId: string, saved: Saved, source: string, value: Value, at: number) {
   const [base = "", market] = source.split("@");
   const fills: [string, Value][] = [
     ...(shared[source] ?? []).map(target => [target, value] as [string, Value]),
@@ -490,14 +496,28 @@ function carry(saved: Saved, source: string, value: Value, at: number) {
       if (have.includes(given)) continue;
       next = [...have, given];
     } else {
-      const other = answered ? fingerprint(prior.value ?? null) : "";
+      const held = answered ? prior.value ?? null : fromRecords(w, productId, saved, item);
+      const other = held === undefined ? "" : fingerprint(held);
       if (carried(other, fingerprint(given)) === other) continue;
       next = given;
     }
-    saved.put(item, record(prior, { status: "answered", value: next, at, via: "carried from " + source }), at, "setup answer carried");
+    saved.put(item, record(prior, { status: "answered", value: next, at, via: carriedFrom + source }), at, "setup answer carried");
     done.push(target);
   }
   return done;
+}
+
+// spec/engine/setup.md, "A shared answer fills the other side only where it is unanswered"
+function withdraw(saved: Saved, source: string, at: number) {
+  const [base = "", market] = source.split("@");
+  return (base === "us_citizen" ? Object.keys(citizen) : []).map(target => market ? target + "@" + market : target).filter(target => {
+    const item = itemOf(target);
+    const prior = saved.find(target);
+    if (!item || prior?.status !== "answered" || prior.via !== carriedFrom + source) return false;
+    const status = prior.history.at(-1)?.status === "skipped" ? "skipped" : "open";
+    saved.put(item, record(prior, { status, at, via: "withdrawn with " + source }), at, "carried setup answer withdrawn");
+    return true;
+  });
 }
 
 const eligibilityFacts: readonly Fact[] = ["workAuthorized", "needsSponsorship", "usCitizen", "citizen"];
@@ -609,7 +629,8 @@ export function recordFacts(w: Workspace, productId: string, facts: OwnerProfile
       const saved = store(w, productId);
       const item = saved.item(questionId);
       const checked = item ? checkAnswer(item, value, saved.us) : undefined;
-      const same = !!checked && "value" in checked && fingerprint(saved.given(questionId) ?? null) === fingerprint(checked.value);
+      const same = !saved.find(questionId)?.via?.startsWith(carriedFrom) && !!checked && "value" in checked &&
+        fingerprint(saved.given(questionId) ?? null) === fingerprint(checked.value);
       if (!same) answer(w, productId, questionId, value);
     }
     const mapped = new Set<string>([...[...factOf.values()].flat(), "eligibility"]);
@@ -621,16 +642,17 @@ export function recordFacts(w: Workspace, productId: string, facts: OwnerProfile
 }
 
 function gigRecords(w: Workspace, productId: string) {
-  const gigs = gigStore(w, productId);
+  const gigs = gigStore(w, productId, setupGigs(w, productId).settings);
   const settings = gigs.settings();
+  const own = w.store.collection(productId, "gig-settings", settingsSource).find("settings") ?? {};
   const listings = gigs.listings.list();
   const limits = Object.values(settings.platformLimitsCents);
   const floors = Object.values(settings.thresholds);
   const held: Record<string, Value | undefined> = {
-    rate_floor: floors.length ? dollars(Math.min(...floors)) : undefined,
-    spend_monthly: settings.monthlyLimitCents > 0 ? dollars(settings.monthlyLimitCents) : undefined,
-    spend_per_marketplace: limits.some(limit => limit > 0) ? dollars(Math.max(...limits)) : undefined,
-    upwork_fee: settings.upworkFeeBps !== defaultSettings.upworkFeeBps ? String(settings.upworkFeeBps / 100) : undefined,
+    rate_floor: floors.length && Object.keys(own.thresholds ?? {}).length ? dollars(Math.min(...floors)) : undefined,
+    spend_monthly: own.monthlyLimitCents !== undefined ? dollars(settings.monthlyLimitCents) : undefined,
+    spend_per_marketplace: Object.keys(own.platformLimitsCents ?? {}).length ? dollars(Math.max(...limits)) : undefined,
+    upwork_fee: own.upworkFeeBps !== undefined ? String(settings.upworkFeeBps / 100) : undefined,
   };
   for (const place of marketplaces) {
     held[place.id + "_profile"] = listings.find(row => row.platform === place.id && row.scope === "profile" && row.liveUrl)?.liveUrl;
@@ -642,7 +664,7 @@ function gigRecords(w: Workspace, productId: string) {
 function fromRecords(w: Workspace, productId: string, saved: Saved, item: Question): Value | undefined {
   if (item.id === "per_day") {
     const limit = openingStore(w.store, productId).switches().dailyLimit;
-    return limit === defaultSwitches.dailyLimit ? undefined : String(limit);
+    return limit === defaultSwitches.dailyLimit && saved.find(item.id)?.status !== "answered" ? undefined : String(limit);
   }
   if (item.side === "business") return item.group === "Marketplace profiles" || item.group === "Rates and limits" ? gigRecords(w, productId)[item.id] : undefined;
   if (saved.find(item.id)?.status === "answered") return undefined;
@@ -674,6 +696,15 @@ function view(w: Workspace, productId: string, saved: Saved, item: Question) {
     ...(current ? { at: current.at } : {}) };
 }
 
+const postalDigits = /^(?:\d{4,8}|\d{10}|\d{2,5}[ -]\d{3,5})$/u;
+
+// spec/engine/setup.md, "Eligibility is asked for each country the owner chooses, and the address follows the owner's country"
+function wellFormed(item: Question, kept: Value) {
+  if (item.kind === "phone" || item.kind === "money") return true;
+  if (typeof kept !== "string") return false;
+  return item.id === "home_zip" ? postalDigits.test(kept) : item.id === "app_email" && plainEmail.test(kept);
+}
+
 export type AfterAnswer = (questionId: string, value: Value, at: number) => void;
 
 function answer(w: Workspace, productId: string, questionId: string, value: Value, after?: AfterAnswer) {
@@ -684,7 +715,7 @@ function answer(w: Workspace, productId: string, questionId: string, value: Valu
   const cleared = empty(value);
   const checked = cleared ? { value } : checkAnswer(item, value, saved.us);
   const kept = "value" in checked ? checked.value : null;
-  const secret = item.kind !== "phone" && (looksPrivate(value) || looksPrivate(kept));
+  const secret = !wellFormed(item, kept) && (looksPrivate(value) || looksPrivate(kept));
   const why = !owner ? "Only the workspace operator answers setup questions" : "error" in checked ? "Not saved: " + checked.error :
     "Not saved: that answer looks like something private. " + privacyNotice + " Remove it and save again";
   requireThat(answerSaved("value" in checked, secret, owner), why);
@@ -694,8 +725,9 @@ function answer(w: Workspace, productId: string, questionId: string, value: Valu
     const next = cleared ? { status: "skipped" as const, at } : { status: "answered" as const, value: kept, at };
     saved.put(item, record(prior, next), at, cleared ? "setup answer cleared" : "setup answer saved");
     if (!cleared) after?.(item.id, kept, at);
-    const filled = cleared ? [] : carry(saved, item.id, kept, at);
-    return { ...view(w, productId, store(w, productId), item), carried: filled };
+    const withdrawn = kept !== true ? withdraw(saved, item.id, at) : [];
+    const filled = cleared ? [] : carry(w, productId, saved, item.id, kept, at);
+    return { ...view(w, productId, store(w, productId), item), carried: filled, ...(withdrawn.length ? { withdrawn } : {}) };
   });
 }
 
@@ -719,8 +751,8 @@ function finishAll(w: Workspace, productId: string) {
   return ownerWrite(w, () => {
     const at = w.now();
     const finished = w.store.collection(productId, "setup-finish", S.Struct({ at: amount }));
-    const rest = saved.items().filter(item => !saved.find(item.id) && (!personal(item) || saved.needed(item)));
-    for (const item of rest) saved.put(item, record(undefined, { status: "skipped", at, via: "finished" }), at, "setup finished");
+    const rest = saved.items().filter(item => (saved.find(item.id)?.status ?? "open") === "open" && (!personal(item) || saved.needed(item)));
+    for (const item of rest) saved.put(item, record(saved.find(item.id), { status: "skipped", at, via: "finished" }), at, "setup finished");
     const done = finished.find("finished") ?? finished.put("finished", { at }, at, "setup finished");
     return { finishedAt: done.at, skipped: rest.map(item => item.id) };
   });
