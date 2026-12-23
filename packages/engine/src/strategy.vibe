@@ -2,7 +2,7 @@
 const moduleUrl = import.meta.url;
 
 module impl {
-  import { readFileSync } from "node:fs";
+  import { existsSync, readdirSync, readFileSync } from "node:fs";
   import { Schema as S } from "effect";
   import { launchReady } from "../gen/engine.ts";
   import type { Experiment, Target } from "./records.vibe";
@@ -44,6 +44,22 @@ module impl {
     nextStep: string;
   }
 
+  // spec/engine/index.md, "Offline commands open no ledger and grant nothing"
+  function portableGuide(library: URL) {
+    const load = (path: string) => readFileSync(new URL(path, library), "utf8").trimEnd();
+    const names = readdirSync(library).filter(name => /^autogtm-[a-z]+$/u.test(name)).sort();
+    const pages = ["autogtm", ...names].flatMap(name => {
+      const notes = new URL(name + "/references/", library);
+      const references = existsSync(notes) ? readdirSync(notes).filter(file => file.endsWith(".md")).sort() : [];
+      return [...(name === "autogtm" ? [] : [name + "/SKILL.md"]), ...references.map(file => name + "/references/" + file)];
+    }).map(load).filter(page => !page.startsWith("---\nplatform: "));
+    const plain = pages.map(page => page.replace(/^---\n[\s\S]*?\n---\n+/u, "").replace(/^#/gmu, "##")
+      .replace(/\[([^\]]+)\]\((?!https?:)[^)]+\)/gu, "$1"));
+    return [load("autogtm/SKILL.md"), "## Engine command reference",
+      "The other skills and their references follow. Without a shell, prepare the text and the decision, and leave the commands to the operator.",
+      ...plain].join("\n\n");
+  }
+
   export function init(baseUrl: string) {
     const skillSchema = S.Struct({
       role: S.NonEmptyString,
@@ -64,15 +80,7 @@ module impl {
 
     // spec/engine/index.md, "Story: Coordinate parallel agents"
     // spec/engine/index.md, "Offline commands open no ledger and grant nothing"
-    function operatorSkill() {
-      const content = resource("operator.json", S.Struct({
-        intro: S.NonEmptyString,
-        sections: S.NonEmptyArray(S.Struct({ title: S.NonEmptyString, paragraphs: S.NonEmptyArray(S.NonEmptyString) })),
-      }));
-      const headings = content.sections.map(section => ["## " + section.title, ...section.paragraphs].join("\n\n"));
-      const guide = readFileSync(new URL("../../../.agents/skills/autogtm/SKILL.md", baseUrl), "utf8").trimEnd();
-      return [guide, "## Engine command reference", content.intro, ...headings].join("\n\n");
-    }
+    const operatorSkill = () => portableGuide(new URL("../../../.agents/skills/", baseUrl));
 
     const catalog = S.Record(S.NonEmptyString, skillSchema);
     const surfaces = new Map(Object.entries(resource("channels.json", catalog)));

@@ -1,6 +1,6 @@
 ---
 platform: tiktok
-version: 1
+version: 2
 defaultSurface: browser
 surfaces: [browser, iphone-mirroring]
 driverBySurface:
@@ -18,58 +18,40 @@ mediaMaxBytes: 16252928
 receiptPattern: ^(?:https://(?:www\.)?tiktok\.com/@[A-Za-z0-9._]{2,24}/video/\d+|tiktok:(?:video|post|comment|dm):[A-Za-z0-9_.:-]{4,120})$
 ---
 
-# CUA Skill: TikTok (`tiktok.com`)
+# TikTok
 
-## Target Surfaces & URLs
+Useful for creators and product demonstrations. A weak place to reach a business buyer.
 
-- **Primary (`browser` via `chrome-devtools`):**
-  - TikTok Studio upload: `https://www.tiktok.com/tiktokstudio/upload`
-  - Comment inbox: `https://www.tiktok.com/tiktokstudio/comment`
-  - Direct messages: `https://www.tiktok.com/messages`
-- **Secondary (`iphone-mirroring` via `lcu`):** TikTok iOS app inside macOS iPhone Mirroring for creator-inbox completion, sound check, and mobile-only publishing.
+On a real account the person performs every step that others can see. The steps below that an agent may click itself apply only to the local emulator.
 
-## Safe Navigation, Inbox, Reply & Post Workflow
+## Warm-up touch
 
-Stay within the owner's instructions for `packet.productId`. Submit only the exact approved action after the operator confirms the preview. A draft or rehearsal ends before live submission.
+- **Follow** and **like** a video about their work. The person does both.
+- **Comment** with a specific question or a detail from the video.
+- Skip accounts that look like they belong to someone under 18.
 
-1. **Verify isolated Chrome profile & creator identity:** On `browser` surface, attach ONLY the product's isolated Chrome profile (`browserProfile.profileId`, `--user-data-dir=<profileDir>`, `singleAccountRequired: true`) and confirm exactly 1 signed-in TikTok handle matching `packet.sender` in TikTok Studio (or confirm the active handle in the iOS app). Never share profiles across products.
-2. **Check safety gates first:** Pause immediately on login QR/SMS prompts, puzzle/slider CAPTCHA, age/identity checks, or TikTok Promote payment prompts.
-3. **Upload & post workflow:**
-   - Open `https://www.tiktok.com/tiktokstudio/upload` (or iPhone Mirroring -> TikTok drafts/inbox).
-   - Select ONLY the verified regular local MP4 file from `packet.media` (no symlinks, `<= 16252928` bytes, exact SHA-256 verified against QA-approved asset).
-   - Paste `packet.approvedCopy.body` verbatim matching `packet.contentSha256` into the caption box.
-   - Enable TikTok's **AI-generated content** disclosure toggle whenever synthetic voice/video elements are present.
-   - Confirm the adult audience, video preview, audio sync and caption with the human operator. Check any link against the exact approved project destination. Never add a link or change the creator's bio.
-   - Click **Post** ONCE and wait for the live video permalink or TikTok Studio confirmation.
-4. **Comment / DM triage workflow:**
-   - Read public comments in `https://www.tiktok.com/tiktokstudio/comment` only within the owner's scope. Use this project's approved review process for proposed replies.
-   - Reply only with explicit human approval and never send unsolicited cold DMs.
+## Publish or send
 
-## Conservative Pacing Budget
+1. Prepare the MP4, caption and cover. Check the sound and the captions with the volume off.
+2. The person opens [TikTok Studio](https://www.tiktok.com/tiktokstudio/upload), selects the file, turns on **AI-generated content** when it applies, checks the preview, and posts.
+3. Ask for the video link.
 
-- **Hourly cap:** `2` supervised outbound actions per hour.
-- **Daily cap:** `5` supervised outbound actions per 24 hours.
-- **Minimum spacing:** `1200` seconds (20 minutes) between submissions.
-- **Hard stop:** Pause on any slider CAPTCHA, video-under-review hold, or rate-limit toast.
+## Replies
 
-## AI Disclosure & Non-Spam Norms
+Read [comments](https://www.tiktok.com/tiktokstudio/comment) when asked and draft replies for the person. No unsolicited messages and no pasted comments on other people's videos.
 
-- Always toggle TikTok's AI-generated content label for AI-rendered clips or synthetic narration, and disclose AI-assisted replies honestly.
-- Adults (18+) only. Never target minors or teen-focused hashtags or communities.
-- Never use engagement bait, copy-paste comment spam on other creators' videos, or unauthorized music/footage.
-- Honor every `STOP` or opt-out immediately across all platforms.
+## Limits
 
-## Hard CuaSafetyGates
+At most 2 actions an hour and 5 a day from one account, at least 20 minutes apart. These are ceilings, not targets. Stop at a slider puzzle, a review hold or a rate-limit notice.
 
-- `pauseOnLogin: true` — Return `paused_login` on QR code, SMS, email, or OAuth login screens.
-- `pauseOnCaptcha: true` — Return `paused_captcha` on TikTok puzzle/slider/object-match CAPTCHA or Cloudflare Turnstile challenges.
-- `pauseOnPayment: true` — Return `paused_payment` on TikTok Promote, Coins, or Ads billing dialogs.
-- `pauseOnUnexpectedDialog: true` — Return `paused_dialog` on content-violation warnings, copyright strikes, or unexpected popups.
-- `neverBypassSecurity: true` — Never attempt to drag/solve TikTok slider CAPTCHAs or bypass verification.
-- `neverAutoResendOnUncertain: true` — If upload finishes processing with an ambiguous UI state, check TikTok Studio -> Posts before any retry; never double-upload automatically.
+## AI disclosure
 
-## Receipt Evidence Format
+Always turn on the AI-generated label for a synthetic voice or picture. Use only music and footage you have the right to use.
 
-- **Browser video post:** `https://www.tiktok.com/@<handle>/video/<numeric_id>`.
-- **Native / Comment / DM fallback:** `tiktok:video:<id>`, `tiktok:post:<id>`, `tiktok:comment:<id>`, or `tiktok:dm:<thread_id>:<msg_id>`.
-- Record atomically via `pnpm gtm cua-runner PRODUCT '{"op":"outcome","state":"completed",...}'`.
+## Safety gates
+
+`pauseOnLogin: true`, `pauseOnCaptcha: true`, `pauseOnPayment: true`, `pauseOnUnexpectedDialog: true`, `neverBypassSecurity: true`, `neverAutoResendOnUncertain: true`. See [the shared rules](README.md) for what each one means.
+
+## Receipt Evidence
+
+`https://www.tiktok.com/@HANDLE/video/ID`. Otherwise `tiktok:video:ID`, `tiktok:post:ID`, `tiktok:comment:ID` or `tiktok:dm:THREAD:ID`.

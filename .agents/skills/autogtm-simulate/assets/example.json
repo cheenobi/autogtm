@@ -1,0 +1,80 @@
+{
+  "account": {
+    "id": "gmail",
+    "channel": "email",
+    "sender": "studio@field-notes.example",
+    "postalAddress": "100 Example Plaza, Brooklyn NY 11201",
+    "dailyCap": 10,
+    "warmupDay": 14,
+    "risk": 0,
+    "linkFree": true,
+    "suspended": false
+  },
+  "segment": {
+    "op": "segment",
+    "id": "covered-markets",
+    "name": "Covered markets",
+    "problem": "Visitors leave the quiet stalls early",
+    "roles": ["Market director"],
+    "pitch": "We make a self-guided audio walk that leads visitors past every stall.",
+    "ask": "Could I send you a two-minute sample?",
+    "evidence": "Fictional interview notes"
+  },
+  "decision": { "op": "decide", "id": "covered-markets", "status": "focused" },
+  "company": {
+    "op": "company",
+    "domain": "canal-hall.example",
+    "name": "Canal Hall",
+    "segment": "covered-markets",
+    "status": "prospect",
+    "value": 80,
+    "urgency": 60,
+    "evidence": "Fictional notice about a new east wing"
+  },
+  "contact": {
+    "id": "robin-vale",
+    "name": "Robin Vale",
+    "company": "Canal Hall",
+    "segment": "covered-markets",
+    "role": "buyer",
+    "title": "Market director",
+    "profiles": { "email": "robin@canal-hall.example" },
+    "sources": ["https://canal-hall.example/team"],
+    "timeZone": "America/New_York",
+    "basis": "research",
+    "minor": false,
+    "banned": false,
+    "fit": { "audience": true, "market": true, "stage": true, "size": true }
+  },
+  "buyer": {
+    "op": "buyer",
+    "contactId": "robin-vale",
+    "domain": "canal-hall.example",
+    "authority": "buyer",
+    "evidence": "Named as director on the fictional team page"
+  },
+  "review": {
+    "id": "robin-vale",
+    "source": "https://canal-hall.example/team",
+    "permission": "Runs the market this pilot is about. First business email only.",
+    "basis": "business",
+    "adultConfirmed": true,
+    "scope": { "channel": "email", "campaign": "market-pilot" }
+  },
+  "signal": {
+    "op": "signal",
+    "domain": "canal-hall.example",
+    "kind": "event",
+    "source": "https://canal-hall.example/news",
+    "observedOn": "2023-05-08",
+    "evidence": "Fictional open day"
+  },
+  "followup": {
+    "op": "followup",
+    "contactId": "robin-vale",
+    "owner": "demo-owner",
+    "due": "2023-05-09",
+    "next": "Check whether the open day still matters",
+    "status": "open"
+  }
+}

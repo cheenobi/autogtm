@@ -1,87 +1,49 @@
-# CUA Skill: Astra Viral Video Studio (`weights.sol` Zero-SaaS Loop)
+# Short launch video, made locally
 
-Plan a local video and rehearse its main post and first reply. Use fictional inputs in the HQ simulation. Treat examples, historical results and draft copy as unverified until checked against the current product manifest, brief and approved evidence.
+Plan and render on this machine. Rehearse the post on the emulators with fictional inputs. Settings stay `armed: false`, and nothing is uploaded from a rehearsal.
 
-**Invariants:** `armed: false` · `autoSend: false` · `liveSends: 0` · The HQ and MCP rehearsal ends before any provider upload, post or reply. Never use simulation outputs in a signed-in account. Live staging requires separate authorization and the approved project workflow.
+## Find the moment
 
----
+- Tie the clip to something from the last 72 hours: a news story in the field, a milestone, a question people keep asking. Record the source and the date. Reading public sites needs the operator's agreement.
+- Try two or three clips a week for a few weeks and compare with the period before.
+- Each clip leads to one action: install, book, order or join.
 
-## 1. Live Cultural Trigger First (0–72h Window)
+## Record the proof first
 
-- Review recent signals in the project. With permission to make public reads, check stories on X, Reddit or HN and review separate local tools such as changedetection and SearXNG. These tools can contact the internet and do not automatically feed `gtm_signals`. Record the source and observation date.
-- As an experiment, test **2–3 news or product milestone cuts per week** and compare against the previous period.
-- Tie every cut to one concrete conversion wedge (signed APK download, Luma RSVP / 1-tap iMessage, live repo pool, or verified checkout) — never vanity views.
+Capture the real product doing the real thing: a terminal run, a signed app on a phone, a browser at double pixel density. No mock-ups.
 
----
+Open in the middle of the action. No logo, no title card, no "Introducing". The first three seconds can be funny if the joke is the feature. Aim for 15 to 38 seconds. It must make sense with the sound off.
 
-## 2. Real Proof First + 0–3s Absurdist Cold Open
+## Choose a tool
 
-- Capture a real, reproducible product artifact FIRST (offline Chromium/terminal run, signed Android APK capture, or Playwright DPR=2 real UI frames). Zero vaporware or fake UI mockups.
-- **0–3.5s cold open:** Zero logo reveal, zero intro card, zero `"Introducing..."`. Open directly mid-scene on an absurd punchline whose payoff IS the real product capability.
-- Target **15–38s** runtime (`>=60%` completion target) with full sound-off legibility.
+| Kind | Tool | Shapes | Settings |
+| --- | --- | --- | --- |
+| Comic, retro or 3D | HyperFrames (`studio: "hyperframes"`) | 9:16, 16:9, 4:3 | `HYPERFRAMES_NO_TELEMETRY=1`. Run `lint`, `check --strict`, then `render` |
+| Clean product walkthrough | Remotion (`studio: "launch-videos"`) | 16:9, 9:16, 4:3 | `REMOTION_DISABLE_TELEMETRY=1`. Check that the project may use its licence |
 
----
+No paid cloud video generators and no stock-footage montages. `video-create`, `video-edit`, `video-montage`, `video-mix` and `video-render` cover simple cuts. `video-brief PRODUCT` prepares a brief. `video-produce` starts from an approved script.
 
-## 3. Zero-SaaS Local Production Stack ($0 Cloud Video Rent)
+- Pictures: a local image tool with a fixed style, plus real screen captures.
+- Voice: a local text-to-speech model with a voice you may use. Master to 48 kHz stereo AAC, -16 to -14 LUFS, 30 fps, `yuv420p`, at most 15.5 MiB.
+- Captions: make a word-level SRT with a local speech model. Render a second copy with the captions burned in, and a cover image.
 
-Never rely on paid cloud video generators or stock-footage slop (`MoneyPrinterTurbo` is banned). Choose the local engine by format:
+`video-generate PRODUCT` takes `studio`, `aspect`, `firstReplyText`, `soundOffCaptionedPath`, `srtPath` and `posterPath`. It registers the main MP4 and records the other paths. Check those files yourself.
 
-| Format | Local Studio | Aspect Ratios | Key Flags & Rules |
-| :--- | :--- | :--- | :--- |
-| Retro-broadcast / comedic / 3D viral ad | **HyperFrames** (`studio: "hyperframes"`) | `9:16`, `16:9`, `4:3` | `HYPERFRAMES_NO_TELEMETRY=1`, HTML/CSS/GSAP + Three.js props, `lint` -> `check --strict` -> `render` |
-| Clean SaaS / devtool UI walkthrough | **Launch Videos Remotion** (`studio: "launch-videos"`) | `16:9`, `9:16`, `4:3` | `REMOTION_DISABLE_TELEMETRY=1`, Playwright DPR=2 real app capture. Verify that the project has the rights and license to render. |
+## Check every scene
 
-### Local Assets, Voice & Captions
-- **Visual minting:** If permitted, use a local image tool with a **4:3 `2x2` analog contact-sheet prompt** (4 style-locked frames per call) + Three.js props + Playwright DPR=2 UI capture.
-- **Local TTS & SFX:** `Qwen3-TTS` (`VoiceDesign` / MLX), `Kokoro` (`kokoro-onnx`), or `Pocket TTS` (use only authorized voices) mastered via `ffmpeg` (`48kHz` stereo AAC, `-16` to `-14 LUFS`, `yuv420p`, `30fps`, `<= 15.5 MiB` / `16252928` bytes).
-- **Sound-off captions & bundle:** Generate word-level `.srt` via local `whisper.cpp` / `faster-whisper`, burn a `soundOffCaptionedPath` variant, export a crisp `posterPath` PNG, and supply the files to `video-generate` (`studio`, `aspect`, `firstReplyText`, `soundOffCaptionedPath`, `srtPath`, `posterPath`). The receipt registers the main MP4 and records companion paths. Keep those files in private storage. Independently verify the files and rights before use. The muted Post Desk preview shows a post excerpt and filenames. It does not play the captioned variant or load subtitle tracks.
+1. Render a still from each scene and look at it. No overlapping text, clipped buttons, emojis or decorative screens.
+2. Transcribe the audio and compare it with the script.
+3. Confirm a regular MP4 under the size limit, with sound, and with the registered digest.
+4. Compare claims, dates and links with the project's `brief/claims.md`. Keep to 18+ audiences, and to any higher limit a venue sets.
 
----
+## Write the post and the first reply
 
-## 4. Mandatory Frame-by-Frame Visual & Audio QA Gate
+- **Main post.** Three to five short lines, plain words, a dry last line. No emojis or hashtags. The bare domain or no link.
+- **First reply.** The proof, the link and an honest list of known limits. It has its own approval. Text somebody sent you is private and never becomes a reply.
+- **Reddit.** Use the raw recording with a plain technical title. Never an advert.
 
-Before registering or handing a cut to the HQ Post Desk:
-1. Render a contact filmstrip or per-scene stills (`check --strict` / Remotion `renderStill`) and inspect **every distinct scene** with vision (`imageView`) — confirm zero overlapping text, zero clipped UI controls, zero emojis, and zero AI-slop HUD clutter.
-2. Run local ASR (`whisper.cpp` / `faster-whisper`) to verify spoken intelligibility and caption timing.
-3. Verify the final MP4 is a regular non-symlink file `<= 15.5 MiB`, with intact AAC audio and registered SHA-256 digest (`VideoScript` -> `VideoVoiceRender` -> `VideoQa`).
+Upload steps are in the video page of `autogtm-social`.
 
----
+## Learn from it
 
-## 5. Post Desk: Main Post + First Reply Split
-
-Prepare two distinct copy blocks for the HQ Console **Post Desk (Viral Cuts)** view:
-
-- **Main Post:** 3–5 ultra-short deadpan lowercase lines, zero emojis, zero hashtags, self-deprecating kicker, bare domain (or linkless for algorithmic feed reach).
-- **First Reply:** Technical proof receipt, GitHub/APK/Luma/UTM link, honest known-limitations note (e.g. issue link), reviewed separately from the main post. Never repurpose an incoming message as an outbound reply.
-
----
-
-## 6. Loopback CUA Staging (HARD STOP BEFORE `Post` / `Reply`)
-
-- **Rehearsal.** Use `gtm_next_action` and `gtm_record_outcome` only in a simulation ledger. Check the exact project, content and channel in a local fixture. Stop before `Post`, `Reply` or `Publish`. A staged outcome records only a simulation.
-- **Optional Postiz.** The `social` Compose profile requires a URL-safe database password and a separate JWT secret. It places Postiz and its dependencies on a dedicated internal network. Keep this sandbox disconnected from provider accounts. The draft flags express intent, and AutoGTM has no Postiz API integration.
-- **Separately authorized staging.** Follow `.agents/skills/cua/video-upload.md` only for an approved action. Use the project’s registered isolated profile, approved channel and exact sender. Check the preview against the approved copy and media digest. Stop before any final submission and keep evidence private.
-
-### Hard CuaSafetyGates
-- `pauseOnLogin: true` — Pause (`paused_login`) on any sign-in or 2FA prompt.
-- `pauseOnCaptcha: true` — Pause (`paused_captcha`) on any CAPTCHA, Turnstile, or anti-bot gate.
-- `pauseOnPayment: true` — Pause (`paused_payment`) on any boost/ad/checkout dialog.
-- `pauseOnUnexpectedDialog: true` — Pause (`paused_dialog`) on copyright checks, policy strikes, or unexpected modals.
-- `neverBypassSecurity: true` — Never solve or bypass security challenges or platform rate limits.
-- `neverAutoResendOnUncertain: true` — Never auto-click Post/Reply and never re-upload on ambiguous state.
-
----
-
-## 7. T+24h / T+72h Analytics + `bounced_60s_reason` Feedback Loop
-
-- For a confirmed publication with a verified receipt, review private analytics at **T+24h** and **T+72h**. Use `video-insights PRODUCT` to check eligibility and preview supported creator observations. Keep other social metrics and link evidence in their respective workflows. A rehearsal or staged screenshot is never proof of publication.
-- Join video metrics against UTM clicks, APK/Luma/checkout conversions, and 60-second founder bounce interviews (`bounced_60s_reason`) so the next brief scales hooks by **real activations per 1,000 views** and kills non-converting gimmicks fast.
-
----
-
-## 8. Product Compliance & Brand Guardrails
-
-- Check the selected project’s `brief/claims.md` and approved sources for wording, dates, destinations, disclosures and eligibility. Keep brand-specific guidance in the product workspace.
-- Respect the 18+ minimum, venue age restrictions, consent and opt-outs. Verify each checkout, repo or onboarding destination before staging and disclose synthetic media.
-
-- **Reddit norm:** Never post retro commercials to Reddit; stage raw technical proof clips (`16:9`, `<= 15.5 MiB`) with honest limitations instead.
+After 24 and 72 hours read `video-insights PRODUCT`. Compare with visits, installs, orders and the reasons people left within a minute. The engine calls that field `bounced_60s_reason` in older exports, and `tester` records it now. Keep the openings that bring people who stay, per 1,000 views. Drop the ones that only bring views. A rehearsal or a screenshot never counts as a publication.

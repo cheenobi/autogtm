@@ -1,6 +1,6 @@
 ---
 platform: facebook
-version: 1
+version: 2
 defaultSurface: browser
 surfaces: [browser, iphone-mirroring]
 driverBySurface:
@@ -19,54 +19,40 @@ mediaMaxBytes: 16252928
 receiptPattern: ^(?:https://(?:www\.)?facebook\.com/(?:[A-Za-z0-9._-]+/posts/[A-Za-z0-9._-]+|groups/[A-Za-z0-9._-]+/posts/\d+|permalink\.php\?story_fbid=\d+)|facebook:(?:staged|post|comment|message):[A-Za-z0-9_.:-]{4,120})$
 ---
 
-# CUA Skill: Facebook & Messenger (`facebook.com`)
+# Facebook and Messenger
 
-For a packet from `gtm_next_action`, use only an isolated local simulator. Stop at packet review if no twin exists. Never paste rehearsal data into a real site, app or account. For separate authorized work follow the [project and approval checks](README.md#check-the-project-before-acting).
+Most useful for local groups, organisers and small businesses with an active Page.
 
-## Target Surfaces & URLs
+On a real account the person performs every step that others can see. The steps below that an agent may click itself apply only to the local emulator.
 
-- **Primary (`browser` via `chrome-devtools`):**
-  - Messenger inbox check: `https://www.facebook.com/messages/t/`
-  - Group feed & community threads: `https://www.facebook.com/groups/feed/`
-  - Notifications & replies: `https://www.facebook.com/notifications/`
-- **Secondary (`iphone-mirroring` via `lcu`):** Facebook / Messenger iOS app inside macOS iPhone Mirroring for mobile-only alerts.
+## Warm-up touch
 
-## Safe Inbox Check, Group Engagement & Reply Drafting (STOP BEFORE SEND)
+- **Follow** a business Page, or **connect** with someone the person has met.
+- **Like** or **comment** on a Page post about the work.
+- In a group, read the rules first. Join as the person, answer other people's questions for a week, then mention the project if the rules allow it.
 
-1. **Verify isolated Chrome profile & Page/member identity:** Attach ONLY the product's isolated Chrome profile (`browserProfileId`, `--user-data-dir=<profileDir>`, `singleAccountRequired: true`) and confirm exactly 1 signed-in Facebook account or owned Page matching the product sender.
-2. **Check safety gates first:** Pause immediately on Facebook login, 2FA/checkpoint approval, CAPTCHA/human check, Meta Business payment dialog, or account restriction banner.
-3. **Inbox & Messenger triage workflow:**
-   - Inspect `https://www.facebook.com/messages/t/` and `https://www.facebook.com/notifications/` read-only for inbound inquiries, questions, or `STOP` opt-outs.
-   - Immediately call `gtm_record_outcome` with `status: "stopped"` on any opt-out or under-18 signal without replying.
-4. **Group engagement & reply staging workflow (NEVER auto-click Send/Post):**
-   - Navigate to the verified target group thread or Messenger conversation (`packet.target`).
-   - Paste `packet.exactCopy` verbatim matching `packet.copySha256` into the comment or reply composer.
-   - Visually verify group rules, link preview, and disclosure text.
-   - **HARD STOP RIGHT BEFORE CLICKING `Send` / `Post` / `Comment`:** Capture a screenshot and call `gtm_record_outcome` with `status: "staged_ready_for_click"` and `screenshotPath` for 1-click human confirmation.
+## Publish or send
 
-## Conservative Pacing Budget
+1. Prepare the text for the project's own Page, or for a group whose rules allow it.
+2. The person opens the Page or [groups](https://www.facebook.com/groups/feed/), pastes, checks which profile is posting, and posts.
+3. Ask for the link.
 
-- **Hourly cap:** `2` supervised stages per hour.
-- **Daily cap:** `6` supervised stages per 24 hours.
-- **Minimum spacing:** `900` seconds (15 minutes) between supervised actions.
+## Replies
 
-## AI Disclosure & Non-Spam Norms
+Draft answers in [Messenger](https://www.facebook.com/messages/t/) for people who wrote first. No mass messages or invitations.
 
-- Explicitly disclose AI-assisted drafting when answering inbound Messenger questions or group inquiries; never pretend to be an undisclosed human peer.
-- Zero unsolicited cold Messenger blasts, zero group link-spamming, zero automated friend-request farming, and zero scraping of private group member rosters.
-- Adults (18+) only; honor `STOP` globally and permanently.
+## Limits
 
-## Hard CuaSafetyGates
+At most 2 actions an hour and 6 a day from one account, at least 15 minutes apart. These are ceilings, not targets. Stop at any temporary block, identity check or boost prompt.
 
-- `pauseOnLogin: true` — Return `paused_login` on Facebook login, checkpoint, or 2FA prompt.
-- `pauseOnCaptcha: true` — Return `paused_captcha` on Meta human verification or CAPTCHA puzzles.
-- `pauseOnPayment: true` — Return `paused_payment` on Boost Post, Meta Ads billing, or payment dialogs.
-- `pauseOnUnexpectedDialog: true` — Return `paused_dialog` on group admin warning modals, rate-limit notices, or policy popups.
-- `neverBypassSecurity: true` — Never script around Meta checkpoints, CAPTCHA, or group-membership gates.
-- `neverAutoResendOnUncertain: true` — Never auto-click Post/Send and never double-submit on lag; check thread history first.
+## AI disclosure
 
-## Receipt Evidence Format
+Name the project and your connection to it in groups. Say when an assistant helped.
 
-- **Staged before Send/Post:** `facebook:staged:<actionId>` accompanied by `screenshotPath`.
-- **Human-confirmed Post/Reply:** Canonical `https://www.facebook.com/.../posts/<id>` URL or `facebook:message:<thread_id>:<msg_id>`.
-- Record the simulated outcome with `gtm_record_outcome` on the selected rehearsal ledger. Never use it for a live receipt.
+## Safety gates
+
+`pauseOnLogin: true`, `pauseOnCaptcha: true`, `pauseOnPayment: true`, `pauseOnUnexpectedDialog: true`, `neverBypassSecurity: true`, `neverAutoResendOnUncertain: true`. See [the shared rules](README.md) for what each one means.
+
+## Receipt Evidence
+
+The post link, or `facebook:post:ID`, `facebook:comment:ID` or `facebook:message:THREAD:ID`. A prepared message on an emulator is `facebook:staged:ACTION_ID`.

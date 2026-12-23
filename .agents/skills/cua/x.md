@@ -1,6 +1,6 @@
 ---
 platform: x
-version: 1
+version: 2
 defaultSurface: browser
 surfaces: [browser, mac-app, iphone-mirroring]
 driverBySurface:
@@ -20,59 +20,41 @@ mediaMaxBytes: 16252928
 receiptPattern: ^(?:https://(?:www\.)?(?:x|twitter)\.com/[A-Za-z0-9_]{1,15}/status/\d+|x:(?:post|reply|dm):[A-Za-z0-9_.:-]{4,120})$
 ---
 
-# CUA Skill: X (`x.com`)
+# X
 
-## Target Surfaces & URLs
+X allows automation only through its official API. Scripting the website can end in permanent suspension. Follows and likes belong to the person, and cold direct messages are not allowed.
 
-- **Primary (`browser` via `chrome-devtools`):**
-  - Compose post: `https://x.com/compose/post`
-  - Inbox / DMs: `https://x.com/messages`
-  - Mentions & replies: `https://x.com/notifications`
-  - Public live search (read-only scout): `https://x.com/search?f=live`
-- **Secondary (`iphone-mirroring` via `lcu`):** X iOS app inside macOS iPhone Mirroring for mobile-only media or thread checks.
+On a real account the person performs every step that others can see. The steps below that an agent may click itself apply only to the local emulator.
 
-## Safe Navigation, Inbox, Reply & Post Workflow
+## Warm-up touch
 
-Stay within the owner's instructions for `packet.productId`. Submit only the exact approved action after the operator confirms the preview. A draft or rehearsal ends before live submission.
+- **Follow** the person from the project's account or the founder's, whichever will do the talking.
+- **Like** one recent relevant post.
+- **Reply** once, in public, with something useful. A second reply only after they answer.
+- Give the person the profile or post link and the exact words.
 
-1. **Verify isolated Chrome profile & account identity:** On `browser` surface, attach ONLY the product's isolated Chrome profile (`browserProfile.profileId`, `--user-data-dir=<profileDir>`, `singleAccountRequired: true`) and confirm exactly 1 signed-in X handle matching `packet.sender`. Never share profiles across products or switch accounts autonomously.
-2. **Check safety gates first:** Inspect the viewport for login walls, email/SMS 2FA, Arkose/Turnstile verification, lock notices, or X Premium payment upsells.
-3. **Post workflow:**
-   - Open `https://x.com/compose/post` (or the verified `packet.targetUrl`).
-   - Attach ONLY the verified local regular file in `packet.media` (never a symlink; verify byte size `<= 16252928` and exact SHA-256).
-   - Paste `packet.approvedCopy.body` verbatim matching `packet.contentSha256` without altering URLs, UTM tags, or disclosures.
-   - Confirm character count and audience with the human operator. Check any link card against the exact project destination in the approved copy. Never append a link.
-   - Click **Post** ONCE. Wait for navigation or toast confirming the live status URL.
-4. **Inbox / reply workflow:**
-   - Read-only observe mentions in `https://x.com/notifications` or requested DMs in `https://x.com/messages`.
-   - Follow the owner's inbox instructions for this project. Never reply without an approved action and exact SHA-256 fingerprint.
-   - On any `STOP`, `unsubscribe`, `leave me alone`, or under-18 signal, immediately suppress and exit the thread without replying.
+## Publish or send
 
-## Conservative Pacing Budget
+1. Prepare the text, the media and the alt text. Count the characters.
+2. The person opens [the composer](https://x.com/compose/post), pastes, checks the link card and posts.
+3. Ask for the status link. A first reply is a separate message with its own approval.
 
-- **Hourly cap:** `3` supervised outbound actions per hour.
-- **Daily cap:** `10` supervised outbound actions per 24 hours.
-- **Minimum spacing:** `600` seconds (10 minutes) between consecutive submissions.
-- **Hard stop:** Pause the rest of the day on any rate-limit banner, shadow-throttle warning, or security check.
+## Replies
 
-## AI Disclosure & Non-Spam Norms
+Watch [notifications](https://x.com/notifications) and [messages](https://x.com/messages) when asked. Draft answers to people who wrote first. No keyword replies, no mass mentions, no engagement groups.
 
-- Clearly identify AI-assisted operator replies to public questions or DMs. Use the project's approved voice and disclosure verbatim.
-- Never send cold bulk DMs, keyword-auto-replies, repeated copy across threads, mass `@mentions`, or engagement-pod amplification.
-- Never scrape private follower lists or build shadow profiles of non-consenting users.
-- Adults (18+) only; honor `STOP` globally and permanently.
+## Limits
 
-## Hard CuaSafetyGates
+At most 3 actions an hour and 10 a day from one account, at least 10 minutes apart. These are ceilings, not targets. Stop for the rest of the day at any rate-limit banner or security check.
 
-- `pauseOnLogin: true` — Return `paused_login` on login, SSO, 2FA, or passcode prompts.
-- `pauseOnCaptcha: true` — Return `paused_captcha` on CAPTCHA, Cloudflare Turnstile, or Arkose challenges.
-- `pauseOnPayment: true` — Return `paused_payment` on X Premium, Ads, or billing modals.
-- `pauseOnUnexpectedDialog: true` — Return `paused_dialog` on account lock, rate-limit, or policy dialogs.
-- `neverBypassSecurity: true` — Never solve or bypass challenges or automation defenses.
-- `neverAutoResendOnUncertain: true` — If submission hangs or errors ambiguously, inspect the profile timeline first; never click Post a second time automatically.
+## AI disclosure
 
-## Receipt Evidence Format
+Use the project's approved wording. Label an account that posts automatically through the official API as a bot.
 
-- **Browser post / reply:** Exact canonical HTTPS status URL matching `https://x.com/<handle>/status/<numeric_id>`.
-- **Native / DM / iPhone Mirroring fallback:** `x:post:<id>`, `x:reply:<id>`, or `x:dm:<thread_id>:<msg_id>`.
-- Record immediately via `pnpm gtm cua-runner PRODUCT '{"op":"outcome","state":"completed",...}'`.
+## Safety gates
+
+`pauseOnLogin: true`, `pauseOnCaptcha: true`, `pauseOnPayment: true`, `pauseOnUnexpectedDialog: true`, `neverBypassSecurity: true`, `neverAutoResendOnUncertain: true`. See [the shared rules](README.md) for what each one means.
+
+## Receipt Evidence
+
+`https://x.com/HANDLE/status/ID`. Otherwise `x:post:ID`, `x:reply:ID` or `x:dm:THREAD:ID`.

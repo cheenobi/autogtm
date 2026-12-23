@@ -2,9 +2,9 @@
 // spec/engine/index.md, "Review an audience before working on its companies"
 module t {
   import { execFile } from "node:child_process";
-  import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+  import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
-  import { join } from "node:path";
+  import { basename, dirname, join, relative } from "node:path";
   import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
@@ -13,15 +13,20 @@ module t {
 
   const execute = promisify(execFile);
   const cli = fileURLToPath(new URL("../src/main.vibe", testUrl));
-  const skill = fileURLToPath(new URL("../../../.agents/skills/autogtm/scripts/pipeline.mjs", testUrl));
-  const fixture = fileURLToPath(new URL("../fixtures/launch/alpha-phone.json", testUrl));
-  const stages = S.decodeUnknownSync(S.Array(S.Struct({ id: S.String, description: S.String })));
+  const source = fileURLToPath(new URL("../src/", testUrl));
+  const library = fileURLToPath(new URL("../../../.agents/skills/", testUrl));
+  const skill = join(library, "autogtm/scripts/pipeline.mjs");
+  const fixture = join(library, "autogtm-simulate/assets/project.json");
+  const names = ["autogtm", "autogtm-community", "autogtm-content", "autogtm-deals", "autogtm-email", "autogtm-inbox", "autogtm-jobs",
+    "autogtm-learn", "autogtm-prospects", "autogtm-raise", "autogtm-segments", "autogtm-simulate", "autogtm-social", "autogtm-warm"];
+  const listing = S.decodeUnknownSync(S.Array(S.Struct({ id: S.String, description: S.String })));
   const example = S.decodeUnknownSync(S.Struct({
-    segment: S.JsonObject, decision: S.JsonObject, company: S.JsonObject, contact: S.JsonObject, buyer: S.JsonObject,
-    signal: S.JsonObject, followup: S.JsonObject,
+    account: S.JsonObject, segment: S.JsonObject, decision: S.JsonObject, company: S.JsonObject, contact: S.JsonObject,
+    buyer: S.JsonObject, review: S.JsonObject, signal: S.JsonObject, followup: S.JsonObject,
   }));
+  const review = S.decodeUnknownSync(S.Struct({ preview: S.String, committed: S.Literal(false) }));
   const view = S.decodeUnknownSync(S.Struct({
-    productId: S.Literal("alpha-phone"), simulated: S.Literal(true), revision: S.String,
+    productId: S.Literal("field-notes"), simulated: S.Literal(true), revision: S.String,
     segments: S.Array(S.Struct({ id: S.String, active: S.Boolean, status: S.String })),
     companies: S.Array(S.Struct({ domain: S.String, status: S.String })),
     signals: S.Array(S.Struct({ domain: S.String, current: S.Boolean })),
@@ -29,6 +34,13 @@ module t {
     next: S.String,
     wave: S.Array(S.Struct({ contactId: S.String, ready: S.Boolean, reason: S.String })),
   }));
+  const files = names.flatMap(name => readdirSync(join(library, name), { recursive: true, encoding: "utf8" })
+    .map(file => join(library, name, file)).filter(file => statSync(file).isFile()));
+  const guides = files.filter(file => file.endsWith(".md"))
+    .map(file => ({ file: relative(library, file), folder: dirname(file), text: readFileSync(file, "utf8") }));
+  const all = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map(found => found[1] ?? found[0]);
+  const unknown = (known: ReadonlySet<string>, find: (text: string) => string[]) =>
+    guides.flatMap(({ file, text }) => find(text).filter(word => !known.has(word)).map(word => file + ": " + word));
 
   function setup() {
     const cwd = mkdtempSync(join(tmpdir(), "gtm-skills-"));
@@ -37,40 +49,45 @@ module t {
     return { cwd, run };
   }
 
-  test("exports standalone guides without opening a workspace or replacing existing skills", async () => {
+  test("installs the skills without opening a workspace and updates only copies nobody edited", async () => {
     const { cwd, run } = setup();
-    const list = stages(JSON.parse((await run("list")).stdout));
-    const directories = list.map(row => "autogtm-" + row.id);
-    expect(directories).toEqual(["autogtm-resume", "autogtm-research", "autogtm-discovery", "autogtm-enrichment",
-      "autogtm-introductions", "autogtm-social", "autogtm-publishing", "autogtm-waves", "autogtm-inbox",
-      "autogtm-sales", "autogtm-growth", "autogtm-sync", "autogtm-rehearsal"]);
+    const list = listing(JSON.parse((await run("list")).stdout));
+    expect(list.map(row => row.id)).toEqual(names);
     const denied = { code: 1, stdout: "" };
-    for (const args of [["show", "constructor"], ["install", cwd, "../research"], ["install", "."], ["list", "--live"]]) {
+    for (const args of [["show", "constructor"], ["install", cwd, "../segments"], ["install", "."], ["list", "--live"]]) {
       await expect(run(...args)).rejects.toMatchObject(denied);
     }
     expect(readdirSync(cwd)).toEqual([]);
-    const conflict = join(cwd, "autogtm-sync");
+    const conflict = join(cwd, "autogtm-warm");
     mkdirSync(conflict);
     await expect(run("install", cwd)).rejects.toMatchObject(denied);
-    expect(readdirSync(cwd)).toEqual(["autogtm-sync"]);
+    expect(readdirSync(cwd)).toEqual(["autogtm-warm"]);
     expect(readdirSync(conflict)).toEqual([]);
     const target = join(cwd, "guides");
     mkdirSync(target);
     await run("install", target);
-    expect(readdirSync(target).sort()).toEqual([...directories].sort());
+    expect(readdirSync(target).sort()).toEqual(names);
     for (const row of list) {
-      const file = join(target, "autogtm-" + row.id, "SKILL.md");
-      const guide = readFileSync(file, "utf8");
+      const guide = readFileSync(join(target, row.id, "SKILL.md"), "utf8");
       expect(guide).toBe((await run("show", row.id)).stdout);
-      expect(guide.split("\n---\n")[0]).toBe("---\nname: autogtm-" + row.id + "\ndescription: " + JSON.stringify(row.description));
-      expect(statSync(file).mode & 0o077).toBe(0);
+      expect(guide.startsWith("---\nname: " + row.id + "\ndescription: " + row.description + "\n---\n")).toBe(true);
     }
-    await expect(run("install", target, "research")).rejects.toMatchObject(denied);
-    await run("install", cwd, "research");
-    expect(readdirSync(cwd).sort()).toEqual(["autogtm-research", "autogtm-sync", "guides"]);
+    for (const file of files) {
+      const copy = join(target, relative(library, file));
+      expect(readFileSync(copy)).toEqual(readFileSync(file));
+      expect(statSync(copy).mode & 0o077).toBe(0);
+    }
+    const again: unknown = JSON.parse((await run("install", target, "segments")).stdout);
+    expect(again).toEqual({ installed: [], updated: ["autogtm-segments"] });
+    const edited = join(target, "autogtm-segments", "SKILL.md");
+    writeFileSync(edited, "My own notes\n");
+    await expect(run("install", target)).rejects.toMatchObject(denied);
+    expect(readFileSync(edited, "utf8")).toBe("My own notes\n");
+    await run("install", cwd, "segments");
+    expect(readdirSync(cwd).sort()).toEqual(["autogtm-segments", "autogtm-warm", "guides"]);
   }, 30000);
 
-  test("rehearses the skill example in a new ledger and holds a research buyer after a restart", async () => {
+  test("rehearses the skill example in a new ledger and holds a person until the permission review", async () => {
     const { cwd, run } = setup();
     const sample = example(JSON.parse((await run("example")).stdout));
     const db = join(cwd, "practice.sqlite");
@@ -81,31 +98,137 @@ module t {
       return request;
     };
     const read = async (data?: object) => {
-      const result = await call(["prospecting", "alpha-phone", ...(data ? ["-"] : [])], data);
+      const result = await call(["prospecting", "field-notes", ...(data ? ["-"] : [])], data);
       return view(JSON.parse(result.stdout));
     };
     const step = (revision: string, data: object) => read({ ...data, revision, reviewer: "demo-owner" });
     await call(["create", "@" + fixture]);
+    await call(["account", "field-notes", "-"], sample.account);
     const start = await read();
     const proposal = await step(start.revision, sample.segment);
-    expect(proposal.segments).toEqual([{ id: "enterprise", active: false, status: "proposed" }]);
+    expect(proposal.segments).toEqual([{ id: "covered-markets", active: false, status: "proposed" }]);
     await expect(step(start.revision, sample.decision)).rejects.toMatchObject({ code: 1, stdout: "" });
     const accepted = await step(proposal.revision, sample.decision);
-    expect(accepted.segments).toEqual([{ id: "enterprise", active: true, status: "focused" }]);
+    expect(accepted.segments).toEqual([{ id: "covered-markets", active: true, status: "focused" }]);
     const saved = await step(accepted.revision, sample.company);
-    expect(saved.companies).toEqual([{ domain: "fleet.example", status: "prospect" }]);
-    await call(["contact", "alpha-phone", "-"], sample.contact);
+    expect(saved.companies).toMatchObject([{ domain: "canal-hall.example", status: "prospect" }]);
+    await call(["contact", "field-notes", "-"], sample.contact);
     const bound = await step((await read()).revision, sample.buyer);
-    expect(bound.wave).toMatchObject([{ contactId: "buyer-one", ready: false, reason: expect.stringMatching(/permission|authoriz/iu) }]);
-    const observed = await step(bound.revision, sample.signal);
-    expect(observed.signals).toEqual([{ domain: "fleet.example", current: false }]);
+    expect(bound.wave).toMatchObject([{ contactId: "robin-vale", ready: false, reason: expect.stringMatching(/permission|authoriz/iu) }]);
+    const { preview } = review(JSON.parse((await call(["contact-review", "field-notes", "-"], sample.review)).stdout));
+    expect((await read()).wave).toEqual(bound.wave);
+    await call(["contact-review", "field-notes", "-"], { ...sample.review, preview, reviewer: "demo-owner" });
+    const cleared = await read();
+    expect(cleared.wave).toMatchObject([{ contactId: "robin-vale", ready: true }]);
+    const observed = await step(cleared.revision, sample.signal);
+    expect(observed.signals).toEqual([{ domain: "canal-hall.example", current: false }]);
     const due = await step(observed.revision, sample.followup);
-    expect(due.followups).toEqual([{ contactId: "buyer-one", owner: "demo-owner", status: "open" }]);
+    expect(due.followups).toEqual([{ contactId: "robin-vale", owner: "demo-owner", status: "open" }]);
     expect(due.next).toContain("demo-owner");
     const reopened = await read();
-    expect(reopened.wave).toEqual(bound.wave);
+    expect(reopened.wave).toEqual(due.wave);
     expect(reopened.followups).toEqual(due.followups);
+    expect(due.wave).toMatchObject([{ contactId: "robin-vale", ready: false, reason: expect.stringMatching(/follow-up/iu) }]);
+    const done = await step(reopened.revision, { ...sample.followup, status: "done" });
+    expect(done.wave).toMatchObject([{ contactId: "robin-vale", ready: true }]);
+    const email = guides.find(guide => guide.file === join("autogtm-email", "SKILL.md"))?.text ?? "";
+    const message = all(email, /```json\n(\{"id"[^\n]*)\n```/gu).map(json => json.replace("CAMPAIGN_ID", "market-pilot"));
+    expect(message).toHaveLength(1);
+    const queued: unknown = JSON.parse((await call(["draft", "field-notes", "-"], S.decodeUnknownSync(S.JsonObject)(JSON.parse(message[0])))).stdout);
+    expect(queued).toMatchObject({ packet: { contactId: "robin-vale", target: "robin@canal-hall.example" }, state: { phase: "Draft", attempts: 0 } });
   }, 90000);
+
+  test("keeps every skill short, named, described and linked", () => {
+    expect(readdirSync(library).filter(name => name.startsWith("autogtm")).sort()).toEqual(names);
+    for (const { file, folder, text } of guides) {
+      const lines = text.trimEnd().split("\n");
+      expect(lines.length, file).toBeLessThanOrEqual(basename(file) === "SKILL.md" ? 120 : 150);
+      for (const link of all(text, /\]\((?!https?:)([^)#]+)[^)]*\)/gu)) expect(existsSync(join(folder, link)), file + " " + link).toBe(true);
+      for (const json of all(text, /```json\n([\s\S]*?)```/gu)) {
+        expect(() => { JSON.parse(json.replace(/"op":"(?:draft|review)", \.\.\./gu, "\"op\":\"draft\"")); }, file).not.toThrow();
+      }
+      if (basename(file) !== "SKILL.md") continue;
+      const [, name, description] = /^---\nname: ([a-z-]+)\ndescription: ([^\n]+)\n---\n/u.exec(text) ?? [];
+      expect(name).toBe(basename(folder));
+      expect(description, file).toMatch(/Use (?:for|before|this).*"/u);
+      expect(description, file).not.toMatch(/: | #/u);
+      expect(description.length, file).toBeLessThanOrEqual(1024);
+      for (const heading of ["## Ask the operator", "## Never", "## Example", "## Finish"]) {
+        expect(all(text, new RegExp("^" + heading + "$", "gmu")), file + " " + heading).toHaveLength(1);
+      }
+    }
+    const linked = new Set(guides.flatMap(({ folder, text }) => all(text, /\]\((?!https?:)([^)#]+)[^)]*\)/gu).map(link => join(folder, link))));
+    const router = guides.find(guide => guide.file === join("autogtm", "SKILL.md"))?.text;
+    for (const { file } of guides) {
+      if (file.includes("references") && basename(file) !== "freefall.md" && basename(file) !== "gmail.md" && basename(file) !== "video-upload.md") {
+        expect(linked.has(join(library, file)), file + " is never linked").toBe(true);
+      }
+    }
+    for (const name of names.slice(1)) expect(router).toContain("`" + name + "`");
+  });
+
+  test("quotes only commands, operations and tools that exist", async () => {
+    const help = (await execute(process.execPath, ["--import", vibelangRegister, cli, "--help"])).stdout;
+    const listed = help.split("\n").filter(line => line.startsWith("  ")).join("\n").replace(/\([^)]*\)/gu, "");
+    const commands = new Set(all(listed, /(?<![\w-])[a-z]+(?:-[a-z]+)*(?![\w-])/gu));
+    for (const command of ["agent-skill", "prospecting", "contact-review", "mail-confirm"]) expect(commands).toContain(command);
+    const notCommands = new Set(["pnpm", "chrome-devtools", "prepare-email", "browser-read", "gmail-web", "launch-videos", "demo-owner",
+      ...names]);
+    const code = (text: string) => all(text, /`([^`\n]+)`/gu);
+    expect(unknown(commands, text => all(text, /pnpm -s gtm(?: --live| --db "[^"]+")* ([a-z][a-z-]*)/gu))).toEqual([]);
+    expect(unknown(commands, text => code(text).flatMap(quote => all(quote, /^([a-z][a-z-]*) (?:PRODUCT|field-notes|CHANNEL|@)/gu)))).toEqual([]);
+    expect(unknown(new Set([...commands, ...notCommands]), text => code(text).filter(quote => /^[a-z]+(?:-[a-z]+)+$/u.test(quote)))).toEqual([]);
+    const sources = readdirSync(source).filter(file => file.endsWith(".vibe")).map(file => readFileSync(join(source, file), "utf8")).join("\n");
+    const declared = all(sources, /\bop\s*(?::|\()\s*((?:S\.optionalKey\(|opt\()?S\.(?:Literals?|tagDefaultOmit)\([^)]*\)|"[a-z-]+")/gu)
+      .flatMap(found => all(found, /"([a-z][a-z-]*)"/gu));
+    const added = ["opener", "companies", "tester", "preview", "draft"];
+    const operations = new Set([...declared, ...added]);
+    for (const op of ["segment", "decide", "company", "buyer", "signal", "followup", "propose", "scan", "export"]) expect(declared).toContain(op);
+    expect(unknown(operations, text => all(text, /"op":\s*"([^"]+)"/gu))).toEqual([]);
+    const tools = new Set(["gtm_projects", "gtm_status", "gtm_next", "gtm_review", "gtm_preview_email", "gtm_inbox", "gtm_report_done",
+      "gtm_simulate", "gtm_launch_kit"]);
+    expect(unknown(tools, text => all(text, /\bgtm_[a-z_]+/gu))).toEqual([]);
+  }, 60000);
+
+  // spec/engine/index.md, "Rank each company once and preserve the first pass"
+  test("states one pacing rule everywhere and leaves the last click to the person", () => {
+    const rule = /one first email per person\. At least 48 hours between two people at the same company\. One follow-up per person, at least 14 days after the first email and only after everyone on the list has had theirs\. Never a third\./iu;
+    expect(guides.filter(({ text }) => rule.test(text)).map(({ file }) => file).sort()).toEqual([
+      join("autogtm-email", "SKILL.md"), join("autogtm-social", "references", "README.md"), join("autogtm", "SKILL.md")]);
+    for (const { file, text } of guides) {
+      for (const sentence of text.split(/[.\n|](?=\s)/u)) {
+        if (/same company|colleague|another director/iu.test(sentence)) {
+          expect(all(sentence, /(\d+)[ -]hours?/gu).filter(hours => hours !== "48"), file + ": " + sentence).toEqual([]);
+          expect(sentence, file).not.toMatch(/\d+[ -]days?/u);
+        }
+        if (/follow-ups?.*first email/iu.test(sentence)) {
+          expect(all(sentence, /(\d+)[ -]days?/gu).filter(days => days !== "14"), file + ": " + sentence).toEqual([]);
+        }
+      }
+      expect(text, file).not.toMatch(/Click \*\*Post\*\*|Submit ONCE|playbook/iu);
+      if (/^---\nplatform: /u.test(text)) {
+        expect(text, file).toContain("On a real account the person performs every step that others can see.");
+        expect(text, file).toMatch(/STOP BEFORE|The person (?:opens|sends|stays)|then stop before the final button/u);
+      }
+    }
+  });
+
+  // spec/engine/index.md, "Projects are kept outside the codebase"
+  test("uses fictional addresses and only official links", () => {
+    const official = new Set(["linkedin.com", "x.com", "instagram.com", "tiktok.com", "facebook.com", "messenger.com", "partiful.com", "reddit.com",
+      "google.com", "github.com", "telegram.org", "t.me", "apple.com", "youtube.com", "yahooinc.com", "ftc.gov", "canada.ca", "gc.ca",
+      "legislation.gov.uk", "ico.org.uk", "gesetze-im-internet.de", "gdpr-info.eu", "cnil.fr", "ycombinator.com", "cpomagazine.com", "twitter.com"]);
+    for (const file of files) {
+      const text = readFileSync(file, "utf8");
+      const hosts = all(text, /https?:\/\/([a-z0-9.-]+\.[a-z]{2,})/giu).map(host => host.toLowerCase());
+      for (const host of hosts) {
+        const known = host.endsWith(".example") || [...official].some(name => host === name || host.endsWith("." + name));
+        expect(known, relative(library, file) + " " + host).toBe(true);
+      }
+      expect(all(text, /[\w.+-]+@([\w-]+(?:\.[\w-]+)+)/gu).filter(host => !host.endsWith(".example")), relative(library, file)).toEqual([]);
+      expect(text, relative(library, file)).not.toMatch(/\+\d[\d ()-]{8,}/u);
+    }
+  });
 
   export const loaded = true;
 }

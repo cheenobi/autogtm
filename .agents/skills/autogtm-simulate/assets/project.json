@@ -1,0 +1,34 @@
+{
+  "brief": {
+    "id": "field-notes",
+    "motion": "product",
+    "name": "Field Notes",
+    "url": "https://field-notes.example/",
+    "description": "A self-guided audio walk that leads visitors past every stall in a covered market.",
+    "audience": "Directors of covered markets and the visitors who come to them",
+    "markets": ["Brooklyn"],
+    "goals": ["Book a market pilot"],
+    "channels": ["email", "linkedin", "sales"],
+    "audiences": [
+      {
+        "id": "covered-markets",
+        "campaign": "market-pilot",
+        "audience": "Directors of covered markets with quiet aisles",
+        "hypothesis": "A two-minute sample will lead a market director to agree to a pilot.",
+        "channels": ["email", "linkedin", "sales"],
+        "successMetric": "meeting"
+      },
+      {
+        "id": "stallholders",
+        "campaign": "stallholder-stories",
+        "audience": "Stallholders who want more visitors at the back of the market",
+        "hypothesis": "Stallholders will record a one-minute story if it brings visitors to their stall.",
+        "channels": ["email"],
+        "successMetric": "activation"
+      }
+    ],
+    "evidence": ["https://field-notes.example/pilot"],
+    "exclusions": ["School groups"]
+  },
+  "limits": { "turns": 20, "sends": 10, "perTask": 0, "daily": 0, "monthly": 0, "armed": false }
+}

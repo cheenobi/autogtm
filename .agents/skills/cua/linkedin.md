@@ -1,6 +1,6 @@
 ---
 platform: linkedin
-version: 1
+version: 2
 defaultSurface: browser
 surfaces: [browser]
 driverBySurface:
@@ -17,56 +17,41 @@ mediaMaxBytes: 16252928
 receiptPattern: ^(?:https://(?:www\.)?linkedin\.com/(?:feed/update/urn:li:(?:activity|share|ugcPost):[A-Za-z0-9:_-]+|posts/[A-Za-z0-9._-]+)|linkedin:(?:post|comment|message):[A-Za-z0-9_.:-]{4,120})$
 ---
 
-# CUA Skill: LinkedIn (`linkedin.com`)
+# LinkedIn
 
-## Target Surfaces & URLs
+LinkedIn forbids tools that visit, connect, message, like, comment or share automatically. The person does all of it. The agent reads only what the person shows it or what is public, and prepares the text.
 
-- **Primary (`browser` via `chrome-devtools`):**
-  - Feed & Start a post: `https://www.linkedin.com/feed/`
-  - Messaging inbox (replies to existing opt-in conversations only): `https://www.linkedin.com/messaging/`
-  - Notifications & comments: `https://www.linkedin.com/notifications/`
+On a real account the person performs every step that others can see. The steps below that an agent may click itself apply only to the local emulator.
 
-## Safe Navigation, Inbox, Reply & Post Workflow
+## Warm-up touch
 
-Stay within the owner's instructions for `packet.productId`. Submit only the exact approved action after the operator confirms the preview. A draft or rehearsal ends before live submission.
+- **Follow** for people who post in public. **Connect** when there is a real link, such as a shared event or an introduction.
+- A connection note is optional. One sentence, no pitch: "I read your note on moving the bakery and work on the same problem."
+- **Comment** on a recent post about their work with one fact or question.
+- Give the person the profile or post link from the person's own website or a public page. Do not look people up in bulk.
 
-1. **Verify isolated Chrome profile & member identity:** Attach ONLY the product's isolated Chrome profile (`browserProfile.profileId`, `--user-data-dir=<profileDir>`, `singleAccountRequired: true`) and confirm exactly 1 signed-in LinkedIn profile or owned Page matching `packet.sender`. Never operate from an unowned, cross-product, or shared account.
-2. **Check safety gates first:** Pause immediately on LinkedIn login, email/SMS challenge, Arkose/CAPTCHA check, identity verification, or Sales Navigator/Premium checkout dialogs.
-3. **Member post workflow:**
-   - Navigate to `https://www.linkedin.com/feed/` and click **Start a post**.
-   - Attach ONLY the verified regular local file in `packet.media` if present (no symlinks, `<= 16252928` bytes, exact SHA-256).
-   - Paste `packet.approvedCopy.body` verbatim matching `packet.contentSha256`.
-   - Check visibility (Anyone / Connections) and formatting with the human operator. If the approved copy contains a link, verify its preview leads to that exact project destination. Never add a link.
-   - Click **Post** ONCE and copy the live activity/post permalink.
-4. **Inbox / comment reply workflow:**
-   - Read incoming comments or opted-in messages only within the owner's scope. Route any reply through this project's review process and wait for approval of the exact response.
-   - Zero automated connection requests, zero cold InMail/DM sequences, zero profile scraping, and zero endorsement/comment bots.
+## Publish or send
 
-## Conservative Pacing Budget
+1. Prepare the text and any media. Check the file against the approved copy.
+2. The person opens [the feed](https://www.linkedin.com/feed/), chooses the member or Page, pastes the text, checks who can see it, and posts.
+3. Ask for the post's link.
 
-- **Hourly cap:** `2` supervised outbound actions per hour.
-- **Daily cap:** `5` supervised outbound actions per 24 hours.
-- **Minimum spacing:** `1200` seconds (20 minutes) between submissions.
-- **Hard stop:** Pause immediately on any LinkedIn restriction notice, verification prompt, or weekly limit warning.
+## Replies
 
-## AI Disclosure & Non-Spam Norms
+Read [messages](https://www.linkedin.com/messaging/) and [notifications](https://www.linkedin.com/notifications/) only when the person shares them. Draft answers to people who wrote first. No cold InMail, no message sequences, no endorsements.
 
-- Explicitly disclose AI-assisted drafting/coordination when responding to inbound inquiries; the member owns and approves every word before posting.
-- Never run connection automation, automated profile visits, bulk messaging, or scraping of member directories/emails.
-- Restrict distribution to the approved adult audience (18+) and markets for this project.
-- Honor every `STOP`, decline, or invitation refusal immediately and permanently.
+## Limits
 
-## Hard CuaSafetyGates
+At most 2 actions an hour and 5 a day from one account, at least 20 minutes apart. These are ceilings, not targets. Stop at any restriction notice, identity check or weekly limit warning.
 
-- `pauseOnLogin: true` — Return `paused_login` on sign-in, session expiry, or 2FA verification.
-- `pauseOnCaptcha: true` — Return `paused_captcha` on LinkedIn CAPTCHA, Turnstile, or Arkose puzzles.
-- `pauseOnPayment: true` — Return `paused_payment` on Premium, Boost, Campaign Manager, or billing dialogs.
-- `pauseOnUnexpectedDialog: true` — Return `paused_dialog` on account restriction notices, ID verification modals, or unexpected overlays.
-- `neverBypassSecurity: true` — Never script around LinkedIn security challenges or automation detectors.
-- `neverAutoResendOnUncertain: true` — If publishing stalls, inspect the member's Recent Activity feed first; never submit twice automatically.
+## AI disclosure
 
-## Receipt Evidence Format
+The member owns every word. Say so when an assistant helped answer a question about the product.
 
-- **Browser post:** `https://www.linkedin.com/feed/update/urn:li:activity:<id>/` or `https://www.linkedin.com/posts/<slug>`.
-- **Comment / reply fallback:** `linkedin:post:<id>`, `linkedin:comment:<id>`, or `linkedin:message:<thread_id>:<msg_id>`.
-- Record atomically via `pnpm gtm cua-runner PRODUCT '{"op":"outcome","state":"completed",...}'`.
+## Safety gates
+
+`pauseOnLogin: true`, `pauseOnCaptcha: true`, `pauseOnPayment: true`, `pauseOnUnexpectedDialog: true`, `neverBypassSecurity: true`, `neverAutoResendOnUncertain: true`. See [the shared rules](README.md) for what each one means.
+
+## Receipt Evidence
+
+The post link: `https://www.linkedin.com/feed/update/urn:li:activity:ID/` or `https://www.linkedin.com/posts/SLUG`. Otherwise `linkedin:post:ID`, `linkedin:comment:ID` or `linkedin:message:THREAD:ID`. For a follow or connection, the person's confirmation and the time.

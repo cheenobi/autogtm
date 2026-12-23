@@ -1,6 +1,6 @@
 ---
 platform: imessage
-version: 1
+version: 2
 defaultSurface: mac-app
 surfaces: [mac-app, iphone-mirroring]
 driverBySurface:
@@ -16,56 +16,38 @@ mediaMaxBytes: 16252928
 receiptPattern: ^imessage:(?:staged|sent|reply):[A-Za-z0-9_.:-]{4,120}$
 ---
 
-# CUA Skill: Apple Messages / iMessage (`Messages.app` via `lcu`)
+# iMessage and text messages
 
-For a packet from `gtm_next_action`, use only an isolated local simulator. Stop at packet review if no twin exists. Never paste rehearsal data into a real site, app or account. For separate authorized work follow the [project and approval checks](README.md#check-the-project-before-acting).
+Warm / explicitly opted-in contacts only. A promotional text to someone who did not agree in writing can be illegal, and it is always unwelcome.
 
-## Target Surfaces & Driver
+On a real account the person performs every step that others can see. The steps below that an agent may click itself apply only to the local emulator.
 
-- **Primary (`mac-app` via `lcu`):** Native macOS `Messages.app` bound strictly to the operator's dedicated single Apple Account / product line.
-- **Secondary (`iphone-mirroring` via `lcu`):** macOS iPhone Mirroring for SMS/RCS threads that require the paired handset.
-- **Reference docs:** `https://support.apple.com/guide/messages/welcome/mac`
+## Warm-up touch
 
-## Strict Opt-In, Warm-Only & TCPA Safety Rules (ZERO Cold iMessage Blasts)
+No warm-up touch. Use this only for people who gave the person their number and expect to hear from them.
 
-- **Warm / explicitly opted-in contacts ONLY:** NEVER send cold unsolicited promotional iMessages or SMS blasts. Stage a message ONLY when the contact has an established 1-to-1 warm relationship, explicit written opt-in, or an active inbound thread requesting info/links.
-- **Zero automated sending:** Never press `Return` / `Send` programmatically and never invoke background AppleScript `send` commands. Every iMessage draft stays staged in the visible compose field for explicit human review and manual press of `Return`.
-- **Adults (18+) & Global STOP:** Never text minors. On any `STOP`, `unsubscribe`, or decline message, immediately call `gtm_record_outcome` with `status: "stopped"` and permanently suppress the contact across all channels.
+## Publish or send
 
-## Safe Supervised Compose Workflow (STOP BEFORE SEND)
+1. Open the existing one-to-one conversation. Check for an earlier STOP and for a duplicate.
+2. Put the approved text in the message field.
+3. STOP BEFORE SEND. The person reads it and presses Return. Never script the send.
 
-1. **Verify dedicated Messages identity:** Confirm `Messages.app` is signed into the expected single Apple ID / sending alias (`singleAccountRequired: true`). Never operate on an unverified personal inbox or mixed family device.
-2. **Check safety gates first:** Pause immediately on Apple Account sign-in, macOS Touch ID / password prompt, Screen Time / Focus restriction, unknown-sender filter warning, or any system permission modal.
-3. **Verify warm thread context (read-only):**
-   - Open ONLY the existing warm thread for `packet.target` and confirm recent context plus zero prior `STOP` / decline messages and zero duplicate sends.
-4. **Stage exact approved draft & STOP RIGHT BEFORE `Send`:**
-   - Focus the `iMessage` / `Text Message` compose box for the verified recipient.
-   - Insert `packet.exactCopy` verbatim matching `packet.copySha256` without sending.
-   - **HARD STOP RIGHT BEFORE PRESSING `Return` / CLICKING `Send`:** Leave the draft visibly filled in the compose field, capture a window screenshot verifying recipient header + exact draft copy + unsent state, and call `gtm_record_outcome` with `status: "staged_ready_for_click"` and `screenshotPath`.
-   - Wait for the human operator to review, press `Return` manually, and record `completed_by_human`.
+## Replies
 
-## Conservative Pacing Budget
+Read a conversation only when the person chooses it. Keep its text out of the ledger. Record a short summary with their agreement.
 
-- **Hourly cap:** `2` supervised iMessage stages per hour.
-- **Daily cap:** `5` supervised iMessage stages per 24 hours.
-- **Minimum spacing:** `900` seconds (15 minutes) between supervised stages.
+## Limits
 
-## AI Disclosure & Non-Spam Norms
+At most 2 actions an hour and 5 a day from one account, at least 15 minutes apart. These are ceilings, not targets. Stop at "Not Delivered", an unknown-sender filter or any system permission request.
 
-- Clearly identify who is writing and apply truthful AI disclosure whenever an AI assistant helped draft a warm operational update; never spoof a personal relationship or fake prior texts.
-- Zero bulk texting, zero purchased phone lists, zero cold SMS blasts, and zero automated retry loops.
+## AI disclosure
 
-## Hard CuaSafetyGates
+Say who is writing. Never invent an earlier conversation.
 
-- `pauseOnLogin: true` — Return `paused_login` on Apple Account login, 2FA code, Touch ID, or Face ID prompt.
-- `pauseOnCaptcha: true` — Return `paused_captcha` on any Apple verification or carrier anti-spam challenge.
-- `pauseOnPayment: true` — Return `paused_payment` on Apple Cash, Apple Pay, or carrier billing dialogs.
-- `pauseOnUnexpectedDialog: true` — Return `paused_dialog` on macOS Accessibility/Automation prompts, "Not Delivered" alerts, or unexpected system sheets.
-- `neverBypassSecurity: true` — Never bypass macOS TCC permissions, Apple anti-spam gates, or carrier opt-in rules.
-- `neverAutoResendOnUncertain: true` — Never auto-press Return/Send and never resend on uncertain delivery status; inspect thread delivery receipt first.
+## Safety gates
 
-## Receipt Evidence Format
+`pauseOnLogin: true`, `pauseOnCaptcha: true`, `pauseOnPayment: true`, `pauseOnUnexpectedDialog: true`, `neverBypassSecurity: true`, `neverAutoResendOnUncertain: true`. See [the shared rules](README.md) for what each one means.
 
-- **Staged before Send:** `imessage:staged:<actionId>` accompanied by `screenshotPath` showing recipient + staged text + unsent compose field.
-- **Human-confirmed Sent:** `imessage:sent:<threadSlug>:<timestamp>` or `imessage:reply:<threadSlug>:<timestamp>`.
-- Record the simulated outcome with `gtm_record_outcome` on the selected rehearsal ledger. Never use it for a live receipt.
+## Receipt Evidence
+
+`imessage:sent:THREAD:TIME` or `imessage:reply:THREAD:TIME`. A draft on an emulator is `imessage:staged:ACTION_ID`.
