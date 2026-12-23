@@ -2,6 +2,7 @@
 // spec/engine/index.md, "Story: Review an action before release"
 module impl {
   import { Schema as S } from "effect";
+  import { accountRosterEntrySchema, listAccountRoster, seedAccountRoster } from "./account-roster.vibe";
   import { companyWaveSchema, planCompanyWaves, recordWarmTouch, warmTouchSchema, type WarmTouchRecord } from "./company-waves.vibe";
   import { approve, settle } from "./dispatch.vibe";
   import type { Workspace } from "./engine.vibe";
@@ -72,6 +73,7 @@ module impl {
     waves: S.Array(companyWaveSchema),
     warmTouches: S.Array(warmTouchSchema),
     contentQueue: S.Array(contentItemSchema),
+    accountRoster: opt(S.Array(accountRosterEntrySchema)),
     wow: S.NullOr(wowTrackerSchema),
     pixelSummary: S.Struct({
       rawHits: amount,
@@ -402,6 +404,8 @@ module impl {
         });
       }
     }
+
+    seedAccountRoster(workspace, productId);
   }
 
   export async function seedV2Projects(workspace: Workspace) {
@@ -490,6 +494,7 @@ module impl {
         .sort((a, b) => a.id.localeCompare(b.id));
       const contentQueue = contentCollection(workspace, pid).list()
         .sort((a, b) => a.id.localeCompare(b.id));
+      const accountRoster = listAccountRoster(workspace, pid);
       const wow = wowCollection(workspace, pid).find("tracker") ?? null;
       const pixel = summarizePixelIntent(workspace, pid);
       return {
@@ -501,6 +506,7 @@ module impl {
         waves,
         warmTouches,
         contentQueue,
+        accountRoster,
         wow,
         pixelSummary: {
           rawHits: pixel.totals.rawHits,
@@ -584,6 +590,12 @@ module impl {
         for (const item of proj.contentQueue) {
           cCol.put(item.id, item, now, "shared state content import");
           contentImported += 1;
+        }
+        if (proj.accountRoster && proj.accountRoster.length > 0) {
+          const rCol = workspace.store.collection(proj.productId, "gojiberry-account-roster", accountRosterEntrySchema);
+          for (const rosterItem of proj.accountRoster) {
+            rCol.put(rosterItem.id, rosterItem, now, "shared state account roster import");
+          }
         }
         if (proj.wow) {
           wowCollection(workspace, proj.productId).put("tracker", proj.wow, now, "shared state wow import");

@@ -13,6 +13,7 @@ import {
   type GojiberryWaveSlot,
   type GojiberryWowTracker,
 } from "../src/console/gojiberry-types.ts";
+import { readAccountRosterFromDb } from "./hq-roster.ts";
 import { bool, isRecord, num, optBool, optNum, optStr, str, strList } from "./ledger-reader.ts";
 
 const BURST_DEDUP_MS = 5_000;
@@ -49,6 +50,8 @@ function parseSignals(docs: readonly Record<string, unknown>[]): GojiberrySignal
       xHandle: optStr(doc.xHandle),
       vertical: optStr(doc.vertical),
       summary: str(doc.summary),
+      sourceUrl: optStr(doc.sourceUrl),
+      keywords: strList(doc.keywords),
       employeeRange: optStr(doc.employeeRange),
       foundedYear: optNum(doc.foundedYear),
       activelyHiring: optBool(doc.activelyHiring),
@@ -404,32 +407,39 @@ function buildApprovalQueue(
   );
 }
 
-function parseCuaActions(docs: readonly Record<string, unknown>[]): GojiberryCuaAction[] {
+function parseCuaActions(docs: readonly Record<string, unknown>[], productId: string): GojiberryCuaAction[] {
   return docs
-    .map((doc): GojiberryCuaAction => ({
-      actionId: str(doc.actionId),
-      projectId: str(doc.projectId),
-      platform: str(doc.platform),
-      actionType: str(doc.actionType),
-      target: str(doc.target),
-      companyDomain: optStr(doc.companyDomain),
-      waveNumber: optNum(doc.waveNumber),
-      copyVariant: optStr(doc.copyVariant),
-      subject: optStr(doc.subject),
-      exactCopy: str(doc.exactCopy),
-      copySha256: str(doc.copySha256),
-      mediaPath: optStr(doc.mediaPath),
-      browserProfileId: str(doc.browserProfileId),
-      skillPath: str(doc.skillPath),
-      stopBeforeButton: str(doc.stopBeforeButton, "Send"),
-      status: str(doc.status, "issued"),
-      screenshotPath: optStr(doc.screenshotPath),
-      replyText: optStr(doc.replyText),
-      notes: optStr(doc.notes),
-      reviewer: optStr(doc.reviewer),
-      issuedAt: num(doc.issuedAt),
-      recordedAt: optNum(doc.recordedAt),
-    }))
+    .map((doc): GojiberryCuaAction => {
+      const actionId = str(doc.actionId);
+      const screenshotPath = optStr(doc.screenshotPath);
+      return {
+        actionId,
+        projectId: str(doc.projectId),
+        platform: str(doc.platform),
+        actionType: str(doc.actionType),
+        target: str(doc.target),
+        companyDomain: optStr(doc.companyDomain),
+        waveNumber: optNum(doc.waveNumber),
+        copyVariant: optStr(doc.copyVariant),
+        subject: optStr(doc.subject),
+        exactCopy: str(doc.exactCopy),
+        copySha256: str(doc.copySha256),
+        mediaPath: optStr(doc.mediaPath),
+        browserProfileId: str(doc.browserProfileId),
+        skillPath: str(doc.skillPath),
+        stopBeforeButton: str(doc.stopBeforeButton, "Send"),
+        status: str(doc.status, "issued"),
+        screenshotPath,
+        screenshotUrl: screenshotPath
+          ? `/api/console/products/${encodeURIComponent(productId)}/gojiberry/cua/${encodeURIComponent(actionId)}/screenshot`
+          : null,
+        replyText: optStr(doc.replyText),
+        notes: optStr(doc.notes),
+        reviewer: optStr(doc.reviewer),
+        issuedAt: num(doc.issuedAt),
+        recordedAt: optNum(doc.recordedAt),
+      };
+    })
     .sort((a, b) => (b.recordedAt ?? b.issuedAt) - (a.recordedAt ?? a.issuedAt) || a.actionId.localeCompare(b.actionId));
 }
 
@@ -440,7 +450,7 @@ export function readGojiberrySnapshot(dbPath: string, productId: string): Gojibe
     const waves = parseWaves(readCollectionDocs(db, productId, "gojiberry-company-wave"));
     const warmTouches = parseWarmTouches(readCollectionDocs(db, productId, "gojiberry-warm-touch"));
     const contentQueue = parseContentQueue(readCollectionDocs(db, productId, "gojiberry-content"));
-    const cuaActions = parseCuaActions(readCollectionDocs(db, productId, "gojiberry-cua-action"));
+    const cuaActions = parseCuaActions(readCollectionDocs(db, productId, "gojiberry-cua-action"), productId);
     const wow = parseWow(readCollectionDocs(db, productId, "gojiberry-wow"));
     const pixelDocs = readCollectionDocs(db, productId, "pixel-event-log");
     const actionDocs = readCollectionDocs(db, productId, "action");
@@ -486,6 +496,7 @@ export function readGojiberrySnapshot(dbPath: string, productId: string): Gojibe
       wow,
       approvalQueue,
       cuaActions,
+      accountRoster: readAccountRosterFromDb(dbPath, productId),
     };
   } finally {
     db.close();

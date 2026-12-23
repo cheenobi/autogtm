@@ -22,7 +22,12 @@ import {
   type ProviderSetting,
   type SuppressionEntry,
 } from "./types.ts";
-import { decodeGojiberrySnapshot } from "./gojiberry-client.ts";
+import {
+  decodeAccountRosterEntry,
+  decodeAccountRosterResponse,
+  decodeGojiberrySnapshot,
+  decodeHqPlaybooksSnapshot,
+} from "./gojiberry-client.ts";
 import { decodeMetaCuaSnapshot, decodeMetaHandoffResponse } from "./meta-client.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -570,6 +575,51 @@ export function createHttpConsoleClient(baseUrl = ""): ConsoleClient {
     async skipGojiberryItem(productId, kind, itemId, fingerprint, reviewer, reason) {
       const path = `/api/console/products/${encodeURIComponent(productId)}/gojiberry/approval/${encodeURIComponent(kind)}/${encodeURIComponent(itemId)}/skip`;
       return decodeMutation(await post(path, { fingerprint, reviewer, ...(reason ? { reason } : {}) }));
+    },
+    async loadAccounts(projectId) {
+      const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
+      return decodeAccountRosterResponse(await fetchJson(`${baseUrl}/api/console/accounts${query}`));
+    },
+    async upsertAccount(input) {
+      const raw = await post("/api/console/accounts", { op: "upsert", ...input });
+      const base = decodeAccountRosterResponse(raw);
+      const doc = isRecord(raw) ? raw : {};
+      const entry = decodeAccountRosterEntry(doc.entry) ?? base.accounts[0] ?? {
+        id: input.id ?? "acc-saved",
+        projectId: input.projectId,
+        platform: input.platform,
+        label: input.label,
+        handleOrEmail: input.handleOrEmail,
+        chromeProfile: input.chromeProfile,
+        owner: input.owner,
+        loginStatus: input.loginStatus,
+        status: input.loginStatus,
+        vaultRef: input.vaultRef,
+        notes: input.notes ?? null,
+        updatedAt: Date.now(),
+      };
+      return { ...base, entry };
+    },
+    async loadPlaybooks() {
+      return decodeHqPlaybooksSnapshot(await fetchJson(`${baseUrl}/api/console/playbooks`));
+    },
+    async exportSharedState() {
+      const raw = await fetchJson(`${baseUrl}/api/console/gojiberry/export`);
+      return isRecord(raw) ? raw : {};
+    },
+    async importSharedState(snapshot) {
+      const raw = await post("/api/console/gojiberry/import", { snapshot });
+      const doc = isRecord(raw) ? raw : {};
+      return {
+        ok: true,
+        armed: false,
+        autoSend: false,
+        liveSends: 0,
+        projectsTotal: num(doc.projectsTotal),
+        projectsCreated: num(doc.projectsCreated),
+        signalsImported: num(doc.signalsImported),
+        portfolio: decodePortfolio(doc.portfolio),
+      };
     },
   };
 }

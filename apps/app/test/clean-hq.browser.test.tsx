@@ -1,0 +1,580 @@
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, expect, it } from "vitest";
+import { page } from "vitest/browser";
+import { OperatorConsole } from "../src/console/OperatorConsole.tsx";
+import {
+  type AccountRosterEntry,
+  type ConsoleBootstrap,
+  type ConsoleClient,
+  type ConsoleMutationResponse,
+  type GojiberrySnapshot,
+  type ProductDetail,
+} from "../src/console/types.ts";
+
+const mounted: { container: HTMLDivElement; root: Root }[] = [];
+
+afterEach(() => {
+  for (const { container, root } of mounted.splice(0)) {
+    root.unmount();
+    container.remove();
+  }
+});
+
+function makeCleanHqFixtures() {
+  const alphaAccounts: AccountRosterEntry[] = [
+    {
+      id: "ap-gmail",
+      projectId: "alpha-phone",
+      platform: "gmail",
+      label: "Alpha Enterprise Gmail",
+      handleOrEmail: "enterprise@alphacompute.ai",
+      chromeProfile: "Alpha Phone · Enterprise Mail",
+      owner: "nubs",
+      loginStatus: "ready",
+      status: "ready",
+      vaultRef: "1Password · GTM Vault / Alpha Enterprise Gmail",
+      notes: "Primary enterprise inbox",
+      updatedAt: 1798782982000,
+    },
+    {
+      id: "ap-cami-ig",
+      projectId: "alpha-phone",
+      platform: "instagram",
+      label: "Cami (AI Persona) IG",
+      handleOrEmail: "@cami.alphaphone",
+      chromeProfile: "Alpha Phone · Cami AI Persona",
+      owner: "nubs",
+      loginStatus: "needs_login",
+      status: "needs_login",
+      vaultRef: "1Password · GTM Vault / Cami Persona IG",
+      notes: null,
+      updatedAt: 1798782982000,
+    },
+  ];
+
+  const alphaGojiberry: GojiberrySnapshot = {
+    productId: "alpha-phone",
+    hasData: true,
+    armed: false,
+    autoSend: false,
+    sends: 0,
+    signals: [
+      {
+        id: "alpha-w1-001",
+        kind: "reddit_hn_thread",
+        company: "elizaOS",
+        companyDomain: "github.com",
+        personName: "DevRel lead",
+        personTitle: "DevRel lead",
+        email: null,
+        linkedin: null,
+        xHandle: null,
+        vertical: "open-source · IR:no",
+        summary: "[IR CLEAR] [W1-001] Run your agent on Alpha docs PR",
+        keywords: ["ir-clear", "open-source"],
+        employeeRange: null,
+        foundedYear: null,
+        activelyHiring: false,
+        geography: "US",
+        observedAt: 1798782382000,
+        relevance: 95,
+        authority: 60,
+        intent: 74,
+        compositeScore: 77,
+        tier: "hot",
+        excluded: false,
+        whySurfaced: ["open-source"],
+      },
+      {
+        id: "alpha-w1-006",
+        kind: "reddit_hn_thread",
+        company: "It's FOSS",
+        companyDomain: "itsfoss.com",
+        personName: "PR lead",
+        personTitle: "PR lead",
+        email: null,
+        linkedin: null,
+        xHandle: null,
+        vertical: "open-source · IR:yes",
+        summary: "[NEEDS IR REVIEW] [W1-006] Pre-launch embargo coverage",
+        keywords: ["ir-review-required"],
+        employeeRange: null,
+        foundedYear: null,
+        activelyHiring: false,
+        geography: "US",
+        observedAt: 1798779382000,
+        relevance: 91,
+        authority: 60,
+        intent: 74,
+        compositeScore: 76,
+        tier: "hot",
+        excluded: false,
+        whySurfaced: ["open-source"],
+      },
+    ],
+    waves: [
+      {
+        companyDomain: "wrenchgroup.com",
+        companyName: "Wrench Group",
+        status: "paused_replied",
+        waveWindowDays: 7,
+        minPersonCooldownDays: 14,
+        requireWarmTouch: true,
+        warmDelayHours: 24,
+        lastWaveSentAt: 1798086382000,
+        nextWaveUnlockAt: null,
+        fenceReason: "Human reply received",
+        fencedAt: 1798087382000,
+        slots: [
+          {
+            id: "w1-wrench",
+            leadId: "wrench-devon",
+            contactId: "wrench-devon",
+            name: "Devon Brooks",
+            title: "Head of Service Digital",
+            email: "dbrooks@wrenchgroup.com",
+            linkedin: null,
+            xHandle: null,
+            waveTier: 1,
+            status: "replied",
+            warmTouchId: null,
+            warmCompletedAt: 1798000000000,
+            warmSkipped: false,
+            lastContactedAt: 1798086382000,
+            actionId: "act-wrench",
+            copyVariant: "A",
+            signalScore: 90,
+          },
+        ],
+        updatedAt: 1798087382000,
+      },
+      {
+        companyDomain: "dpr.com",
+        companyName: "DPR Construction",
+        status: "fenced_stopped",
+        waveWindowDays: 7,
+        minPersonCooldownDays: 14,
+        requireWarmTouch: true,
+        warmDelayHours: 24,
+        lastWaveSentAt: 1798086382000,
+        nextWaveUnlockAt: null,
+        fenceReason: "STOP received",
+        fencedAt: 1798087382000,
+        slots: [
+          {
+            id: "w1-dpr",
+            leadId: "dpr-marcus",
+            contactId: "dpr-marcus",
+            name: "Marcus Sterling",
+            title: "Director of Mobility",
+            email: "m.sterling@dpr.com",
+            linkedin: null,
+            xHandle: null,
+            waveTier: 1,
+            status: "stopped",
+            warmTouchId: null,
+            warmCompletedAt: 1798000000000,
+            warmSkipped: false,
+            lastContactedAt: 1798086382000,
+            actionId: "act-dpr",
+            copyVariant: "B",
+            signalScore: 92,
+          },
+        ],
+        updatedAt: 1798087382000,
+      },
+    ],
+    warmTouches: [],
+    variantMetrics: [
+      {
+        variant: "A",
+        sent: 10,
+        genuineOpens: 7,
+        genuineClicks: 4,
+        replies: 3,
+        stopped: 0,
+        bounced: 0,
+        clickRateBps: 4000,
+        replyRateBps: 3000,
+        clickPct: 40,
+        replyPct: 30,
+      },
+      {
+        variant: "B",
+        sent: 10,
+        genuineOpens: 5,
+        genuineClicks: 2,
+        replies: 1,
+        stopped: 1,
+        bounced: 0,
+        clickRateBps: 2000,
+        replyRateBps: 1000,
+        clickPct: 20,
+        replyPct: 10,
+      },
+    ],
+    pixelTotals: {
+      rawHits: 6,
+      genuineOpens: 2,
+      genuineClicks: 3,
+      filteredInstantScanners: 1,
+      filteredBotAgents: 1,
+      filteredOther: 0,
+      highIntentAlerts: 1,
+    },
+    pixelAlerts: [],
+    contentQueue: [],
+    wow: null,
+    approvalQueue: [
+      {
+        id: "ap-official-launch",
+        kind: "content_item",
+        title: "Alpha Enterprise Pilot (Copy A) [IR CLEAR]",
+        channel: "linkedin",
+        target: "@alphaphone",
+        preview: "Deploy the MIT-licensed Alpha Enterprise launcher APK onto your existing Android fleet.",
+        status: "pending",
+        rawStatus: "pending_approval",
+        fingerprint: "a".repeat(64),
+        createdAt: 1798782982000,
+        autoSend: false,
+      },
+    ],
+    cuaActions: [
+      {
+        actionId: "cua-email-otis-w2",
+        projectId: "alpha-phone",
+        platform: "gmail",
+        actionType: "cold_email_draft",
+        target: "david.chen@otis.com",
+        companyDomain: "otis.com",
+        waveNumber: 2,
+        copyVariant: "B",
+        subject: "Alpha Phone Enterprise — 60-day pilot for Otis Worldwide",
+        exactCopy: "Hi David, reaching out regarding managed Android field fleets.",
+        copySha256: "b".repeat(64),
+        mediaPath: null,
+        browserProfileId: "cua-alpha-phone-gmail",
+        skillPath: "skills/cua/gmail.md",
+        stopBeforeButton: "Send",
+        status: "staged_ready_for_click",
+        screenshotPath: "/tmp/staged.png",
+        screenshotUrl: "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+        replyText: null,
+        notes: "Paused right before Send (0 sends).",
+        reviewer: "nubs",
+        issuedAt: 1798782982000,
+        recordedAt: 1798782982000,
+      },
+    ],
+    accountRoster: alphaAccounts,
+  };
+
+  const networkGojiberry: GojiberrySnapshot = {
+    ...alphaGojiberry,
+    productId: "the-network-vip",
+    signals: [],
+    waves: [],
+    cuaActions: [],
+    approvalQueue: [],
+    wow: {
+      productId: "the-network-vip",
+      baselineUsers: 10,
+      targetUsers: 300,
+      weeklyRateBps: 1000,
+      currentWeek: 2,
+      currentUsers: 13,
+      lumaEventsPlanned: 4,
+      lumaEventsCompleted: 2,
+      milestones: [],
+      updatedAt: 1798782982000,
+    },
+    accountRoster: [
+      {
+        id: "nw-luma-sf",
+        projectId: "the-network-vip",
+        platform: "luma",
+        label: "Luma SF Salons",
+        handleOrEmail: "lu.ma/thenetwork-sf",
+        chromeProfile: "The Network · Luma SF",
+        owner: "nubs",
+        loginStatus: "ready",
+        status: "ready",
+        vaultRef: "1Password · GTM Vault / Network Luma SF",
+        notes: null,
+        updatedAt: 1798782982000,
+      },
+    ],
+  };
+
+  const makeDetail = (productId: string, name: string, gojiberry: GojiberrySnapshot): ProductDetail => ({
+    productId,
+    name,
+    url: "https://alphacompute.ai",
+    description: name,
+    audience: "Operators",
+    motion: "product",
+    goals: [],
+    markets: [],
+    channels: ["email", "x"],
+    exclusions: [],
+    paused: false,
+    armed: false,
+    limits: { turns: 50, sends: 0, perTask: 0, daily: 0, monthly: 0, armed: false },
+    lockdown: null,
+    mode: { simulated: true, principal: "simulation", time: 0 },
+    asOf: "2026-12-22T20:00:00.000Z",
+    totals: {
+      sent: 0,
+      delivered: 0,
+      replies: 0,
+      positive: 0,
+      stopped: 0,
+      revenueCents: 0,
+      committedCents: 0,
+      fundedCents: 0,
+      acquisitions: 0,
+    },
+    audiences: [],
+    tasks: [],
+    drafts: [],
+    assets: [],
+    accounts: [],
+    alerts: [],
+    optOuts: [],
+    suppressions: [],
+    channelRules: {},
+    gojiberry,
+  });
+
+  const makeRow = (product: string) => ({
+    product,
+    motion: "product",
+    paused: false,
+    locked: false,
+    priority: 1,
+    pending: 1,
+    safety: 0,
+    receipts: 0,
+    next: null,
+    tasks: { ready: 0, total: 0 },
+    pipeline: { open: 0, achieved: 0, lost: 0, incompleteHistory: 0 },
+    outreach: { delivered: 0, replies: 0, measuredResponseBps: null, positive: 0, ambiguousReplies: 0 },
+    finance: {
+      measuredSpendCents: null,
+      unmeasuredPlacements: 0,
+      budgetExposureCents: 0,
+      revenueCents: 0,
+      committedCents: 0,
+      fundedCents: 0,
+    },
+  });
+
+  const bootstrap: ConsoleBootstrap = {
+    enabled: true,
+    dbPath: "/Users/nubs/.autogtm/gojiberry-v2-preview.sqlite",
+    mediaDir: null,
+    mode: { simulated: true, principal: "simulation", time: 0 },
+    lockdown: null,
+    portfolio: {
+      asOf: "2026-12-22T20:00:00.000Z",
+      simulated: true,
+      selection: "all",
+      counts: { products: 5, paused: 0, safety: 0, receipts: 0 },
+      rows: [
+        makeRow("alpha-phone"),
+        makeRow("the-network-vip"),
+        makeRow("meat-proxy"),
+        makeRow("slop-cash"),
+        makeRow("slop-tech"),
+      ],
+    },
+    connections: {
+      scope: "local-settings-only",
+      providerReads: 0,
+      workspaceOpened: false,
+      authorizesRelease: false,
+      limits: "",
+      providers: [],
+    },
+    suppressions: [],
+    defaultProductId: "alpha-phone",
+  };
+
+  return {
+    bootstrap,
+    details: {
+      "alpha-phone": makeDetail("alpha-phone", "Alpha Phone Enterprise", alphaGojiberry),
+      "the-network-vip": makeDetail("the-network-vip", "The Network VIP", networkGojiberry),
+    } as Record<string, ProductDetail>,
+    accounts: alphaAccounts,
+  };
+}
+
+// spec/app/index.md, "Story: Browse the workspace"
+it("renders 4-tab minimalist Clean HQ with 5 projects, CUA screenshot preview, pipeline filters, accounts roster form, and SF guerrilla playbooks", async () => {
+  const fixtures = makeCleanHqFixtures();
+  const state = {
+    bootstrap: fixtures.bootstrap,
+    details: { ...fixtures.details },
+    accounts: [...fixtures.accounts],
+    calls: [] as string[],
+  };
+
+  const alphaDefault = state.details["alpha-phone"];
+  if (!alphaDefault) throw new Error("Missing alpha-phone fixture");
+
+  const noopMutation = (productId: string): Promise<ConsoleMutationResponse> =>
+    Promise.resolve({
+      ok: true,
+      action: "noop",
+      productId,
+      detail: state.details["alpha-phone"] ?? alphaDefault,
+      portfolio: state.bootstrap.portfolio,
+      lockdown: null,
+    });
+
+  const client: ConsoleClient = {
+    loadBootstrap: () => Promise.resolve(state.bootstrap),
+    loadProduct: (productId) => Promise.resolve(state.details[productId] ?? alphaDefault),
+    loadConnections: () => Promise.resolve({ connections: state.bootstrap.connections, suppressions: [] }),
+    approveDraft: (p) => noopMutation(p),
+    rejectDraft: (p) => noopMutation(p),
+    pauseProduct: (p) => noopMutation(p),
+    resumeProduct: (p) => noopMutation(p),
+    lockdownWorkspace: () => noopMutation("alpha-phone"),
+    unlockWorkspace: () => noopMutation("alpha-phone"),
+    approveMetaTriage: () => Promise.reject(new Error("unused")),
+    dismissMetaTriage: () => Promise.reject(new Error("unused")),
+    generateMetaHandoffLink: () => Promise.reject(new Error("unused")),
+    approveGojiberryItem: (productId, kind, itemId, fingerprint, reviewer) => {
+      state.calls.push(`approve:${productId}:${kind}:${itemId}:${fingerprint}:${reviewer}`);
+      const current = state.details["alpha-phone"] ?? alphaDefault;
+      const currentGoji = current.gojiberry;
+      if (!currentGoji) throw new Error("Missing gojiberry fixture");
+      const updated: ProductDetail = {
+        ...current,
+        gojiberry: {
+          ...currentGoji,
+          approvalQueue: currentGoji.approvalQueue.map((item) =>
+            item.id === itemId ? { ...item, status: "approved" } : item,
+          ),
+        },
+      };
+      state.details["alpha-phone"] = updated;
+      return Promise.resolve({
+        ok: true,
+        action: "gojiberry-approve",
+        productId,
+        detail: updated,
+        portfolio: state.bootstrap.portfolio,
+        lockdown: null,
+      });
+    },
+    skipGojiberryItem: (p) => noopMutation(p),
+    upsertAccount: (input) => {
+      state.calls.push(`account:${input.projectId}:${input.platform}:${input.handleOrEmail}`);
+      const saved: AccountRosterEntry = {
+        id: input.id ?? "acc-new-1",
+        projectId: input.projectId,
+        platform: input.platform,
+        label: input.label,
+        handleOrEmail: input.handleOrEmail,
+        chromeProfile: input.chromeProfile,
+        owner: input.owner,
+        loginStatus: input.loginStatus,
+        status: input.loginStatus,
+        vaultRef: input.vaultRef,
+        notes: input.notes ?? null,
+        updatedAt: 1798782999000,
+      };
+      state.accounts = [...state.accounts.filter((a) => a.id !== saved.id), saved];
+      return Promise.resolve({
+        ok: true,
+        armed: false,
+        autoSend: false,
+        liveSends: 0,
+        zeroPasswordsVerified: true,
+        projectId: input.projectId,
+        entry: saved,
+        accounts: state.accounts,
+      });
+    },
+    exportSharedState: () =>
+      Promise.resolve({ schemaVersion: "autogtm-shared-state/v2", armed: false, zeroSecretsVerified: true }),
+    importSharedState: () =>
+      Promise.resolve({
+        ok: true,
+        armed: false,
+        autoSend: false,
+        liveSends: 0,
+        projectsTotal: 5,
+        projectsCreated: 0,
+        signalsImported: 12,
+        portfolio: state.bootstrap.portfolio,
+      }),
+  };
+
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  mounted.push({ container, root });
+  root.render(
+    <OperatorConsole
+      initialBootstrap={state.bootstrap}
+      initialProduct={alphaDefault}
+      defaultView="hq"
+      client={client}
+    />,
+  );
+
+  await expect.element(page.getByText("DISARMED · 0 LIVE SENDS")).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Alpha Phone" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "The Network" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Meat Proxy" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Slop.cash" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Slop.tech" })).toBeVisible();
+  expect(document.querySelectorAll('[role="tab"]').length).toBe(4);
+  expect(document.body.textContent).not.toContain("a".repeat(64));
+
+  await expect.element(page.getByText("Stop before: Send")).toBeVisible();
+  await page.getByRole("button", { name: "Preview Screenshot" }).click();
+  await expect.element(page.getByRole("button", { name: "Close" })).toBeVisible();
+  await page.getByRole("button", { name: "Close" }).click();
+
+  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect.element(page.getByText(/Approved Alpha Enterprise Pilot/u)).toBeVisible();
+
+  await page.getByRole("tab", { name: /Pipeline/u }).click();
+  await expect.element(page.getByText("Copy A vs Copy B Reply Rate")).toBeVisible();
+  await expect.element(page.getByText("Wrench Group")).toBeVisible();
+  await page.getByRole("button", { name: /IR Clear/u }).click();
+  await expect.element(page.getByText("elizaOS")).toBeVisible();
+  await page.getByRole("button", { name: /Fenced/u }).click();
+  await expect.element(page.getByText("DPR Construction")).toBeVisible();
+
+  await page.getByRole("tab", { name: /Accounts & Profiles/u }).click();
+  await expect.element(page.getByText("enterprise@alphacompute.ai")).toBeVisible();
+  await page.getByRole("button", { name: "+ Add Account" }).click();
+  await page.getByLabelText("Account Label").fill("Alpha YouTube");
+  await page.getByLabelText("Handle or Email").fill("@alphaphone_yt");
+  await page.getByLabelText("Chrome Profile").fill("Alpha Phone · YouTube Studio");
+  await page.getByLabelText("1Password Reference").fill("1Password · GTM Vault / Alpha YouTube");
+  await page.getByRole("button", { name: "Save Account" }).click();
+  await expect.element(page.getByText("@alphaphone_yt")).toBeVisible();
+  expect(state.calls.some((c) => c.includes("@alphaphone_yt"))).toBe(true);
+
+  await page.getByRole("button", { name: "The Network" }).click();
+  await page.getByRole("tab", { name: /Playbooks & Share/u }).click();
+  await expect.element(page.getByText("Autonomous Dinner Party (SF / NYC AI Bouncer FOMO Stunt)")).toBeVisible();
+  await expect.element(page.getByText("Corgi Cafe", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("Mr. Mahjong's", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("Cold Drinks Bar", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("Agent Builders Breakfast", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("Dense IRL Clubs Cross-Pollination + 60-Second Bounce Loop")).toBeVisible();
+  await expect.element(page.getByText("Skydive", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Export JSON for Shaw" }).click();
+  await expect.element(page.getByText(/Exported zero-secret shared state JSON/u)).toBeVisible();
+
+  await page.getByRole("button", { name: "Classic Audit View" }).click();
+  await expect.element(page.getByText("SIMULATION — 0 LIVE SENDS")).toBeVisible();
+});

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ApprovalQueuePanel } from "./ApprovalQueuePanel.tsx";
+import { CleanHqConsole } from "./CleanHqConsole.tsx";
 import { ConnectionsDrawer } from "./ConnectionsDrawer.tsx";
 import { compactPath, formatTimestamp } from "./format.ts";
 import { GojiberryPipelinePanel } from "./GojiberryPipelinePanel.tsx";
@@ -11,6 +12,7 @@ import {
   type DraftAction,
   type GenerateMetaHandoffInput,
   type GojiberryApprovalItem,
+  type HqPlaybooksSnapshot,
   type MetaCuaSnapshot,
   type MetaHandoffLinkPreview,
   type MetaTriageItem,
@@ -64,6 +66,8 @@ function fallbackMetaSnapshot(productId: string): MetaCuaSnapshot {
 export interface OperatorConsoleProps {
   initialBootstrap: ConsoleBootstrap;
   initialProduct: ProductDetail | null;
+  initialPlaybooks?: HqPlaybooksSnapshot | null;
+  defaultView?: "hq" | "classic";
   client: ConsoleClient;
   onShowDemo?: () => void;
 }
@@ -84,6 +88,7 @@ interface ConsoleHeaderProps {
   onToggleLockdown: () => void;
   onOpenDrawer: () => void;
   onRefresh: () => void;
+  onOpenCleanHq: () => void;
   onShowDemo?: () => void;
 }
 
@@ -103,6 +108,7 @@ function ConsoleHeader({
   onToggleLockdown,
   onOpenDrawer,
   onRefresh,
+  onOpenCleanHq,
   onShowDemo,
 }: ConsoleHeaderProps) {
   return (
@@ -204,6 +210,13 @@ function ConsoleHeader({
               className="rounded-md border border-border bg-secondary px-2.5 py-1.5 text-xs font-medium text-secondary-foreground hover:bg-accent disabled:opacity-45"
             >
               Refresh
+            </button>
+            <button
+              type="button"
+              onClick={onOpenCleanHq}
+              className="rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
+            >
+              Clean HQ
             </button>
             {onShowDemo ? (
               <button
@@ -544,6 +557,9 @@ function ConsoleBanners({
 function createMetaCuaHandlers({
   activeProductId,
   reviewer,
+  safetyReason,
+  isPaused,
+  isLocked,
   client,
   setBusyKey,
   setNotice,
@@ -551,6 +567,9 @@ function createMetaCuaHandlers({
 }: {
   activeProductId: string | null;
   reviewer: string;
+  safetyReason: string;
+  isPaused: boolean;
+  isLocked: boolean;
   client: ConsoleClient;
   setBusyKey: (value: string | null) => void;
   setNotice: (value: { tone: "ok" | "error"; text: string } | null) => void;
@@ -693,6 +712,39 @@ function createMetaCuaHandlers({
     }
   };
 
+  const handleTogglePause = async () => {
+    if (!activeProductId) return;
+    const op = isPaused ? "resume" : "pause";
+    setBusyKey(`product-${op}`);
+    setNotice(null);
+    try {
+      const result = isPaused
+        ? await client.resumeProduct(activeProductId, safetyReason)
+        : await client.pauseProduct(activeProductId, safetyReason);
+      applyMutationResult(result, isPaused ? `Resumed ${activeProductId}` : `Paused ${activeProductId} in ledger`);
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to change product pause state" });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleToggleLockdown = async () => {
+    const op = isLocked ? "unlock" : "lockdown";
+    setBusyKey(`workspace-${op}`);
+    setNotice(null);
+    try {
+      const result = isLocked
+        ? await client.unlockWorkspace(safetyReason, reviewer)
+        : await client.lockdownWorkspace(safetyReason, reviewer);
+      applyMutationResult(result, isLocked ? "Workspace lockdown lifted" : "Global workspace lockdown engaged");
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to update workspace lockdown" });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   return {
     handleApproveMetaTriage,
     handleDismissMetaTriage,
@@ -701,15 +753,22 @@ function createMetaCuaHandlers({
     handleSkipGojiberryItem,
     handleApproveDraft,
     handleRejectDraft,
+    handleTogglePause,
+    handleToggleLockdown,
   };
 }
 
 export function OperatorConsole({
   initialBootstrap,
   initialProduct,
+  initialPlaybooks,
+  defaultView,
   client,
   onShowDemo,
 }: OperatorConsoleProps) {
+  const [viewMode, setViewMode] = useState<"hq" | "classic">(
+    defaultView ?? (initialProduct?.gojiberry?.hasData ? "hq" : "classic"),
+  );
   const [bootstrap, setBootstrap] = useState<ConsoleBootstrap>(initialBootstrap);
   const [detail, setDetail] = useState<ProductDetail | null>(initialProduct);
   const [activeProductId, setActiveProductId] = useState<string | null>(
@@ -822,53 +881,43 @@ export function OperatorConsole({
     handleSkipGojiberryItem,
     handleApproveDraft,
     handleRejectDraft,
+    handleTogglePause,
+    handleToggleLockdown,
   } = createMetaCuaHandlers({
     activeProductId,
     reviewer,
+    safetyReason,
+    isPaused,
+    isLocked,
     client,
     setBusyKey,
     setNotice,
     applyMutationResult,
   });
 
-  const handleTogglePause = async () => {
-    if (!activeProductId) return;
-    const op = isPaused ? "resume" : "pause";
-    setBusyKey(`product-${op}`);
-    setNotice(null);
-    try {
-      const result = isPaused
-        ? await client.resumeProduct(activeProductId, safetyReason)
-        : await client.pauseProduct(activeProductId, safetyReason);
-      applyMutationResult(
-        result,
-        isPaused ? `Resumed ${activeProductId}` : `Paused ${activeProductId} in ledger`,
-      );
-    } catch (error) {
-      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to change product pause state" });
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-  const handleToggleLockdown = async () => {
-    const op = isLocked ? "unlock" : "lockdown";
-    setBusyKey(`workspace-${op}`);
-    setNotice(null);
-    try {
-      const result = isLocked
-        ? await client.unlockWorkspace(safetyReason, reviewer)
-        : await client.lockdownWorkspace(safetyReason, reviewer);
-      applyMutationResult(
-        result,
-        isLocked ? "Workspace lockdown lifted" : "Global workspace lockdown engaged",
-      );
-    } catch (error) {
-      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to update workspace lockdown" });
-    } finally {
-      setBusyKey(null);
-    }
-  };
+  if (viewMode === "hq") {
+    return (
+      <CleanHqConsole
+        bootstrap={bootstrap}
+        detail={detail}
+        activeProductId={activeProductId}
+        playbooks={initialPlaybooks ?? null}
+        reviewer={reviewer}
+        busyKey={busyKey}
+        notice={notice}
+        client={client}
+        onSelectProduct={(productId) => void selectProduct(productId)}
+        onRefresh={() => void refreshAll()}
+        onApproveGojiberryItem={(item) => void handleApproveGojiberryItem(item)}
+        onSkipGojiberryItem={(item) => void handleSkipGojiberryItem(item)}
+        onUpdatePortfolio={(portfolio) => setBootstrap((prev) => ({ ...prev, portfolio }))}
+        onDismissNotice={() => setNotice(null)}
+        onSetNotice={setNotice}
+        onSetBusyKey={setBusyKey}
+        onOpenClassic={() => setViewMode("classic")}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -888,6 +937,7 @@ export function OperatorConsole({
         onToggleLockdown={() => void handleToggleLockdown()}
         onOpenDrawer={() => setDrawerOpen(true)}
         onRefresh={() => void refreshAll()}
+        onOpenCleanHq={() => setViewMode("hq")}
         onShowDemo={onShowDemo}
       />
 

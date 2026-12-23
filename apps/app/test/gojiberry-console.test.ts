@@ -69,6 +69,7 @@ describe("Gojiberry v2 operator console bridge", () => {
     expect(bootstrap.portfolio.rows.map((r) => r.product).sort()).toEqual([
       "alpha-phone",
       "meat-proxy",
+      "slop-cash",
       "slop-tech",
       "the-network-vip",
     ]);
@@ -99,12 +100,113 @@ describe("Gojiberry v2 operator console bridge", () => {
     const network = (await networkRes.json()) as ProductDetail;
     expect(network.gojiberry?.wow?.baselineUsers).toBe(10);
     expect(network.gojiberry?.wow?.targetUsers).toBe(300);
+    expect(network.gojiberry?.signals.some((s) => s.id === "nw-sig-autonomous-dinner-sf")).toBe(true);
+    expect(network.gojiberry?.signals.some((s) => s.id === "nw-sig-irl-clubs-sf")).toBe(true);
+
+    const slopCashRes = await fetch(`${server.origin}/api/console/products/slop-cash`);
+    expect(slopCashRes.status).toBe(200);
+    const slopCash = (await slopCashRes.json()) as ProductDetail;
+    expect(slopCash.gojiberry?.hasData).toBe(true);
+    expect(slopCash.gojiberry?.signals.some((s) => s.id === "sc-sig-defi-bounty")).toBe(true);
 
     const exportRes = await fetch(`${server.origin}/api/console/gojiberry/export`);
     expect(exportRes.status).toBe(200);
     const exported = (await exportRes.json()) as { schemaVersion: string; zeroSecretsVerified: boolean };
     expect(exported.schemaVersion).toBe("autogtm-shared-state/v2");
     expect(exported.zeroSecretsVerified).toBe(true);
+
+    const playbooksRes = await fetch(`${server.origin}/api/console/playbooks`);
+    expect(playbooksRes.status).toBe(200);
+    const playbooks = (await playbooksRes.json()) as {
+      networkGuerrilla: { venues: Array<{ name: string }>; plays: Array<{ id: string }> };
+      projectPlaybooks: Record<string, { campaigns: Array<{ name: string }> }>;
+    };
+    expect(playbooks.networkGuerrilla.venues.map((v) => v.name)).toContain("Corgi Cafe");
+    expect(playbooks.networkGuerrilla.plays).toHaveLength(5);
+    expect(Object.keys(playbooks.projectPlaybooks).sort()).toEqual([
+      "alpha-phone",
+      "meat-proxy",
+      "slop-cash",
+      "slop-tech",
+      "the-network-vip",
+    ]);
+  }, 120_000);
+
+  it("manages Accounts & Chrome Profiles Roster over GET/POST /api/console/accounts while rejecting raw passwords", async () => {
+    if (!server) throw new Error("Bridge server not started");
+
+    const listRes = await fetch(`${server.origin}/api/console/accounts?projectId=alpha-phone`);
+    expect(listRes.status).toBe(200);
+    const listed = (await listRes.json()) as {
+      ok: boolean;
+      armed: boolean;
+      liveSends: number;
+      zeroPasswordsVerified: boolean;
+      accounts: Array<{ id: string; handleOrEmail: string; loginStatus: string; status: string }>;
+    };
+    expect(listed.ok).toBe(true);
+    expect(listed.armed).toBe(false);
+    expect(listed.liveSends).toBe(0);
+    expect(listed.zeroPasswordsVerified).toBe(true);
+    expect(listed.accounts.some((a) => a.handleOrEmail === "@alphaphone")).toBe(true);
+    expect(listed.accounts.some((a) => a.handleOrEmail === "@cami_alphaphone")).toBe(true);
+
+    const badPassRes = await fetch(`${server.origin}/api/console/accounts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: "alpha-phone",
+        platform: "gmail",
+        label: "Leaked Password Attempt",
+        handleOrEmail: "bad@alphacompute.ai",
+        chromeProfile: "Alpha Phone · Bad",
+        owner: "nubs",
+        loginStatus: "ready",
+        vaultRef: "1Password · GTM Vault / Bad",
+        password: "super-secret-plaintext",
+      }),
+    });
+    expect(badPassRes.status).toBe(400);
+
+    const addRes = await fetch(`${server.origin}/api/console/accounts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: "slop-cash",
+        platform: "telegram",
+        label: "Slop.cash Security Channel",
+        handleOrEmail: "@slop_cash_alerts",
+        chromeProfile: "Slop.cash · Security Telegram",
+        owner: "shaw",
+        loginStatus: "warm",
+        vaultRef: "1Password · GTM Vault / Slop.cash Telegram",
+        notes: "Protocol bounty announcements",
+      }),
+    });
+    expect(addRes.status).toBe(200);
+    const added = (await addRes.json()) as {
+      ok: boolean;
+      liveSends: number;
+      zeroPasswordsVerified: boolean;
+      accounts: Array<{ handleOrEmail: string; loginStatus: string }>;
+    };
+    expect(added.ok).toBe(true);
+    expect(added.liveSends).toBe(0);
+    expect(added.zeroPasswordsVerified).toBe(true);
+    expect(added.accounts.some((a) => a.handleOrEmail === "@slop_cash_alerts" && a.loginStatus === "warm")).toBe(true);
+
+    const exportPayload: unknown = await (await fetch(`${server.origin}/api/console/gojiberry/export`)).json();
+    const importRes = await fetch(`${server.origin}/api/console/gojiberry/import`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ snapshot: exportPayload }),
+    });
+    expect(importRes.status).toBe(200);
+    const imported = (await importRes.json()) as { ok: boolean; armed: boolean; liveSends: number; projectsTotal: number };
+    expect(imported.ok).toBe(true);
+    expect(imported.armed).toBe(false);
+    expect(imported.liveSends).toBe(0);
+    expect(imported.projectsTotal).toBe(5);
   }, 120_000);
 
   it("enforces exact SHA-256 fingerprint on 1-click approve and skip endpoints", async () => {

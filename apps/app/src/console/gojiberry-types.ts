@@ -12,6 +12,8 @@ export interface GojiberrySignalItem {
   xHandle: string | null;
   vertical: string | null;
   summary: string;
+  sourceUrl?: string | null;
+  keywords?: string[];
   employeeRange: string | null;
   foundedYear: number | null;
   activelyHiring: boolean | null;
@@ -182,11 +184,104 @@ export interface GojiberryCuaAction {
   stopBeforeButton: string;
   status: string;
   screenshotPath: string | null;
+  screenshotUrl?: string | null;
   replyText: string | null;
   notes: string | null;
   reviewer: string | null;
   issuedAt: number;
   recordedAt: number | null;
+}
+
+export type AccountRosterOwner = "nubs" | "shaw";
+export type AccountRosterStatus = "ready" | "needs_login" | "warm";
+
+export interface AccountRosterEntry {
+  id: string;
+  projectId: string;
+  platform: string;
+  label: string;
+  handleOrEmail: string;
+  chromeProfile: string;
+  owner: AccountRosterOwner;
+  loginStatus: AccountRosterStatus;
+  status: AccountRosterStatus;
+  vaultRef: string;
+  notes: string | null;
+  updatedAt: number;
+}
+
+export interface AccountRosterResponse {
+  ok: true;
+  armed: false;
+  autoSend: false;
+  liveSends: 0;
+  zeroPasswordsVerified: true;
+  projectId: string | null;
+  accounts: AccountRosterEntry[];
+}
+
+export interface UpsertAccountRosterInput {
+  id?: string;
+  projectId: string;
+  platform: string;
+  label: string;
+  handleOrEmail: string;
+  chromeProfile: string;
+  owner: AccountRosterOwner;
+  loginStatus: AccountRosterStatus;
+  vaultRef: string;
+  notes?: string | null;
+}
+
+export interface HqAgentPrompt {
+  id: string;
+  client: string;
+  command: string;
+  prompt: string;
+}
+
+export interface HqVenue {
+  name: string;
+  location: string;
+  angle: string;
+}
+
+export interface HqGuerrillaPlay {
+  id: string;
+  title: string;
+  cadence: string;
+  summary: string;
+}
+
+export interface HqStarterCampaign {
+  id: string;
+  name: string;
+  status: string;
+  channel: string;
+  summary: string;
+}
+
+export interface HqProjectPlaybook {
+  headline: string;
+  northStar: string;
+  campaigns: HqStarterCampaign[];
+  bullets: string[];
+}
+
+export interface HqPlaybooksSnapshot {
+  agentPrompts: HqAgentPrompt[];
+  networkGuerrilla: {
+    northStar: string;
+    venues: HqVenue[];
+    plays: HqGuerrillaPlay[];
+    irlClubs: {
+      title: string;
+      communities: string[];
+      feedbackLoop: string;
+    };
+    stickers: string[];
+  };
+  projectPlaybooks: Record<string, HqProjectPlaybook>;
 }
 
 export interface GojiberrySnapshot {
@@ -205,4 +300,5 @@ export interface GojiberrySnapshot {
   wow: GojiberryWowTracker | null;
   approvalQueue: GojiberryApprovalItem[];
   cuaActions: GojiberryCuaAction[];
+  accountRoster?: AccountRosterEntry[];
 }
