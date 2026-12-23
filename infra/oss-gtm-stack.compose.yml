@@ -1,0 +1,60 @@
+name: autogtm-oss-stack
+
+# Optional self-hosted, zero-SaaS-rent companion services for AutoGTM.
+# Security invariants:
+# - Every published port binds STRICTLY to 127.0.0.1 loopback (zero LAN/WAN exposure).
+# - Zero hardcoded passwords, tokens, or API keys (supply values via local .env only).
+# - Never auto-sends: AutoGTM remains armed=false, autoSend=false, liveSends=0.
+#
+# Quick start examples:
+#   docker compose -f infra/oss-gtm-stack.compose.yml --profile verify up -d
+#   docker compose -f infra/oss-gtm-stack.compose.yml --profile research up -d
+#   docker compose -f infra/oss-gtm-stack.compose.yml --profile all up -d
+
+services:
+  reacher:
+    image: ${REACHER_IMAGE:-reacherhq/backend:latest}
+    container_name: autogtm-reacher
+    profiles: ["verify", "all"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${REACHER_PORT:-8080}:8080"
+    environment:
+      RCH__HTTP_HOST: "0.0.0.0"
+      RCH__HTTP_PORT: "8080"
+      RCH__HELLO_NAME: "${REACHER_HELLO_NAME:-localhost}"
+      RCH__FROM_EMAIL: "${REACHER_FROM_EMAIL:-verify@localhost}"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  crawl4ai:
+    image: ${CRAWL4AI_IMAGE:-unclecode/crawl4ai:latest}
+    container_name: autogtm-crawl4ai
+    profiles: ["research", "all"]
+    restart: unless-stopped
+    shm_size: "1g"
+    ports:
+      - "127.0.0.1:${CRAWL4AI_PORT:-11235}:11235"
+    environment:
+      CRAWL4AI_API_TOKEN: "${CRAWL4AI_API_TOKEN:-}"
+    security_opt:
+      - no-new-privileges:true
+
+  quickly:
+    image: ${QUICKLY_IMAGE:-ghcr.io/abdelftahzowail/quickly:latest}
+    container_name: autogtm-quickly
+    profiles: ["outreach", "all"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${QUICKLY_PORT:-3080}:3000"
+    environment:
+      NODE_ENV: "production"
+      DATABASE_URL: "${QUICKLY_DATABASE_URL:-}"
+      SESSION_SECRET: "${QUICKLY_SESSION_SECRET:-}"
+      AUTO_SEND: "false"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

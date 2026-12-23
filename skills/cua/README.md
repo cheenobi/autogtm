@@ -42,6 +42,9 @@ Every skill in this directory enforces all 6 hard `CuaSafetyGates`:
 | Gmail (Extended GTM) | `skills/cua/gmail.md` | `browser` | 3 | 10 |
 | Facebook / Messenger (Extended GTM) | `skills/cua/facebook.md` | `browser` | 2 | 6 |
 | Video Upload (Extended GTM) | `skills/cua/video-upload.md` | `browser` | 2 | 5 |
+| Telegram (Extended Messaging) | `skills/cua/telegram.md` | `browser` | 2 | 6 |
+| iMessage / Messages (Extended Messaging) | `skills/cua/imessage.md` | `mac-app` | 2 | 5 |
+| Freefall Open-Source CUA (Extended Operator) | `skills/cua/freefall.md` | `mac-app` | 3 | 10 |
 
 ## Master Agent-CUA Loop (`skills/cua/AUTOGTM_AGENT_SKILL.md`)
 

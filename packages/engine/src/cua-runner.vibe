@@ -28,7 +28,7 @@ module impl {
   import { MAX_VIDEO_BYTES } from "./video-generate.vibe";
 
   export const CUA_PLATFORMS = ["x", "instagram", "tiktok", "linkedin", "partiful", "reddit"] as const;
-  export const EXTENDED_CUA_PLATFORMS = ["gmail", "facebook", "video-upload"] as const;
+  export const EXTENDED_CUA_PLATFORMS = ["gmail", "facebook", "video-upload", "telegram", "imessage", "freefall"] as const;
   export const ALL_CUA_PLATFORMS = [...CUA_PLATFORMS, ...EXTENDED_CUA_PLATFORMS] as const;
   export type CuaPlatform = (typeof CUA_PLATFORMS)[number];
   export type ExtendedCuaPlatform = (typeof EXTENDED_CUA_PLATFORMS)[number];
