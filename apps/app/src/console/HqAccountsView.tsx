@@ -1,3 +1,4 @@
+import { CopyLinkButton } from "./CopyLinkButton.tsx";
 import { type FormEvent, useId, useState } from "react";
 import {
   type AccountRosterEntry,
@@ -6,7 +7,7 @@ import {
   type DomainAuditItem,
   type UpsertAccountRosterInput,
 } from "./gojiberry-types.ts";
-import { HqInput } from "./HqControls.tsx";
+import { Input } from "@autogtm/design-system";
 import { HqDomainDnsDrawer } from "./HqDomainDnsDrawer.tsx";
 import { formatChannelName } from "./hq-helpers.ts";
 
@@ -134,7 +135,7 @@ function AddAccountDrawer({
           <label htmlFor={`${formId}-label`} className="block text-xs text-muted-foreground">
             Account Label
           </label>
-          <HqInput
+          <Input
             id={`${formId}-label`}
             name="label"
             type="text"
@@ -150,7 +151,7 @@ function AddAccountDrawer({
           <label htmlFor={`${formId}-handle`} className="block text-xs text-muted-foreground">
             Handle or Email
           </label>
-          <HqInput
+          <Input
             id={`${formId}-handle`}
             name="handleOrEmail"
             type="text"
@@ -169,7 +170,7 @@ function AddAccountDrawer({
           <label htmlFor={`${formId}-profile`} className="block text-xs text-muted-foreground">
             Chrome Profile
           </label>
-          <HqInput
+          <Input
             id={`${formId}-profile`}
             name="chromeProfile"
             type="text"
@@ -224,7 +225,7 @@ function AddAccountDrawer({
           <label htmlFor={`${formId}-vault`} className="block text-xs text-muted-foreground">
             1Password Reference
           </label>
-          <HqInput
+          <Input
             id={`${formId}-vault`}
             name="vaultRef"
             type="text"
@@ -242,7 +243,7 @@ function AddAccountDrawer({
           <label htmlFor={`${formId}-notes`} className="block text-xs text-muted-foreground">
             Notes
           </label>
-          <HqInput
+          <Input
             id={`${formId}-notes`}
             name="notes"
             type="text"
@@ -332,7 +333,7 @@ function DomainsDnsSection({
 
         <div className="flex flex-wrap items-center gap-2">
           <form onSubmit={onCheckSubmit} className="flex items-center gap-1.5">
-            <HqInput
+            <Input
               type="text"
               aria-label="Check another domain"
               value={customDomain}
@@ -345,7 +346,7 @@ function DomainsDnsSection({
             />
             <button
               type="submit"
-              disabled={busyKey !== null || !customDomain.trim()}
+              disabled={domainsLoading || busyKey !== null || !customDomain.trim()}
               className="rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary disabled:opacity-45"
             >
               {busyKey === "domain-check" ? "Checking..." : "Check"}
@@ -474,7 +475,6 @@ export function HqAccountsView({
   onCheckDomain,
 }: HqAccountsViewProps) {
   const [adding, setAdding] = useState(false);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [selectedDomainName, setSelectedDomainName] = useState<string | null>(null);
   const [customDomain, setCustomDomain] = useState("");
 
@@ -485,11 +485,6 @@ export function HqAccountsView({
   const selectedDomain = selectedDomainName
     ? domainList.find((item) => item.domain === selectedDomainName) ?? null
     : null;
-
-  const copyValue = (key: string, value: string) => {
-    void navigator.clipboard?.writeText(value).catch(() => undefined);
-    setCopiedKey(key);
-  };
 
   const handleCheckDomainSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -575,8 +570,6 @@ export function HqAccountsView({
                   </tr>
                 ) : (
                   accounts.map((entry) => {
-                    const handleKey = `handle:${entry.id}`;
-                    const profileKey = `profile:${entry.id}`;
                     return (
                       <tr key={entry.id} className="transition-colors hover:bg-secondary/50">
                         <th scope="row" className="truncate px-5 py-2.5 font-medium text-foreground">
@@ -592,13 +585,11 @@ export function HqAccountsView({
                                 {entry.label}
                               </div>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => copyValue(handleKey, entry.handleOrEmail)}
+                            <CopyLinkButton
+                              value={entry.handleOrEmail}
+                              label="Copy"
                               className="shrink-0 rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground"
-                            >
-                              {copiedKey === handleKey ? "Copied" : "Copy"}
-                            </button>
+                            />
                           </div>
                         </td>
                         <td className="px-3 py-2.5">
@@ -606,13 +597,11 @@ export function HqAccountsView({
                             <span className="truncate text-foreground" title={entry.chromeProfile}>
                               {entry.chromeProfile}
                             </span>
-                            <button
-                              type="button"
-                              onClick={() => copyValue(profileKey, entry.chromeProfile)}
+                            <CopyLinkButton
+                              value={entry.chromeProfile}
+                              label="Copy"
                               className="shrink-0 rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground"
-                            >
-                              {copiedKey === profileKey ? "Copied" : "Copy"}
-                            </button>
+                            />
                           </div>
                         </td>
                         <td className="whitespace-nowrap px-3 py-2.5 text-foreground">

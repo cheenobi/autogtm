@@ -382,11 +382,9 @@ export function buildInboxMessages(
   const items: UnifiedInboxMessage[] = [];
 
   for (const cua of snapshot.cuaActions) {
+    if (cua.projectId !== snapshot.productId || cua.status !== "staged_ready_for_click") continue;
     const channelKey = normalizeChannelKey(cua.platform);
-    const cleanedBody = cua.exactCopy
-      .replace(/\s*\(Wave\s+\d+,\s*Copy\s+[A-C]\)/giu, "")
-      .trim();
-    const subject = cleanDisplayText(cua.subject ?? `${formatChannelName(cua.platform)} message`);
+    const subject = cua.subject ?? `${formatChannelName(cua.platform)} message`;
     const recipient = cua.companyDomain ? `${cua.target} · ${cua.companyDomain}` : cua.target;
     items.push({
       id: `cua:${cua.actionId}`,
@@ -396,8 +394,8 @@ export function buildInboxMessages(
       bucket: "staged",
       recipient,
       subject,
-      preview: firstPreviewLine(cleanedBody),
-      body: cleanedBody,
+      preview: firstPreviewLine(cua.exactCopy),
+      body: cua.exactCopy,
       copyVariant: cua.copyVariant ? `Copy ${cua.copyVariant}` : null,
       waveLabel: cua.waveNumber ? `Wave ${cua.waveNumber}` : null,
       needsIrReview: false,
@@ -440,7 +438,15 @@ export function buildInboxMessages(
     }
 
     const rawBody = item.body ?? item.preview;
-    const parsed = parseDraftContent(item.title, rawBody, item.target, snapshot.productId);
+    const parsed = item.kind === "outreach_draft"
+      ? {
+          recipient: item.target,
+          subject: item.title,
+          body: rawBody,
+          needsIrReview: extractIrStatus(rawBody, null) === "review",
+          copyVariant: null,
+        }
+      : parseDraftContent(item.title, rawBody, item.target, snapshot.productId);
     items.push({
       id: `appr:${item.kind}:${item.id}`,
       source: "approval",
@@ -704,35 +710,15 @@ export function buildPipelineRows(snapshot: GojiberrySnapshot): PipelineLeadRow[
 
 export const DEFAULT_HQ_PLAYBOOKS: HqPlaybooksSnapshot = {
   agentPrompts: [
-    {
-      id: "skydive",
-      client: "Skydive",
-      command: "pnpm gtm mcp",
-      prompt:
-        "Connect to AutoGTM via `gtm mcp`, call `gtm_next_action` for {{project}}, stage the draft in the assigned Chrome profile, pause before Send, capture a screenshot, and log `staged_ready_for_click` via `gtm_record_outcome`.",
-    },
-    {
-      id: "codex",
-      client: "Codex",
-      command: "pnpm gtm mcp",
-      prompt:
-        "Use the `autogtm` MCP server (`gtm_accounts`, `gtm_signals`, `gtm_next_action`, `gtm_record_outcome`) for {{project}}. Pull the next ready non-fenced action, verify profile isolation, stage draft only without sending, and report back.",
-    },
-    {
-      id: "antigravity",
-      client: "Antigravity",
-      command: "pnpm gtm mcp",
-      prompt:
-        "Run supervised GTM loop on {{project}} via `gtm mcp`: inspect `gtm_accounts` for Ready Chrome profiles, call `gtm_next_action`, follow `skillPath`, stop before Send, save screenshot, and call `gtm_record_outcome`.",
-    },
-    {
-      id: "claude",
-      client: "Claude",
-      command: "pnpm gtm mcp",
-      prompt:
-        "Attach to `gtm mcp`. Review pending items in `gtm_approval_queue` for {{project}}, surface hot non-fenced leads from `gtm_signals`, and prep one Chrome draft via `gtm_next_action` without sending.",
-    },
-  ],
+    { id: "skydive", client: "Skydive" },
+    { id: "codex", client: "Codex" },
+    { id: "antigravity", client: "Antigravity" },
+    { id: "claude", client: "Claude" },
+  ].map((agent) => ({
+    ...agent,
+    command: "pnpm -s gtm --db PATH mcp",
+    prompt: "Review {{project}} in the connected AutoGTM simulation ledger. Check gtm_accounts, gtm_signals and gtm_approval_queue for that project only. Use fictional data and local emulators only. Do not sign in, access real services or send anything.",
+  })),
   networkGuerrilla: {
     northStar: "2nd real-world meetup · First 1,000 agents in SF",
     venues: [
@@ -788,29 +774,29 @@ export const DEFAULT_HQ_PLAYBOOKS: HqPlaybooksSnapshot = {
   },
   projectPlaybooks: {
     "alpha-phone": {
-      headline: "Alpha Phone Enterprise · Field Service, Construction & Logistics (~$230K ACV)",
-      northStar: "60-day MIT Android launcher APK pilots on managed fleets",
+      headline: "Alpha Phone · Simulated managed Android fleet research",
+      northStar: "Review interest in an Android phone pilot",
       campaigns: [
         {
           id: "ap-camp-enterprise-mdm",
           name: "Enterprise MDM / Field-Service Pilot",
           status: "Active",
           channel: "Email · LinkedIn",
-          summary: "122 Wave-1 targets with Copy A/B reply tracking, 7-day company wave pacing, and IR sign-off tracking.",
+          summary: "Practice 7-day company wave pacing, copy review and reply tracking with simulated buyers.",
         },
         {
           id: "ap-camp-oss-launcher",
           name: "OSS Launcher Launch",
           status: "Ready",
           channel: "Show HN · GitHub · Press",
-          summary: "Open-source MIT launcher launch coordinated with elizaOS docs PR, Show HN technical breakdown, and FOSS press.",
+          summary: "Rehearse a contributor walkthrough and review a draft documentation change with the elizaOS team.",
         },
         {
           id: "ap-camp-official-cami-video",
           name: "Official & Cami Launch Videos",
           status: "Staged",
           channel: "X · YouTube · IG",
-          summary: "Paired @alphaphone enterprise demos and disclosed Cami AI host vertical launch clips.",
+          summary: "Pair an Alpha Phone concept video with a short clip that identifies Cami as its AI host.",
         },
       ],
       bullets: [

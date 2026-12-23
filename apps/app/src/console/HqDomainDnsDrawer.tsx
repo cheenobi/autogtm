@@ -1,3 +1,4 @@
+import { CopyLinkButton } from "./CopyLinkButton.tsx";
 import { useState } from "react";
 import {
   type DomainAuditItem,
@@ -44,17 +45,11 @@ export function HqDomainDnsDrawer({ item, onClose }: HqDomainDnsDrawerProps) {
   const [selectedBlueprintId, setSelectedBlueprintId] = useState<ProviderSetupBlueprint["id"]>(
     item.mx.providerHint?.toLowerCase().includes("google") ? "google-workspace-gmail" : "cloudflare-resend",
   );
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const activeBlueprint =
     item.providerBlueprints.find((bp) => bp.id === selectedBlueprintId) ??
     item.providerBlueprints[0] ??
     null;
-
-  const copyValue = (key: string, value: string) => {
-    void navigator.clipboard?.writeText(value).catch(() => undefined);
-    setCopiedKey(key);
-  };
 
   return (
     <aside
@@ -127,13 +122,11 @@ export function HqDomainDnsDrawer({ item, onClose }: HqDomainDnsDrawerProps) {
                       <span className="font-mono text-xs font-medium text-foreground">
                         {fix.recordType} · {fix.host}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => copyValue(key, fix.suggestedRecord)}
+                      <CopyLinkButton
+                        value={fix.suggestedRecord}
+                        label="Copy"
                         className="shrink-0 rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground"
-                      >
-                        {copiedKey === key ? "Copied" : "Copy"}
-                      </button>
+                      />
                     </div>
                     <p className="text-xs text-muted-foreground">{fix.issue}</p>
                     <div className="break-all rounded bg-muted px-2 py-1 font-mono text-xs text-foreground">
@@ -192,13 +185,12 @@ export function HqDomainDnsDrawer({ item, onClose }: HqDomainDnsDrawerProps) {
                 <span className="text-xs font-medium text-foreground">
                   Copy-Paste DNS Records ({activeBlueprint.records.length})
                 </span>
-                <button
-                  type="button"
-                  onClick={() => copyValue(`all:${activeBlueprint.id}`, formatAllDnsRecords(activeBlueprint))}
+                <CopyLinkButton
+                  key={`all:${activeBlueprint.id}`}
+                  value={formatAllDnsRecords(activeBlueprint)}
+                  label="Copy All DNS"
                   className="rounded-md border border-border bg-background px-2 py-0.5 text-xs text-foreground hover:bg-secondary"
-                >
-                  {copiedKey === `all:${activeBlueprint.id}` ? "Copied" : "Copy All DNS"}
-                </button>
+                />
               </div>
 
               <div className="divide-y divide-border border-y border-border">
@@ -216,13 +208,11 @@ export function HqDomainDnsDrawer({ item, onClose }: HqDomainDnsDrawerProps) {
                             <span className="shrink-0 text-muted-foreground">prio {rec.priority}</span>
                           ) : null}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => copyValue(recKey, rec.value)}
+                        <CopyLinkButton
+                          value={rec.value}
+                          label="Copy"
                           className="shrink-0 rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground"
-                        >
-                          {copiedKey === recKey ? "Copied" : "Copy"}
-                        </button>
+                        />
                       </div>
                       <div className="select-all break-all rounded bg-muted px-2 py-1 font-mono text-xs text-foreground">
                         {rec.value}

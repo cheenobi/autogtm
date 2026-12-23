@@ -5,13 +5,13 @@ import {
   type GojiberryCuaAction,
   type GojiberrySnapshot,
 } from "./types.ts";
-import { formatChannelName } from "./hq-helpers.ts";
+import { extractIrStatus, formatChannelName } from "./hq-helpers.ts";
 
 export interface PostDeskCut {
   id: string;
   title: string;
   channelLabel: string;
-  status: "pending" | "staged" | "approved" | "skipped";
+  status: "pending" | "staged" | "approved" | "skipped" | "held" | "completed";
   statusLabel: string;
   aspect: string | null;
   studio: string | null;
@@ -29,6 +29,7 @@ export interface PostDeskCut {
   cuaAction: GojiberryCuaAction | null;
 }
 
+const REVIEW_HOLD = /\bneeds?\s+(?:IR|Legal)\s+review\b|\[(?:OWNER|ENG|LEGAL|IR|PR|SALES|TODO|TBD)[:\]]|^\s*Depends on:/imu;
 const VIDEO_CONTENT_PATTERN = /\b(?:video|cut|clip|reel|commercial|storyboard|short|launch clip|viral)\b/iu;
 
 function cleanCopyText(raw: string): string {
@@ -36,11 +37,10 @@ function cleanCopyText(raw: string): string {
   const kept: string[] = [];
   for (const line of lines) {
     const trimmed = line.trim();
-    if (/^(?:Needs IR\/Legal Review|Claims:|Route:|Depends on:)/iu.test(trimmed)) continue;
+    if (/^(?:Needs IR\/Legal Review:\s*NO\b|Claims:|Route:)/iu.test(trimmed)) continue;
     kept.push(
       line
-        .replace(/\s*\[(?:NEEDS IR REVIEW|IR CLEAR|Copy [A-C]|W\d-\d{3}|OPEN-SOURCE[^\]]*)\]\s*/giu, " ")
-        .replace(/\s*\[(?:OWNER|ENG|LEGAL|IR|PR|SALES|TODO|TBD)(?::[^\]]*)?\]/giu, "")
+        .replace(/\s*\[(?:IR CLEAR|Copy [A-C]|W\d-\d{3}|OPEN-SOURCE[^\]]*)\]\s*/giu, " ")
         .replace(/\s*\(Wave\s+\d+,\s*Copy\s+[A-C]\)/giu, "")
         .replace(/\s*copySha256[^.\n]*\.?/giu, "")
         .replace(/\s*Claims:\s*S\d+(?:,\s*S\d+)*/giu, "")
@@ -73,7 +73,7 @@ export function splitPostAndFirstReply(
     const before = cleanCopyText(rawBody.slice(0, match.index));
     const after = cleanCopyText(rawBody.slice(match.index + match[0].length));
     return {
-      mainPost: before || cleanCopyText(rawBody),
+      mainPost: before,
       firstReply: cleanedExplicit || after || null,
     };
   }
@@ -120,27 +120,6 @@ function isVideoApprovalItem(item: GojiberryApprovalItem): boolean {
   return VIDEO_CONTENT_PATTERN.test(`${item.title} ${item.body ?? item.preview}`);
 }
 
-function statusMeta(
-  approvalItem: GojiberryApprovalItem | null,
-  cuaAction: GojiberryCuaAction | null,
-  fallbackStatus: "pending" | "approved" | "skipped" = "pending",
-): { status: PostDeskCut["status"]; statusLabel: string } {
-  if (cuaAction && cuaAction.status === "staged_ready_for_click") {
-    return {
-      status: "staged",
-      statusLabel: `Staged in Chrome — paused before ${cuaAction.stopBeforeButton || "Post"}`,
-    };
-  }
-  const resolved = approvalItem?.status ?? fallbackStatus;
-  if (resolved === "approved") {
-    return { status: "approved", statusLabel: "Approved — ready to stage" };
-  }
-  if (resolved === "skipped") {
-    return { status: "skipped", statusLabel: "Skipped" };
-  }
-  return { status: "pending", statusLabel: "Pending review" };
-}
-
 function formatStudioLabel(studio: string | null | undefined): string | null {
   if (!studio) return null;
   if (studio === "launch-videos") return "Remotion (launch-videos)";
@@ -150,178 +129,147 @@ function formatStudioLabel(studio: string | null | undefined): string | null {
   return studio;
 }
 
+interface CutSources {
+  id: string;
+  asset?: CreativeAsset;
+  content?: GojiberryContentItem;
+  approval?: GojiberryApprovalItem;
+  action?: GojiberryCuaAction;
+  ambiguous?: boolean;
+}
+
+function reviewState({ asset, content, approval, action, ambiguous }: CutSources): Pick<PostDeskCut, "status" | "statusLabel"> {
+  if (ambiguous) return { status: "held", statusLabel: "Check conflicting media links" };
+  if (asset?.stage === "VideoKilled" || action?.status === "skipped" || approval?.status === "skipped" || content?.status === "skipped") {
+    return { status: "skipped", statusLabel: "Skipped" };
+  }
+  if (action?.status === "completed_by_human" || asset?.stage === "VideoPublished" || asset?.stage === "VideoMeasured") {
+    return { status: "completed", statusLabel: "Completed" };
+  }
+  if (action && action.status !== "staged_ready_for_click") {
+    return { status: "held", statusLabel: "Action on hold · " + action.status.replaceAll("_", " ") };
+  }
+  if ((content && approval && (content.contentFingerprint !== approval.fingerprint ||
+    content.title !== approval.title || content.body !== approval.body)) ||
+    (action && content && (action.exactCopy !== content.body || action.subject !== content.title))) {
+    return { status: "held", statusLabel: "Copy changed since review" };
+  }
+  if (content?.complianceChecked === false || [content?.title, content?.body, approval?.title, approval?.body,
+    approval?.preview, asset?.description, asset?.firstReplyText, action?.exactCopy, action?.subject]
+    .some(value => value && (extractIrStatus(value, null) === "review" || REVIEW_HOLD.test(value)))) {
+    return { status: "held", statusLabel: "Compliance review required" };
+  }
+  if (asset && (!asset.qaApproved || !asset.safetyLintPass || !asset.streamAvailable)) {
+    return { status: "held", statusLabel: "Verify video and QA" };
+  }
+  if (action) {
+    return { status: "staged", statusLabel: "Staged · paused before " + (action.stopBeforeButton || "Post") };
+  }
+  if (approval?.status === "approved" || content?.status === "approved") {
+    return { status: "approved", statusLabel: "Copy approved" };
+  }
+  if (!content && !approval?.body) return { status: "held", statusLabel: "Awaiting post copy" };
+  return { status: "pending", statusLabel: "Pending review" };
+}
+
+function projectCut(sources: CutSources): PostDeskCut {
+  const { id, asset, content, approval, action } = sources;
+  const rawBody = content?.body ?? approval?.body ?? action?.exactCopy ?? approval?.preview ?? "";
+  const { mainPost, firstReply } = splitPostAndFirstReply(rawBody, asset?.firstReplyText);
+  const title = cleanTitle(content?.title ?? approval?.title ?? asset?.description ?? action?.subject ?? "Video cut");
+  const channel = content?.channel ?? approval?.channel ?? action?.platform;
+  const review = reviewState(sources);
+  return {
+    id,
+    title,
+    channelLabel: channel ? formatChannelName(channel) : "Local video",
+    ...review,
+    aspect: asset?.aspect ?? null,
+    studio: formatStudioLabel(asset?.studio),
+    fileBytes: asset?.fileBytes ?? null,
+    streamAvailable: asset?.streamAvailable ?? false,
+    streamUrl: asset?.streamAvailable ? asset.streamUrl : null,
+    soundOffCaptionedLabel: pathBasename(asset?.soundOffCaptionedPath),
+    srtLabel: pathBasename(asset?.srtPath),
+    posterLabel: pathBasename(asset?.posterPath),
+    captionPreviewLines: buildCaptionPreviewLines(mainPost, title),
+    mainPost,
+    firstReply,
+    stopBeforeButton: action?.stopBeforeButton ?? "Post",
+    approvalItem: review.status === "pending" && mainPost && approval?.status === "pending" ? approval : null,
+    cuaAction: action ?? null,
+  };
+}
+
 export function buildPostDeskCuts(
   assets: readonly CreativeAsset[],
   snapshot: GojiberrySnapshot,
 ): PostDeskCut[] {
-  const cuts: PostDeskCut[] = [];
-  const usedApprovalIds = new Set<string>();
-  const usedContentIds = new Set<string>();
-  const usedCuaIds = new Set<string>();
-
-  const approvalById = new Map<string, GojiberryApprovalItem>();
-  for (const item of snapshot.approvalQueue) {
-    if (item.kind === "content_item") approvalById.set(item.id, item);
+  const cuts: CutSources[] = [];
+  const posts = new Map<string, CutSources>();
+  for (const content of snapshot.contentQueue) {
+    if (isVideoContentItem(content)) posts.set(content.id, { id: "content:" + content.id, content });
   }
-  const contentById = new Map<string, GojiberryContentItem>();
-  for (const item of snapshot.contentQueue) {
-    contentById.set(item.id, item);
+  for (const approval of snapshot.approvalQueue) {
+    if (!isVideoApprovalItem(approval)) continue;
+    const cut = posts.get(approval.id) ?? { id: "approval:" + approval.id };
+    cut.approval = approval;
+    posts.set(approval.id, cut);
   }
 
   for (const asset of assets) {
-    if (!asset.format.startsWith("video/")) continue;
-    const matchedApproval =
-      approvalById.get(asset.id) ??
-      asset.linkedDraftIds.map((draftId) => approvalById.get(draftId)).find(Boolean) ??
-      null;
-    const matchedContent =
-      contentById.get(asset.id) ??
-      (matchedApproval ? contentById.get(matchedApproval.id) : undefined) ??
-      null;
-    const matchedCua =
-      snapshot.cuaActions.find(
-        (action) =>
-          !usedCuaIds.has(action.actionId) &&
-          (action.actionId === asset.id ||
-            (action.mediaPath !== null && action.mediaPath.includes(asset.id))),
-      ) ?? null;
-
-    if (matchedApproval) usedApprovalIds.add(matchedApproval.id);
-    if (matchedContent) usedContentIds.add(matchedContent.id);
-    if (matchedCua) usedCuaIds.add(matchedCua.actionId);
-
-    const rawBody = matchedContent?.body ?? matchedApproval?.body ?? matchedCua?.exactCopy ?? asset.description;
-    const { mainPost, firstReply } = splitPostAndFirstReply(rawBody, asset.firstReplyText);
-    const title = cleanTitle(matchedContent?.title ?? matchedApproval?.title ?? asset.description ?? asset.id);
-    const channelRaw = matchedContent?.channel ?? matchedApproval?.channel ?? matchedCua?.platform ?? "x";
-    const { status, statusLabel } = statusMeta(matchedApproval, matchedCua, asset.qaApproved ? "approved" : "pending");
-
-    cuts.push({
-      id: `asset:${asset.id}`,
-      title,
-      channelLabel: formatChannelName(channelRaw),
-      status,
-      statusLabel,
-      aspect: asset.aspect ?? null,
-      studio: formatStudioLabel(asset.studio),
-      fileBytes: asset.fileBytes,
-      streamAvailable: asset.streamAvailable,
-      streamUrl: asset.streamAvailable ? asset.streamUrl : null,
-      soundOffCaptionedLabel: pathBasename(asset.soundOffCaptionedPath),
-      srtLabel: pathBasename(asset.srtPath),
-      posterLabel: pathBasename(asset.posterPath),
-      captionPreviewLines: buildCaptionPreviewLines(mainPost, title),
-      mainPost,
-      firstReply,
-      stopBeforeButton: matchedCua?.stopBeforeButton ?? "Post",
-      approvalItem: matchedApproval,
-      cuaAction: matchedCua,
-    });
+    if (asset.productId !== snapshot.productId || !asset.format.startsWith("video/")) continue;
+    const ids = [...new Set([asset.id, ...asset.linkedDraftIds])].filter(id => posts.has(id));
+    const linked = posts.get(ids[0]);
+    if (ids.length === 1 && linked && !linked.asset) {
+      linked.asset = asset;
+      linked.id = "asset:" + asset.id;
+    } else {
+      for (const id of ids) {
+        const conflict = posts.get(id);
+        if (conflict) conflict.ambiguous = true;
+      }
+      cuts.push({ id: "asset:" + asset.id, asset, ambiguous: ids.length > 0 });
+    }
+  }
+  cuts.push(...posts.values());
+  const byFile = new Map<string, Set<CutSources>>();
+  for (const cut of cuts) {
+    const names = new Set<string>();
+    if (cut.asset) {
+      names.add(cut.asset.id + ".mp4");
+      names.add(cut.asset.id + "-" + cut.asset.digest.slice(0, 12) + ".mp4");
+    }
+    const postId = cut.content?.id ?? cut.approval?.id;
+    if (postId) names.add(postId + ".mp4");
+    for (const name of names) {
+      const matches = byFile.get(name) ?? new Set<CutSources>();
+      matches.add(cut);
+      byFile.set(name, matches);
+    }
   }
 
-  for (const content of snapshot.contentQueue) {
-    if (usedContentIds.has(content.id) || !isVideoContentItem(content)) continue;
-    const matchedApproval = approvalById.get(content.id) ?? null;
-    if (matchedApproval) usedApprovalIds.add(matchedApproval.id);
-    usedContentIds.add(content.id);
-
-    const { mainPost, firstReply } = splitPostAndFirstReply(content.body);
-    const title = cleanTitle(content.title);
-    const fallbackStatus =
-      content.status === "approved" ? "approved" : content.status === "skipped" ? "skipped" : "pending";
-    const { status, statusLabel } = statusMeta(matchedApproval, null, fallbackStatus);
-
-    cuts.push({
-      id: `content:${content.id}`,
-      title,
-      channelLabel: formatChannelName(content.channel),
-      status,
-      statusLabel,
-      aspect: null,
-      studio: content.persona === "astro-video" ? "HyperFrames / Remotion" : null,
-      fileBytes: null,
-      streamAvailable: false,
-      streamUrl: null,
-      soundOffCaptionedLabel: null,
-      srtLabel: null,
-      posterLabel: null,
-      captionPreviewLines: buildCaptionPreviewLines(mainPost, title),
-      mainPost,
-      firstReply,
-      stopBeforeButton: "Post",
-      approvalItem: matchedApproval,
-      cuaAction: null,
-    });
-  }
-
-  for (const approval of snapshot.approvalQueue) {
-    if (usedApprovalIds.has(approval.id) || !isVideoApprovalItem(approval)) continue;
-    usedApprovalIds.add(approval.id);
-    const { mainPost, firstReply } = splitPostAndFirstReply(approval.body ?? approval.preview);
-    const title = cleanTitle(approval.title);
-    const { status, statusLabel } = statusMeta(approval, null, approval.status);
-
-    cuts.push({
-      id: `approval:${approval.id}`,
-      title,
-      channelLabel: formatChannelName(approval.channel),
-      status,
-      statusLabel,
-      aspect: null,
-      studio: approval.target === "astro-video" ? "HyperFrames / Remotion" : null,
-      fileBytes: null,
-      streamAvailable: false,
-      streamUrl: null,
-      soundOffCaptionedLabel: null,
-      srtLabel: null,
-      posterLabel: null,
-      captionPreviewLines: buildCaptionPreviewLines(mainPost, title),
-      mainPost,
-      firstReply,
-      stopBeforeButton: "Post",
-      approvalItem: approval,
-      cuaAction: null,
-    });
-  }
-
-  for (const cua of snapshot.cuaActions) {
-    if (usedCuaIds.has(cua.actionId)) continue;
-    if (cua.platform !== "video-upload" && cua.mediaPath === null) continue;
-    usedCuaIds.add(cua.actionId);
-    const { mainPost, firstReply } = splitPostAndFirstReply(cua.exactCopy, cua.replyText);
-    const title = cleanTitle(cua.subject ?? `${formatChannelName(cua.platform)} viral cut`);
-    const { status, statusLabel } = statusMeta(null, cua, "pending");
-
-    cuts.push({
-      id: `cua:${cua.actionId}`,
-      title,
-      channelLabel: formatChannelName(cua.platform),
-      status,
-      statusLabel,
-      aspect: null,
-      studio: null,
-      fileBytes: null,
-      streamAvailable: false,
-      streamUrl: null,
-      soundOffCaptionedLabel: null,
-      srtLabel: null,
-      posterLabel: null,
-      captionPreviewLines: buildCaptionPreviewLines(mainPost, title),
-      mainPost,
-      firstReply,
-      stopBeforeButton: cua.stopBeforeButton || "Post",
-      approvalItem: null,
-      cuaAction: cua,
-    });
+  for (const action of snapshot.cuaActions) {
+    if (action.projectId !== snapshot.productId || action.platform !== "video-upload") continue;
+    const candidates = byFile.get(pathBasename(action.mediaPath) ?? "");
+    const [match] = candidates ?? [];
+    if (match && candidates?.size === 1 && !match.action) {
+      match.action = action;
+    } else {
+      if (candidates) for (const cut of candidates) cut.ambiguous = true;
+      cuts.push({ id: "cua:" + action.actionId, action, ambiguous: Boolean(candidates) });
+    }
   }
 
   const order: Readonly<Record<PostDeskCut["status"], number>> = {
     pending: 0,
     staged: 1,
     approved: 2,
-    skipped: 3,
+    held: 3,
+    completed: 4,
+    skipped: 5,
   };
-  return cuts.sort(
+  return cuts.map(projectCut).sort(
     (a, b) =>
       order[a.status] - order[b.status] ||
       Number(b.streamAvailable) - Number(a.streamAvailable) ||

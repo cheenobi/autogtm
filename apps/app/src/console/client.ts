@@ -71,9 +71,10 @@ function strList(value: unknown): string[] {
 
 function decodeMode(raw: unknown): ConsoleMode {
   const doc = isRecord(raw) ? raw : {};
+  if (typeof doc.simulated !== "boolean") throw new Error("Missing ledger mode.");
   return {
-    simulated: bool(doc.simulated, true),
-    principal: str(doc.principal, "simulation"),
+    simulated: doc.simulated,
+    principal: str(doc.principal),
     time: num(doc.time),
   };
 }
@@ -138,7 +139,7 @@ function decodePortfolio(raw: unknown): PortfolioSummary {
     : [];
   return {
     asOf: str(doc.asOf),
-    simulated: bool(doc.simulated, true),
+    simulated: bool(doc.simulated),
     selection: str(doc.selection, "all"),
     counts: {
       products: num(counts.products, rows.length),
@@ -547,7 +548,9 @@ export function createHttpConsoleClient(baseUrl = ""): ConsoleClient {
       return decodeBootstrap(await fetchJson(`${baseUrl}/api/console/bootstrap`));
     },
     async loadProduct(productId) {
-      return decodeProductDetail(await fetchJson(baseUrl + product(productId)));
+      const detail = decodeProductDetail(await fetchJson(baseUrl + product(productId)));
+      if (detail.productId !== productId) throw new Error("The ledger returned a different project.");
+      return detail;
     },
     async loadProspecting(productId) {
       return projection(prospectingView, productId, await fetchJson(baseUrl + product(productId) + "/prospecting"));
@@ -586,11 +589,11 @@ export function createHttpConsoleClient(baseUrl = ""): ConsoleClient {
       const path = `/api/console/products/${encodeURIComponent(productId)}/resume`;
       return decodeMutation(await post(path, { reason }));
     },
-    async lockdownWorkspace(reason, reviewer) {
-      return decodeMutation(await post("/api/console/lockdown", { reason, reviewer }));
+    async lockdownWorkspace(reason, reviewer, productId) {
+      return decodeMutation(await post("/api/console/lockdown", { reason, reviewer, productId }));
     },
-    async unlockWorkspace(reason, reviewer) {
-      return decodeMutation(await post("/api/console/unlock", { reason, reviewer }));
+    async unlockWorkspace(reason, reviewer, productId) {
+      return decodeMutation(await post("/api/console/unlock", { reason, reviewer, productId }));
     },
     async approveMetaTriage(productId, triageId, input) {
       const path = `/api/console/products/${encodeURIComponent(productId)}/meta/triage/${encodeURIComponent(triageId)}/approve`;
@@ -620,20 +623,11 @@ export function createHttpConsoleClient(baseUrl = ""): ConsoleClient {
       const raw = await post("/api/console/accounts", { op: "upsert", ...input });
       const base = decodeAccountRosterResponse(raw);
       const doc = isRecord(raw) ? raw : {};
-      const entry = decodeAccountRosterEntry(doc.entry) ?? base.accounts[0] ?? {
-        id: input.id ?? "acc-saved",
-        projectId: input.projectId,
-        platform: input.platform,
-        label: input.label,
-        handleOrEmail: input.handleOrEmail,
-        chromeProfile: input.chromeProfile,
-        owner: input.owner,
-        loginStatus: input.loginStatus,
-        status: input.loginStatus,
-        vaultRef: input.vaultRef,
-        notes: input.notes ?? null,
-        updatedAt: Date.now(),
-      };
+      const entry = decodeAccountRosterEntry(doc.entry);
+      if (!entry || entry.projectId !== input.projectId || base.projectId !== input.projectId ||
+          !base.accounts.some((account) => account.projectId === input.projectId && account.id === entry.id)) {
+        throw new Error("The ledger did not confirm this account for the selected project.");
+      }
       return { ...base, entry };
     },
     async loadDomains(options) {

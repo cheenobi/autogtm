@@ -215,6 +215,7 @@ export function HqNavRail({
                   type="button"
                   role="option"
                   aria-selected={active}
+                  disabled={busyKey !== null}
                   onClick={() => {
                     setMenuOpen(false);
                     onSelectProject(pid);
@@ -343,6 +344,7 @@ export function HqNavRail({
           </button>
           <button
             type="button"
+            disabled={busyKey !== null}
             onClick={onOpenClassic}
             className="rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
           >

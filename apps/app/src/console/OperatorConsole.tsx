@@ -10,7 +10,6 @@ import { ProspectingPanel } from "./ProspectingPanel.tsx";
 import {
   type ConsoleBootstrap,
   type ConsoleClient,
-  type DomainAuditItem,
   type DraftAction,
   type GenerateMetaHandoffInput,
   type GojiberryApprovalItem,
@@ -22,7 +21,6 @@ import {
   type ProductDetail,
   type ProspectingInput,
   type ProspectingView,
-  type SyncedFounderMeeting,
 } from "./types.ts";
 import { VideoScreeningPanel } from "./VideoScreeningPanel.tsx";
 
@@ -101,8 +99,6 @@ export interface OperatorConsoleProps {
   initialBootstrap: ConsoleBootstrap;
   initialProduct: ProductDetail | null;
   initialPlaybooks?: HqPlaybooksSnapshot | null;
-  initialDomains?: DomainAuditItem[] | null;
-  initialMeetings?: SyncedFounderMeeting[] | null;
   defaultView?: "hq" | "classic";
   client: ConsoleClient;
   onShowDemo?: () => void;
@@ -842,8 +838,6 @@ export function OperatorConsole({
   initialBootstrap,
   initialProduct,
   initialPlaybooks,
-  initialDomains,
-  initialMeetings,
   defaultView,
   client,
   onShowDemo,
@@ -920,8 +914,10 @@ export function OperatorConsole({
       setDetail(nextDetail);
       if (nextDetail && activeTab === "prospecting") await prospecting.sync(nextDetail);
       setNotice({ tone: "ok", text: "Ledger refreshed from SQLite" });
+      return true;
     } catch (error) {
       setNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to refresh ledger" });
+      return false;
     } finally {
       setBusyKey(null);
     }
@@ -947,7 +943,7 @@ export function OperatorConsole({
     result: { detail: ProductDetail; portfolio: PortfolioSummary; lockdown: ConsoleBootstrap["lockdown"] },
     message: string,
   ) => {
-    if (result.detail.productId !== activeProductId || result.detail.mode.simulated !== bootstrap.mode.simulated) {
+    if ((activeProductId && result.detail.productId !== activeProductId) || result.detail.mode.simulated !== bootstrap.mode.simulated) {
       throw new Error("The ledger changed. Refresh before continuing.");
     }
     setDetail(result.detail);
@@ -989,14 +985,11 @@ export function OperatorConsole({
         bootstrap={bootstrap}
         detail={rehearsal}
         playbooks={initialPlaybooks ?? null}
-        initialDomains={initialDomains ?? null}
-        initialMeetings={initialMeetings ?? null}
-        reviewer={reviewer}
         busyKey={busyKey}
         notice={notice}
         client={client}
         onSelectProduct={(productId) => void selectProduct(productId)}
-        onRefresh={() => void refreshAll()}
+        onRefresh={refreshAll}
         onApproveGojiberryItem={(item) => void handleApproveGojiberryItem(item)}
         onSkipGojiberryItem={(item) => void handleSkipGojiberryItem(item)}
         onUpdateAccounts={(accountRoster) => setDetail({

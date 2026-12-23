@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { type GojiberrySnapshot } from "./gojiberry-types.ts";
-import { HqInput } from "./HqControls.tsx";
+import { Input } from "@autogtm/design-system";
 import { buildPipelineRows, type PipelineLeadRow } from "./hq-helpers.ts";
 
 export interface HqPeopleViewProps {
@@ -181,7 +181,7 @@ export function HqPeopleView({ snapshot }: HqPeopleViewProps) {
         </div>
 
         <search>
-          <HqInput
+          <Input
             type="search"
             aria-label="Search people"
             value={query}

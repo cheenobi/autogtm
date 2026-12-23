@@ -19,12 +19,13 @@ function CutStatusDot({ status }: { status: PostDeskCut["status"] }) {
   const cls =
     status === "approved"
       ? "size-1.5 shrink-0 rounded-full bg-ok"
-      : status === "pending" || status === "staged"
+      : status === "pending" || status === "staged" || status === "held"
         ? "size-1.5 shrink-0 rounded-full bg-warn"
         : "size-1.5 shrink-0 rounded-full bg-muted-foreground/50";
   return <span aria-hidden="true" className={cls} />;
 }
 
+// spec/app/index.md, "Story: Browse the workspace"
 export function HqPostDeskSection({
   assets,
   snapshot,
@@ -34,19 +35,27 @@ export function HqPostDeskSection({
 }: HqPostDeskSectionProps) {
   const [selectedCutId, setSelectedCutId] = useState<string | null>(null);
   const [soundOff, setSoundOff] = useState(false);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [clipboard, setClipboard] = useState<{ key: string; result: "Copied" | "Copy failed" } | null>(null);
 
   const cuts = buildPostDeskCuts(assets, snapshot);
   const activeCut = cuts.find((cut) => cut.id === selectedCutId) ?? cuts[0] ?? null;
 
-  const copyText = (key: string, value: string) => {
-    void navigator.clipboard?.writeText(value).catch(() => undefined);
-    setCopiedKey(key);
+  const canCopy = activeCut?.status === "pending" || activeCut?.status === "approved";
+  const mainKey = JSON.stringify([snapshot.productId, activeCut?.id, "main", activeCut?.mainPost]);
+  const replyKey = JSON.stringify([snapshot.productId, activeCut?.id, "reply", activeCut?.firstReply]);
+  const copyText = async (key: string, value: string) => {
+    setClipboard(null);
+    try {
+      await navigator.clipboard.writeText(value);
+      setClipboard({ key, result: "Copied" });
+    } catch {
+      setClipboard({ key, result: "Copy failed" });
+    }
   };
 
-  const pendingApproval = activeCut?.approvalItem?.status === "pending" ? activeCut.approvalItem : null;
-  const approving = pendingApproval !== null && busyKey === `gojiberry-approve:${pendingApproval.id}`;
-  const skipping = pendingApproval !== null && busyKey === `gojiberry-skip:${pendingApproval.id}`;
+  const pendingApproval = activeCut?.approvalItem;
+  const approving = pendingApproval && busyKey === `gojiberry-approve:${pendingApproval.id}`;
+  const skipping = pendingApproval && busyKey === `gojiberry-skip:${pendingApproval.id}`;
 
   return (
     <section aria-label="Post Desk (Viral Cuts)" className="space-y-4 border-t border-border pt-6">
@@ -129,7 +138,7 @@ export function HqPostDeskSection({
                       : "rounded border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground"
                   }
                 >
-                  Sound-Off Captions: {soundOff ? "On" : "Off"}
+                  Muted copy preview: {soundOff ? "On" : "Off"}
                 </button>
               </div>
 
@@ -143,9 +152,7 @@ export function HqPostDeskSection({
                     src={activeCut.streamUrl}
                     aria-label={`Post Desk playback for ${activeCut.title}`}
                     className="mx-auto max-h-72 w-full bg-background object-contain"
-                  >
-                    <track kind="captions" label="Sound-off captions" />
-                  </video>
+                  />
                 ) : (
                   <div className="flex min-h-32 flex-col items-center justify-center gap-1 px-4 py-6 text-center text-xs text-muted-foreground">
                     <span>No local MP4 asset attached yet.</span>
@@ -155,7 +162,7 @@ export function HqPostDeskSection({
 
                 {soundOff ? (
                   <div
-                    aria-label="Sound-off captions preview"
+                    aria-label="Post excerpt"
                     className="space-y-1 border-t border-border bg-foreground px-4 py-2.5 text-center text-background"
                   >
                     {activeCut.captionPreviewLines.map((line, idx) => (
@@ -165,7 +172,7 @@ export function HqPostDeskSection({
                     ))}
                     {activeCut.srtLabel || activeCut.soundOffCaptionedLabel ? (
                       <p className="text-[11px] opacity-80">
-                        {[activeCut.soundOffCaptionedLabel, activeCut.srtLabel].filter(Boolean).join(" · ")}
+                        Caption files on record · {[activeCut.soundOffCaptionedLabel, activeCut.srtLabel].filter(Boolean).join(" · ")}
                       </p>
                     ) : null}
                   </div>
@@ -184,14 +191,15 @@ export function HqPostDeskSection({
                 </span>
                 <button
                   type="button"
-                  onClick={() => copyText(`${activeCut.id}:main`, activeCut.mainPost)}
-                  className="rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  disabled={!canCopy || !activeCut.mainPost}
+                  onClick={() => void copyText(mainKey, activeCut.mainPost)}
+                  className="rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-50"
                 >
-                  {copiedKey === `${activeCut.id}:main` ? "Copied" : "Copy Main Post"}
+                  {clipboard?.key === mainKey ? clipboard.result : "Copy Main Post"}
                 </button>
               </div>
               <div className="whitespace-pre-line rounded border border-border bg-background px-3.5 py-2.5 text-sm leading-relaxed text-foreground">
-                {activeCut.mainPost}
+                {activeCut.mainPost || "No main post attached"}
               </div>
             </div>
 
@@ -203,10 +211,11 @@ export function HqPostDeskSection({
                 {activeCut.firstReply ? (
                   <button
                     type="button"
-                    onClick={() => copyText(`${activeCut.id}:reply`, activeCut.firstReply ?? "")}
-                    className="rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground"
+                    disabled={!canCopy}
+                    onClick={() => void copyText(replyKey, activeCut.firstReply ?? "")}
+                    className="rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-50"
                   >
-                    {copiedKey === `${activeCut.id}:reply` ? "Copied" : "Copy First Reply"}
+                    {clipboard?.key === replyKey ? clipboard.result : "Copy First Reply"}
                   </button>
                 ) : null}
               </div>

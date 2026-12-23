@@ -8,7 +8,6 @@ import {
   type ConsoleClient,
   type HqPlaybooksSnapshot,
   type ProductDetail,
-  type SyncedFounderMeeting,
 } from "./types.ts";
 
 export interface ConsoleRootProps {
@@ -17,7 +16,6 @@ export interface ConsoleRootProps {
   initialBootstrap: ConsoleBootstrap | null;
   initialProduct: ProductDetail | null;
   initialPlaybooks?: HqPlaybooksSnapshot | null;
-  initialMeetings?: SyncedFounderMeeting[] | null;
   bootError: string | null;
 }
 
@@ -27,7 +25,6 @@ export function ConsoleRoot({
   initialBootstrap,
   initialProduct,
   initialPlaybooks,
-  initialMeetings,
   bootError,
 }: ConsoleRootProps) {
   const [showDemo, setShowDemo] = useState(initialBootstrap === null);
@@ -61,8 +58,6 @@ export function ConsoleRoot({
       initialBootstrap={initialBootstrap}
       initialProduct={initialProduct}
       initialPlaybooks={initialPlaybooks}
-      initialMeetings={initialMeetings}
-      defaultView="hq"
       client={client}
       onShowDemo={() => setShowDemo(true)}
     />

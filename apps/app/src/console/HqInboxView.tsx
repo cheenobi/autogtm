@@ -4,7 +4,7 @@ import {
   type GojiberryApprovalItem,
   type GojiberryVariantMetric,
 } from "./gojiberry-types.ts";
-import { HqInput } from "./HqControls.tsx";
+import { Input } from "@autogtm/design-system";
 import {
   HQ_CHANNELS,
   type ChannelKey,
@@ -89,7 +89,7 @@ function MessageReadingPane({
           ) : message.bucket === "approved" ? (
             <div className="mb-3 flex items-center gap-2 text-xs text-ok">
               <Dot tone="ok" />
-              <span>Approved for release</span>
+              <span>Approved in this rehearsal</span>
             </div>
           ) : null}
 
@@ -99,7 +99,7 @@ function MessageReadingPane({
             <dt className="text-muted-foreground">To</dt>
             <dd className="text-foreground">{message.recipient}</dd>
 
-            <dt className="text-muted-foreground">From</dt>
+            <dt className="text-muted-foreground">Suggested account</dt>
             <dd className="text-foreground">{fromLabel}</dd>
 
             <dt className="text-muted-foreground">Channel</dt>
@@ -109,7 +109,7 @@ function MessageReadingPane({
             <dd className="text-foreground">{message.campaignLabel}</dd>
           </dl>
 
-          <div className="mt-6 whitespace-pre-line text-sm leading-relaxed text-foreground">
+          <div className="mt-6 whitespace-pre-wrap text-sm leading-relaxed text-foreground">
             {message.body}
           </div>
 
@@ -172,7 +172,7 @@ function MessageReadingPane({
               >
                 Expand screenshot
               </button>
-              <span className="text-xs text-muted-foreground">Ready for manual click in Chrome</span>
+              <span className="text-xs text-muted-foreground">Rehearsal only</span>
             </>
           ) : (
             <span className="text-xs text-muted-foreground">
@@ -309,8 +309,9 @@ export function HqInboxView({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const target = event.target as HTMLElement | null;
-    if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey ||
+        event.repeat || event.nativeEvent.isComposing) return;
+    if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.matches("input, textarea, select"))) {
       return;
     }
     if (visible.length === 0) return;
@@ -422,7 +423,7 @@ export function HqInboxView({
         ) : null}
 
         <div className="shrink-0 border-b border-border px-3 py-2">
-          <HqInput
+          <Input
             type="search"
             aria-label={`Search ${channelLabel} messages`}
             value={query}

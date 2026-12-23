@@ -1,6 +1,7 @@
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, it } from "vitest";
-import { page } from "vitest/browser";
+import { afterEach, expect, it, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { createHttpConsoleClient } from "../src/console/client.ts";
 import { OperatorConsole } from "../src/console/OperatorConsole.tsx";
 import {
   type AccountRosterEntry,
@@ -15,7 +16,12 @@ import {
 
 const mounted: { container: HTMLDivElement; root: Root }[] = [];
 
+function captureClipboard() {
+  return vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+}
+
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const { container, root } of mounted.splice(0)) {
     root.unmount();
     container.remove();
@@ -29,7 +35,7 @@ function makeCleanHqFixtures() {
       projectId: "alpha-phone",
       platform: "gmail",
       label: "Alpha Enterprise Gmail",
-      handleOrEmail: "enterprise@alphacompute.ai",
+      handleOrEmail: "enterprise@alphaphone.example",
       chromeProfile: "Alpha Phone · Enterprise Mail",
       owner: "nubs",
       loginStatus: "ready",
@@ -405,6 +411,27 @@ function makeCleanHqFixtures() {
     accountRoster: alphaAccounts,
   };
 
+  const staged = alphaGojiberry.cuaActions[0];
+  if (!staged) throw new Error("Missing staged action fixture");
+  alphaGojiberry.cuaActions.push(
+    { ...staged, actionId: "stopped", status: "stopped", target: "stopped@example.test" },
+    { ...staged, actionId: "other", projectId: "the-network-vip", target: "other@example.test" },
+  );
+  alphaGojiberry.approvalQueue.push({
+    id: "outreach-email",
+    kind: "outreach_draft",
+    channel: "email",
+    target: "recipient@example.test",
+    title: "Verify this outreach",
+    body: "Target: a line of copy\nSubject: remains in the body\nKeep this entire draft.",
+    preview: "Target: a line of copy",
+    status: "pending",
+    rawStatus: "Draft",
+    fingerprint: "f".repeat(64),
+    createdAt: 1798782980000,
+    autoSend: false,
+  });
+
   const networkGojiberry: GojiberrySnapshot = {
     ...alphaGojiberry,
     productId: "the-network-vip",
@@ -647,7 +674,7 @@ function makeCleanHqFixtures() {
   });
 
   const domains: DomainAuditItem[] = [
-    makeDomainAudit("alphacompute.ai", "Alpha Phone", "nubs", "Google Workspace", "A+", 96),
+    makeDomainAudit("alphaphone.dev", "Alpha Phone", "nubs", "Google Workspace", "A+", 96),
     makeDomainAudit("nubs.site", "Personal", "nubs", "Cloudflare Email Routing + Resend", "A+", 100),
   ];
 
@@ -689,6 +716,7 @@ function makeCleanHqFixtures() {
 
 // spec/app/index.md, "Story: Browse the workspace"
 it("renders 3-column Clean HQ across channels, messaging, People, Accounts, and Campaigns", async () => {
+  const clipboard = captureClipboard();
   const fixtures = makeCleanHqFixtures();
   const state = {
     bootstrap: fixtures.bootstrap,
@@ -858,11 +886,21 @@ it("renders 3-column Clean HQ across channels, messaging, People, Accounts, and 
   await expect.element(page.getByRole("button", { name: /^Reddit\b/u })).toBeVisible();
   await expect.element(page.getByRole("button", { name: /^Luma & Events\b/u })).toBeVisible();
 
+  await expect.element(page.getByRole("tab", { name: "Staged 1" })).toBeVisible();
   await expect.element(page.getByText("Staged in Chrome — paused before Send")).toBeVisible();
   await expect.element(page.getByText("j/k move", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Expand screenshot" }).click();
   await expect.element(page.getByRole("button", { name: "Close" })).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
+
+  await page.getByRole("button", { name: /^Email\b/u }).click();
+  await page.getByRole("button", { name: /Verify this outreach/u }).click();
+  const reading = page.getByRole("region", { name: "Message detail" });
+  await expect.element(reading.getByText("recipient@example.test")).toBeVisible();
+  await expect.element(reading.getByText(/Subject: remains in the body/u)).toBeVisible();
+  await userEvent.keyboard("{Control>}a{/Control}");
+  await expect.element(page.getByRole("button", { name: "Approve", exact: true })).toBeEnabled();
+  expect(state.calls).toEqual([]);
 
   await page.getByRole("button", { name: /^Telegram & iMessage\b/u }).click();
   await expect.element(page.getByText("j/k move · a approve · s skip", { exact: true })).toBeVisible();
@@ -893,16 +931,21 @@ it("renders 3-column Clean HQ across channels, messaging, People, Accounts, and 
   await expect.element(page.getByText("DPR Construction")).toBeVisible();
 
   await page.getByRole("button", { name: /^Accounts\b/u }).click();
-  await expect.element(page.getByText("enterprise@alphacompute.ai")).toBeVisible();
+  await expect.element(page.getByText("enterprise@alphaphone.example")).toBeVisible();
   await expect.element(page.getByText("@alphaphone_ops")).toBeVisible();
   await expect.element(page.getByRole("heading", { name: "Domains & Email DNS" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "nubs.site" })).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
   await expect.element(page.getByRole("button", { name: "nubs.site" })).toBeVisible();
   await page.getByRole("button", { name: "nubs.site" }).click();
   await expect.element(page.getByRole("complementary", { name: "Domain DNS setup" })).toBeVisible();
   await expect.element(page.getByText("send.nubs.site", { exact: true })).toBeVisible();
   await expect.element(page.getByText("resend._domainkey.nubs.site", { exact: true })).toBeVisible();
+  clipboard.mockRejectedValueOnce(new DOMException("Permission denied", "NotAllowedError"));
   await page.getByRole("button", { name: "Copy All DNS" }).click();
+  await page.getByRole("button", { name: "Copy failed" }).click();
   await expect.element(page.getByRole("button", { name: "Copied" }).first()).toBeVisible();
+  expect(clipboard.mock.lastCall?.[0]).toContain("send.nubs.site.");
   await page.getByRole("tab", { name: "Google Workspace / Gmail" }).click();
   await expect.element(page.getByText("smtp.google.com", { exact: true })).toBeVisible();
   await expect.element(page.getByText(/skills\/cua\/gmail\.md/u)).toBeVisible();
@@ -925,7 +968,13 @@ it("renders 3-column Clean HQ across channels, messaging, People, Accounts, and 
   expect(state.calls.some((c) => c.includes("@alphaphone_yt"))).toBe(true);
 
   await page.getByRole("button", { name: "Switch project" }).click();
+  await page.getByRole("option", { name: "Meat Proxy" }).click();
+  await expect.element(page.getByRole("alert")).toBeVisible();
+  await expect.element(page.getByText("@alphaphone_yt")).toBeVisible();
+  await page.getByRole("button", { name: "Switch project" }).click();
   await page.getByRole("option", { name: "The Network" }).click();
+  await expect.element(page.getByText("lu.ma/thenetwork-sf")).toBeVisible();
+  await expect.element(page.getByText("@alphaphone_yt")).not.toBeInTheDocument();
   await page.getByRole("button", { name: /^Campaigns\b/u }).click();
   await expect.element(page.getByText(/Autonomous Dinner Party \(SF \/ NYC AI Bouncer FOMO Stunt\)/u)).toBeVisible();
   await expect.element(page.getByText("Corgi Cafe", { exact: true })).toBeVisible();
@@ -946,10 +995,41 @@ it("renders 3-column Clean HQ across channels, messaging, People, Accounts, and 
 
   await page.getByRole("button", { name: "Audit", exact: true }).click();
   await expect.element(page.getByText("SIMULATION — 0 LIVE SENDS")).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Prospecting" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /^GTM Pipeline/u })).toBeVisible();
+  await page.getByRole("button", { name: "Clean HQ" }).click();
+  await expect.element(page.getByRole("button", { name: "Switch project" })).toBeVisible();
 });
 
 // spec/app/index.md, "Story: Browse the workspace"
-it("renders Post Desk (Viral Cuts) inside Campaigns with MP4 preview, Sound-Off Captions toggle, Main Post + First Reply copy, and SHA-256 Approve/Skip", async () => {
+it("keeps the operator console available without rehearsal actions on a live or mismatched ledger", async () => {
+  const { bootstrap, details } = makeCleanHqFixtures();
+  const alpha = details["alpha-phone"];
+  if (!alpha?.gojiberry) throw new Error("Missing product snapshot");
+  const client = createHttpConsoleClient();
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  mounted.push({ container, root });
+  const live = { ...bootstrap.mode, simulated: false, principal: "live" };
+  const cases = [
+    { key: "live", ledger: { ...bootstrap, mode: live }, detail: { ...alpha, mode: live } },
+    { key: "mismatch", ledger: bootstrap, detail: { ...alpha, gojiberry: { ...alpha.gojiberry, productId: "other" } } },
+    { key: "empty", ledger: { ...bootstrap, defaultProductId: null }, detail: null },
+  ];
+  for (const { key, ledger, detail } of cases) {
+    root.render(<OperatorConsole key={key} initialBootstrap={ledger} initialProduct={detail} defaultView="hq" client={client} />);
+    await expect.element(page.getByRole("button", { name: "Global Lockdown" })).toBeVisible();
+    if (detail) await expect.element(page.getByRole("button", { name: "Prospecting" })).toBeVisible();
+    else await expect.element(page.getByRole("button", { name: "Pause Product" })).toBeDisabled();
+    await expect.element(page.getByRole("button", { name: "Switch project" })).not.toBeInTheDocument();
+    await expect.element(page.getByRole("button", { name: "Clean HQ" })).not.toBeInTheDocument();
+    await expect.element(page.getByRole("button", { name: /^GTM Pipeline/u })).not.toBeInTheDocument();
+  }
+});
+
+// spec/app/index.md, "Story: Browse the workspace"
+it("renders Post Desk (Viral Cuts) inside Campaigns with MP4 preview, muted copy preview toggle, Main Post + First Reply copy, and SHA-256 Approve/Skip", async () => {
+  const clipboard = captureClipboard();
   const fixtures = makeCleanHqFixtures();
   const cutFingerprintA = "d".repeat(64);
   const cutFingerprintB = "e".repeat(64);
@@ -1153,9 +1233,9 @@ it("renders Post Desk (Viral Cuts) inside Campaigns with MP4 preview, Sound-Off 
   expect(videoEl?.getAttribute("src")).toBe("/api/console/products/alpha-phone/assets/alpha-pin-brick-16x9/stream");
   expect(videoEl?.muted).toBe(false);
 
-  const captionsToggle = page.getByRole("button", { name: /Sound-Off Captions:/u });
+  const captionsToggle = page.getByRole("button", { name: /Muted copy preview:/u });
   await captionsToggle.click();
-  await expect.element(page.getByRole("button", { name: "Sound-Off Captions: On" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Muted copy preview: On" })).toBeVisible();
   expect(container.querySelector("video")?.muted).toBe(true);
   await expect.element(page.getByText("alpha-pin.srt", { exact: false })).toBeVisible();
 
@@ -1164,8 +1244,10 @@ it("renders Post Desk (Viral Cuts) inside Campaigns with MP4 preview, Sound-Off 
 
   await page.getByRole("button", { name: "Copy Main Post" }).click();
   await expect.element(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(clipboard.mock.lastCall?.[0]).toContain("people really spent $700 on an ai lapel pin");
   await page.getByRole("button", { name: "Copy First Reply" }).click();
   await expect.element(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(clipboard.mock.lastCall?.[0]).toMatch(/mit licensed signed apk for stock android 10\+/iu);
 
   expect(document.body.textContent).not.toContain("DISARMED · 0 LIVE SENDS");
   expect(document.body.textContent).not.toContain("copySha256");

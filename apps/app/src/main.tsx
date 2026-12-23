@@ -27,23 +27,18 @@ async function renderConsole(runtime: Viewer) {
   let initialBootstrap = null;
   let initialProduct = null;
   let initialPlaybooks = null;
-  let initialMeetings = null;
   let bootError: string | null = null;
   try {
-    const [boot, playbooks, meetingsRes] = await Promise.all([
-      client.loadBootstrap(),
-      client.loadPlaybooks ? client.loadPlaybooks().catch(() => null) : Promise.resolve(null),
-      client.loadMeetings ? client.loadMeetings().catch(() => null) : Promise.resolve(null),
-    ]);
-    initialBootstrap = boot;
-    initialPlaybooks = playbooks;
-    initialMeetings = meetingsRes?.meetings ?? null;
+    initialBootstrap = await client.loadBootstrap();
     if (initialBootstrap.defaultProductId) {
       initialProduct = await client.loadProduct(initialBootstrap.defaultProductId);
+      if (initialBootstrap.mode.simulated && initialProduct.mode.simulated && initialProduct.gojiberry && client.loadPlaybooks) {
+        initialPlaybooks = await client.loadPlaybooks().catch(() => null);
+      }
     }
     document.title = initialBootstrap.mode.simulated
-      ? "HQ (Simulation) · AutoGTM"
-      : "HQ (Live) · AutoGTM";
+      ? "Operator Console (Simulation) · AutoGTM"
+      : "Operator Console (Live) · AutoGTM";
   } catch (error) {
     bootError = error instanceof Error ? error.message : "Failed to connect to local console bridge";
   }
@@ -58,7 +53,6 @@ async function renderConsole(runtime: Viewer) {
           initialBootstrap={initialBootstrap}
           initialProduct={initialProduct}
           initialPlaybooks={initialPlaybooks}
-          initialMeetings={initialMeetings}
           bootError={bootError}
         />
       </StrictMode>,

@@ -1,9 +1,11 @@
+import { CopyLinkButton } from "./CopyLinkButton.tsx";
 import { type ChangeEvent, useState } from "react";
 import { type HqPlaybooksSnapshot, type SyncedFounderMeeting } from "./gojiberry-types.ts";
-import { HqInput, HqTextarea } from "./HqControls.tsx";
+import { Input, Textarea } from "@autogtm/design-system";
 
 export interface HqAgentSyncViewProps {
   projectId: string;
+  dbPath: string;
   playbooks: HqPlaybooksSnapshot;
   meetings: SyncedFounderMeeting[] | null;
   meetingsLoading: boolean;
@@ -35,6 +37,7 @@ function formatMeetingMeta(started: string | null, duration: string | null): str
 
 export function HqAgentSyncView({
   projectId,
+  dbPath,
   playbooks,
   meetings,
   meetingsLoading,
@@ -42,15 +45,10 @@ export function HqAgentSyncView({
   onExportJson,
   onImportJson,
 }: HqAgentSyncViewProps) {
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [exportedText, setExportedText] = useState<string | null>(null);
   const [importText, setImportText] = useState("");
   const meetingList = meetings ?? [];
-
-  const copyText = (key: string, value: string) => {
-    void navigator.clipboard?.writeText(value).catch(() => undefined);
-    setCopiedKey(key);
-  };
+  const mcpCommand = `pnpm -s gtm --db '${dbPath.replaceAll("'", "'\\''")}' mcp`;
 
   const handleExport = async () => {
     const jsonText = await onExportJson();
@@ -61,7 +59,7 @@ export function HqAgentSyncView({
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `autogtm-shared-state-${projectId}.json`;
+      link.download = "autogtm-shared-state-all-projects.json";
       link.click();
       URL.revokeObjectURL(url);
     } catch {
@@ -87,7 +85,7 @@ export function HqAgentSyncView({
         <h1 className="font-medium text-foreground">Agent &amp; Sync</h1>
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <span aria-hidden="true" className="size-1.5 rounded-full bg-ok" />
-          MCP ready
+          Simulation
         </span>
       </header>
 
@@ -99,18 +97,16 @@ export function HqAgentSyncView({
           </h2>
           <div className="flex items-center justify-between gap-4 py-1">
             <div>
-              <div className="font-mono text-xs text-foreground">pnpm gtm mcp</div>
+              <div className="wrap-anywhere font-mono text-xs text-foreground">{mcpCommand}</div>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                Local stdio server exposing signals, waves, accounts, approval queue, and supervised Chrome staging.
+                Use this console’s simulation ledger. Keep drafts and evidence in the local rehearsal.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => copyText("mcp-cmd", "pnpm gtm mcp")}
+            <CopyLinkButton
+              value={mcpCommand}
+              label="Copy"
               className="shrink-0 rounded-md border border-border bg-card px-2.5 py-1 text-xs text-foreground hover:bg-secondary"
-            >
-              {copiedKey === "mcp-cmd" ? "Copied" : "Copy"}
-            </button>
+            />
           </div>
         </div>
 
@@ -135,7 +131,6 @@ export function HqAgentSyncView({
           ) : (
             <div className="divide-y divide-border">
               {meetingList.map((meeting) => {
-                const key = `meeting:${meeting.slug}`;
                 const meta = formatMeetingMeta(meeting.started, meeting.duration);
                 return (
                   <div key={meeting.slug} className="flex items-start justify-between gap-4 py-3 first:pt-1">
@@ -150,17 +145,11 @@ export function HqAgentSyncView({
                         {meeting.summary}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => copyText(key, meeting.copyPrompt)}
-                      className={
-                        copiedKey === key
-                          ? "shrink-0 rounded-md border border-ok/40 bg-ok-wash px-2.5 py-1 text-xs font-medium text-ok"
-                          : "shrink-0 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary"
-                      }
-                    >
-                      {copiedKey === key ? "Copied" : "Copy for Agent"}
-                    </button>
+                    <CopyLinkButton
+                      value={meeting.copyPrompt}
+                      label="Copy for Agent"
+                      className="shrink-0 rounded-md border border-border bg-card px-2.5 py-1 text-xs text-foreground hover:bg-secondary"
+                    />
                   </div>
                 );
               })}
@@ -175,20 +164,17 @@ export function HqAgentSyncView({
           <div className="divide-y divide-border">
             {playbooks.agentPrompts.map((item) => {
               const promptText = item.prompt.replaceAll("{{project}}", projectId);
-              const key = `prompt:${item.id}`;
               return (
                 <div key={item.id} className="flex items-start justify-between gap-4 py-3 first:pt-1">
                   <div className="min-w-0 space-y-1">
                     <div className="text-xs font-medium text-foreground">{item.client}</div>
                     <p className="text-xs leading-relaxed text-muted-foreground">{promptText}</p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => copyText(key, promptText)}
+                  <CopyLinkButton
+                    value={promptText}
+                    label="Copy"
                     className="shrink-0 rounded-md border border-border bg-card px-2.5 py-1 text-xs text-foreground hover:bg-secondary"
-                  >
-                    {copiedKey === key ? "Copied" : "Copy"}
-                  </button>
+                  />
                 </div>
               );
             })}
@@ -204,7 +190,7 @@ export function HqAgentSyncView({
             <div>
               <div className="text-xs font-medium text-foreground">Export JSON</div>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                Downloads projects, signals, waves, and 1Password pointers with zero secrets.
+                Includes all projects, signals, waves and vault references. Review the file before sharing.
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -217,13 +203,12 @@ export function HqAgentSyncView({
                 {busyKey === "export-json" ? "Exporting..." : "Export JSON for Shaw"}
               </button>
               {exportedText ? (
-                <button
-                  type="button"
-                  onClick={() => copyText("exported-json", exportedText)}
+                <CopyLinkButton
+                  key={exportedText}
+                  value={exportedText}
+                  label="Copy JSON"
                   className="rounded-md border border-border bg-card px-3 py-1.5 text-xs text-foreground hover:bg-secondary"
-                >
-                  {copiedKey === "exported-json" ? "Copied" : "Copy JSON"}
-                </button>
+                />
               ) : null}
             </div>
           </div>
@@ -235,14 +220,14 @@ export function HqAgentSyncView({
                 Select or paste a snapshot from Shaw to merge into your local ledger.
               </p>
             </div>
-            <HqInput
+            <Input
               type="file"
               accept=".json,application/json"
               aria-label="Choose shared state JSON file"
               onChange={handleFileChange}
               className="block w-full text-xs text-muted-foreground file:mr-2.5 file:rounded-md file:border file:border-border file:bg-secondary file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-foreground"
             />
-            <HqTextarea
+            <Textarea
               aria-label="Shared state JSON payload"
               rows={3}
               value={importText}

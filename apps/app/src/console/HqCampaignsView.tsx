@@ -1,3 +1,4 @@
+import { CopyLinkButton } from "./CopyLinkButton.tsx";
 import { useState } from "react";
 import {
   type CreativeAsset,
@@ -44,18 +45,12 @@ export function HqCampaignsView({
   onSkipItem,
 }: HqCampaignsViewProps) {
   const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(null);
-  const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
 
   const projectPlaybook = playbooks.projectPlaybooks[projectId];
   const campaigns = projectPlaybook?.campaigns ?? [];
   const selected = campaigns.find((c) => c.id === selectedCampaignId) ?? campaigns[0] ?? null;
   const isNetwork = projectId === "the-network-vip";
   const guerrilla = playbooks.networkGuerrilla;
-
-  const copySticker = (index: number, text: string) => {
-    void navigator.clipboard?.writeText(text).catch(() => undefined);
-    setCopiedIndex(index);
-  };
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:h-full lg:flex-row">
@@ -236,16 +231,14 @@ export function HqCampaignsView({
                   Stickers &amp; Pitch Lines
                 </h3>
                 <ul className="divide-y divide-border text-xs">
-                  {guerrilla.stickers.map((line, index) => (
+                  {guerrilla.stickers.map((line) => (
                     <li key={line} className="flex items-center justify-between gap-4 py-2">
                       <span className="text-foreground">&ldquo;{line}&rdquo;</span>
-                      <button
-                        type="button"
-                        onClick={() => copySticker(index, line)}
+                      <CopyLinkButton
+                        value={line}
+                        label="Copy"
                         className="shrink-0 text-muted-foreground hover:text-foreground"
-                      >
-                        {copiedIndex === index ? "Copied" : "Copy"}
-                      </button>
+                      />
                     </li>
                   ))}
                 </ul>
