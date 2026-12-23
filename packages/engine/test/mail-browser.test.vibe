@@ -3,7 +3,7 @@
 module t {
   import { execFile } from "node:child_process";
   import { createHash } from "node:crypto";
-  import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+  import { copyFileSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { fileURLToPath } from "node:url";
@@ -12,6 +12,8 @@ module t {
   import { expect, onTestFinished, test } from "vitest";
   import { vibelangRegister } from "./cli-paths.vibe";
   import { Workspace } from "../src/engine.vibe";
+  import { inboxClear, nativeMailStatus } from "../src/native-mail-status.vibe";
+  import { prospectSync } from "../src/prospect-sync.vibe";
   import { portfolio } from "../src/portfolio.vibe";
   import { startGmailWebEmulator } from "../src/gmail-web-emulator.vibe";
 
@@ -116,6 +118,10 @@ module t {
         w.tables("approach-b").accounts.get("studio").takeover])).toEqual(["Confirmed", "Reserved", false]);
     });
 
+    // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+    // spec/engine/index.md, "Reconcile a mailbox within its project"
+    // spec/engine/index.md, "Share progress without delegating dispatch"
+    // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
     test("sends only from the profile's own address, by the browser route, within today's limits", { timeout: 300_000 }, async () => {
       const { root, cli, draft, read, fingerprints } = setup();
       const [{ id: product, sender }] = products;
@@ -168,6 +174,33 @@ module t {
         const decision = (input: object) => S.decodeUnknownSync(S.Struct({ preview: S.String,
           summary: S.Struct({ events: S.Array(S.Struct({ decision: S.String })) }) }))(intake(input));
         const threadId = receipt.slice("gmail-web:".length);
+        const tables = view.tables(product);
+        const coverage = () => nativeMailStatus(tables,view.now());
+        const share = () => prospectSync(view,product,{op:"export",reviewer:"desk",base:prospectSync(view,product).digest});
+        const evidence = (body:string) => createHash("sha256").update(body).digest("hex");
+        const approve = (request:object) => ({ ...request, reviewer:"desk",
+          ...S.decodeUnknownSync(S.Struct({preview:S.String}))(intake(request)) });
+        const empty = {op:"browser-read",source:"gmail-web",permitted:true,simulated:true,selection:card.selection,
+          threadId,observedAt,complete:true,messageIds:[],proof:evidence("private read without replies")};
+        expect(coverage()).toMatchObject({clear:false,gmail:[{accountId:"studio",actionId:"pilot",status:"unknown"}]});
+        expect(share()).toMatchObject({snapshot:{summary:{needsReply:true,needsReceipt:false}}});
+        for (const patch of [{threadId:"wrong"},{simulated:false},{observedAt:0},{observedAt:observedAt+86400000},
+          {selection:{...card.selection,receiptHash:evidence("wrong")}},{selection:{...card.selection,productId:products[1].id}},
+          {complete:false},{proof:card.selection.receiptHash},{messageIds:["missing"]},{reviewer:"desk"}]) {
+          expect(() => intake({...empty,...patch})).toThrow();
+        }
+        const before = view.store.verify();
+        const check = approve(empty);
+        expect(view.store.verify()).toEqual(before);
+        expect(inboxClear(tables,view.now())).toBe(false);
+        expect(() => intake({...check,proof:evidence("changed")})).toThrow("Refresh the preview");
+        expect(intake(check)).toMatchObject({committed:true,replay:false,providerVerified:false,outbound:false,messages:0});
+        const saved = view.store.verify();
+        expect(intake(check)).toMatchObject({committed:true,replay:true});
+        expect(view.store.verify()).toEqual(saved);
+        expect(coverage()).toMatchObject({clear:true,gmail:[{status:"clear",lastReadAt:observedAt}]});
+        expect(share()).toMatchObject({snapshot:{summary:{needsReply:false}}});
+        expect(tables.replies.list()).toEqual([]);
         expect(decision(batch("reply-0", "Yes, I am interested.", "another-thread")).summary.events[0].decision).toBe("review");
         for (const [key, body] of [["reply-1", "Yes, I am interested."], ["reply-2", "STOP"]]) {
           const input = batch(key, body, threadId);
@@ -177,7 +210,34 @@ module t {
         }
         expect(view.tables(product).replies.list()).toMatchObject([{ type: "positive", human: true }, { type: "stop" }]);
         expect(view.run(product, "contacts")).toMatchObject([{ suppressed: true }]);
+        expect(inboxClear(tables,view.now())).toBe(false);
+        expect(() => intake(check)).toThrow("every received message");
+        const full = {...empty,observedAt:view.now(),proof:evidence("all reviewed browser messages"),messageIds:["reply-1","reply-2"]};
+        expect(() => intake({...full,messageIds:["reply-1","reply-1"]})).toThrow("every received message");
+        expect(() => intake({...full,proof:evidence("reply-1")})).toThrow("independent evidence");
+        expect(intake(approve(full))).toMatchObject({committed:true,messages:2});
+        expect(inboxClear(tables,view.now())).toBe(true);
+        expect(tables.replies.list()).toHaveLength(2);
+        expect(view.run(product,"contacts")).toMatchObject([{suppressed:true}]);
+        expect(JSON.stringify([coverage(),tables.gmailReads.list()])).not.toContain(threadId);
+        view.run(product,"advance",{milliseconds:86400000});
+        expect(coverage()).toMatchObject({clear:false,gmail:[{status:"stale"}]});
+        expect(() => intake(full)).toThrow("current UTC");
+        const current = {...full,observedAt:view.now(),proof:evidence("repeat read next day")};
+        expect(intake(approve(current))).toMatchObject({committed:true});
+        expect(inboxClear(tables,view.now())).toBe(true);
       } finally { view.close(); }
+      const copy = join(root,"observer.sqlite");
+      copyFileSync(join(root,"ledger.sqlite"),copy);
+      const observer = new Workspace(copy);
+      try {
+        const targets = S.decodeUnknownSync(S.Struct({items:S.Array(S.Struct({selection:S.Record(S.String,S.Unknown)}))}));
+        const [card] = targets(observer.run(product,"inbox-import")).items;
+        expect(() => observer.run(product,"inbox-import",{op:"browser-read",source:"gmail-web",permitted:true,simulated:true,
+          selection:card.selection,threadId:receipt.slice("gmail-web:".length),observedAt:observer.now(),complete:true,
+          messageIds:["reply-1","reply-2"],proof:createHash("sha256").update("observer evidence").digest("hex")}))
+          .toThrow("original ledger");
+      } finally { observer.close(); }
     });
 
     test("frees an address enrolled on the wrong product only while nothing used it", () => {

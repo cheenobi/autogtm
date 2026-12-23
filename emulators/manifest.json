@@ -17,7 +17,7 @@
         "packages/engine/src/prospecting-gates.vibe"
       ],
       "status": "unverified",
-      "contractHash": "05a7c8e231d83220fd9d968be706a7b0bf768ec698f5b498182e864a8b93435c",
+      "contractHash": "b287a5ed9f4d69dfb2de07f977c7de2341f6d410406b5e01a56632cb05c54f2a",
       "notes": "Bodyless POST. Search repeats person_titles[] in the query and returns masked profiles. Match sends the selected ID and four false reveal and waterfall parameters, then checks the returned identity. Organization search accepts repeated company filters and paginates employers by domain. Each accepted page costs one synthetic credit. The loopback service accepts its synthetic X-Api-Key only. Use non-personal business search criteria. Authentication errors, injected 429 recovery and credit receipts are local checks. Live provider authentication, billing and parity remain unverified.",
       "startCommand": "node packages/emulators/service.mjs apollo",
       "port": 47834,
@@ -372,10 +372,13 @@
         "packages/engine/src/mail-send.vibe",
         "packages/engine/src/mail.vibe",
         "packages/engine/src/inbound.vibe",
+        "packages/engine/src/correspondence.vibe",
+        "packages/engine/src/inbox-import.vibe",
+        "packages/engine/src/native-mail-status.vibe",
         "packages/engine/src/gmail-web-emulator.vibe"
       ],
       "status": "unverified",
-      "contractHash": "88803cc7a9daf9cb54b1f3077376f1e6fcbcad61543d06ba167ad277c3bf6fb7",
+      "contractHash": "ed3caeb8deb5dd2f9c9db1ca761c87c0cafa45f426e27c2a6a12a8ac2d510068",
       "notes": "The shared Gmail website keeps accounts, drafts and Sent mail on loopback for browser mail. It does not establish that Gmail's live pages match."
     },
     {
@@ -415,10 +418,13 @@
         "packages/engine/src/mail-mime.vibe",
         "packages/engine/src/mail-replies.vibe",
         "packages/engine/src/mail-send.vibe",
-        "packages/engine/src/mail.vibe"
+        "packages/engine/src/mail.vibe",
+        "packages/engine/src/correspondence.vibe",
+        "packages/engine/src/inbox-import.vibe",
+        "packages/engine/src/native-mail-status.vibe"
       ],
       "status": "unverified",
-      "contractHash": "ebe8c296c04f627352b3387316cd41e0138c962bc2c20e1baad03846d17c680b",
+      "contractHash": "7b0391d2765a57763fa9256c8bc590495463d9111c6bc88f7cc1ad2c315d5c15",
       "notes": "Rehearse email, sms, podcast, press, partners, referral, creators, vc, sales, seo, google-ads, research via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use mail for Gmail draft and thread rehearsal."
     },
     {
@@ -630,6 +636,9 @@
         "packages/engine/src/mail-replies.vibe",
         "packages/engine/src/mail-send.vibe",
         "packages/engine/src/mail.vibe",
+        "packages/engine/src/correspondence.vibe",
+        "packages/engine/src/inbox-import.vibe",
+        "packages/engine/src/native-mail-status.vibe",
         "packages/engine/src/boards.vibe",
         "packages/engine/src/vertical.vibe",
         "packages/engine/src/fixtures.vibe",
@@ -656,7 +665,7 @@
         "packages/engine/fixtures/launch/apollo.json"
       ],
       "status": "unverified",
-      "contractHash": "278eb0309386bbdcb4e98782be53d1f5a97fb57102d9e24f463859457aa33cc9",
+      "contractHash": "78ab87031dd7099251e11992c303669ba49c550174c9957c905c1f2fbc896989",
       "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
       "startCommand": "node packages/emulators/service.mjs lab",
       "port": 47850,
@@ -755,10 +764,13 @@
         "packages/engine/src/mail-replies.vibe",
         "packages/engine/src/mail-send.vibe",
         "packages/engine/src/mail.vibe",
-        "packages/engine/src/inbound.vibe"
+        "packages/engine/src/inbound.vibe",
+        "packages/engine/src/correspondence.vibe",
+        "packages/engine/src/inbox-import.vibe",
+        "packages/engine/src/native-mail-status.vibe"
       ],
       "status": "unverified",
-      "contractHash": "2e763d78c9be5ceb2fcc5690291be5ea2a2f9e64b47a99fd24e840b8349570af",
+      "contractHash": "114decbf87c8cf9d75eb269c9d1a05e6850c674e4c4464df8f10f45d567f703a",
       "notes": "Gmail full and projected profile, integer message and thread totals, history ID, Draft, separate Message, Sent thread and Message-ID via metadata. Mailbox history advances on observed changes to the local message index. The draft capability refuses submission. Google gmail.compose also permits sending. No OAuth, history feed or delivery evidence.",
       "startCommand": "node packages/emulators/service.mjs mail",
       "port": 47838,

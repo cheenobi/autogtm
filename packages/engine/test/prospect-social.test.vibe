@@ -220,6 +220,11 @@ module t {
         suspended:false,risk:0,linkFree:true,postalAddress:"1 Studio Lane"});
       run("contact",{...member,basis:"business",permission:"Reviewed business route"});
       update({op:"buyer",contactId:member.id,domain,authority:"buyer",evidence:"Program director"});
+      const task = {op:"followup",contactId:member.id,owner:reviewer,due:"2026-01-05",next:"Confirm schedule"};
+      update({...task,status:"open"});
+      await expect(social({op:"rehearse",...selected})).rejects.toThrow("open follow-up");
+      expect(socialSummary(w,productId)).toMatchObject({held:1,rehearsed:0});
+      update({...task,status:"done"});
       const id = "invite";
       run("draft",{id,accountId:"mail",channel:"email",contactId:member.id,source:"https://field.example/",campaign,
         kind:"message",subject:"Workshop",body:"Coordinate a workshop. Discuss availability.\n\nField\n1 Studio Lane\nReply STOP to opt out."});

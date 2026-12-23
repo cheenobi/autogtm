@@ -135,6 +135,12 @@ module t {
       expect(entries.find(row => row.channel === "instagram")?.commands).toContain("community-pull");
       expect(entries.find(row => row.channel === "facebook")?.localServices).toContain("page-reels");
       expect(entries.find(row => row.channel === "email")?.commands).toContain("mail-send");
+      // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+      expect(entries.find(row => row.channel === "email")?.commands).toContain("instantly");
+      expect(entries.find(row => row.channel === "research")?.commands).toContain("apollo-companies");
+      expect(entries.find(row => row.channel === "crm")?.commands).toEqual(expect.arrayContaining([
+        "prospecting","prospecting-tools","prospect-social","prospect-sync",
+      ]));
       expect(await read("channels","tiktok")).toMatchObject({ channels:[{
         channel:"tiktok", review:"Creator completion required", localServices:["marketing","social"],
       }] });

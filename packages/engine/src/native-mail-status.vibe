@@ -8,9 +8,15 @@ import { fingerprint } from "./ledger.vibe";
 import type { Tables } from "./records.vibe";
 
 type Mail = ReturnType<Tables["mail"]["get"]>;
+type Reply = ReturnType<Tables["deliveryHistory"]>[number];
 
 export function gmailBinding(row:Pick<Mail,"fingerprint"|"threadId"|"messageId">) {
   return fingerprint([row.fingerprint,row.threadId,row.messageId]);
+}
+
+// spec/engine/index.md, "Each product's Gmail runs in its own signed-in browser profile"
+export function browserReadBinding(mail:Mail, receipt:string|undefined, replies:readonly Reply[]) {
+  return fingerprint(["gmail-web",gmailBinding(mail),receipt,replies.map(item => fingerprint(item)).sort()]);
 }
 
 export function nativeMailStatus(tables:Tables, at:number, omit?:string) {
@@ -19,13 +25,19 @@ export function nativeMailStatus(tables:Tables, at:number, omit?:string) {
     (row.packet.kind === "message" || row.packet.kind === "reply") &&
     (row.state.phase === "Uncertain" || (row.state.phase === "Reserved" && row.packet.id !== omit &&
       (row.providerSubmittedAt !== undefined || !!row.pendingReceipt)))).length;
-  const uncredited = tables.deliveryHistory().filter(item => {
-    if (!item.review && item.matched !== false) return false;
-    const action = actions.get(item.deliveryId ?? item.actionId);
-    if (action?.erased) return false;
+  const conversations = new Map<string,Reply[]>();
+  let uncredited = 0;
+  for (const item of tables.deliveryHistory()) {
+    const id = item.deliveryId ?? item.actionId;
+    const messages = conversations.get(id) ?? [];
+    messages.push(item);
+    conversations.set(id,messages);
+    if (!item.review && item.matched !== false) continue;
+    const action = actions.get(id);
+    if (action?.erased) continue;
     const contact = action?.packet.contactId && tables.contacts.find(action.packet.contactId);
-    return !suppress(item.type) || !contact || !isSuppressed(tables,contact.profiles);
-  }).length;
+    if (!suppress(item.type) || !contact || !isSuppressed(tables,contact.profiles)) uncredited++;
+  }
   const reviews = new Map<string,number>();
   for (const row of tables.mailReviews.list()) reviews.set(row.actionDigest,(reviews.get(row.actionDigest) ?? 0) + 1);
   const gmail = tables.mail.list().flatMap(mail => {
@@ -33,10 +45,11 @@ export function nativeMailStatus(tables:Tables, at:number, omit?:string) {
     if (!action || action.erased || action.state.phase !== "Confirmed") return [];
     const accountId = action.packet.accountId;
     const account = tables.accounts.find(accountId);
-    if (account?.browser || (!mail.threadId && !mail.draftId && action.providerSubmittedAt === undefined)) return [];
+    if (!mail.threadId && !mail.draftId && action.providerSubmittedAt === undefined) return [];
     const pending = reviews.get(mail.fingerprint) ?? 0;
     const read = tables.gmailReads.find(mail.fingerprint);
-    const same = mail.threadId && mail.fingerprint === action.fingerprint && read?.binding === gmailBinding(mail);
+    const binding = account?.browser ? browserReadBinding(mail,action.receipt,conversations.get(mail.actionId) ?? []) : gmailBinding(mail);
+    const same = mail.threadId && mail.fingerprint === action.fingerprint && read?.binding === binding;
     const checkedAt = same && read ? read.checkedAt : null;
     const lastReadAt = same && read ? read.lastReadAt : null;
     const status = !account || account.suspended || account.takeover || (same && read?.failed) ? "failed" as const :

@@ -7,7 +7,7 @@ module impl {
   import { reviewBrief, revisionHash, verifyReferences } from "./revisions.vibe";
   import { forgetCommunity } from "./conversations.vibe";
   import { inboxImport, forgetInbox } from "./inbox-import.vibe";
-  import { contactCompany, sourceActive } from "./prospecting-gates.vibe";
+  import { contactCompany, erasedEmployerHistory, sourceActive } from "./prospecting-gates.vibe";
   import { forgetProspectSocial } from "./prospect-social.vibe";
   import { socialTriage, forgetSocialTriage } from "./social-triage.vibe";
   import { forgetAnalytics } from "./analytics.vibe";
@@ -357,13 +357,12 @@ module impl {
               forgetUnsubscribe(tables, packet, at);
               if (tables.mail.find(packet.id)) tables.mail.erase(packet.id, at);
               const erased = "withheld-" + fingerprint(contactId);
-              const prospectEmployer = packet.prospectEmployer ?? (employer && fingerprint(employer));
               tables.actions.put(packet.id, { state:action.state, fingerprint:action.fingerprint, created:action.created, erased:true,
                 ...(action.reservedAt ? { reservedAt:action.reservedAt } : {}), ...(action.verifiedAt ? { verifiedAt:action.verifiedAt } : {}),
                 ...(action.receipt ? { receiptHash:fingerprint(action.receipt) } : {}),
                 packet:{ id:packet.id, accountId:packet.accountId, productId, accountHash:packet.accountHash, campaign:packet.campaign,
                   ...(packet.kind === "reply" && packet.parent ? {parent:packet.parent} : {}),
-                  ...(prospectEmployer ? { prospectEmployer } : {}),
+                  ...erasedEmployerHistory(packet, employer),
                   channel:packet.channel, kind:packet.kind, sender:"withheld", body:"withheld", source:"withheld", contactId:erased, target:"withheld" }
               }, at, "erased contact copy");
               for (const outcome of tables.results.list().filter(row => row.actionId === packet.id)) {

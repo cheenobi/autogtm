@@ -103,7 +103,8 @@ export const draft = S.Struct({
 export const communityBinding = S.Struct({ key:id, digest:id, fingerprint:id, transport:label });
 const replaces = struct({ id, fingerprint: id, cancellationHash: id });
 const actionHistorySchema = S.Array(S.Struct({ at: amount, reason: label, hash: id }));
-const packet = S.Struct({ ...draft.fields, prospectHash:opt(digest), prospectEmployer:opt(digest), unsubscribe:opt(label), fitHash:opt(id), replaces:opt(replaces), community:opt(communityBinding), briefHash:opt(id), opportunityHash:opt(id), productId: id, sender: label, target: label, accountHash:id, assetHash:opt(id) });
+const packet = S.Struct({ ...draft.fields, prospectHash:opt(digest), prospectEmployer:opt(digest), prospectEmployerAliases:opt(S.Array(digest)),
+  unsubscribe:opt(label), fitHash:opt(id), replaces:opt(replaces), community:opt(communityBinding), briefHash:opt(id), opportunityHash:opt(id), productId: id, sender: label, target: label, accountHash:id, assetHash:opt(id) });
 const dispatch = struct({ phase: S.Literals(["Draft", "Approved", "Reserved", "Uncertain", "Confirmed", "Cancelled"]), attempts: amount });
 const metrics = struct({ spentCents: amount, impressions: amount, clicks: amount });
 export const performance = S.Struct({ actionId:id, observed:amount, evidence:text, ...metrics.fields });

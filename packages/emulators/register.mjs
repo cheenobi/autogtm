@@ -23,7 +23,8 @@ const professional = [...filesFor("professional"),sources+"social-network.vibe"]
 const threads = [...filesFor("threads"),sources+"social-network.vibe"];
 const apollo = [...filesFor("apollo"), sources + "enrichment.vibe", sources + "prospecting-gates.vibe"];
 const community = [...filesFor("community"), sources + "social-network.vibe", sources + "social-input.vibe", sources + "inbound.vibe"];
-const mail = [...filesFor("mail"), sources + "inbound.vibe"];
+const mail = [...filesFor("mail"), sources + "inbound.vibe", sources + "correspondence.vibe",
+  sources + "inbox-import.vibe", sources + "native-mail-status.vibe"];
 const boards = [...filesFor("boards"), sources + "vertical.vibe", sources + "fixtures.vibe"];
 const openings = [sources + "openings.vibe", sources + "applications.vibe"];
 const outreach = [...openings, sources + "events-bridge.vibe", sources + "community-channels.vibe"];
