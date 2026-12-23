@@ -163,20 +163,42 @@ function suppressionKeys(channel: string, value: string) {
   return [...new Set([...keys, ...aliases.flatMap(alias => senderKeys(channel, alias))])];
 }
 
-export function isSuppressed(tables: Tables, profiles: Record<string, string>) {
+function recordedStops(tables: Tables, keys: readonly string[]) {
+  return keys.flatMap(key => tables.suppressed.find(key) ?? []);
+}
+
+export function matchingStops(tables: Tables, profiles: Record<string, string>) {
   const hmacKey = suppressionHmacKeyFromEnv();
-  return Object.entries(profiles).some(([channel, value]) =>
-    employerPage(profiles, channel, value) ? employerSiteStopped(tables, value) :
-      suppressionKeys(channel, value).some(route => tables.suppressed.find(fingerprint(route)))
-      || bridgeCandidateDigests(channel, value, hmacKey).some(digest => tables.suppressed.find(digest)));
+  return Object.entries(profiles).flatMap(([channel, value]) => employerPage(profiles, channel, value) ? employerSiteStops(tables, value) :
+    recordedStops(tables, [...suppressionKeys(channel, value).map(fingerprint), ...bridgeCandidateDigests(channel, value, hmacKey)]));
+}
+
+export function isSuppressed(tables: Tables, profiles: Record<string, string>) {
+  return matchingStops(tables, profiles).length > 0;
 }
 
 // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
+function employerSiteStops(tables: Tables, url: string) {
+  return siteChannels.flatMap(channel => recordedStops(tables, suppressionKeys(channel, url).map(fingerprint))).filter(stop => !stop.personalOnly);
+}
+
 export function employerSiteStopped(tables: Tables, url: string) {
-  return siteChannels.some(channel => suppressionKeys(channel, url).some(route => {
-    const stop = tables.suppressed.find(fingerprint(route));
-    return !!stop && !stop.personalOnly;
-  }));
+  return employerSiteStops(tables, url).length > 0;
+}
+
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+export function digestLinkedKeys(tables: Tables, stopped: (digest: string) => boolean, hmacKey?: string) {
+  return tables.everyContact().filter(({ profiles }) => Object.entries(profiles).some(([channel, value]) =>
+    bridgeCandidateDigests(channel, value, hmacKey).some(stopped))).flatMap(({ profiles }) => [...linkedKeys(tables, profiles)]);
+}
+
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+export function recipientStopped(tables: Tables, profiles: Record<string, string>) {
+  if (isSuppressed(tables, profiles)) return true;
+  const own = new Set(routes(profiles));
+  const linked = new Set([...linkedKeys(tables, profiles)].filter(key => !own.has(key)));
+  return linked.size > 0 && digestLinkedKeys(tables, digest => !!tables.suppressed.find(digest), suppressionHmacKeyFromEnv())
+    .some(key => linked.has(key));
 }
 
 // spec/engine/index.md, "Suppression follows the recipient across products and channels"
@@ -189,7 +211,9 @@ export function personErased(stop: ReturnType<Tables["suppressed"]["find"]>) {
 export function linkAliases(tables: Tables, profiles: Record<string, string>, at: number, reason?: string) {
   const keys = [...linkedKeys(tables, profiles)].sort();
   const sites = new Set(reason && Object.keys(profiles).every(channel => siteChannels.includes(channel)) ? routes(profiles) : []);
-  const history = keys.map(key => tables.suppressed.find(key));
+  const hmacKey = suppressionHmacKeyFromEnv();
+  const digests = personalRoutes(profiles).flatMap(([channel, value]) => bridgeCandidateDigests(channel, value, hmacKey));
+  const history = [...keys, ...digests].map(key => tables.suppressed.find(key));
   const prior = history.find(item => item?.reason === "minor") ?? history.find(Boolean);
   const retained = prior?.reason === "minor" && reason !== "erased" ? "minor" : reason ?? prior?.reason ?? "restricted";
   const erased = retained !== "erased" && history.some(personErased);
@@ -203,7 +227,6 @@ export function linkAliases(tables: Tables, profiles: Record<string, string>, at
     }
   }
   if (reason || prior) {
-    const hmacKey = suppressionHmacKeyFromEnv();
     for (const [channel, value] of personalRoutes(profiles)) {
       const bridgeChannel = bridgeChannelFor(channel);
       if (!bridgeChannel) continue;
@@ -741,15 +764,20 @@ export function measurementRecipient(tables: Tables, productId: string, contactI
   return fingerprint([contactId, targetFor(contact, "email"), contact.permission, contact.scope]);
 }
 
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+export function pulledStopsReadable(tables: Tables) {
+  return keyedStopsReadable(tables.suppressionBridges.list().some(row => row.digestScheme === "hmac-sha256" &&
+    (row.source !== "autogtm" || tables.suppressed.find(row.digest)?.reason === "network-stop")), !!suppressionHmacKeyFromEnv());
+}
+
 export function checkRecipient(tables: Tables, action: Action, at: number, used: number, cap: number, simulated = false) {
   const { packet } = action;
   if (!packet.contactId) return;
-  requireThat(keyedStopsReadable(tables.suppressionBridges.list().some(row => row.source !== "autogtm" && row.digestScheme === "hmac-sha256"),
-    !!suppressionHmacKeyFromEnv()), "This ledger holds opt-outs from The Network. Set AUTOGTM_SUPPRESSION_HMAC_KEY so they can be checked");
+  requireThat(pulledStopsReadable(tables), "This ledger holds opt-outs from The Network. Set AUTOGTM_SUPPRESSION_HMAC_KEY so they can be checked");
   const contact = tables.contacts.get(packet.contactId);
   const account = tables.accounts.get(packet.accountId);
   const product = tables.products.get(packet.productId);
-  const blocked = isSuppressed(tables, contact.profiles);
+  const blocked = recipientStopped(tables, contact.profiles);
   const cold = contact.basis === "business";
   checkPermission(tables,packet.productId,contact,packet.channel,packet.campaign,at,packet);
   requireThat(eligibleLead(contact.sources.length, contact.basis !== "research" && !!contact.permission,

@@ -29,6 +29,7 @@ module impl {
   const BRIDGE_SECRET = "gtm-bridge-test-secret-0123456789abcdef0123456789";
   const HMAC_KEY = "shared-suppression-hmac-key-0123456789abcdef0123456789";
   const PRODUCT = "the-network-nyc-pilot";
+  const PARTNER = "the-network-partner";
   const REVIEWER = "Nubs Operator";
   const NOW = Date.UTC(2026, 11, 19, 18, 0, 0);
   const NOW_S = Math.floor(NOW / 1000);
@@ -86,6 +87,45 @@ module impl {
       suspended: false,
     });
     return w;
+  }
+
+  function addPartner(w: Workspace) {
+    w.create({
+      brief: {
+        id: PARTNER,
+        name: "Partner Studio",
+        url: "https://partner.example",
+        description: "Design workshops for NYC studios.",
+        audience: "NYC studio owners",
+        goals: ["Fill the weekly workshop"],
+        markets: ["NYC"],
+        channels: ["email", "sms", "linkedin"],
+      },
+      limits: { turns: 50, sends: 20, perTask: 0, daily: 0, monthly: 0, armed: false },
+    });
+    w.run(PARTNER, "account", { id: "mail-partner", channel: "email", sender: "hello@partner.example", postalAddress: "100 Example Plaza",
+      dailyCap: 10, warmupDay: 10, risk: 0, linkFree: true, suspended: false });
+  }
+
+  function partnerGate(w: Workspace, contactId: string) {
+    const actionId = "mail-" + contactId;
+    const { fingerprint } = S.decodeUnknownSync(S.Struct({ fingerprint: S.String }))(w.run(PARTNER, "draft", {
+      id: actionId, accountId: "mail-partner", channel: "email", kind: "message", contactId, campaign: "nyc_workshop",
+      subject: "Your updates", body: "Partner Studio\n100 Example Plaza\nReply STOP to opt out.", source: "https://partner.example/news" }));
+    w.run(PARTNER, "approve", { id: actionId, fingerprint, reviewer: REVIEWER });
+    const tables = w.tables(PARTNER);
+    return () => checkRecipient(tables, tables.actions.get(actionId), w.now(), 0, 10, true);
+  }
+
+  function stopPage(items: ReadonlyArray<{ digest: string; channel: "phone" | "email"; source?: "network" | "autogtm"; at?: number }>) {
+    return {
+      ok: true,
+      digestScheme: "hmac-sha256",
+      items: items.map(({ digest, channel, source = "network", at = NOW - 5_000 }) =>
+        ({ digest, channel, reason: "stopped", permanent: true, source, at: new Date(at).toISOString() })),
+      nextCursor: items.length ? new Date(items.at(-1)!.at ?? NOW - 5_000).toISOString() : null,
+      hasMore: false,
+    };
   }
 
   function makeContact(id: string, email: string, sms?: string) {
@@ -169,6 +209,12 @@ module impl {
         w.run(PRODUCT, "contact", makeContact("c-phone", "other@example.org", phone));
         w.run(PRODUCT, "contact", makeContact("c-email", "janedoe@gmail.com"));
         w.run(PRODUCT, "contact", makeContact("c-clean", "clean@example.org", "+12125550182"));
+        addPartner(w);
+        w.run(PARTNER, "contact", makeContact("p-linked", "other@example.org"));
+        w.run(PARTNER, "contact", makeContact("p-clean", "clean@example.org"));
+        const linked = partnerGate(w, "p-linked");
+        const clean = partnerGate(w, "p-clean");
+        expect(linked).not.toThrow();
 
         const routes = [
           { channel: "phone_hash" as const, target: phoneHash },
@@ -200,23 +246,29 @@ module impl {
           chunks: 3,
           rows: 1250,
           routes: 1250,
-          added: 1250,
+          added: 1253,
           retained: 0,
         });
         const preview = S.decodeUnknownSync(S.Struct({ preview: S.String }))(previewed).preview;
 
         writeFileSync(batchFile, JSON.stringify({ ...basePayload, preview, reviewer: REVIEWER }), { mode: 0o600 });
         const committed = suppressionImport(w, PRODUCT, batchFile);
-        expect(committed).toMatchObject({ committed: true, replayed: false, batched: true, chunks: 3, added: 1250 });
+        expect(committed).toMatchObject({ committed: true, replayed: false, batched: true, chunks: 3, added: 1253 });
 
         const replayed = suppressionImport(w, PRODUCT, batchFile);
-        expect(replayed).toMatchObject({ committed: true, replayed: true, batched: true, chunks: 3, added: 1250 });
+        expect(replayed).toMatchObject({ committed: true, replayed: true, batched: true, chunks: 3, added: 1253 });
 
         const tables = w.tables(PRODUCT);
         expect(isSuppressed(tables, { sms: phone })).toBe(true);
         expect(isSuppressed(tables, { whatsapp: phone })).toBe(true);
         expect(isSuppressed(tables, { email: "janedoe@gmail.com" })).toBe(true);
         expect(isSuppressed(tables, { sms: "+12125550182", email: "clean@example.org" })).toBe(false);
+
+        expect(linked).toThrow("suppressed");
+        expect(clean).not.toThrow();
+        w.run(PRODUCT, "contact", makeContact("c-late", "late@example.org", "+12125551000"));
+        w.run(PARTNER, "contact", makeContact("p-late", "late@example.org"));
+        expect(isSuppressed(w.tables(PARTNER), { email: "late@example.org" })).toBe(true);
 
         const nonBatchedFile = join(dir, "too-many.json");
         writeFileSync(nonBatchedFile, JSON.stringify({
@@ -558,6 +610,223 @@ module impl {
         expect(await networkSync(w, PRODUCT, { ...push, since: new Date(NOW - 1).toISOString() }, deps)).toMatchObject({ pushed: 2 });
         expect(await networkSync(w, PRODUCT, push, deps)).toMatchObject({ pushed: 1 });
         expect(pushedToNetwork.slice(3)).toEqual(pushedToNetwork.slice(0, 3));
+      } finally {
+        w.close();
+      }
+    });
+
+    // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+    test("a pulled stop holds the person's linked routes in every product and stays readable only with its key", async () => {
+      process.env.AUTOGTM_SUPPRESSION_HMAC_KEY = HMAC_KEY;
+      const w = setupWorkspace();
+      try {
+        addPartner(w);
+        w.run(PRODUCT, "contact", makeContact("c-both", "pat@example.org", "+12125550161"));
+        w.run(PARTNER, "contact", makeContact("p-mail", "pat@example.org"));
+        w.run(PARTNER, "contact", makeContact("p-open", "open@example.org"));
+        const linked = partnerGate(w, "p-mail");
+        const open = partnerGate(w, "p-open");
+        expect(linked).not.toThrow();
+
+        const digests = ["+12125550161", "+12125550162", "+12125550164"].map(phone => bridgeContactDigest("phone", phone, HMAC_KEY)!.digest);
+        const payload = stopPage(digests.map(digest => ({ digest, channel: "phone", source: "autogtm" })));
+        expect(await networkSync(w, PRODUCT, { op: "suppressions-pull", payload })).toMatchObject({ added: 3, retained: 0 });
+        expect(await networkSync(w, PRODUCT, { op: "suppressions-pull", payload })).toMatchObject({ added: 0, retained: 3 });
+        expect(linked).toThrow("suppressed");
+        expect(open).not.toThrow();
+
+        w.run(PRODUCT, "contact", makeContact("c-later", "later@example.org", "+12125550162"));
+        w.run(PARTNER, "contact", makeContact("p-later", "later@example.org"));
+        expect(isSuppressed(w.tables(PARTNER), { email: "later@example.org" })).toBe(true);
+
+        const tables = w.tables(PRODUCT);
+        expect(digests.map(digest => tables.suppressionBridges.get(digest).source)).toEqual(["network", "network", "network"]);
+        delete process.env.AUTOGTM_SUPPRESSION_HMAC_KEY;
+        expect(open).toThrow("opt-outs from The Network");
+        w.store.transaction(() => {
+          for (const digest of digests) tables.suppressionBridges.put(digest, { ...tables.suppressionBridges.get(digest), source: "autogtm" }, NOW, "earlier pull");
+        });
+        expect(open).toThrow("opt-outs from The Network");
+        w.run(PRODUCT, "contact", makeContact("c-keyless", "keyless@example.org", "+12125550164"));
+        process.env.AUTOGTM_SUPPRESSION_HMAC_KEY = HMAC_KEY;
+        w.run(PARTNER, "contact", makeContact("p-keyless", "keyless@example.org"));
+        w.run(PRODUCT, "contact", makeContact("c-pair", "pair@example.org", "+12125550163"));
+        w.run(PARTNER, "contact", makeContact("p-pair", "pair@example.org"));
+        expect(partnerGate(w, "p-keyless")).toThrow("suppressed");
+        expect(partnerGate(w, "p-pair")).not.toThrow();
+        expect(open).not.toThrow();
+      } finally {
+        w.close();
+      }
+    });
+
+    // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+    test("suppression sync resumes only from what was read and sends every newly stopped linked route once", async () => {
+      process.env.AUTOGTM_SUPPRESSION_HMAC_KEY = HMAC_KEY;
+      const digestOf = (channel: "phone" | "email", value: string) => bridgeContactDigest(channel, value, HMAC_KEY)!.digest;
+      const day = 86_400_000;
+      const served: Parameters<typeof stopPage>[0][number][] = [
+        { digest: digestOf("email", "old@example.org"), channel: "email", at: NOW - 20 * day },
+        { digest: digestOf("email", "recent@example.org"), channel: "email", at: NOW - 3_600_000 },
+      ];
+      const asked: string[] = [];
+      let pushed: string[] = [];
+      const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input));
+        const since = url.searchParams.get("since");
+        if (init?.method === "POST") {
+          const { items } = JSON.parse(String(init.body)) as { items: { digest: string }[] };
+          pushed.push(...items.map(item => item.digest));
+          return Response.json({ ok: true, digestScheme: "hmac-sha256", accepted: items.length, inserted: items.length, retained: 0, matchedPlatformPhones: 0 });
+        }
+        asked.push(url.pathname.split("/").at(-1) + " " + since);
+        if (url.pathname === GTM_BRIDGE_PATHS.suppressions) {
+          return Response.json(stopPage(served.filter(item => !since || item.at! > Date.parse(since))));
+        }
+        return Response.json(url.pathname === GTM_BRIDGE_PATHS.supplyDeficits
+          ? { ok: true, kFloor: 5, generatedAt: new Date(NOW).toISOString(), deficits: [], supplyGapSignals: [] }
+          : { ok: true, kFloor: 5, since, until: new Date(NOW).toISOString(), signups: [], funnelEvents: [] });
+      }) as typeof fetch;
+      const deps = { fetchFn, env: { NETWORK_GTM_BRIDGE_ORIGIN: "https://api.ntwrk.party", GTM_BRIDGE_SECRET: BRIDGE_SECRET, AUTOGTM_SUPPRESSION_HMAC_KEY: HMAC_KEY } };
+      const week = new Date(NOW - 7 * day).toISOString();
+      const w = setupWorkspace();
+      const later = setupWorkspace();
+      try {
+        const pull = { op: "suppressions-pull" };
+        expect(await networkSync(w, PRODUCT, { ...pull, since: week }, deps)).toMatchObject({ added: 1 });
+        expect(await networkSync(w, PRODUCT, { ...pull, payload: stopPage([served[1]]) }, deps)).toMatchObject({ added: 0 });
+        expect(await networkSync(w, PRODUCT, pull, deps)).toMatchObject({ added: 1 });
+        expect(isSuppressed(w.tables(PRODUCT), { email: "old@example.org" })).toBe(true);
+        expect(await networkSync(w, PRODUCT, pull, deps)).toMatchObject({ fetched: 0 });
+        expect(await networkSync(w, PRODUCT, { ...pull, since: week }, deps)).toMatchObject({ fetched: 1, added: 0 });
+        expect(await networkSync(w, PRODUCT, pull, deps)).toMatchObject({ fetched: 0 });
+        asked.length = 0;
+        expect(await networkSync(later, PRODUCT, { op: "all", since: week }, deps)).toMatchObject({ suppressionsPull: { added: 2 } });
+        expect(asked).toEqual(["suppressions null", "supply-deficits null", "attribution-summary " + week]);
+
+        addPartner(w);
+        w.run(PRODUCT, "contact", makeContact("c-first", "first@example.org"));
+        w.run(PRODUCT, "contact", makeContact("c-both", "both@example.org", "+12125550171"));
+        w.run(PARTNER, "contact", makeContact("p-both", "both@example.org"));
+        w.run(PRODUCT, "contact", makeContact("c-remote", "remote@example.org", "+12125550172"));
+        w.run(PRODUCT, "contact", makeContact("c-unread", "unread@example.org", "+12125550173"));
+        w.run(PRODUCT, "stop", { contactId: "c-unread", reason: "stop" });
+        w.run(PRODUCT, "advance", { milliseconds: 60_000 });
+        w.run(PRODUCT, "stop", { contactId: "c-first", reason: "stop" });
+        const push = { op: "suppressions-push" };
+        expect(await networkSync(w, PRODUCT, { ...push, since: new Date(NOW).toISOString() }, deps)).toMatchObject({ pushed: 1 });
+        pushed = [];
+        await networkSync(w, PRODUCT, push, deps);
+        expect(pushed.sort()).toEqual([digestOf("email", "first@example.org"), digestOf("email", "unread@example.org"),
+          digestOf("phone", "+12125550173")].sort());
+        pushed = [];
+        w.run(PRODUCT, "advance", { milliseconds: 60_000 });
+        w.run(PARTNER, "stop", { contactId: "p-both", reason: "stop" });
+        served.push({ digest: digestOf("phone", "+12125550172"), channel: "phone", at: NOW + 90_000 });
+        expect(await networkSync(w, PRODUCT, pull, deps)).toMatchObject({ added: 1 });
+        await networkSync(w, PRODUCT, push, deps);
+        expect(pushed.sort()).toEqual([digestOf("email", "both@example.org"), digestOf("phone", "+12125550171"),
+          digestOf("email", "remote@example.org")].sort());
+        expect(await networkSync(w, PRODUCT, push, deps)).toMatchObject({ pushed: 0 });
+
+        const at = (id: string, profiles: Record<string, string>) => ({ ...makeContact(id, ""), profiles });
+        w.run(PRODUCT, "contact", at("c-corp", { email: "pat@corp.example", website: "https://corp.example", apollo: "apollo-pat" }));
+        w.run(PRODUCT, "contact", at("c-site", { email: "sam@example.org", website: "https://sam-studio.example/" }));
+        w.run(PRODUCT, "contact", at("c-other", { email: "kim@other.example", website: "https://other.example", apollo: "apollo-kim" }));
+        w.run(PARTNER, "contact", at("p-corp", { website: "https://corp.example" }));
+        w.run(PARTNER, "contact", at("p-site", { website: "www.sam-studio.example" }));
+        w.run(PRODUCT, "advance", { milliseconds: 60_000 });
+        w.run(PRODUCT, "stop", { contactId: "c-first", reason: "stop" });
+        w.run(PARTNER, "stop", { contactId: "p-corp", reason: "stop" });
+        await networkSync(w, PRODUCT, push, deps);
+        w.run(PRODUCT, "advance", { milliseconds: 60_000 });
+        w.run(PARTNER, "stop", { contactId: "p-site", reason: "stop" });
+        await networkSync(w, PRODUCT, push, deps);
+        expect(pushed).toEqual(expect.arrayContaining([digestOf("email", "pat@corp.example"), digestOf("email", "sam@example.org")]));
+        expect(pushed).not.toContain(digestOf("email", "kim@other.example"));
+        expect(await networkSync(w, PRODUCT, push, deps)).toMatchObject({ pushed: 0 });
+      } finally {
+        w.close();
+        later.close();
+      }
+    });
+
+    // spec/engine/index.md, "Story: Measure acquisition"
+    test("attribution credits the exact post published before the signup and counts a growing bucket once", async () => {
+      const w = setupWorkspace();
+      try {
+        const tables = w.tables(PRODUCT);
+        const publish = (actionId: string, campaign: string, link: string, verifiedAt: number) => {
+          w.store.transaction(() => {
+            tables.media.put(actionId + "_cut", { id: actionId + "_cut", digest: bridgeContactDigest("email", actionId + "@example.org")!.digest,
+              format: "video/mp4", description: "Launch cut " + actionId, created: NOW }, NOW, "registered test video");
+          });
+          w.run(PRODUCT, "draft", { id: actionId, accountId: "tiktok-nyc", channel: "tiktok", kind: "post", target: "@slopdate",
+            rights: "Studio owned", review: "Checked locally", body: "Meet offline in NYC, " + actionId + " " + link,
+            source: "https://slop.date/pilot", campaign, asset: actionId + "_cut" });
+          w.run(PRODUCT, "approve", { id: actionId, fingerprint: tables.actions.get(actionId).fingerprint, reviewer: REVIEWER });
+          w.store.transaction(() => {
+            tables.actions.put(actionId, { ...tables.actions.get(actionId), state: { phase: "Confirmed", attempts: 1 },
+              receipt: "sim-" + actionId, verifiedAt }, verifiedAt, "confirmed post");
+          });
+        };
+        const hour = 3_600_000;
+        publish("post-one", "c_one", "https://slop.date/r/nyc-1.", NOW - 3 * hour);
+        publish("post-ten", "c_two", "https://slop.date/r/nyc-10", NOW - 2 * hour);
+        publish("post-tagged", "c_three", "https://slop.date/join?utm_campaign=spring&utm_content=v-10", NOW - 2 * hour);
+        const bucket = { appId: "love", entrySurface: "sms", utmSource: null, utmMedium: null, utmCampaign: null, utmContent: null,
+          qrCode: null, mcCode: null, signups: 6, adultVerifiedSignups: 6, firstAt: new Date(NOW - 10 * hour).toISOString(),
+          lastAt: new Date(NOW - hour).toISOString() };
+        const sync = async (change: Record<string, unknown> | Record<string, unknown>[], extra: Record<string, unknown> = {}) => {
+          const synced = await networkSync(w, PRODUCT, { op: "attribution-sync", ...extra, payload: { ok: true, kFloor: 5, since: null,
+            until: new Date(NOW).toISOString(), signups: [change].flat().map(row => ({ ...bucket, ...row })), funnelEvents: [] } });
+          if (synced.op !== "attribution-sync") throw new Error("expected attribution-sync");
+          return { recorded: synced.recordedResults, posts: synced.matchedOutcomes.map(row => row.actionId) };
+        };
+        expect((await sync({ qrCode: "nyc-1", utmCampaign: "c_one" })).posts).toEqual(["post-one"]);
+        expect((await sync({ qrCode: "nyc-1" })).posts).toEqual(["post-one"]);
+        expect((await sync({ qrCode: "NYC-10" })).posts).toEqual(["post-ten"]);
+        expect((await sync({ qrCode: "nyc" })).posts).toEqual([]);
+        expect((await sync({ utmCampaign: "c" })).posts).toEqual([]);
+        expect((await sync({ utmContent: "v-1" })).posts).toEqual([]);
+        expect((await sync({ utmCampaign: "spring", utmContent: "v-10" })).posts).toEqual(["post-tagged"]);
+        expect((await sync({ utmCampaign: "fall", utmContent: "v-10" })).posts).toEqual([]);
+        expect((await sync({ utmCampaign: "fall", utmContent: "post-one_cut" })).posts).toEqual(["post-one"]);
+
+        for (const lastAt of [NOW - 3 * hour, NOW - 5 * hour, NOW + hour]) {
+          expect((await sync({ qrCode: "nyc-1", lastAt: new Date(lastAt).toISOString() })).posts).toEqual([]);
+        }
+        expect((await sync({ qrCode: "nyc-1", lastAt: "unknown" })).posts).toEqual([]);
+
+        for (const utmCampaign of ["launch-2026-12-19", "launch_2026-12-19", "2026-12-19-launch"]) expect((await sync({ utmCampaign })).posts).toEqual([]);
+        for (const utmCampaign of ["launch-212-555-0199", "2026-12-19 +1 212 555 0199", "2026-12-19-pat@example.org",
+          "0466-22-1234", "2012-12-3456"]) {
+          await expect(sync({ utmCampaign })).rejects.toThrow("personal or private identifiers");
+        }
+
+        const review = { recordOutcomes: true, reviewer: REVIEWER };
+        expect(await sync({ qrCode: "nyc-1" }, review)).toEqual({ recorded: 1, posts: ["post-one"] });
+        const [first] = tables.results.list();
+        expect(first).toMatchObject({ actionId: "post-one", at: NOW - hour });
+        for (const signups of [7, 8]) {
+          const lastAt = new Date(NOW - (9 - signups) * 60_000).toISOString();
+          expect(await sync({ qrCode: "nyc-1", signups, adultVerifiedSignups: signups, lastAt }, review)).toEqual({ recorded: 0, posts: ["post-one"] });
+        }
+        expect(tables.results.list()).toMatchObject([{ id: first.id, at: first.at, evidence: expect.stringContaining(":n=8:") }]);
+        expect(await sync({ qrCode: "nyc-10" }, review)).toEqual({ recorded: 1, posts: ["post-ten"] });
+
+        const sources = ["tiktok", "instagram"].map((utmSource, index) => ({ utmCampaign: "c_two", utmSource, signups: 9 - index, adultVerifiedSignups: 0 }));
+        expect(await sync(sources, review)).toEqual({ recorded: 2, posts: ["post-ten", "post-ten"] });
+        expect(await sync({ utmCampaign: "c_one" }, review)).toEqual({ recorded: 1, posts: ["post-one"] });
+        publish("post-next", "c_one", "https://slop.date/join", NOW - hour / 2);
+        const grown = { utmCampaign: "c_one", signups: 7, adultVerifiedSignups: 7, lastAt: new Date(NOW - 60_000).toISOString() };
+        expect(await sync(grown, review)).toEqual({ recorded: 0, posts: ["post-one"] });
+        expect(await sync({ ...grown, utmMedium: "story" }, review)).toEqual({ recorded: 1, posts: ["post-next"] });
+        expect(tables.results.list().map(row => row.actionId + /:n=\d+/u.exec(row.evidence)?.[0]).sort()).toEqual(
+          ["post-next:n=7", "post-one:n=7", "post-one:n=8", "post-ten:n=6", "post-ten:n=8", "post-ten:n=9"]);
+        const report = outcomes(w, PRODUCT, {});
+        if (report.op !== "report") throw new Error("expected report");
+        expect(report.totals.events.signup).toBe(6);
       } finally {
         w.close();
       }
