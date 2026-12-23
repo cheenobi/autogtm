@@ -813,15 +813,24 @@ module t {
 
     // spec/engine/index.md, "Story: Review an action before release"
     // spec/engine/index.md, "Story: Lease a healthy account"
+    // spec/engine/index.md, "Claim a reviewed action once and reconcile uncertainty"
     test("a takeover keeps the attempted delivery reserved until reconciliation", () => {
       const {w,tables,run,approve} = setup();
       const release = approve(message);
+      const held = approve({...message,id:"held"});
+      const rejection = {...approval,outcome:"cancelled",evidence:"Copy needs revision"};
+      const reject = (item:{id:string;fingerprint:string}) => run("reconcile",{...rejection,id:item.id,fingerprint:item.fingerprint});
+      expect(() => reject({...held,fingerprint:release.fingerprint})).toThrow("non-delivery");
+      expect(reject(held)).toMatchObject({state:{phase:"Cancelled",attempts:0}});
       w.store.transaction(() => reserve(tables,id,message.id,w.now(),release.fingerprint));
+      expect(() => reject(release)).toThrow("non-delivery");
+      expect(tables.actions.get(message.id).state).toEqual({phase:"Reserved",attempts:1});
       expect(run("reconcile",{...approval,id:message.id,outcome:"takeover"})).toMatchObject({state:{phase:"Uncertain",attempts:1}});
       expect(tables.accounts.get(account.id).takeover).toBe(true);
       run("resolve",{id:account.id,evidence:"Re-authenticated"});
       const next = approve({...message,id:"another"});
       expect(() => w.store.transaction(() => reserve(tables,id,next.id,w.now(),next.fingerprint))).toThrow("outstanding");
+      expect(() => reject(release)).toThrow("non-delivery");
       run("reconcile",{...approval,id:message.id,outcome:"cancelled",evidence:"Confirmed missing in sent mail and drafts"});
       expect(w.store.transaction(() => reserve(tables,id,next.id,w.now(),next.fingerprint)).state.phase).toBe("Reserved");
     });

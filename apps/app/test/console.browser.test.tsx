@@ -1,6 +1,11 @@
+import { Layer, ManagedRuntime } from "effect";
+import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, onTestFinished } from "vitest";
 import { page } from "vitest/browser";
+import { ready } from "../gen/app.react.ts";
+import { view } from "../src/browse.vibe";
+import { ConsoleRoot } from "../src/console/ConsoleRoot.tsx";
 import { OperatorConsole } from "../src/console/OperatorConsole.tsx";
 import {
   type ConsoleBootstrap,
@@ -424,7 +429,17 @@ function makeFixtureData() {
     audience: "Enterprise CISOs and mobile platform leads",
     tasks: alphaTasks,
     drafts: [],
-    assets: [],
+    assets: ["still-on-disk", "still-missing"].map((id) => ({
+      ...networkDetail.assets[0],
+      id,
+      productId: "alpha-enterprise-binary-test",
+      format: "image/png",
+      description: `Hero ${id}`,
+      streamAvailable: id === "still-on-disk",
+      fileBytes: id === "still-on-disk" ? 19 : null,
+      streamUrl: `/api/console/products/alpha-enterprise-binary-test/assets/${id}/stream`,
+      linkedDraftIds: [],
+    })),
     accounts: [],
     audiences: [
       {
@@ -587,24 +602,24 @@ it("renders operator safety banner, switches products, approves/rejects drafts, 
       portfolio: state.bootstrap.portfolio,
       lockdown: state.bootstrap.lockdown,
     }),
-    lockdownWorkspace: (reason, reviewer) => {
+    lockdownWorkspace: (reason, reviewer, productId = "the-network-nyc-pilot") => {
       state.calls.push(`lockdown:${reviewer}:${reason}`);
       const lockdown = { locked: true, reviewer, at: 1797700700000, reasonDigest: "b".repeat(64) };
       state.bootstrap = { ...state.bootstrap, lockdown };
       return Promise.resolve({
         ok: true,
         action: "lockdown",
-        productId: "the-network-nyc-pilot",
-        detail: { ...state.details["the-network-nyc-pilot"], lockdown },
+        productId,
+        detail: { ...state.details[productId as keyof typeof state.details], lockdown },
         portfolio: state.bootstrap.portfolio,
         lockdown,
       });
     },
-    unlockWorkspace: () => Promise.resolve({
+    unlockWorkspace: (_reason, _reviewer, productId = "the-network-nyc-pilot") => Promise.resolve({
       ok: true,
       action: "unlock",
-      productId: "the-network-nyc-pilot",
-      detail: state.details["the-network-nyc-pilot"],
+      productId,
+      detail: state.details[productId as keyof typeof state.details],
       portfolio: state.bootstrap.portfolio,
       lockdown: null,
     }),
@@ -705,14 +720,21 @@ it("renders operator safety banner, switches products, approves/rejects drafts, 
     },
   };
 
+  const runtime = ManagedRuntime.make(Layer.provide(view, KeyValueStore.layerMemory));
+  onTestFinished(() => runtime.dispose());
+  await ready(runtime);
+  const consoleTitle = "Operator Console (Simulation) · AutoGTM";
+  document.title = consoleTitle;
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   mounted.push({ container, root });
   root.render(
-    <OperatorConsole
+    <ConsoleRoot
+      runtime={runtime}
+      client={client}
       initialBootstrap={state.bootstrap}
       initialProduct={state.details["the-network-nyc-pilot"]}
-      client={client}
+      bootError={null}
     />,
   );
 
@@ -748,9 +770,39 @@ it("renders operator safety banner, switches products, approves/rejects drafts, 
   await page.getByRole("button", { name: "Global Lockdown" }).click();
   await expect.element(page.getByText("GLOBAL LOCKDOWN")).toBeVisible();
 
+  await page.getByRole("button", { name: "Static Demo" }).click();
+  await expect.element(page.getByRole("main", { name: "Workspace overview" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Lift Lockdown" })).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Return to Operator Console" }).click();
+  await expect.element(page.getByText("GLOBAL LOCKDOWN")).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Lift Lockdown" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Resume Product" })).toBeVisible();
+  await expect.element(page.getByRole("main", { name: "Workspace overview" })).not.toBeInTheDocument();
+  expect(document.title).toBe(consoleTitle);
+
+  await page.getByRole("button", { name: /Overview & Tasks/u }).click();
+  await page.getByLabelText("Filter tasks by audience").selectOptions("nyc-short-form-video");
+  await page.getByRole("button", { name: "waiting (63)" }).click();
+  await expect.element(page.getByText("Task Queue (63 of 64)")).toBeVisible();
+
   await page.getByRole("button", { name: /alpha-enterprise-binary-test/u }).click();
-  await expect.element(page.getByRole("heading", { name: "Alpha Phone Enterprise Binary Test" })).toBeVisible();
+  const alphaHeading = page.getByRole("heading", { name: "Alpha Phone Enterprise Binary Test" });
+  await expect.element(alphaHeading).toBeVisible();
   await expect.element(page.getByText("Task Queue (55 of 55)")).toBeVisible();
+  await expect.element(page.getByLabelText("Filter tasks by audience")).toHaveValue("all");
+
+  await page.getByRole("button", { name: "Lift Lockdown" }).click();
+  await expect.element(page.getByText("Workspace lockdown lifted")).toBeVisible();
+  await expect.element(alphaHeading).toBeVisible();
+  await page.getByRole("button", { name: "Global Lockdown" }).click();
+  await expect.element(page.getByText("Global workspace lockdown engaged")).toBeVisible();
+  await expect.element(alphaHeading).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Pause Product" })).toBeVisible();
+
+  await page.getByRole("button", { name: /Video Screening \(2\)/u }).click();
+  await expect.element(page.getByRole("img", { name: "Hero still-on-disk" })).toBeInTheDocument();
+  expect(document.body.textContent.match(/was not found in the ledger media directory/gu)).toHaveLength(1);
+  expect(document.querySelectorAll("video").length).toBe(0);
 });
 
 // spec/app/index.md, "Story: Browse the workspace"

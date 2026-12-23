@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { get } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -265,6 +265,15 @@ describe("Local ledger API bridge", () => {
     const sliceBuf = Buffer.from(await partial.arrayBuffer());
     expect(sliceBuf.equals(mp4Bytes.subarray(0, 16))).toBe(true);
 
+    const videoFile = join(mediaDir, "cold-open-cut-a.mp4");
+    for (const [prefix, status] of [[mp4Digest.slice(0, 12), 200], ["0".repeat(12), 404]] as const) {
+      const generatedFile = join(mediaDir, `cold-open-cut-a-${prefix}.mp4`);
+      renameSync(videoFile, generatedFile);
+      const generated = await fetch(`${server.origin}/api/console/products/pilot-alpha/assets/cold-open-cut-a/stream`);
+      renameSync(generatedFile, videoFile);
+      expect(generated.status).toBe(status);
+    }
+
     const unregistered = await fetch(`${server.origin}/api/console/products/pilot-alpha/assets/symlink-trap/stream`);
     expect(unregistered.status).toBe(404);
 
@@ -302,6 +311,34 @@ describe("Local ledger API bridge", () => {
     expect(approvedRes.status).toBe(200);
     const approvedData = (await approvedRes.json()) as ConsoleMutationResponse;
     expect(approvedData.detail.drafts.find((item) => item.id === "draft-approve-me")?.phase).toBe("Approved");
+
+    seedLedger(dbPath, sharedNodeCompileCacheDir(), `
+      const { reserve } = await import(new URL("dispatch.vibe", engine));
+      const w = new Workspace(process.argv[1], true);
+      try {
+        const tables = w.tables("pilot-alpha"), id = "draft-approve-me";
+        w.store.transaction(() => reserve(tables, "pilot-alpha", id, w.now(), tables.actions.get(id).fingerprint));
+      } finally { w.close(); }
+    `);
+    const handedOff = await fetch(`${server.origin}/api/console/products/pilot-alpha/drafts/draft-approve-me/reject`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fingerprint: approveTarget.fingerprint,
+        reviewer: "nubs-operator",
+        reason: "Copy needs revision before release",
+      }),
+    });
+    expect(handedOff.status).toBe(409);
+    const held = (await (await fetch(`${server.origin}/api/console/products/pilot-alpha`)).json()) as ProductDetail;
+    expect(held.drafts.find((item) => item.id === "draft-approve-me")).toMatchObject({ phase: "Reserved", attempts: 1 });
+    seedLedger(dbPath, sharedNodeCompileCacheDir(), `
+      const w = new Workspace(process.argv[1], true);
+      try {
+        w.run("pilot-alpha", "reconcile", { id: "draft-approve-me", outcome: "cancelled",
+          evidence: "Checked the account and nothing was posted", reviewer: "nubs-operator" });
+      } finally { w.close(); }
+    `);
 
     const staleReject = await fetch(`${server.origin}/api/console/products/pilot-alpha/drafts/draft-reject-me/reject`, {
       method: "POST",
@@ -354,6 +391,14 @@ describe("Local ledger API bridge", () => {
     });
     expect(unlockRes.status).toBe(200);
     expect(((await unlockRes.json()) as ConsoleMutationResponse).lockdown?.locked).toBe(false);
+
+    const client = createHttpConsoleClient(server.origin);
+    for (const product of ["pilot-beta", "pilot-alpha"]) {
+      const locked = await client.lockdownWorkspace("Second product check", "nubs-operator", product);
+      expect(locked).toMatchObject({ detail: { productId: product }, lockdown: { locked: true } });
+      const lifted = await client.unlockWorkspace("Check complete", "nubs-operator", product);
+      expect(lifted).toMatchObject({ detail: { productId: product }, lockdown: { locked: false } });
+    }
 
     const unknownSend = await fetch(`${server.origin}/api/console/products/pilot-alpha/deliver`, {
       method: "POST",
