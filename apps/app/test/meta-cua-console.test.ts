@@ -460,6 +460,7 @@ describe("Meta & CUA operator console server endpoints", () => {
     }
   });
 
+  // spec/app/index.md, "Story: Browse the workspace"
   it("generates zero-PII 4-door + sms:+12025550143 handoff links and rejects PII context hints", async () => {
     if (!server) throw new Error("Server not started");
 
