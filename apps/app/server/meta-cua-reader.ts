@@ -83,7 +83,7 @@ const SMS_PLACEHOLDER_RAW = "__AUTOGTM_NETWORK_SMS_RAW__";
 const SMS_PLACEHOLDER_FMT = "__AUTOGTM_NETWORK_SMS_FMT__";
 
 export function defaultSkillsDir(): string {
-  return fileURLToPath(new URL("../../../skills/cua", import.meta.url));
+  return fileURLToPath(new URL("../../../.agents/skills/autogtm-social/references", import.meta.url));
 }
 
 export function sanitizeZeroPiiText(raw: string): string {
@@ -267,7 +267,7 @@ export function readCuaSkillFiles(skillsDir?: string): ParsedSkillFile[] {
     results.push({
       platform,
       version: parseIntField(parsed.scalars.version, 1),
-      path: `skills/cua/${platform}.md`,
+      path: `.agents/skills/autogtm-social/references/${platform}.md`,
       sha256,
       defaultSurface: parsed.scalars.defaultSurface ?? surfaces[0] ?? "browser",
       surfaces: surfaces.length > 0 ? surfaces : ["browser"],

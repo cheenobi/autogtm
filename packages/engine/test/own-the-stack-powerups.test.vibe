@@ -417,7 +417,7 @@ module t {
       expect(videoUploadRaw).toMatch(/reddit\.com\/submit/i);
       expect(videoUploadRaw).toMatch(/STOP BEFORE/i);
 
-      const astraSkillRaw = readFileSync(join(core.dir, "astra-viral-studio.md"), "utf8");
+      const astraSkillRaw = readFileSync(join(core.dir, "../../autogtm-content/references/viral-video.md"), "utf8");
       expect(astraSkillRaw).toContain("launch-videos");
       expect(astraSkillRaw).toContain("HyperFrames");
       expect(astraSkillRaw).toContain("bounced_60s_reason");
@@ -425,7 +425,7 @@ module t {
       expect(astraSkillRaw).toContain("18+");
       expect(astraSkillRaw).toContain("armed: false");
 
-      const composePath = resolve(core.dir, "../../infra/oss-gtm-stack.compose.yml");
+      const composePath = resolve(core.dir, "../../../../infra/oss-gtm-stack.compose.yml");
       const composeRaw = readFileSync(composePath, "utf8");
       expect(composeRaw.toLowerCase()).not.toContain("quickly");
       expect(composeRaw).toContain("reacherhq/backend");

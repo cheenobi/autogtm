@@ -1660,7 +1660,7 @@ module impl {
   }
 
   export function init(baseUrl: string) {
-    const defaultDir = fileURLToPath(new URL("../../../skills/cua", baseUrl));
+    const defaultDir = fileURLToPath(new URL("../../../.agents/skills/autogtm-social/references", baseUrl));
     const loadCuaSkill = <P extends AnyCuaPlatform>(platform: P, options?: CuaRunnerOptions) => loadSkillFromDir(defaultDir, platform, options);
     const loadAllCuaSkills = (options?: CuaRunnerOptions) => loadAllFromDir(defaultDir, options);
     const loadAllExtendedCuaSkills = (options?: CuaRunnerOptions) => loadAllExtendedFromDir(defaultDir, options);
