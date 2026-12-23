@@ -219,7 +219,13 @@ module impl {
   const NEGATION = /\b(not|unable|cannot|can t|won t|don t|doesn t|isn t|aren t|never|neither|nor|no longer|unwilling|ineligible|unauthori[sz]ed|without)\b/gu;
   const EMPLOYER_SAYS = /\b(we|company|employer|we are|we re) (are )?(not|unable to|cannot|can t|do not|does not|will not|won t|don t) (be able to |currently )?(offer|provide|sponsor|support)\w*[^.?]*/gu;
   const OPEN_ENDED = /\b(why|explain|describe|elaborate|what type|what kind|specify|tell us)\b|^(which|what|list|how)\b/u;
+  const WORKED_HERE = /\b(?:worked|employed|interned|intern|employee|contractor)(?: here\b(?! in\b)|(?: (?!share\b|discuss\b|speak\b|please\b)\w+){0,6}? (?:for|by|with|at|of) (?:us\b(?! (?:based|compan|employer|firm))|(?:this|our|the) (?:company|organi[sz]ation|studio|firm|agency)\b))/u;
   const OTHER_PEOPLE = /\b(relatives?|family|friends?|spouse|partner|anyone|someone|related to|household)\b/u;
+
+  function asksWorkedHere(question: string): boolean {
+    const n = norm(question.replace(/\bUS\b/gu, " "));
+    return WORKED_HERE.test(n) && !OPEN_ENDED.test(n);
+  }
 
   // spec/engine/applications.md, "Negated or reversed wording is inverted or asked, never answered as written"
   export function wording(topic: string, question: string, employer?: string): { recognized: boolean; negated: boolean } {
@@ -235,7 +241,7 @@ module impl {
     if (topic === "previously_employed") {
       const named = !!employer && norm(question).includes(norm(employer.replace(/\b(inc|llc|ltd|corp)\b\.?/giu, "")));
       recognized = recognized && !OTHER_PEOPLE.test(plain) &&
-        (named || /\b(us|our company|this company|the company|here|this organi[sz]ation)\b/u.test(plain));
+        (named || asksWorkedHere(question) || /\b(our company|this company|the company|this organi[sz]ation)\b/u.test(plain));
     }
     return { recognized, negated: negations > 0 };
   }
@@ -250,7 +256,9 @@ module impl {
   export function resolveWith(book: { answers: readonly AnswerRecord[]; profile: OwnerProfile }, question: string, ctx: AnswerContext): Resolution {
     const n = norm(question);
     if (!n) return { action: "ask", matchBps: 0, reason: "empty question" };
-    const found = book.answers.filter(row => applies(row, ctx)).map(row => ({ row, bps: matchBps(n, row) })).filter(c => c.bps > 0);
+    const here = asksWorkedHere(question);
+    const found = book.answers.filter(row => applies(row, ctx) && (!here || !!row.key || ["job", "employer"].includes(row.scope)))
+      .map(row => ({ row, bps: matchBps(n, row) })).filter(c => c.bps > 0);
     const valueOf = (row: AnswerRecord, bps: number): { value?: string; why?: string } => {
       // spec/engine/setup.md, "An eligibility answer fills only a question about the country it was given for"
       const asked = row.key && countryTopics.has(row.key) ? eligibilityMatch(row.key, question, ctx.countries ?? []) : undefined;
@@ -325,7 +333,8 @@ module impl {
   const REJECT = /\b(day|daily|week|weekly|wk|month|monthly|mo|project|stipend|bonus|budget|fixed|per diem|commission)\b/iu;
   const HOURLY = /^\s*(?:\/|per|an|a|each)?\s*(?:hour|hr|hourly)\b/iu;
   const YEARLY = /^\s*(?:\/|per|an|a|each)?\s*(?:year|yr|annum|annual|annually)\b|^\s*(?:salary|base salary)\b/iu;
-  const NOT_PAY = /^\s*(?:(?:signing|retention|performance|target)\s+)?(?:bonus|stipend|budget|commission|project)\b/iu;
+  const NOT_PAY = /^\s*(?:\/|per|an|a|each)\s*(?:day|week|month)\b|^\s*(?:per\s+)?project\b|^(?!\s+(?:and\b|or\b|&))(?:\s+(?:&|(?!(?:plus|with|on|paid|before|excluding|including|salary|pay|wages?|compensation|base)\b)[a-z][\w-]*)){0,5}?\s+(?:bonus(?:es)?|stipends?|budgets?|commissions?)\b/iu;
+  const unitOf = (after: string): PostedPay["unit"] | undefined => HOURLY.test(after) ? "hour" : YEARLY.test(after) ? "year" : undefined;
   const figure = (raw: string, k: string | undefined) => Number(raw.replaceAll(",", "")) * (k ? 1000 : 1);
   const plausible = ({ low, high, unit: u }: PostedPay) =>
     low > 0 && low <= high && (u === "hour" ? low >= 10 && high <= 250 : low >= 20000 && high <= 1000000);
@@ -339,21 +348,22 @@ module impl {
       const end = (hit.index ?? 0) + whole.length;
       const after = input.slice(end, end + 40).split("$")[0];
       const before = input.slice(Math.max(0, (hit.index ?? 0) - 30), hit.index);
-      let high = figure(second ?? first, second === undefined ? firstK : secondK);
+      const high = figure(second ?? first, second === undefined ? firstK : secondK);
       let low = figure(first, firstK);
       if (secondK && !firstK && low < 1000) low *= 1000;
       const stated = HOURLY.exec(after) ?? YEARLY.exec(after);
-      const explicit = [after, between].map(text => HOURLY.test(text) ? "hour" : YEARLY.test(text) ? "year" : undefined).find(Boolean);
+      const own = unitOf(between);
+      const explicit = unitOf(after) ?? own;
       const clause = after.split(/[.;\n]/u)[0];
-      const reject = explicit ? NOT_PAY.test(after.slice(stated?.[0].length ?? 0))
+      const reject = explicit ? NOT_PAY.test(input.slice(end + (stated?.[0].length ?? 0)))
         : REJECT.test(high >= 20000 ? clause.split(/\+|\b(?:plus|with|and)\b/iu)[0] : clause);
-      if (reject || /\b(bonus|stipend|budget)\b[^$]*$/iu.test(before)) continue;
+      if (/\b(bonus|stipend|budget)\b[^$]*$/iu.test(before)) continue;
       if (second === undefined && !explicit) continue;
-      if (!Number.isFinite(low) || !Number.isFinite(high)) continue;
-      low = Math.round(low);
-      high = Math.round(high);
-      const posted: PostedPay = { low, high, unit: explicit ?? (high < 400 ? "hour" : "year") };
-      if (plausible(posted)) return posted;
+      const alone = Math.round(figure(first, firstK));
+      const range: PostedPay = { low: Math.round(low), high: Math.round(high), unit: explicit ?? (high < 400 ? "hour" : "year") };
+      if (!reject && plausible(range)) return range;
+      const posted: PostedPay | undefined = own && { low: alone, high: alone, unit: own };
+      if (posted && plausible(posted)) return posted;
     }
     return undefined;
   }
@@ -415,7 +425,7 @@ module impl {
   function scopeFor(question: string, ctx: AnswerContext): { scope: AnswerScope; scopeValue?: string } {
     const n = norm(question);
     if (THIS_JOB.test(n) && ctx.url) return { scope: "job", scopeValue: canonicalUrl(ctx.url) };
-    if (ctx.employer && (THIS_EMPLOYER.test(n) || n.includes(norm(ctx.employer)))) return { scope: "employer", scopeValue: ctx.employer };
+    if (ctx.employer && (THIS_EMPLOYER.test(n) || asksWorkedHere(question) || n.includes(norm(ctx.employer)))) return { scope: "employer", scopeValue: ctx.employer };
     return { scope: "global" };
   }
 
@@ -441,7 +451,7 @@ module impl {
     const book = answerBook(w, productId);
     const records = { answers: book.all(), profile: book.profile() };
     return book.questions.list().filter(q => {
-      if (q.closed !== undefined) return false;
+      if (q.closed !== undefined || (q.scope === "global" && records.profile.pastEmployers && asksWorkedHere(q.question))) return false;
       const field = { label: q.question, kind: q.kind ?? "text", options: q.options };
       const ctx = questionContext(w, productId, q);
       if (field.kind === "checkbox" && !field.options.length) return !boxTicked({ ...field, required: true }, records.profile, resolveWith(records, q.question, ctx));
@@ -501,6 +511,7 @@ module impl {
   const COUNTED = /^(how (many|much|long|soon)|when|(what|which) (year|date|day|month))\b/u;
   const SIGNATURE = /\bsignature\b|\bsign here\b|\btype your (full |legal )?name\b|\belectronic(ally)? sign/u;
   const SALARY = /\b(salary|compensation|pay (expectation|requirement|range)s?|desired (pay|rate|salary)|hourly rate|rate expectation|expected (pay|rate|salary))\b/u;
+  const PAY_WORK = /\bexperience (?:with|in|of|designing|managing|administering) (?:\w+ ){0,3}?(?:salary|compensation|pay)\b|\b(?:salary|compensation|pay) (?:(?!based|on|to|given|for|with|and|your)\w+ ){0,2}?experience\b/u;
   const PAST_PAY = /\b(current|previous|prior|past|last) (salary|compensation|pay|rate)\b/u;
   const EEO = /\b(gender|sex|race|racial|ethnicity|ethnic|hispanic|latino|latinx|veteran|disability|disabled|sexual orientation|transgender)\b/u;
   const OTHER_PARTY = /\b(emergency|reference|referr\w*|referee|recruiter|manager|supervisor|spouse|parent|guardian)\b/u;
@@ -511,10 +522,13 @@ module impl {
     "company complete confirm contact country current currently day daytime details digit dribbble e email employer enter evening example examples field for full github handle here home " +
     "i id if in include including info information is kindly landline latest link linked linkedin links list mail main me mobile most my name new no number numbers of on online or organization " +
     "other page paste personal phone please portfolio portfolios preferred primary professional profile profiles provide public re reach recent repeat required optional s sample samples " +
-    "share site sites submit tel telephone the to url urls us valid verify web website websites what who with work you your").split(" "));
+    "share site sites submit tel telephone the to url urls us valid verify web website websites what who with work you your by call reached see view find").split(" "));
+  const CONTACT = /\b(e ?mail|phone|mobile|cell|telephone|linked ?in|portfolio|website|web site|personal site|examples of your work|current (company|employer))\b/u;
+  const COMPANY = /^(?:(?:a|and|any|applicable|are|at|company|confirm|current|currently|employer|enter|field|for|full|if|is|most|my|name|of|optional|or|organization|please|primary|provide|recent|required|share|the|what|who|with|work|you|your)(?: |$))+$/u;
 
   function asksDetail(question: string): string {
-    const head = norm(question.split(/[([:;?.!]|\s[-–—]\s|,?\s+(?:e\.g|i\.e)\b/iu).find(part => norm(part)) ?? "");
+    const head = norm(question.replace(/^\s*q?\d+(?:\.\d+)*\s*[.):-]\s*/iu, "").split(/[([:;?.!]|\s[-–—]\s|,?\s+(?:e\.g|i\.e)\b/iu).find(part => norm(part)) ?? "")
+      .replace(/\b(?:where )?we can\b|\bwhere (?:can we|you can be)\b/gu, " ").replace(/\b(?:design|creative|ux|ui|art) (?=portfolio)/gu, "").replace(/\s+/gu, " ").trim();
     return head.split(" ").every(word => DETAIL.has(word)) ? head : "";
   }
 
@@ -529,11 +543,11 @@ module impl {
     if (/\bpreferred name\b/u.test(n)) return "preferredName";
     if (/\blegal name\b/u.test(n)) return "legalName";
     if (/^(your )?(full )?name$|\bfull name\b/u.test(n)) return "fullName";
+    if (/\b(employer|company|organization)\b/u.test(detail)) return COMPANY.test(detail) && /\bcurrent (company|employer)\b|^company$/u.test(detail) ? "currentCompany" : undefined;
     if (/\be ?mail\b/u.test(detail)) return "email";
     if (/\b(phone|mobile|cell|telephone)\b/u.test(detail)) return "phone";
     if (/\blinked ?in\b/u.test(detail)) return "linkedin";
     if (/\b(portfolio|website|web site|personal site|examples of your work)\b/u.test(detail)) return "portfolio";
-    if (/\b(current (company|employer)|^company$)\b/u.test(detail)) return "currentCompany";
     if (/^(location|current location|location city|city)$|\bwhere (do|will) you (intend|plan) to work\b|\bwhere are you (located|based)\b/u.test(n)) return "location";
     if (/^(state|province|state province)$/u.test(n)) return "state";
     if (/^(country|country of residence)$/u.test(n)) return "country";
@@ -553,9 +567,9 @@ module impl {
 
   type Question = { label: string; kind: string; options: readonly string[] };
   const oneChoice = ["select", "combobox", "radio"];
-  const payTopic = (n: string) => SALARY.test(n) && !PAST_PAY.test(n) && !/\bexperience\b/u.test(n);
-  const payUnit = (n: string): { unit?: "hour" | "year" } =>
-    /\b(hour|hourly)\b/u.test(n) ? { unit: "hour" } : /\b(annual|year|yearly)\b/u.test(n) ? { unit: "year" } : {};
+  const payTopic = (n: string) => SALARY.test(n) && !PAST_PAY.test(n) && !PAY_WORK.test(n);
+  export const payUnit = (n: string): { unit?: "hour" | "year" } =>
+    /\b(hour|hourly|hr)\b/u.test(n) ? { unit: "hour" } : /\b(annual|annually|annum|year|yearly|yr)\b/u.test(n) ? { unit: "year" } : {};
 
   const states = ("AL Alabama|AK Alaska|AZ Arizona|AR Arkansas|CA California|CO Colorado|CT Connecticut|DE Delaware|FL Florida|GA Georgia|HI Hawaii|ID Idaho|" +
     "IL Illinois|IN Indiana|IA Iowa|KS Kansas|KY Kentucky|LA Louisiana|ME Maine|MD Maryland|MA Massachusetts|MI Michigan|MN Minnesota|MS Mississippi|" +
@@ -656,6 +670,7 @@ module impl {
         const recorded = known === undefined ? fromRecords(records, field, ctx) : { value: known };
         if (recorded.value === undefined) lack(field, suggestion ?? recorded.suggestion);
         else values[field.key] = recorded.value;
+        return known !== undefined;
       };
       for (const field of page.fields) {
         const n = norm(field.label);
@@ -698,13 +713,13 @@ module impl {
           const decided = quotePay(w, productId, { employer: opening.employer, ...(opening.payText ? { payText: opening.payText } : {}), ...payUnit(n) });
           const stored = openingStore(w.store, productId).rows.list().find(r => r.canonical === canonicalUrl(opening.url))?.payCents;
           if (decided.action === "quote" && decided.amount && decided.unit) {
-            payCents = decided.amount * 100;
-            const url = canonicalUrl(opening.url);
-            book.offers.put(fingerprint(url), { url, employer: opening.employer, amount: decided.amount, unit: decided.unit, at }, at, "pay offered");
-            put(field, formatPay(decided.amount, decided.unit));
+            if (put(field, formatPay(decided.amount, decided.unit))) {
+              payCents = decided.amount * 100;
+              const url = canonicalUrl(opening.url);
+              book.offers.put(fingerprint(url), { url, employer: opening.employer, amount: decided.amount, unit: decided.unit, at }, at, "pay offered");
+            }
           } else if (stored) {
-            payCents = stored;
-            put(field, "$" + (stored / 100).toLocaleString("en-US"));
+            if (put(field, "$" + (stored / 100).toLocaleString("en-US"))) payCents = stored;
           } else put(field, undefined, decided.basis);
           continue;
         }
@@ -721,7 +736,7 @@ module impl {
   function mayDraft(book: Book, q: OpenQuestion): boolean {
     const n = q.normalized;
     const freeText = (q.kind === undefined || q.kind === "text" || q.kind === "textarea") && !q.options.length;
-    const ownersFact = [SALARY, PAST_PAY, PASSWORD, SIGNATURE, EEO, COUNTED, LETTER].some(topic => topic.test(n)) || contactFact(q.question) !== undefined ||
+    const ownersFact = [SALARY, PAST_PAY, PASSWORD, SIGNATURE, EEO, COUNTED, LETTER].some(topic => topic.test(n)) || contactFact(q.question) !== undefined || CONTACT.test(n) ||
       book.all().some(row => topicOf(row) !== undefined && matchBps(n, row) >= 9000);
     return draftable(freeText, ownersFact);
   }
@@ -810,6 +825,7 @@ module impl {
       requireThat(input.scope === undefined || input.scope === "global" || input.scopeValue, "Name the job, employer, profile, family or region");
       for (const source of input.patterns ?? []) requireThat(compiled(source), "Use valid question patterns");
       const scope = input.scope ?? "global";
+      requireThat(["job", "employer"].includes(scope) || !asksWorkedHere(input.question), "Name the employer or job this answer is about: it is true only there");
       const given = input.scopeValue ?? "";
       const scopeValue = scope === "job" ? canonicalUrl(openingStore(w.store, productId).rows.find(given)?.url ?? given) : given;
       const keys = [given, scopeValue].map(value => fingerprint([norm(input.question), scope, value]));
@@ -852,7 +868,7 @@ module impl {
 
 export {
   answerBook, answerRecord, answersCommand, askOnce, chooseOption, coverLetter, formatPay, norm, openQuestion, optionFor,
-  parsePay, pendingDrafts, planner, quotePay, recordQuote, resolve, resolveWith, similarityBps, turnAway, wording,
+  parsePay, payUnit, pendingDrafts, planner, quotePay, recordQuote, resolve, resolveWith, similarityBps, turnAway, wording,
   type AnswerContext, type AnswerRecord, type AnswerScope, type OpenQuestion, type PayDecision, type PostedPay,
   type Resolution,
 } from impl;

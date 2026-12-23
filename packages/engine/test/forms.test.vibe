@@ -130,6 +130,7 @@ module t {
         expect(f.get("Full name")?.required).toBe(true);
         expect(f.get("Pronouns")?.required).toBe(true);
         expect(f.get("Social handle")?.required).toBe(false);
+        expect(["Studio name", "Team name", "ZIP code", "Desired annual salary"].map(name => f.get(name)?.required)).toEqual([true, false, true, false]);
       });
 
       // spec/engine/applications.md, "What only the owner can send is reserved for the owner and never clicked"
@@ -205,6 +206,8 @@ module t {
         const typed = await filled(url, { pay: "$75,000/year", from: "2027-01-05", letter: "Dear team,\r\n\r\nHello." });
         expect(typed).toMatchObject({ readBack: true, shown: { pay: "75000", from: "2027-01-05", letter: "Dear team,\n\nHello." } });
         expect(typed.ownerOnly).toBeUndefined();
+        expect(await filled(url, { "city-code": "02134", yearly: "$75,000/year" })).toMatchObject({ readBack: true, shown: { "city-code": "02134", yearly: "75000" } });
+        expect((await filled(url, { yearly: "$50/hour" })).shown).toEqual({});
         for (const [key, value, label] of [["pay", "$75,000 - $90,000", "Desired salary"], ["from", "In two weeks", "Start date"]]) {
           expect(await filled(url, { [key]: value })).toMatchObject({ readBack: false, ownerOnly: expect.stringContaining(label), shown: { [key]: "" } });
         }
@@ -232,6 +235,20 @@ module t {
         const received = posts.filter(p => p.path === "/submit?job=" + mode + "&mode=" + mode);
         expect(received).toHaveLength(sent);
         if (sent) expect(JSON.parse(received[0].body)).toMatchObject({ page: "/greenhouse.html", fields: { email: "maya@example.test", resume: "Maya_Rivera_Resume.pdf" } });
+      });
+
+      // spec/engine/applications.md, "Only the site's confirmation makes it submitted, and the other side's word is a further step"
+      it("takes thanks beside a closed posting as no confirmation, and thanks beside what may happen later as one", async () => {
+        const closed = ["Applications for this position are closed.", "Applications are closed for this role.", "This requisition has been closed.",
+          "This posting has expired.", "We are no longer able to accept applications.", "We aren't accepting applications.",
+          "After careful review, this position has been filled."];
+        const sent = ["We will be in touch as soon as the position is filled.", "We will let you know whether the position is filled.",
+          "We are not accepting unsolicited resumes from agencies.", "We will write to you after the position is filled."];
+        const read = await Promise.all([...closed, ...sent].map(async say => {
+          const prepared = await site.fill(origin + "/late.html?mode=said&say=" + encodeURIComponent(say), {});
+          return [say, (await prepared.click().finally(() => prepared.close())).confirmed];
+        }));
+        expect(read).toEqual([...closed.map(say => [say, false]), ...sent.map(say => [say, true])]);
       });
 
       // spec/engine/applications.md, "The click is made only on a prepared application that may be sent now, and nothing else is asked"

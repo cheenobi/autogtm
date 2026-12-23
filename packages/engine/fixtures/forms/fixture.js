@@ -95,6 +95,11 @@
         : '<p>Thank you for your interest in Example Studio.</p><p>This position has been filled and your application could not be accepted.</p>';
       return;
     }
+    if (mode === 'said') {
+      document.querySelector('main, body').innerHTML = '<p>Thank you for your interest.</p><p id="said"></p>';
+      document.getElementById('said').textContent = qs.get('say');
+      return;
+    }
     if (mode === 'invalid') {
       const first = document.querySelector('input[type="text"], input[type="email"]');
       first.setAttribute('aria-invalid', 'true');

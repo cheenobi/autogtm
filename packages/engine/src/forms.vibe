@@ -2,7 +2,7 @@
 module impl {
   import { basename } from "node:path";
   import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright";
-  import { optionFor } from "./answers.vibe";
+  import { norm, optionFor, payUnit } from "./answers.vibe";
   import { realSiteClickAllowed, submitOutcome } from "../gen/engine__applications.ts";
   import { noApplicationForm, type FieldKind, type Filled, type FilledValue, type FormField, type FormPage, type FormSite, type Prepared, type SubmitResult } from "./form-site.vibe";
 
@@ -88,13 +88,21 @@ module impl {
       while (box.parentElement && holdsOnly(box.parentElement, el)) box = box.parentElement;
       return box;
     };
-    const required = (el: Element, raw: string) => {
-      if ((el as HTMLInputElement).required || el.getAttribute("aria-required") === "true" || mark(raw)) return true;
+    const FLAG = '.required, [class*="required" i], .asterisk';
+    const flags = (e: Element) => /[✱*]|required/i.test(e.textContent ?? "");
+    const between = (a: Element, e: Element, b: Element) =>
+      !!(a.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING) && !!(e.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const required = (el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, raw: string) => {
+      if (el.required || el.getAttribute("aria-required") === "true" || mark(raw)) return true;
+      for (const lab of el.labels ?? []) {
+        if (mark(lab.textContent) || /required/i.test(lab.className) || [...lab.querySelectorAll(FLAG)].some(flags) || lab.querySelector('[class*="_required_"]')) return true;
+        if ([...containerOf(el)?.querySelectorAll(FLAG) ?? []].some(e => !e.closest("label") && !e.contains(el) && between(lab, e, el) && flags(e))) return true;
+      }
       const c = ownBox(el, containerOf(el));
       const lab = c?.querySelector("label, legend, .application-label");
       if (lab && (mark(lab.textContent) || /required/i.test(lab.className))) return true;
-      const flag = c?.querySelector('.required, [class*="required" i], .asterisk');
-      return !!flag && /[✱*]|required/i.test(flag.textContent ?? "") || !!c?.querySelector('[class*="_required_"]');
+      const flag = c?.querySelector(FLAG);
+      return !!flag && flags(flag) || !!c?.querySelector('[class*="_required_"]');
     };
     const fields: RawField[] = [];
     const elements = new Map<number, Element>();
@@ -250,13 +258,17 @@ module impl {
   const WALL = /\b(sign in|log in|login|create (an |your )?account|register)\b/i;
   const sentences = (s: string) => (s.match(/[^.!?\n]+/g) ?? []).map(x => x.replace(/\s+/g, " ").trim().toLowerCase()).filter(x => /\w/.test(x));
 
+  const POSTED = "(position|role|job|posting|opening|vacancy|requisition|listing)";
+  const APPLICANTS = "((any|new|more|further|additional|job|online) ){0,3}(applications|applicants|candidates|submissions|resumes)\\b(?! (from|by|via|through)\\b)";
   const TURNED_DOWN = new RegExp([
-    "\\b(no longer|not( currently)?) (accepting|taking)\\b", "\\b(position|role|job|posting|opening|vacancy) (is )?no longer (available|open|active)\\b",
-    "\\b(position|role|job|posting|opening|vacancy) (has |is )?(already |now )?(been )?(already |now )?(filled|closed)\\b",
+    "(\\bno longer|\\bnot|n['’]t)( currently)? (accepting|taking) " + APPLICANTS, "\\bno longer (able to )?(accept|take|consider) " + APPLICANTS,
+    "\\b" + POSTED + " (is )?no longer (available|open|active)\\b",
+    "\\b" + POSTED + " (has |is |was )?(already |now )?(been )?(already |now )?(filled|closed|expired)\\b",
+    "\\bapplications? ((for|to) ((?!are |is |have |has |were |will |and )\\S+ ){1,10})?(are|is|have|has) (already |now |currently )?(been )?closed\\b",
     "\\bapplication (could not|couldn['’]t|cannot|can['’]t|can not) be (accepted|submitted|processed|received|considered)\\b",
     "\\bapplication (was|has) not (been )?(accepted|submitted|received|processed)\\b",
   ].join("|"));
-  const PERHAPS = /\b(if|when|once|until|unless|after|in case)\b/;
+  const PERHAPS = /\b(if|when|once|until|unless|in case|as soon as|whether|before)\b|\bafter ((the|this|that|a|an|any|each|all|every) (\w+ )?)?$/;
 
   // spec/engine/applications.md, "Only the site's confirmation makes it submitted, and the other side's word is a further step"
   function turnedDown(body: string, before: Set<string>): boolean {
@@ -403,8 +415,14 @@ module impl {
 
     const typedInputs = ["number", "date", "month", "week", "time", "datetime-local", "range", "color"];
 
-    function plainFigure(value: string): string | undefined {
-      const hit = /^\$?\s?(\d[\d,]*(?:\.\d+)?)\s?(k)?\+?\s?(?:(?:\/|per |an? )?(?:year|yr|hour|hr)s?)?$/iu.exec(value.trim());
+    const otherPeriod = /\b(day|daily|week|weekly|month|monthly)\b/u;
+
+    // spec/engine/applications.md, "Pay is quoted from the posted range by the owner's strategy and never below the floor"
+    function plainFigure(value: string, label: string): string | undefined {
+      if (/^\d+$/u.test(value.trim())) return value.trim();
+      const hit = /^\$?\s?(\d[\d,]*(?:\.\d+)?)\s?(k)?\+?\s?(?:(\/|per |an? )?(year|yr|hour|hr)s?)?$/iu.exec(value.trim());
+      const asked = otherPeriod.test(norm(label)) ? "other" : payUnit(norm(label)).unit;
+      if (hit?.[3] && asked && asked !== (/^h/iu.test(hit[4]) ? "hour" : "year")) return undefined;
       return hit ? String(Number(hit[1].replaceAll(",", "")) * (hit[2] ? 1000 : 1)) : undefined;
     }
 
@@ -430,7 +448,7 @@ module impl {
           else await tick(target, true);
         }
       } else if (typeof value === "string" && typedInputs.includes(raw.type ?? "")) {
-        const plain = raw.type === "number" || raw.type === "range" ? plainFigure(value) : value;
+        const plain = raw.type === "number" || raw.type === "range" ? plainFigure(value, raw.label) : value;
         if (plain === undefined) return undefined;
         await field.fill(plain).catch(() => undefined);
         return await field.inputValue() === plain ? plain : undefined;

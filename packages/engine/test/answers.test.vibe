@@ -137,16 +137,58 @@ module t {
         expect(resolve(w, productId, "Are you willing to relocate to Berlin at your own expense?", {})).toMatchObject({ action: "ask" });
         expect(resolve(w, productId, "Are you at least 18 years of age?", {})).toMatchObject({ action: "fill", value: "Yes" });
         const employer = "Example Studio";
-        for (const question of ["Have you worked at a startup before?", "Have you previously worked for a nonprofit before?"]) {
+        for (const question of ["Have you worked at a startup before?", "Have you previously worked for a nonprofit before?",
+          "Have you ever worked for a company in the US?", "Have you worked for a US-based company before?", "have you worked for a us based company before?"]) {
           expect(resolve(w, productId, question, { employer })).toMatchObject({ action: "ask" });
         }
-        for (const question of ["Have you ever worked for this company before?", "Have you worked for Example Studio before?"]) {
+        for (const question of ["Have you ever worked for this company before?", "Have you worked for Example Studio before?", "Have you ever worked for us before?",
+          "Have you previously been employed here?"]) {
           expect(resolve(w, productId, question, { employer })).toMatchObject({ action: "fill", value: "No" });
         }
         run({ op: "answer", question: "Have you worked at a startup before?", answer: "Yes" });
         expect(resolve(w, productId, "Have you worked at a startup before?", { employer })).toMatchObject({ action: "fill", value: "Yes" });
         run({ op: "answer", question: "Are you authorized to work in Canada?", answer: "Yes" });
         expect(resolve(w, productId, "Are you authorized to work in Canada?", {})).toMatchObject({ action: "ask" });
+      });
+
+      // spec/engine/applications.md, "An answer fills a field only from an exact match that its tier agrees on"
+      it("keeps an answer about past work for one employer from every other employer", () => {
+        const fresh = new Workspace(join(dir, "past.sqlite"));
+        const owner = w;
+        w = fresh;
+        try {
+          w.create({ brief: brief(productId, ["US"]) });
+          const asked = ["Have you ever worked for us before?", "Have you previously been employed here?", "Have you ever worked for this company before?", "Have you worked here before?"];
+          const form = page(...asked.map((label, i) => field(label, "radio", true, ["Yes", "No"], { key: "k" + i })));
+          const at = (employer: string) => planner(w, productId)(form, { ...opening, employer });
+          expect(at("Acme").missing).toEqual(asked);
+          const { questions, answers } = answerBook(w, productId);
+          expect(questions.list().map(q => [q.scope, q.scopeValue])).toEqual(asked.map(() => ["employer", "Acme"]));
+          for (const question of asked) {
+            expect(() => run({ op: "answer", question, answer: "Yes" })).toThrow(/Name the employer/u);
+            run({ op: "answer", question, answer: "Yes", scope: "employer", scopeValue: "Acme" });
+          }
+          expect(at("Acme")).toEqual({ values: { k0: "Yes", k1: "Yes", k2: "Yes", k3: "Yes" }, missing: [] });
+          const [one] = answers.list().filter(row => row.scope === "employer");
+          const [asking] = questions.list();
+          const { scopeValue: _a, ...everywhere } = one;
+          const { scopeValue: _q, closed: _c, answerId: _i, ...older } = asking;
+          w.store.transaction(() => {
+            answers.put("older", { ...everywhere, id: "older", scope: "global" }, w.now(), "an answer saved before past work was kept to its employer");
+            questions.put("older", { ...older, id: "older", scope: "global" }, w.now(), "a question asked before past work was kept to its employer");
+          });
+          expect(at("Beta")).toEqual({ values: {}, missing: asked });
+          const open = () => {
+            const result = run({ op: "questions" });
+            return "questions" in result ? result.questions?.map(q => q.id) ?? [] : [];
+          };
+          expect(open()).toContain("older");
+          run({ op: "profile", facts: { pastEmployers: ["Other Agency"] } });
+          expect(open()).not.toContain("older");
+        } finally {
+          fresh.close();
+          w = owner;
+        }
       });
 
       // spec/engine/applications.md, "A consent box is ticked only when the form needs it, and marketing is always No"
@@ -216,6 +258,15 @@ module t {
         expect(parsePay("$25/hr - 40 hours per week")).toEqual({ low: 25, high: 25, unit: "hour" });
         for (const text of ["$20,000 - $40,000 annual bonus", "$50,000 yearly budget", "$30,000 - $50,000 for this project", "$500 - $800, per day",
           "$50 - $70 plus commission"]) expect(parsePay(text)).toBeUndefined();
+        for (const text of ["You will own a $500,000 annual marketing budget", "$20,000 - $40,000 annual cash bonus", "$25,000 annual equity bonus",
+          "$30,000 annual performance-based bonus", "Includes a $30,000 per year travel stipend", "$50,000 annual learning and development budget"]) expect(parsePay(text)).toBeUndefined();
+        for (const text of ["$25/hr - $500 signing bonus", "$25/hr - $1,000 sign-on bonus", "$25 an hour – $750 referral bonus", "$25/hr - $200 per day"]) {
+          expect(parsePay(text)).toEqual({ low: 25, high: 25, unit: "hour" });
+        }
+        expect(parsePay("$45/hr to $5,000 per project")).toEqual({ low: 45, high: 45, unit: "hour" });
+        for (const text of ["$120,000 - $150,000 a year with annual cash bonus", "$120,000 - $150,000 per year base salary and performance bonus", "$120,000 - $150,000 a year and annual bonus"]) {
+          expect(parsePay(text)).toEqual(yearly);
+        }
         const posted = { employer: "Example Studio", payText: "$100,000 - $140,000 a year" };
         expect(quotePay(w, productId, posted)).toMatchObject({ action: "quote", amount: 100000, unit: "year" });
         run({ op: "profile", facts: { payStrategy: "middle" } });
@@ -234,6 +285,8 @@ module t {
         const salary = plan(page(field("What are your salary expectations?", "text", true)));
         expect(salary.values).toEqual({ "what-are-your-salary-expectations-": "$105,000/year" });
         expect(salary.payCents).toBe(10500000);
+        const based = field("What are your compensation expectations based on your experience?", "text", true, [], { key: "based" });
+        expect(plan(page(based)).values).toEqual({ based: "$105,000/year" });
       });
 
       // spec/engine/applications.md, "A legal agreement is accepted only in the version shown, and what was sent keeps its identity"
@@ -297,6 +350,7 @@ module t {
           "Which project taught you the most?"];
         plan(page(...asked.map(label => field(label, "text", true)), field("Favorite tool", "select", true, ["Figma", "Sketch"])));
         const { questions } = answerBook(w, productId);
+
         const draft = (question: string, text: string) => () => {
           const target = questions.list().find(q => q.question === question)?.id;
           return run({ op: "draft", kind: "answer", target, text });
@@ -308,6 +362,20 @@ module t {
         expect(draft("Which project taught you the most?", "My number is 123-45-6789.")).toThrow(/private data/u);
         expect(draft("Which project taught you the most?", "The [project] redesign.")).toThrow(/bracketed blank/u);
         expect(waiting()).toEqual([]);
+        const fresh = new Workspace(join(dir, "contact.sqlite"));
+        const owner = w;
+        w = fresh;
+        try {
+          w.create({ brief: brief(productId, ["US"]) });
+          const contact = ["Email address where we can reach you", "Best number to call you on your cell", "Link to your design portfolio", "Current employer phone number"];
+          expect(plan(page(...contact.map(label => field(label, "text", true)))).missing).toEqual(contact);
+          for (const { id: target } of answerBook(w, productId).questions.list()) {
+            expect(() => run({ op: "draft", kind: "answer", target, text: "A written answer." })).toThrow(/Only the owner answers/u);
+          }
+        } finally {
+          fresh.close();
+          w = owner;
+        }
       });
 
       it("sends an approved letter to its own opening only and hands an approved reply back to the owner", async () => {
@@ -367,14 +435,18 @@ module t {
       it("fills a contact detail only where the label asks for it", () => {
         const asked: [string, string][] = [["Email", "maya@example.test"], ["Email address (we reply within a week)", "maya@example.test"], ["Mobile phone", "+1 714 555 0100"],
           ["What is your phone number?", "+1 714 555 0100"], ["LinkedIn Profile", "https://www.linkedin.com/in/example"], ["Website or portfolio", "https://portfolio.example"],
-          ["Please share a link to your portfolio or examples of your work.", "https://portfolio.example"]];
+          ["Please share a link to your portfolio or examples of your work.", "https://portfolio.example"], ["Design portfolio", "https://portfolio.example"],
+          ["Link to your design portfolio", "https://portfolio.example"], ["Email address where we can reach you", "maya@example.test"],
+          ["What is the best number to reach you by phone?", "+1 714 555 0100"], ["Best number to call you on your cell", "+1 714 555 0100"], ["1. Email", "maya@example.test"]];
         const details = plan(page(...asked.map(([label], i) => field(label, "text", true, [], { key: "k" + i }))));
         expect(Object.values(details.values)).toEqual(asked.map(([, value]) => value));
         run({ op: "profile", facts: { currentCompany: "Initech", eeoDecline: true } });
-        expect(plan(page(field("Current company", "text", true))).values).toEqual({ "current-company": "Initech" });
+        expect(plan(page(field("Current company", "text", true), field("Current employer name", "text", true))).values)
+          .toEqual({ "current-company": "Initech", "current-employer-name": "Initech" });
         const about = ["How many years of mobile development experience do you have?", "Describe your experience with email marketing",
           "What is your experience with phone sales?", "Have you built a website from scratch? Tell us about it", "What mobile platforms have you shipped on?",
           "Why are you leaving your current company?", "May we contact your current employer?", "Describe your experience with compensation planning",
+          "Current employer phone number", "Current company website", "Current employer address", "Company email", "Can we call you by phone?",
           "Describe your experience designing for people with a disability"];
         expect(plan(page(...about.map(label => field(label, "text", true))))).toEqual({ values: {}, missing: about });
       });
@@ -408,6 +480,19 @@ module t {
           fresh.close();
           w = owner;
         }
+      });
+
+      // spec/engine/applications.md, "Pay is quoted from the posted range by the owner's strategy and never below the floor"
+      it("records a pay quote only when the quote is what the form gets", () => {
+        run({ op: "answer", question: "Desired salary range", answer: "$90,000 - $110,000" });
+        const paid = { ...opening, payText: "$150,000 - $180,000 a year" };
+        const range = page(field("Desired salary range", "select", true, ["$90,000 - $110,000", "$110,000 - $130,000"], { key: "range" }));
+        const { offers } = answerBook(w, productId);
+        expect(planner(w, productId)(range, paid)).toEqual({ values: { range: "$90,000 - $110,000" }, missing: [] });
+        expect(offers.list()).toEqual([]);
+        const typed = page(field("Desired salary", "text", true, [], { key: "typed" }));
+        expect(planner(w, productId)(typed, paid)).toEqual({ values: { typed: "$150,000/year" }, missing: [], payCents: 15000000 });
+        expect(offers.list()).toMatchObject([{ amount: 150000, unit: "year" }]);
       });
 
       // spec/engine/setup.md, "A setup answer is the one record the agents read"
