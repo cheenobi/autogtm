@@ -178,11 +178,51 @@ module t {
         entry("germany", "Germany"), entry("dallas", "Dallas"), entry("la-jolla", "La Jolla"), entry("sf", "San Francisco"),
         entry("la", "Los Angeles"), entry("queens", "Queens"), entry("nyc", "New York"),
         entry("address", "", { geo_address_json: { full_address: "123 Crosby St, New York, NY" } }),
-        entry("upstate", "", { geo_address_json: { full_address: "1 State St, Albany, NY" } })];
-      for (const [city, slugs] of [["NYC", ["address", "nyc", "queens"]], ["ny", ["address", "nyc", "queens"]], ["SF", ["sf"]],
-        ["San Francisco", ["sf"]], ["LA", ["la"]], ["Dallas", ["dallas"]], ["Albany", ["albany", "upstate"]], ["Dall", []]] as const) {
+        entry("upstate", "", { geo_address_json: { full_address: "1 State St, Albany, NY" } }),
+        entry("astoria", "", { geo_address_json: { city: "Astoria", full_address: "25-19 24th Ave, Astoria, Queens, NY 11102" } }),
+        entry("lic", "", { geo_address_json: { city: "Long Island City", address: "22-25 Jackson Ave, Long Island City, NY 11101" } }),
+        entry("hollywood", "", { geo_address_json: { city: "Hollywood", full_address: "6801 Hollywood Blvd, Los Angeles, CA 90028" } }),
+        entry("bushwick", "Bushwick, Brooklyn"), entry("state", "", { geo_address_json: { city_state: "New York, New York" } }),
+        entry("buffalo", "", { geo_address_json: { city_state: "Buffalo, New York", full_address: "1 Main St, Buffalo, New York 14202" } }),
+        entry("beach", "Manhattan Beach"), entry("kansas", "Manhattan, Kansas"),
+        entry("mineola", "", { geo_address_json: { city: "Mineola", full_address: "1 Old Country Rd, Mineola, NY 11501" } }),
+        entry("london", "", { geo_address_json: { city: "London", full_address: "25 Queens Road, London" } }),
+        entry("south", "", { geo_address_json: { city: "South San Francisco", full_address: "1 Grand Ave, South San Francisco, CA 94080" } }),
+      ];
+      const inNewYork = ["address", "astoria", "bushwick", "lic", "nyc", "queens", "state"];
+      for (const [city, slugs] of [["NYC", inNewYork], ["ny", inNewYork], ["New York, NY", inNewYork], ["SF", ["sf"]],
+        ["San Francisco", ["sf"]], ["LA", ["hollywood", "la"]], ["Dallas", ["dallas"]], ["Albany", ["albany", "upstate"]], ["Dall", []]] as const) {
         expect((await search(cities, { city })).slugs, city).toEqual(slugs);
       }
+
+      const history = (index: number) => entry("history-" + index, "Miami", { start_at: "2025-01-02T18:00:00Z" });
+      const reads: string[] = [];
+      const paging = (last: number): EventsHttpTransport => async req => {
+        const url = new URL(req.url);
+        const eventbrite = url.hostname === "www.eventbriteapi.com";
+        const cursor = url.searchParams.get(eventbrite ? "continuation" : "pagination_cursor");
+        reads.push(req.url);
+        const page = cursor === null ? 1 : Number(cursor.replace("page/", ""));
+        const row = page === last ? entry("upcoming", "Miami") : history(page);
+        const next = "page/" + String(page + 1);
+        return { status: 200, headers: {}, body: JSON.stringify(eventbrite
+          ? { events: [{ ...row, url: "https://www.eventbrite.com/e/" + row.url }], pagination: { has_more_items: page < last, continuation: next } }
+          : { entries: [row], has_more: page < last, ...(page < last ? { next_cursor: next } : {}) }) };
+      };
+      for (const [source, address, cursor] of [
+        [{ provider: "luma" }, "https://public-api.luma.com/v1/calendar/list-events", "?pagination_cursor="],
+        [calendar, "https://api.lu.ma/calendar/get-items?calendar_api_id=cal-nyc", "&pagination_cursor="],
+        [{ provider: "eventbrite", organizationId: "org-nyc" },
+          "https://www.eventbriteapi.com/v3/organizations/org-nyc/events/?expand=venue&status=live", "&continuation="],
+      ] as const) {
+        reads.length = 0;
+        const found = await eventsBridgeCommand(w, "nyc-app", { op: "discover", ...source }, paging(3));
+        expect(found).toMatchObject({ scanned: 3, totalMatched: 1, truncated: false, events: [{ title: "Founder upcoming" }] });
+        expect(reads).toEqual([address, address + cursor + "page%2F2", address + cursor + "page%2F3"]);
+      }
+      reads.length = 0;
+      expect(await eventsBridgeCommand(w, "nyc-app", calendar, paging(100))).toMatchObject({ events: [], scanned: 20, truncated: true });
+      expect(reads).toHaveLength(20);
 
       // spec/engine/index.md, "Story: Advance an opportunity"
       const list = { op: "list", city: "NYC" };

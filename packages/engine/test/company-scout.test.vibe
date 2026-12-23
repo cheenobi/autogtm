@@ -950,9 +950,14 @@ module t {
       "https://www.eventbrite.com/e/venue-operators-in-berlin-tickets-123456789", "https://lu.ma/join-the-venue",
       "https://www.meetup.com/women-in-venues/events/123456789"];
     const hidden = ["/events/private-dinner", "/events/venue-members-night", "/events/attendees-list", "https://lu.ma/invite-venue", "https://lu.ma/join",
-      "/events/speakers", "/go/venue-day", "/events/secret-token", "https://www.meetup.com/private-venues/events/123456789"];
+      "/events/speakers", "/go/venue-day", "/events/secret-token", "https://www.meetup.com/private-venues/events/123456789",
+      "/events/join-meeting", "/join-room-42", "/events/founders-call-join", "/events/staff-only", "/events/employees-only", "/person-jane-doe",
+      "/user-jane-doe", "/bio-jane-doe", "/redirect-to-partner", "/click-tracking", "https://lu.ma/join-zoom-meeting"];
     const slugs = await eventWatch(w, id, { ...calendar, html: schedule([...titled, ...hidden].map(url => session("titled", { url }))) });
     expect(slugs.events.map(row => row.url).sort()).toEqual(titled.map(url => new URL(url, "https://calendar.example").href).sort());
+    for (const path of ["click-tracking", "staff-only"]) {
+      await expect(eventWatch(w, id, { ...calendar, url: "https://calendar.example/" + path }), path).rejects.toThrow(/tracking or private/u);
+    }
     expect(sample.changes).toMatchObject([{ status: "EventRescheduled", location: { mode: "online" },
       previousStartDates: ["2025-05-20T18:00:00Z"], cost: { currency: "USD", high: "15" } }]);
     expect(JSON.stringify(sample)).not.toContain("venue-day");

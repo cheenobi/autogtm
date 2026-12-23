@@ -23,6 +23,7 @@ module impl {
 
   const opt = S.optionalKey;
   const MAX_RESPONSE_BYTES = 1_048_576;
+  const MAX_PAGES = 20;
   const providerSchema = S.Literals(["luma", "eventbrite", "partiful"]);
   const modeSchema = S.Literals(["in-person", "hybrid", "online", "unknown"]);
   const rsvpStatusSchema = S.Literals(["rsvp_interested", "rsvp_confirmed", "checked_in", "attended", "no_show", "cancelled"]);
@@ -159,9 +160,21 @@ module impl {
   export type PartifulSupervisedHandoff = typeof handoffSchema.Type;
 
   const METROS = [
-    ["new york", "nyc", "manhattan", "brooklyn", "queens", "bronx", "staten island", "new york city", "ny", "ny ny"],
-    ["san francisco", "sf"],
-    ["los angeles", "la", "la ca"],
+    {
+      names: ["new york", "new york ny", "nyc", "manhattan", "brooklyn", "queens", "bronx", "staten island", "new york city", "ny", "ny ny"],
+      city: /(?:^ (?:new york(?: city)?|nyc|ny)| (?:manhattan|brooklyn|queens|bronx|staten island))(?: (?:new york|ny|nyc))?(?: (?:usa|us|united states))? $/u,
+      address: / (?:(?:new york|manhattan|brooklyn|queens|bronx|staten island) (?:ny|new york)|(?:ny|new york) 1(?:0[0-4]|1[1-46])\d\d) /u,
+    },
+    {
+      names: ["san francisco", "san francisco ca", "sf"],
+      city: /(?:^ sf|(?<! south) san francisco)(?: (?:ca|california))?(?: (?:usa|us|united states))? $/u,
+      address: /(?<! south) san francisco (?:ca|california) /u,
+    },
+    {
+      names: ["los angeles", "los angeles ca", "la", "la ca"],
+      city: /(?:^ la| los angeles)(?: (?:ca|california))?(?: (?:usa|us|united states))? $/u,
+      address: / los angeles (?:ca|california) /u,
+    },
   ];
   const STATE_CODES = ["ny", "la"];
   const STAGES = { cancelled: 0, no_show: 1, rsvp_interested: 1, rsvp_confirmed: 1, checked_in: 2, attended: 3 };
@@ -221,14 +234,14 @@ module impl {
     return spellings(url).some(link => isSuppressed(tables, { events: link, url: link }));
   }
 
-  function cityMatches(event: Pick<IrlEventCandidate, "city" | "venue" | "address">, filterCity: string): boolean {
+  export function cityMatches(event: Pick<IrlEventCandidate, "city" | "venue" | "address">, filterCity: string): boolean {
     const target = words(filterCity);
     const city = words(event.city ?? "");
     const place = words([event.city, event.venue, event.address].join(" "));
-    const metro = METROS.find(names => names.some(name => words(name) === target));
+    const metro = METROS.find(({ names }) => names.some(name => words(name) === target));
     if (!metro) return place.includes(target);
-    return metro.some(name => STATE_CODES.includes(name) ? city === words(name) :
-      (city.trim() ? city : place).includes(words(name)));
+    if (!city.trim()) return metro.names.some(name => !STATE_CODES.includes(name) && place.includes(words(name)));
+    return metro.city.test(city) || [event.venue, event.address].some(line => metro.address.test(words(line ?? "")));
   }
 
   function normalizeLumaPayload(payload: unknown): IrlEventCandidate[] {
@@ -349,6 +362,27 @@ module impl {
       headers,
       body: new TextDecoder("utf-8", { fatal: true }).decode(buffer),
     };
+  }
+
+  function hasMore(payload: unknown): boolean {
+    const page = record(payload);
+    return page?.has_more === true || record(page?.pagination)?.has_more_items === true;
+  }
+
+  async function readPages(http: EventsHttpTransport, first: string, cursorName: string, headers: Record<string, string>,
+    check: (status: number) => void): Promise<unknown[]> {
+    const pages: unknown[] = [];
+    let cursor = "";
+    do {
+      const url = cursor ? first + (first.includes("?") ? "&" : "?") + cursorName + "=" + encodeURIComponent(cursor) : first;
+      const response = await http({ url, method: "GET", headers });
+      check(response.status);
+      const payload: unknown = JSON.parse(response.body);
+      pages.push(payload);
+      const page = record(payload);
+      cursor = hasMore(payload) ? str(page?.next_cursor ?? record(page?.pagination)?.continuation) : "";
+    } while (cursor && pages.length < MAX_PAGES);
+    return pages;
   }
 
   function readEnvToken(name: string): string | undefined {
@@ -641,34 +675,31 @@ module impl {
       });
     }
 
-    let payload: unknown;
+    let pages: unknown[];
     let source = "snapshot";
     if (input.snapshot !== undefined) {
-      payload = input.snapshot;
+      pages = [input.snapshot];
     } else {
       const http = transport ?? (workspace.simulated ? simulatedTransport : defaultTransport);
       if (input.provider === "luma") {
         if (input.publicCalendar && input.calendarId) {
           source = "luma-public-calendar";
           const url = "https://api.lu.ma/calendar/get-items?calendar_api_id=" + encodeURIComponent(input.calendarId);
-          const response = await http({ url, method: "GET", headers: { accept: "application/json" } });
-          requireThat(response.status !== 429, "Luma rate limit reached");
-          requireThat(response.status === 200, "Luma public calendar fetch failed (HTTP " + String(response.status) + ")");
-          payload = JSON.parse(response.body);
+          pages = await readPages(http, url, "pagination_cursor", { accept: "application/json" }, status => {
+            requireThat(status !== 429, "Luma rate limit reached");
+            requireThat(status === 200, "Luma public calendar fetch failed (HTTP " + String(status) + ")");
+          });
         } else {
           source = "luma-api";
           const token = workspace.simulated ? outreachCredentials.luma : readEnvToken("AUTOGTM_EVENTS_LUMA_TOKEN");
           requireThat(token, "Configure AUTOGTM_EVENTS_LUMA_TOKEN or use publicCalendar + calendarId");
           const query = input.calendarId ? "?calendar_api_id=" + encodeURIComponent(input.calendarId) : "";
-          const response = await http({
-            url: "https://public-api.luma.com/v1/calendar/list-events" + query,
-            method: "GET",
-            headers: { "x-luma-api-key": token, accept: "application/json" },
-          });
-          requireThat(response.status !== 429, "Luma API rate limit reached");
-          requireThat(response.status !== 401 && response.status !== 403, "Luma API credentials rejected");
-          requireThat(response.status === 200, "Luma API discovery failed (HTTP " + String(response.status) + ")");
-          payload = JSON.parse(response.body);
+          pages = await readPages(http, "https://public-api.luma.com/v1/calendar/list-events" + query, "pagination_cursor",
+            { "x-luma-api-key": token, accept: "application/json" }, status => {
+              requireThat(status !== 429, "Luma API rate limit reached");
+              requireThat(status !== 401 && status !== 403, "Luma API credentials rejected");
+              requireThat(status === 200, "Luma API discovery failed (HTTP " + String(status) + ")");
+            });
         }
       } else {
         source = "eventbrite-api";
@@ -679,23 +710,15 @@ module impl {
         const url = input.eventId
           ? "https://www.eventbriteapi.com/v3/events/" + encodeURIComponent(input.eventId) + "/?expand=venue"
           : "https://www.eventbriteapi.com/v3/organizations/" + encodeURIComponent(input.organizationId ?? "") + "/events/?expand=venue&status=live";
-        const response = await http({
-          url,
-          method: "GET",
-          headers: { authorization: "Bearer " + token, accept: "application/json" },
+        pages = await readPages(http, url, "continuation", { authorization: "Bearer " + token, accept: "application/json" }, status => {
+          requireThat(status !== 429, "Eventbrite API rate limit reached");
+          requireThat(status !== 401 && status !== 403, "Eventbrite API credentials rejected");
+          requireThat(status === 200, "Eventbrite API discovery failed (HTTP " + String(status) + ")");
         });
-        requireThat(response.status !== 429, "Eventbrite API rate limit reached");
-        requireThat(response.status !== 401 && response.status !== 403, "Eventbrite API credentials rejected");
-        requireThat(response.status === 200, "Eventbrite API discovery failed (HTTP " + String(response.status) + ")");
-        payload = JSON.parse(response.body);
       }
     }
 
-    const candidates = input.provider === "luma"
-      ? normalizeLumaPayload(payload)
-      : normalizeEventbritePayload(payload);
-    const pages = record(payload);
-    const more = pages?.has_more === true || record(pages?.pagination)?.has_more_items === true;
+    const candidates = pages.flatMap(input.provider === "luma" ? normalizeLumaPayload : normalizeEventbritePayload);
     const filtered = filterCandidates(
       tables,
       productId,
@@ -716,7 +739,7 @@ module impl {
       authorizesRelease: false as const,
       scanned: candidates.length,
       totalMatched: filtered.totalMatched,
-      truncated: filtered.truncated || more,
+      truncated: filtered.truncated || hasMore(pages.at(-1)),
       events: filtered.events,
     };
   }
@@ -724,6 +747,7 @@ module impl {
 
 export {
   buildPartifulHandoff,
+  cityMatches,
   eventsBridgeCommand,
   validateEventUrl,
   type AttendanceMode,

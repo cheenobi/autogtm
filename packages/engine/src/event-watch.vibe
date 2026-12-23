@@ -32,7 +32,8 @@ module impl {
   const eventTypes = new Set(["Event", "BusinessEvent", "EducationEvent", "ExhibitionEvent", "Festival", "Hackathon",
     "MusicEvent", "PublicationEvent", "SaleEvent", "SocialEvent", "SportsEvent", "TheaterEvent", "VisualArtsEvent"]);
   const restricted = /\b(?:invite only|invitation only|by invitation|private event|members only|sold out|cancelled|canceled|postponed|registration (?:is )?closed|no longer available|attendee list|guest list)\b/u;
-  const guarded = /(?:^|[_-])(?:private|members?|attendees?|invite|profiles?|payment|checkout|directory-of-people)(?:$|[._-])/iu;
+  const guarded = /(?:^|[_-])(?:private|members?|attendees?|invite|profiles?|payment|checkout|directory-of-people|staff|staffers?|employees?|person|personal|individuals?|users?|bios?|resumes?|cv|contact|dms?|redir|redirects?|redirector|clicks?|tracking|utm|pixel|ref|referral|affiliates?)(?:$|[._-])/iu;
+  const roomLink = /^(?=(?:.*[_-])?(?:join|chat|booking)(?:$|[._-]))(?:.*[_-])?(?:meetings?|rooms?|calls?)(?:$|[._-])/iu;
 
   function calendarLink(raw: unknown, source?: URL) {
     if (typeof raw !== "string" || raw.length > 320 || /[?#\\@%]|\.\.|^\/\//u.test(raw)) return;
@@ -52,7 +53,7 @@ module impl {
     const parts = checked.split("/");
     const at = meetup ? 1 : parts.findLastIndex(part => !/^(?:date|\d*)$/u.test(part));
     const slug = parts[at] ?? "";
-    if (/^(?=.*[_-])[\w-]+(?:\.html?)?$/u.test(slug) && !guarded.test(slug) && safeText(slug.replace(/\.html?$/u, ""))) parts[at] = "event";
+    if (/^(?=.*[_-])[\w-]+(?:\.html?)?$/u.test(slug) && !guarded.test(slug) && !roomLink.test(slug) && safeText(slug.replace(/\.html?$/u, ""))) parts[at] = "event";
     return direct(url.origin + parts.join("/"), false) ? url : undefined;
   }
 
