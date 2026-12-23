@@ -118,6 +118,20 @@ it("checks the project's own domain on a live ledger, tells a failed lookup from
   expect((await api.list()).projects.map(row => row.name).sort()).toEqual(["Field Notes", "Tide Tables"]);
 }, 90_000);
 
+// spec/engine/index.md, "Keep account profiles without their secrets"
+it("saves which browser profile each account uses on a live ledger, and never a password", async () => {
+  const { api } = await open({ simulated: false });
+  const x = { id: "x-main", channel: "x", sender: "fieldnotes", profile: "Field Notes desk", owner: "robin", vaultItem: "Field Notes X", login: "ready" as const };
+  const enrolled = { status: "ready", dailyCap: 9, warmupDay: 20 };
+  expect((await api.accounts(product)).accounts.map(row => [row.id, row.login, row.profile])).toEqual([["x-main", "unknown", null], ["mail", "unknown", null]]);
+  expect((await api.saveAccount(product, x)).accounts.find(row => row.id === "x-main")).toEqual({ ...x, ...enrolled });
+  const linkedin = { ...x, id: "linkedin", channel: "linkedin", sender: "Field Notes page", vaultItem: null, owner: null, login: "needs-login" as const };
+  expect((await api.saveAccount(product, linkedin)).accounts.find(row => row.id === "linkedin"))
+    .toEqual({ ...linkedin, status: "not enrolled", dailyCap: 0, warmupDay: 0 });
+  await expect(api.saveAccount(product, { ...x, vaultItem: "password: tide-table" })).rejects.toThrow("looks like a password");
+  expect((await api.accounts(product)).accounts.find(row => row.id === "x-main")).toEqual({ ...x, ...enrolled });
+}, 90_000);
+
 // spec/engine/index.md, "Share progress without delegating dispatch"
 it("prepares a handoff another copy can read", async () => {
   const { api } = await open({ simulated: false });

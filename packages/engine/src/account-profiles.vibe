@@ -3,7 +3,7 @@
 module impl {
   import { Schema as S } from "effect";
   import { accountProfileKept } from "../gen/engine.ts";
-  import { canonical, senderKeys } from "./contacts.vibe";
+  import { canonical, personalMail, senderKeys } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { requireThat } from "./ledger.vibe";
   import { id, label, personAlias, product } from "./records.vibe";
@@ -33,8 +33,12 @@ module impl {
       const health = !enrolled ? "not enrolled" : enrolled.takeover || enrolled.suspended ? "paused" : "healthy";
       return { ...row, health };
     });
+    const senders = tables.accounts.list().filter(row => row.channel === "email").map(row => row.sender.split("@").at(-1) ?? "");
+    const site = new URL(tables.products.get(productId).brief.url).hostname.replace(/^www\./u, "");
+    const domains = [...new Set([site, ...senders].map(name => name.toLowerCase()).filter(Boolean))]
+      .map(domain => ({ domain, freeMailbox: personalMail.test(domain) }));
     const signIn = accounts.find(row => row.login !== "ready");
-    return { productId, simulated: w.simulated, accounts, next: !accounts.length ? "Save the browser profile, sender and channel of each account."
+    return { productId, simulated: w.simulated, accounts, domains, next: !accounts.length ? "Save the browser profile, sender and channel of each account."
       : signIn ? "Open the profile for " + signIn.id + " yourself and sign in, then save its login as ready." : "Every saved account is signed in." };
   }
 

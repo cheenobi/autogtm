@@ -18,19 +18,18 @@ type Record_ = DomainReport["setups"][number]["records"][number];
 const refuse = (status: number, message: string): never => { throw new EngineFailure(status, message); };
 const rows = (value: unknown) => Array.isArray(value) ? value.filter(isRecord) : [];
 const doc = (value: unknown): Body => isRecord(value) ? value : {};
-const sharedHosts = new Set(["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "ymail.com",
-  "icloud.com", "me.com", "mac.com", "aol.com", "proton.me", "protonmail.com", "pm.me", "gmx.com", "gmx.net", "fastmail.com", "zoho.com", "mail.com"]);
 const reservedName = /(?:^|\.)(?:example|test|invalid|localhost|local)$|(?:^|\.)example\.(?:com|net|org)$/u;
 
 async function projectStatus({ engine, flags }: Scope, id: string) {
   return doc(await engine.read([...flags, "status", id]));
 }
+const roster = async ({ engine, flags }: Scope, id: string) => doc(await engine.read([...flags, "accounts", id]));
 
 // spec/engine/index.md, "Projects are kept outside the codebase"
 async function accounts(current: Scope, id: string): Promise<{ accounts: AccountRow[] }> {
-  const [status, listed] = await Promise.all([projectStatus(current, id), current.engine.read([...current.flags, "accounts", id]).catch(() => ({}))]);
+  const [status, listed] = await Promise.all([projectStatus(current, id), roster(current, id)]);
   const states = new Map(rows(status.accounts).map(row => [str(row.id), str(row.status, "ready")]));
-  const roster = rows(doc(listed).accounts);
+  const kept = rows(listed.accounts);
   const enrolled = rows(status.accountDetails);
   const saved = (row: Body | undefined): Pick<AccountRow, "profile" | "owner" | "vaultItem" | "login"> => {
     const login = str(row?.login);
@@ -43,9 +42,9 @@ async function accounts(current: Scope, id: string): Promise<{ accounts: Account
     accounts: [
       ...enrolled.map(row => ({
         id: str(row.id), channel: str(row.channel), sender: str(row.sender), status: states.get(str(row.id)) ?? "ready",
-        dailyCap: num(row.dailyCap), warmupDay: num(row.warmupDay), ...saved(roster.find(item => str(item.id) === str(row.id))),
+        dailyCap: num(row.dailyCap), warmupDay: num(row.warmupDay), ...saved(kept.find(item => str(item.id) === str(row.id))),
       })),
-      ...roster.filter(item => !enrolled.some(row => str(row.id) === str(item.id))).map(item => ({
+      ...kept.filter(item => !enrolled.some(row => str(row.id) === str(item.id))).map(item => ({
         id: str(item.id), channel: str(item.channel), sender: str(item.sender), status: "not enrolled", dailyCap: 0, warmupDay: 0, ...saved(item),
       })),
     ],
@@ -97,14 +96,10 @@ function report(domain: string, raw: unknown, reachable: boolean, checkedAt: num
 
 // spec/app/index.md, "A domain check covers only the project's own domains"
 async function domains(current: Scope, id: string): Promise<{ domains: DomainRow[] }> {
-  const project = current.projects.find(row => row.id === id);
-  const status = await projectStatus(current, id);
-  const site = URL.canParse(project?.url ?? "") ? new URL(project?.url ?? "").hostname.replace(/^www\./u, "") : "";
-  const senders = rows(status.accountDetails).filter(row => row.channel === "email").map(row => str(row.sender).split("@").at(-1) ?? "");
-  const own = [...new Set([site, ...senders].map(name => name.toLowerCase()).filter(Boolean))];
   return {
-    domains: own.map(domain => {
-      const shared = sharedHosts.has(domain);
+    domains: rows((await roster(current, id)).domains).map(row => {
+      const domain = str(row.domain);
+      const shared = row.freeMailbox === true;
       const reserved = reservedName.test(domain);
       return {
         domain, checkable: domainCheckable(true, shared, reserved), report: reports.get(domain) ?? null,
