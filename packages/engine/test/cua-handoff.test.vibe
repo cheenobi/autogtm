@@ -40,7 +40,7 @@ module t {
       w.run("cua-prod", "account", {
         id: "acc-" + channel,
         channel,
-        sender: "nubs-" + channel,
+        sender: "robin-" + channel,
         dailyCap: 10,
         warmupDay: 10,
         risk: 0,
@@ -77,10 +77,10 @@ module t {
         asset: "clip-1",
         source: "operator-brief",
         campaign: "launch-week",
-        review: "Approved by Nubs",
+        review: "Approved by Robin",
         rights: "Original footage and copy",
       }) as { fingerprint: string };
-      w.run("cua-prod", "approve", { id: "x-post-1", fingerprint: draft.fingerprint, reviewer: "nubs" });
+      w.run("cua-prod", "approve", { id: "x-post-1", fingerprint: draft.fingerprint, reviewer: "robin" });
 
       const preview1 = cuaHandoffCommand(w, "cua-prod", {
         op: "prepare",
@@ -131,20 +131,20 @@ module t {
         id: "x-post-1",
         fingerprint: draft.fingerprint,
         postUrl: "https://evil.example/status/123",
-        reviewer: "nubs",
+        reviewer: "robin",
       })).toThrow(/does not match channel/i);
 
       const recorded = cuaHandoffCommand(w, "cua-prod", {
         op: "record",
         id: "x-post-1",
         fingerprint: draft.fingerprint,
-        postUrl: "https://x.com/nubs/status/1900000000000000001",
-        reviewer: "nubs",
+        postUrl: "https://x.com/robin/status/1900000000000000001",
+        reviewer: "robin",
         notes: "Posted via supervised lcu session",
       });
       if (recorded.op !== "record") throw new Error("Expected record outcome");
       expect(recorded.action.state.phase).toBe("Confirmed");
-      expect(recorded.action.receipt).toBe("https://x.com/nubs/status/1900000000000000001");
+      expect(recorded.action.receipt).toBe("https://x.com/robin/status/1900000000000000001");
       expect(recorded.action.confirmation).toBe("operator");
       expect(w.tables("cua-prod").creative.get("clip-1").stage).toBe("VideoPublished");
     } finally {
@@ -181,17 +181,17 @@ module t {
         id: "li-1", fingerprint: unapproved.fingerprint,
       })).toThrow(/human-approved/i);
 
-      w.run("cua-prod", "approve", { id: "li-1", fingerprint: unapproved.fingerprint, reviewer: "nubs" });
+      w.run("cua-prod", "approve", { id: "li-1", fingerprint: unapproved.fingerprint, reviewer: "robin" });
 
       expect(() => cuaHandoffCommand(w, "cua-prod", {
         id: "li-1", fingerprint: "0".repeat(64),
       })).toThrow(/fingerprint/i);
 
-      w.run("cua-prod", "lockdown", { reason: "Emergency STOP", reviewer: "nubs" });
+      w.run("cua-prod", "lockdown", { reason: "Emergency STOP", reviewer: "robin" });
       expect(() => cuaHandoffCommand(w, "cua-prod", {
         id: "li-1", fingerprint: unapproved.fingerprint,
       })).toThrow(/STOP|lockdown/i);
-      w.run("cua-prod", "unlock", { reason: "Clear STOP", reviewer: "nubs" });
+      w.run("cua-prod", "unlock", { reason: "Clear STOP", reviewer: "robin" });
 
       w.store.transaction(() => {
         w.tables("cua-prod").suppressed.put(fingerprint("linkedin:public"), { at: w.now(), reason: "paused" }, w.now(), "stop");
@@ -213,7 +213,7 @@ module t {
         review: "Drafted",
         rights: "Original",
       }) as { fingerprint: string };
-      w.run("cua-prod", "approve", { id: "tt-1", fingerprint: unqa.fingerprint, reviewer: "nubs" });
+      w.run("cua-prod", "approve", { id: "tt-1", fingerprint: unqa.fingerprint, reviewer: "robin" });
       expect(() => cuaHandoffCommand(w, "cua-prod", {
         id: "tt-1", fingerprint: unqa.fingerprint, mediaPath: mp4Path,
       })).toThrow(/QA approval/i);
@@ -237,7 +237,7 @@ module t {
         review: "Approved",
         rights: "Original",
       }) as { fingerprint: string };
-      w.run("cua-prod", "approve", { id: "pf-1", fingerprint: partifulDraft.fingerprint, reviewer: "nubs" });
+      w.run("cua-prod", "approve", { id: "pf-1", fingerprint: partifulDraft.fingerprint, reviewer: "robin" });
       const pfPacket = cuaHandoffCommand(w, "cua-prod", {
         id: "pf-1", fingerprint: partifulDraft.fingerprint,
       });
@@ -268,13 +268,13 @@ module t {
         review: "Approved",
         rights: "Original",
       }) as { fingerprint: string };
-      w.run("cua-prod", "approve", { id: "bsky-1", fingerprint: bskyDraft.fingerprint, reviewer: "nubs" });
+      w.run("cua-prod", "approve", { id: "bsky-1", fingerprint: bskyDraft.fingerprint, reviewer: "robin" });
       const bskyPacket = cuaHandoffCommand(w, "cua-prod", { id: "bsky-1", fingerprint: bskyDraft.fingerprint });
       if (bskyPacket.op !== "prepare") throw new Error("Expected prepare");
       expect(bskyPacket.surface).toBe("browser");
       expect(bskyPacket.targetUrl).toBe("https://bsky.app/");
       expect(() => cuaHandoffCommand(w, "cua-prod", {
-        op: "record", id: "bsky-1", fingerprint: bskyDraft.fingerprint, postUrl: "https://not-bsky.example/post/1", reviewer: "nubs",
+        op: "record", id: "bsky-1", fingerprint: bskyDraft.fingerprint, postUrl: "https://not-bsky.example/post/1", reviewer: "robin",
       })).toThrow(/does not match channel/i);
 
       const mastoDraft = w.run("cua-prod", "draft", {
@@ -289,7 +289,7 @@ module t {
         review: "Approved",
         rights: "Original",
       }) as { fingerprint: string };
-      w.run("cua-prod", "approve", { id: "masto-1", fingerprint: mastoDraft.fingerprint, reviewer: "nubs" });
+      w.run("cua-prod", "approve", { id: "masto-1", fingerprint: mastoDraft.fingerprint, reviewer: "robin" });
       const mastoPacket = cuaHandoffCommand(w, "cua-prod", {
         id: "masto-1",
         fingerprint: mastoDraft.fingerprint,
@@ -310,7 +310,7 @@ module t {
         review: "Approved",
         rights: "Original",
       }) as { fingerprint: string };
-      w.run("cua-prod", "approve", { id: "ig-mirror-1", fingerprint: igDraft.fingerprint, reviewer: "nubs" });
+      w.run("cua-prod", "approve", { id: "ig-mirror-1", fingerprint: igDraft.fingerprint, reviewer: "robin" });
       const mirrorPacket = cuaHandoffCommand(w, "cua-prod", {
         id: "ig-mirror-1",
         fingerprint: igDraft.fingerprint,
@@ -328,7 +328,7 @@ module t {
         receipt: "instagram:story:2026-12-19-001",
         surface: "iphone-mirroring",
         nativeApp: "iPhone Mirroring",
-        reviewer: "nubs",
+        reviewer: "robin",
       });
       if (mirrorRecord.op !== "record") throw new Error("Expected record");
       expect(mirrorRecord.action.state.phase).toBe("Confirmed");
@@ -349,7 +349,7 @@ module t {
         review: "Approved",
         rights: "Original",
         productId: "cua-prod",
-        sender: "nubs-farcaster",
+        sender: "robin-farcaster",
         accountHash: fingerprint({ id: "acc-community" }),
       };
       const customFp = fingerprint(customPacket);
@@ -359,7 +359,7 @@ module t {
         channel: "imessage",
         body: "Hey friend, see you at the SoHo demo night.",
         target: "+15550101234",
-        sender: "nubs@icloud.com",
+        sender: "robin@private.example",
       };
       const imessageFp = fingerprint(imessagePacket);
       w.store.transaction(() => {
@@ -368,7 +368,7 @@ module t {
           fingerprint: customFp,
           state: { phase: "Reserved", attempts: 1 },
           created: now,
-          reviewedBy: "nubs",
+          reviewedBy: "robin",
           reservedAt: now,
         }, now, "custom channel action");
         tables.actions.put("imessage-1", {
@@ -376,7 +376,7 @@ module t {
           fingerprint: imessageFp,
           state: { phase: "Reserved", attempts: 1 },
           created: now,
-          reviewedBy: "nubs",
+          reviewedBy: "robin",
           reservedAt: now,
         }, now, "imessage action");
       });
@@ -393,8 +393,8 @@ module t {
         op: "record",
         id: "custom-farcaster-1",
         fingerprint: customFp,
-        postUrl: "https://warpcast.com/nubs/0xabc123",
-        reviewer: "nubs",
+        postUrl: "https://warpcast.com/robin/0xabc123",
+        reviewer: "robin",
       });
       if (customRecorded.op !== "record") throw new Error("Expected record");
       expect(customRecorded.action.state.phase).toBe("Confirmed");
@@ -414,7 +414,7 @@ module t {
         receipt: "imessage:thread:+15550101234:sent-1",
         surface: "mac-app",
         nativeApp: "Messages",
-        reviewer: "nubs",
+        reviewer: "robin",
       });
       if (imessageRecorded.op !== "record") throw new Error("Expected record");
       expect(imessageRecorded.action.state.phase).toBe("Confirmed");

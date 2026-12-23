@@ -1,0 +1,27 @@
+// spec/engine/index.md, "A site's prepared replies belong to that site's own product"
+module impl {
+  import { Schema as S } from "effect";
+  import { requireThat } from "./ledger.vibe";
+
+  const host = S.String.check(S.isPattern(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/u));
+  const network = S.Struct({
+    name: S.NonEmptyString.check(S.isMaxLength(80)), sms: S.String.check(S.isPattern(/^\+[1-9]\d{7,14}$/u)),
+    ntwrk: host, friendship: host, love: host, career: host,
+  });
+  const practice: typeof network.Type = {
+    name: "The Commons", sms: "+12025550143",
+    ntwrk: "commons.example", friendship: "friends.example", love: "dates.example", career: "careers.example",
+  };
+
+  function configured() {
+    const value = process.env.AUTOGTM_NETWORK;
+    if (!value) return practice;
+    const read = S.decodeUnknownOption(S.fromJsonString(network), { onExcessProperty: "error" })(value);
+    requireThat(read._tag === "Some", "Set AUTOGTM_NETWORK to JSON with name, sms and the ntwrk, friendship, love and career domains");
+    return read.value;
+  }
+
+  const { name, sms, ...domains } = configured();
+  export const networkName = name, networkSms = sms, networkDomains = domains;
+}
+export { networkDomains, networkName, networkSms } from impl;

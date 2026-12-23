@@ -312,7 +312,7 @@ module t {
       await job("a", "Acme", "Writer");
       await job("b", "Box", "Designer");
       expect(await call({ op: "mail", messages: [
-        { from: "news@acme.com", subject: "Acme product update", body: "Here are the next steps for our new release." },
+        { from: "news@acme.example", subject: "Acme product update", body: "Here are the next steps for our new release." },
         { from: "no-reply@dropbox.example", subject: "Thanks for applying to Dropbox", body: "Thank you for applying to Dropbox for the Designer role." },
         { from: "no-reply@greenhouse.example", subject: "Your application", body: "Thank you for applying to Acme." },
       ] })).toEqual({ op: "mail", messages: [
@@ -325,7 +325,7 @@ module t {
       expect(await call({ op: "report", url: "https://boards.example/g" })).toMatchObject({ id: "g", stage: "ByOwner" });
       expect(await call({ op: "mail", messages: [
         { from: "no-reply@greenhouse.example", subject: "Your application", body: "Thank you for applying to Acme for the Designer role." },
-        { from: "Acme Careers <news@acme.com>", subject: "Acme product update", body: "Here are the next steps for our new release." },
+        { from: "Acme Careers <news@acme.example>", subject: "Acme product update", body: "Here are the next steps for our new release." },
       ] })).toEqual({ op: "mail", messages: [
         { kind: "confirmation", matched: null, score: 3 },
         { kind: "other", matched: null },

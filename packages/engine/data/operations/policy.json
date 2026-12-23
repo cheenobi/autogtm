@@ -1,6 +1,6 @@
 {
   "rails": [
-    { "name": "slop.cash", "taskKinds": ["oss_dev_bounty"] }
+    { "name": "bounties.example", "taskKinds": ["oss_dev_bounty"] }
   ],
   "payout": {
     "minPayableTier": 2,

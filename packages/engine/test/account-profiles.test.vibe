@@ -25,7 +25,7 @@ module t {
       const w = workspace(simulated);
       expect(accountProfiles(w, product)).toMatchObject({ simulated, accounts: [], next: expect.stringContaining("Save") });
       expect(accountProfiles(w, product, row)).toMatchObject({ accounts: [{ ...row, health: "not enrolled" }] });
-      const mail = { id: desk.id, channel: "email", sender: desk.sender, vaultItem: "op://Work/Field Guide mail".replaceAll(" ", "-") };
+      const mail = { id: desk.id, channel: "email", sender: desk.sender, vaultItem: "op://Work/Field-Guide-mail" };
       expect(accountProfiles(w, product, mail)).toMatchObject({ next: expect.stringContaining(desk.id),
         accounts: expect.arrayContaining([expect.objectContaining({ id: desk.id, health: "healthy", login: "unknown", owner: null })]) });
       expect(accountProfiles(w, "second").accounts).toEqual([]);

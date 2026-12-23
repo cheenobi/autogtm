@@ -38,7 +38,7 @@ module t {
     });
 
     it("builds UTF-8 byte-indexed ATProto facets for Bluesky URLs and hashtags and publishes cleanly", async () => {
-      const text = "NYC café 🚀 https://slop.date/nyc?ref=demo#top! Join #NYC & #slop-date (https://ntwrk.party). Not #1234.";
+      const text = "NYC café 🚀 https://dates.example/nyc?ref=demo#top! Join #NYC & #dates-app (https://commons.example). Not #1234.";
       const facets = blueskyFacets(text);
       const bytes = Buffer.from(text, "utf8");
       const sliced = facets.map(facet => ({
@@ -46,20 +46,20 @@ module t {
         feature: facet.features[0],
       }));
       expect(sliced).toEqual([
-        { text: "https://slop.date/nyc?ref=demo#top", feature: { $type: "app.bsky.richtext.facet#link", uri: "https://slop.date/nyc?ref=demo#top" } },
+        { text: "https://dates.example/nyc?ref=demo#top", feature: { $type: "app.bsky.richtext.facet#link", uri: "https://dates.example/nyc?ref=demo#top" } },
         { text: "#NYC", feature: { $type: "app.bsky.richtext.facet#tag", tag: "NYC" } },
-        { text: "#slop-date", feature: { $type: "app.bsky.richtext.facet#tag", tag: "slop-date" } },
-        { text: "https://ntwrk.party", feature: { $type: "app.bsky.richtext.facet#link", uri: "https://ntwrk.party" } },
+        { text: "#dates-app", feature: { $type: "app.bsky.richtext.facet#tag", tag: "dates-app" } },
+        { text: "https://commons.example", feature: { $type: "app.bsky.richtext.facet#link", uri: "https://commons.example" } },
       ]);
 
-      const didWeb = readPublish({ channel: "bluesky", accountId: "did:web:ntwrk.party", text: "Hello https://ntwrk.party #nyc" });
-      expect(didWeb.accountId).toBe("did:web:ntwrk.party");
+      const didWeb = readPublish({ channel: "bluesky", accountId: "did:web:commons.example", text: "Hello https://commons.example #nyc" });
+      expect(didWeb.accountId).toBe("did:web:commons.example");
 
       const service = await startSocialEmulator();
       onTestFinished(service.close);
       const outcome = await publishSocial({
         ...socialExamples.bluesky,
-        text: "Studio open Saturday 🚀 https://slop.date/nyc #NYC",
+        text: "Studio open Saturday 🚀 https://dates.example/nyc #NYC",
       }, service);
       expect(outcome.state).toBe("confirmed");
     });
@@ -69,18 +69,18 @@ module t {
       expect(socialOrigin("bluesky")).toBe("https://bsky.social");
       expect(socialOrigin("mastodon")).toBe("https://mastodon.social");
 
-      vi.stubEnv("AUTOGTM_SOCIAL_BLUESKY_PDS", "https://pds.ntwrk.party");
+      vi.stubEnv("AUTOGTM_SOCIAL_BLUESKY_PDS", "https://pds.commons.example");
       vi.stubEnv("AUTOGTM_SOCIAL_MASTODON_ORIGIN", "https://hachyderm.io");
-      expect(socialOrigin("bluesky")).toBe("https://pds.ntwrk.party");
+      expect(socialOrigin("bluesky")).toBe("https://pds.commons.example");
       expect(socialOrigin("mastodon")).toBe("https://hachyderm.io");
 
       for (const bad of [
-        "http://pds.ntwrk.party",
+        "http://pds.commons.example",
         "https://127.0.0.1:8443",
         "https://localhost",
         "https://pds.local",
-        "https://user:pass@pds.ntwrk.party",
-        "https://pds.ntwrk.party/xrpc",
+        "https://user:pass@pds.commons.example",
+        "https://pds.commons.example/xrpc",
       ]) {
         vi.stubEnv("AUTOGTM_SOCIAL_BLUESKY_PDS", bad);
         expect(() => socialOrigin("bluesky")).toThrow(/valid HTTPS Bluesky PDS/);
@@ -218,7 +218,7 @@ module t {
         brief: {
           id: product,
           name: "NYC Pilot",
-          url: "https://ntwrk.party",
+          url: "https://commons.example",
           description: "In-person gatherings",
           audience: "NYC builders",
           markets: ["New York"],
@@ -233,7 +233,7 @@ module t {
       const dueAt = workspace.now();
       workspace.run(product, "draft", {
         id: "post-1", channel: "x", accountId: "x-main", kind: "post", target: "public",
-        body: "Saturday salon in SoHo.", source: "https://ntwrk.party", campaign: "nyc",
+        body: "Saturday salon in SoHo.", source: "https://commons.example", campaign: "nyc",
         review: "Reviewed", rights: "Original", dueAt,
       });
       const fp = workspace.tables(product).actions.get("post-1").fingerprint;

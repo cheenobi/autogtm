@@ -250,16 +250,16 @@ module t {
         body: "Community meetup tonight at 7pm NYC",
         source: "operator-brief",
         campaign: "nyc-launch",
-        review: "Checked by Nubs",
+        review: "Checked by Robin",
         rights: "Original copy",
       }) as { fingerprint: string };
-      w.run("demo-prod", "approve", { id: "disc-1", fingerprint: draft.fingerprint, reviewer: "nubs" });
+      w.run("demo-prod", "approve", { id: "disc-1", fingerprint: draft.fingerprint, reviewer: "robin" });
 
-      w.run("demo-prod", "lockdown", { reason: "STOP test", reviewer: "nubs" });
+      w.run("demo-prod", "lockdown", { reason: "STOP test", reviewer: "robin" });
       await expect(broadcastCommunity(w, "demo-prod", {
         id: "disc-1", fingerprint: draft.fingerprint, mode: "bot",
       })).rejects.toThrow(/STOP|lockdown|pause/i);
-      w.run("demo-prod", "unlock", { reason: "Resume", reviewer: "nubs" });
+      w.run("demo-prod", "unlock", { reason: "Resume", reviewer: "robin" });
 
       w.store.transaction(() => {
         w.tables("demo-prod").suppressed.put(
@@ -282,10 +282,10 @@ module t {
         body: "Second channel update",
         source: "operator-brief",
         campaign: "nyc-launch",
-        review: "Checked by Nubs",
+        review: "Checked by Robin",
         rights: "Original copy",
       }) as { fingerprint: string };
-      w.run("demo-prod", "approve", { id: "disc-2", fingerprint: draft2.fingerprint, reviewer: "nubs" });
+      w.run("demo-prod", "approve", { id: "disc-2", fingerprint: draft2.fingerprint, reviewer: "robin" });
       let calls = 0;
       const result = await broadcastCommunity(w, "demo-prod", {
         id: "disc-2", fingerprint: draft2.fingerprint, mode: "bot",
@@ -315,10 +315,10 @@ module t {
       const body = "Workshop update";
       const draft = w.run("demo-prod", "draft", {
         id, accountId: "acc-1", channel: "discord", kind: "post", target, body,
-        source: "operator-brief", campaign: "nyc-launch", review: "Checked by Nubs", rights: "Original copy",
+        source: "operator-brief", campaign: "nyc-launch", review: "Checked by Robin", rights: "Original copy",
       }) as { fingerprint: string };
       const input = { id, fingerprint: draft.fingerprint };
-      w.run("demo-prod", "approve", { ...input, reviewer: "nubs" });
+      w.run("demo-prod", "approve", { ...input, reviewer: "robin" });
       const actions = w.tables("demo-prod").actions;
       setEnv("OUTREACH_BASE_URL", "https://remote.example");
       await expect(broadcastCommunity(w, "demo-prod", input)).rejects.toThrow(/loopback/i);

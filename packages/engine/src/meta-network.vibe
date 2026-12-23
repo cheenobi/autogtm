@@ -15,6 +15,7 @@ module impl {
   import type { Workspace } from "./engine.vibe";
   import { replySignals } from "./inbound.vibe";
   import { decode, fingerprint, parse, requireThat, sha256Hex } from "./ledger.vibe";
+  import { networkDomains, networkName, networkSms } from "./network-doors.vibe";
   import { GTM_K_ANONYMITY_FLOOR } from "./network-bridge-crypto.vibe";
   import { brandOf } from "./policy.vibe";
   import { looksPrivate } from "./privacy.vibe";
@@ -23,18 +24,13 @@ module impl {
 
   export const META_CITIES = ["nyc", "sf", "la", "chicago", "miami"] as const;
   export const META_DOORS = ["ntwrk", "friendship", "love", "career"] as const;
-  export const META_SMS_NUMBER = "+18087881821";
-  export const META_DOOR_DOMAINS: Readonly<Record<MetaDoor, string>> = {
-    ntwrk: "ntwrk.party",
-    friendship: "friends.help",
-    love: "slop.date",
-    career: "peon.biz",
-  };
+  export const META_SMS_NUMBER = networkSms;
+  export const META_DOOR_DOMAINS: Readonly<Record<MetaDoor, string>> = networkDomains;
   export const META_DOOR_JOIN_URLS: Readonly<Record<MetaDoor, string>> = {
-    ntwrk: "https://ntwrk.party/join",
-    friendship: "https://friends.help/join",
-    love: "https://slop.date/join",
-    career: "https://peon.biz/join",
+    ntwrk: "https://" + networkDomains.ntwrk + "/join",
+    friendship: "https://" + networkDomains.friendship + "/join",
+    love: "https://" + networkDomains.love + "/join",
+    career: "https://" + networkDomains.career + "/join",
   };
 
   export type MetaCity = (typeof META_CITIES)[number];
@@ -48,7 +44,7 @@ module impl {
     platform: string;
     campaignId: string;
     webUrl: string;
-    smsNumber: "+18087881821";
+    smsNumber: string;
     smsUrl: string;
     prefillText: string;
     utm: {
@@ -322,7 +318,7 @@ module impl {
   function checkGlobalFences(tables: Tables, productId: string) {
     // spec/engine/index.md, "A site's prepared replies belong to that site's own product"
     requireThat(preparedReplyAllowed(brandOf(tables.products.get(productId).brief.url), Object.values(META_DOOR_DOMAINS)),
-      "meta-network writes replies for The Network's own sites. " + productId + " is a different product, so nothing was drafted");
+      "meta-network writes replies for " + networkName + "'s own sites. " + productId + " is a different product, so nothing was drafted. Set AUTOGTM_NETWORK to your own sites");
     requireThat(active(tables, productId), "Global STOP, lockdown or product pause blocks meta-network operation");
     requireThat(!tables.suppressed.find(fingerprint("global:stop")), "Global STOP marker blocks meta-network operation");
   }
@@ -414,8 +410,8 @@ module impl {
       ? "Fair question — it's open to adults 18+ in " + cityLabel + " with zero invite wall, no cold spam, and no scraped profiles."
       : classification === "positive"
         ? "Love that you're down — " + META_DOOR_DOMAINS[door] + " is open live in " + cityLabel + " for " + lane + " (no invite wall)."
-        : "Happy to share details — The Network is open live in " + cityLabel + " for " + lane + " with zero invite wall.";
-    return opener + " Join in 1 tap at " + link.webUrl + " or text " + META_SMS_NUMBER + " directly. (AI-assisted host for The Network, 18+ only — reply STOP anytime.)";
+        : "Happy to share details — " + networkName + " is open live in " + cityLabel + " for " + lane + " with zero invite wall.";
+    return opener + " Join in 1 tap at " + link.webUrl + " or text " + META_SMS_NUMBER + " directly. (AI-assisted host for " + networkName + ", 18+ only — reply STOP anytime.)";
   }
 
   function baseTriageRecord(
@@ -736,7 +732,7 @@ module impl {
     input: typeof scoutPlanSchema.Type,
   ): Array<{ city: MetaCity; door: MetaDoor; tags: string[]; priority: "high" | "medium" | "low"; campaignId: string }> {
     const floor = Math.max(GTM_K_ANONYMITY_FLOOR, input.kFloor ?? GTM_K_ANONYMITY_FLOOR);
-    const campaignId = input.campaignId ?? "the-network-v1-scout";
+    const campaignId = input.campaignId ?? "network-scout";
     let entries: Array<typeof inlineDeficitSchema.Type>;
     if (input.deficits) {
       entries = [...input.deficits];
@@ -1010,7 +1006,7 @@ module impl {
         status: "draft_pending_approval",
         requiresHumanApproval: true,
         autoSend: false,
-        suggestedCopy: "Hosting & curating real " + cityName + " " + DOOR_DESCRIPTIONS[target.door] + " around " + cleanTags.join(", ") + " — open to adults 18+ with zero invite wall: " + link.webUrl + " or text " + META_SMS_NUMBER + ". (AI-assisted host for The Network — reply STOP anytime.)",
+        suggestedCopy: "Hosting & curating real " + cityName + " " + DOOR_DESCRIPTIONS[target.door] + " around " + cleanTags.join(", ") + " — open to adults 18+ with zero invite wall: " + link.webUrl + " or text " + META_SMS_NUMBER + ". (AI-assisted host for " + networkName + " — reply STOP anytime.)",
         handoffLink: link,
       });
     }

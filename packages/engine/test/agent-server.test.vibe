@@ -245,7 +245,7 @@ module t {
       buyer: { op: "buyer", ...buyer }, review,
     };
     try {
-      expect(await client.call("gtm_simulate", { scenario: { contact: { ...contact, profiles: { email: "someone@company.com" } } } })).toMatchObject(refused("invented people"));
+      expect(await client.call("gtm_simulate", { scenario: { contact: { ...contact, profiles: { email: "someone@gmail.com" } } } })).toMatchObject(refused("invented people"));
       expect(await client.call("gtm_simulate", { scenario: { deliver: {} } })).toMatchObject(refused("Describe the scenario"));
       expect(data(await client.call("gtm_simulate", { scenario }))).toMatchObject({ simulated: true,
         steps: ["account", "segment", "decision", "company", "buyer", "review"].map(step => ({ step, ok: true })), wave: [{ contactId, ready: true }] });

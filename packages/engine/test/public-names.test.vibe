@@ -1,0 +1,68 @@
+// spec/engine/index.md, "Story: Freeze and isolate products"
+module t {
+  import { createHash } from "node:crypto";
+  import { readdirSync, readFileSync } from "node:fs";
+  import { join } from "node:path";
+  import { fileURLToPath } from "node:url";
+  import { expect, test } from "vitest";
+  import { testUrl } from "./cli-paths.vibe";
+
+  const root = fileURLToPath(new URL("../../../", testUrl));
+  const removed = new Set([
+    "0db74077e718a08cab8f", "1a4a161d5553d62ab015", "1c0dc53dedf5019e898b", "1cc585422d9178f5a357", "1d77b9d5aa34563415cd",
+    "20e3d75c1a8ee03961d0", "297cc51380c2fd2bdba2", "3e09e21c205598858b66", "3eb95d2ccaf0583787f9", "3f78a86e329ac0e8407d",
+    "4197ff5744190183a9e0", "5446be72ec56e5c7c034", "55b221865eef6ab18d5c", "597376f447b160b8fb4b", "6610a31892abba5d5bfe",
+    "692ca3fce19fdb2350d4", "6942703b22ee09a1ff91", "7093aabdc32e2b86f978", "7b459569791f98ec75ed", "84f6986a1b011def44ac",
+    "8d5b1ed2d4187919b1f0", "a2897e286783615fb53c", "b1e8b51452101fb37c66", "b9191a52f85d7ebd7abb", "bc0bac4f4b807bd04e7f",
+    "c19afcf545d5c250a8f2", "c599bf344b9a10f76f96", "d4ef0c1431e0c1d35909", "d938df28a5d9d3704c18", "e22d871ea357a566f84e",
+  ]);
+  const generated = /(?:^|\/)(?:node_modules|gen|dist|\.vibe|\.shared|\.spec-cache|traces|media)\//u;
+  const captured = /^packages\/engine\/data\/lab\//u;
+  const text = /\.(?:vibe|ts|tsx|mjs|js|json|html|md|csv|yml|yaml|txt|ics|eml|sql)$/u;
+  const reserved = /(?:^|\.)(?:example|test|invalid|localhost|local|internal|lan)$|(?:^|\.)example\.(?:com|net|org)$/u;
+  const mailServices = new Set(["gmail.com", "googlemail.com", "aol.com", "proton.me", "mailinator.com", "lever.co", "craigslist.org"]);
+
+  function files(folder: string): string[] {
+    return readdirSync(join(root, folder), { withFileTypes: true }).flatMap(entry => {
+      const path = folder + "/" + entry.name;
+      if (entry.isSymbolicLink() || generated.test(path + (entry.isDirectory() ? "/" : ""))) return [];
+      return entry.isDirectory() ? files(path) : text.test(path) ? [path] : [];
+    });
+  }
+
+  function findings(path: string, body: string) {
+    const lower = body.toLowerCase();
+    const problems: string[] = [];
+    const tokens = new Set([...lower.matchAll(/[a-z0-9]+(?:[.-][a-z0-9]+)*/gu)].flatMap(([token]) => {
+      const labels = token.split(".");
+      return [token, ...token.split(/[.-]/u), ...labels, ...labels.flatMap((_, index) => index ? [labels.slice(index).join(".")] : [])];
+    }));
+    for (const token of tokens) if (removed.has(createHash("sha256").update(token).digest("hex").slice(0, 20))) problems.push("a removed private name");
+    if (/(?:(?<![\w.}])\/(?:Users|home)\/|[A-Z]:\\+Users\\+)(?!example\b|runner\b)[a-z0-9._-]+/u.test(body)) problems.push("a home folder path");
+    if (/op:\/\/(?!Work\/Field-)[a-z0-9]/iu.test(body)) problems.push("a password manager item");
+    if (/\/(?:fixtures|test|data|scenarios)\//u.test(path)) for (const [, , host] of lower.matchAll(/(^|[^a-z0-9:/@])[a-z0-9][a-z0-9._%+-]*@((?:[a-z0-9-]+\.)+[a-z]{2,})/gmu)) {
+      if (!reserved.test(host) && !mailServices.has(host)) problems.push("an address at " + host);
+    }
+    return problems;
+  }
+
+  test("the public engine and its simulators carry no private project, home folder, vault item or routable address", () => {
+    const found = ["packages/engine", "packages/emulators"].flatMap(files).filter(path => !captured.test(path));
+    expect(found.length).toBeGreaterThan(300);
+    const problems = found.flatMap(path => findings(path, readFileSync(join(root, path), "utf8")).map(problem => path + ": " + problem));
+    expect(problems).toEqual([]);
+  });
+
+  test("the check catches each kind of leak", () => {
+    const home = ["", "Users", "someone", "ledger.sqlite"].join("/"), item = "op:" + "//Personal/Mail", host = "routable-company" + ".com";
+    expect(findings("packages/engine/fixtures/a.json", home)).toEqual(["a home folder path"]);
+    expect(findings("packages/engine/fixtures/a.json", item)).toEqual(["a password manager item"]);
+    expect(findings("packages/engine/fixtures/a.json", "Write to ada@" + host)).toEqual(["an address at " + host]);
+    expect(findings("packages/engine/fixtures/a.json", "Write to ada@north.example")).toEqual([]);
+  });
+
+  export const loaded = true;
+}
+
+import { loaded } from t;
+void loaded;

@@ -747,7 +747,7 @@ export function checkRecipient(tables: Tables, action: Action, at: number, used:
   const { packet } = action;
   if (!packet.contactId) return;
   requireThat(keyedStopsReadable(tables.suppressionBridges.list().some(row => row.source !== "autogtm" && row.digestScheme === "hmac-sha256"),
-    !!suppressionHmacKeyFromEnv()), "This ledger holds opt-outs from The Network. Set AUTOGTM_SUPPRESSION_HMAC_KEY so they can be checked");
+    !!suppressionHmacKeyFromEnv()), "This ledger holds opt-outs from another system. Set AUTOGTM_SUPPRESSION_HMAC_KEY so they can be checked");
   const contact = tables.contacts.get(packet.contactId);
   const account = tables.accounts.get(packet.accountId);
   const product = tables.products.get(packet.productId);

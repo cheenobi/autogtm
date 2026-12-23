@@ -21,7 +21,7 @@ module t {
   import { MAX_VIDEO_BYTES } from "../src/video-generate.vibe";
 
   const PRODUCT = "cua-runner-prod";
-  const REVIEWER = "Nubs Operator";
+  const REVIEWER = "Robin Operator";
   const BASE_TIME = Date.UTC(2026, 11, 20, 14, 0, 0);
   const tempDirs: string[] = [];
 
@@ -49,8 +49,8 @@ module t {
     w.create({
       brief: {
         id: PRODUCT,
-        name: "The Network CUA Runner",
-        url: "https://ntwrk.party/join",
+        name: "The Commons CUA Runner",
+        url: "https://commons.example/join",
         description: "Supervised multi-platform CUA runner workspace",
         audience: "NYC and SF adults (18+)",
         goals: ["Supervised CUA distribution with receipts"],
@@ -87,9 +87,9 @@ module t {
       body: opts.body,
       ...(opts.subject ? { subject: opts.subject } : {}),
       ...(opts.asset ? { asset: opts.asset } : {}),
-      source: "https://ntwrk.party/join",
+      source: "https://commons.example/join",
       campaign: "nyc-sf-launch",
-      review: "Reviewed by Nubs",
+      review: "Reviewed by Robin",
       rights: "Original content",
     }) as { fingerprint: string };
     w.run(PRODUCT, "approve", { id: opts.id, fingerprint: draft.fingerprint, reviewer: REVIEWER });
@@ -153,7 +153,7 @@ module t {
         const xFp = approvePost(w, {
           id: "x-launch-1",
           channel: "x",
-          body: "The Network is live in NYC + SF (18+, zero invite wall): https://ntwrk.party/join",
+          body: "The Commons is live in NYC + SF (18+, zero invite wall): https://commons.example/join",
           asset: "clip-x",
         });
 
@@ -237,7 +237,7 @@ module t {
         const macFp = approvePost(w, {
           id: "x-mac-1",
           channel: "x",
-          body: "Mac app CUA test post for SF founders: https://peon.biz/join",
+          body: "Mac app CUA test post for SF founders: https://careers.example/join",
         });
         w.run(PRODUCT, "advance", { milliseconds: 601_000 });
         const macPlan = cuaRunnerCommand(w, PRODUCT, {
@@ -256,7 +256,7 @@ module t {
         const igFp = approvePost(w, {
           id: "ig-mirror-1",
           channel: "instagram",
-          body: "NYC weekend run club & friends: https://friends.help/join",
+          body: "NYC weekend run club & friends: https://friends.example/join",
         });
         const igPlan = cuaRunnerCommand(w, PRODUCT, {
           op: "plan",
@@ -304,7 +304,7 @@ module t {
         const liFp = approvePost(w, {
           id: "li-surface-check",
           channel: "linkedin",
-          body: "SF builder intro thread: https://peon.biz/join",
+          body: "SF builder intro thread: https://careers.example/join",
         });
         expect(() => cuaRunnerCommand(w, PRODUCT, {
           op: "plan",
@@ -317,7 +317,7 @@ module t {
           id: "pf-event-1",
           channel: "events",
           target: "https://partiful.com/e/nycLaunchNight26",
-          body: "Hosted open 18+ NYC room details: https://ntwrk.party/join",
+          body: "Hosted open 18+ NYC room details: https://commons.example/join",
         });
         const pfPlan = cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "pf-event-1", fingerprint: pfFp });
         if (pfPlan.op !== "plan") throw new Error("Expected plan");
@@ -342,7 +342,7 @@ module t {
           channel: "reddit",
           target: "r/nycevents",
           subject: "Weekend open gatherings in NYC",
-          body: "Hosting an open 18+ meetup in SoHo this weekend. https://ntwrk.party/join",
+          body: "Hosting an open 18+ meetup in SoHo this weekend. https://commons.example/join",
         });
         const packet1 = cuaHandoffCommand(w, PRODUCT, { id: "rd-1", fingerprint: rdFp1, previewOnly: true });
         if (packet1.op !== "prepare") throw new Error("Expected prepare");
@@ -535,7 +535,7 @@ module t {
           segment: "nyc-adults",
           role: "customer",
           profiles: { x: "@jordan_nyc" },
-          sources: ["https://ntwrk.party/join"],
+          sources: ["https://commons.example/join"],
           timeZone: "America/New_York",
           basis: "consent",
           permission: "Requested NYC details via X",
@@ -549,8 +549,8 @@ module t {
           channel: "x",
           kind: "message",
           contactId: "c-x-lead",
-          body: "Here is the NYC link you asked for: https://ntwrk.party/join",
-          source: "https://ntwrk.party/join",
+          body: "Here is the NYC link you asked for: https://commons.example/join",
+          source: "https://commons.example/join",
           campaign: "nyc-sf-launch",
           review: "Reviewed",
           rights: "Original",
@@ -578,7 +578,7 @@ module t {
           const fp = approvePost(w, {
             id: "li-daily-" + String(i),
             channel: "linkedin",
-            body: "LinkedIn daily budget run #" + String(i) + " https://peon.biz/join",
+            body: "LinkedIn daily budget run #" + String(i) + " https://careers.example/join",
           });
           cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "li-daily-" + String(i), fingerprint: fp, observedAccounts: ["network-linkedin"], dryRun: false });
           cuaRunnerCommand(w, PRODUCT, {
@@ -596,7 +596,7 @@ module t {
         const liDaily6 = approvePost(w, {
           id: "li-daily-6",
           channel: "linkedin",
-          body: "LinkedIn daily cap exceeded #6 https://peon.biz/join",
+          body: "LinkedIn daily cap exceeded #6 https://careers.example/join",
         });
         expect(() => cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "li-daily-6", fingerprint: liDaily6 }))
           .toThrow(/daily pacing limit/i);
@@ -611,7 +611,7 @@ module t {
         const xReplayFp = approvePost(w, {
           id: "x-replay-guard",
           channel: "x",
-          body: "Replay and platform guard test post https://ntwrk.party/join",
+          body: "Replay and platform guard test post https://commons.example/join",
         });
         const previewPacket = cuaHandoffCommand(w, PRODUCT, {
           op: "prepare",
@@ -673,7 +673,7 @@ module t {
         const xCancelFp = approvePost(w, {
           id: "x-cancel-replay",
           channel: "x",
-          body: "Cancelled action replay guard https://ntwrk.party/join",
+          body: "Cancelled action replay guard https://commons.example/join",
         });
         const cancelPacket = cuaHandoffCommand(w, PRODUCT, {
           op: "prepare",
@@ -703,13 +703,13 @@ module t {
     const dir = tempDir();
     const w = new Workspace(join(dir, "multi-product.sqlite"), true);
     w.startClock(BASE_TIME);
-    const networkId = "the-network-v1-nyc-sf";
+    const networkId = "commons-nyc-sf";
     const alphaId = "alpha-phone";
     w.create({
       brief: {
         id: networkId,
-        name: "The Network NYC + SF",
-        url: "https://ntwrk.party/join",
+        name: "The Commons NYC + SF",
+        url: "https://commons.example/join",
         description: "Open 4-door adult social network in NYC and SF",
         audience: "NYC and SF adults (18+)",
         goals: ["Supervised CUA distribution with isolated Chrome profiles"],
@@ -737,7 +737,7 @@ module t {
     w.run(networkId, "account", {
       id: "acc-linkedin", channel: "linkedin", sender: "https://www.linkedin.com/in/ntwrk-founder/", ...baseAccount,
     });
-    w.run(networkId, "account", { id: "acc-events", channel: "events", sender: "The Network Host", ...baseAccount });
+    w.run(networkId, "account", { id: "acc-events", channel: "events", sender: "The Commons Host", ...baseAccount });
     w.run(alphaId, "account", { id: "acc-x", channel: "x", sender: "@alpha_phone", ...baseAccount });
     w.run(alphaId, "account", { id: "acc-reddit", channel: "reddit", sender: "u/alpha_phone", ...baseAccount });
     return { dir, w, networkId, alphaId };
@@ -752,9 +752,9 @@ module t {
       target: channel === "reddit" ? "r/nycevents" : "public",
       ...(channel === "reddit" ? { subject: "NYC weekend open gathering" } : {}),
       body,
-      source: "https://ntwrk.party/join",
+      source: "https://commons.example/join",
       campaign: "nyc-sf-launch",
-      review: "Reviewed by Nubs",
+      review: "Reviewed by Robin",
       rights: "Original content",
     }) as { fingerprint: string };
     w.run(productId, "approve", { id, fingerprint: draft.fingerprint, reviewer: REVIEWER });
@@ -772,7 +772,7 @@ module t {
         const alphaProfile = resolveProductBrowserProfile(w, alphaId, "x", alphaAcc);
 
         expect(netProfile.profileId).not.toBe(alphaProfile.profileId);
-        expect(netProfile.profileId).toMatch(/^cua-the-network-v1-nyc-sf-x-[a-f0-9]{12}$/u);
+        expect(netProfile.profileId).toMatch(/^cua-commons-nyc-sf-x-[a-f0-9]{12}$/u);
         expect(alphaProfile.profileId).toMatch(/^cua-alpha-phone-x-[a-f0-9]{12}$/u);
         expect(netProfile.profileDir).not.toBe(alphaProfile.profileDir);
         expect(netProfile.profileDir.startsWith(alphaProfile.profileDir + sep)).toBe(false);
@@ -833,7 +833,7 @@ module t {
           networkId,
           "net-x-iso-1",
           "x",
-          "NYC + SF open adult launch via isolated profile: https://ntwrk.party/join",
+          "NYC + SF open adult launch via isolated profile: https://commons.example/join",
         );
 
         expect(() => cuaRunnerCommand(w, networkId, {
@@ -962,7 +962,7 @@ module t {
         expect(w.tables(networkId).accounts.get("acc-x").takeover).toBe(false);
         expect(cuaRunnerCommand(w, networkId, { op: "history" })).toMatchObject({ count: 1 });
 
-        const nativeFp = approveProductPost(w, networkId, "net-x-native-1", "x", "Native mac-app check: https://ntwrk.party/join");
+        const nativeFp = approveProductPost(w, networkId, "net-x-native-1", "x", "Native mac-app check: https://commons.example/join");
         w.run(networkId, "advance", { milliseconds: 601_000 });
         expect(() => cuaRunnerCommand(w, networkId, {
           op: "plan",
@@ -987,7 +987,7 @@ module t {
           networkId,
           "net-x-acct-guard",
           "x",
-          "Single-account verification guard: https://ntwrk.party/join",
+          "Single-account verification guard: https://commons.example/join",
         );
 
         expect(() => cuaRunnerCommand(w, networkId, {

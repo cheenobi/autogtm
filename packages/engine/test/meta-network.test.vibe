@@ -27,14 +27,14 @@ module t {
   import { networkSync } from "../src/network-sync.vibe";
   import { planLaunch } from "../src/strategy.vibe";
 
-  const PRODUCT = "the-network-v1-nyc-sf";
-  const REVIEWER = "Nubs Operator";
+  const PRODUCT = "commons-nyc-sf";
+  const REVIEWER = "Robin Operator";
   const NOW = Date.UTC(2026, 11, 20, 18, 0, 0);
   const runCli = promisify(execFile);
 
   export function register(__metaUrl: string) {
     const cliScript = fileURLToPath(new URL("../src/main.vibe", __metaUrl));
-    const briefPath = fileURLToPath(new URL("../fixtures/launch/the-network-v1-nyc-sf.json", __metaUrl));
+    const briefPath = fileURLToPath(new URL("../fixtures/launch/commons-nyc-sf.json", __metaUrl));
     const tempDirs: string[] = [];
 
     function tempDir(): string {
@@ -125,14 +125,14 @@ module t {
           const { brief } = created.product;
           expect(brief.markets).toEqual(["New York City (NYC)", "San Francisco (SF)"]);
           expect(brief.description).toContain("zero invite wall");
-          expect(brief.description).toContain("+1 808-788-1821");
+          expect(brief.description).toContain("+1 202-555-0143");
           expect(brief.description).toContain("zero member cold-spam");
           expect(brief.description).toContain("zero scraped shadow profiles");
           expect(brief.evidence).toEqual([
-            "https://ntwrk.party/join",
-            "https://friends.help/join",
-            "https://slop.date/join",
-            "https://peon.biz/join",
+            "https://commons.example/join",
+            "https://friends.example/join",
+            "https://dates.example/join",
+            "https://careers.example/join",
           ]);
           expect(brief.audiences).toHaveLength(4);
           const tasks = planLaunch(brief);
@@ -146,7 +146,7 @@ module t {
       });
 
       // spec/engine/index.md, "A site's prepared replies belong to that site's own product"
-      it("refuses to draft The Network's links or replies for a different product", () => {
+      it("refuses to draft The Commons's links or replies for a different product", () => {
         const w = setupWorkspace();
         try {
           const other = "trail-mix";
@@ -161,7 +161,7 @@ module t {
           expect(() => metaNetworkCommand(w, other, link)).toThrow(/trail-mix is a different product/u);
           const detail = metaNetworkCommand(w, other, { op: "console-detail", campaignId: "trail-mix-nyc" });
           expect(detail).toMatchObject({ op: "console-detail", link: null });
-          expect(metaNetworkCommand(w, PRODUCT, link)).toMatchObject({ link: { domain: "ntwrk.party" } });
+          expect(metaNetworkCommand(w, PRODUCT, link)).toMatchObject({ link: { domain: "commons.example" } });
         } finally {
           w.close();
         }
@@ -169,7 +169,7 @@ module t {
 
       // spec/engine/index.md, "Story: Review an action before release"
       // spec/engine/index.md, "Story: Freeze and isolate products"
-      it("builds UTM-attributed 4-door + sms:+18087881821 handoff links while enforcing suppression and zero PII", () => {
+      it("builds UTM-attributed 4-door + sms:+12025550143 handoff links while enforcing suppression and zero PII", () => {
         const w = setupWorkspace();
         try {
           for (const door of META_DOORS) {
@@ -179,18 +179,18 @@ module t {
                 platform: "x",
                 city,
                 door,
-                campaignId: "the-network-v1-" + door + "-nyc-sf",
+                campaignId: "commons-v1-" + door + "-nyc-sf",
                 contextHint: "weekend_run_club",
               });
               if (res.op !== "handoff-link") throw new Error("Expected handoff-link");
               expect(res.link.webUrl.startsWith(META_DOOR_JOIN_URLS[door] + "?")).toBe(true);
               const parsed = new URL(res.link.webUrl);
               expect(parsed.searchParams.get("utm_source")).toBe("x");
-              expect(parsed.searchParams.get("utm_campaign")).toBe("the-network-v1-" + door + "-nyc-sf");
+              expect(parsed.searchParams.get("utm_campaign")).toBe("commons-v1-" + door + "-nyc-sf");
               expect(parsed.searchParams.get("city")).toBe(city);
               expect(parsed.searchParams.get("door")).toBe(door);
               expect(res.link.smsNumber).toBe(META_SMS_NUMBER);
-              expect(res.link.smsUrl.startsWith("sms:+18087881821?body=")).toBe(true);
+              expect(res.link.smsUrl.startsWith("sms:+12025550143?body=")).toBe(true);
               expect(res.link.zeroPiiVerified).toBe(true);
             }
           }
@@ -200,7 +200,7 @@ module t {
             platform: "x",
             city: "nyc",
             door: "love",
-            campaignId: "the-network-v1-love-nyc-sf",
+            campaignId: "commons-v1-love-nyc-sf",
             contextHint: "alice@example.org",
           })).toThrow(/PII|pattern|contextHint/i);
 
@@ -209,7 +209,7 @@ module t {
             platform: "x",
             city: "nyc",
             door: "love",
-            campaignId: "the-network-v1-love-nyc-sf",
+            campaignId: "commons-v1-love-nyc-sf",
             contextHint: "212-555-0199",
           })).toThrow(/PII/i);
 
@@ -221,7 +221,7 @@ module t {
             platform: "x",
             city: "nyc",
             door: "ntwrk",
-            campaignId: "the-network-v1-ntwrk-nyc-sf",
+            campaignId: "commons-v1-ntwrk-nyc-sf",
             recipientRoute: { channel: "x", target: "@blocked_user" },
           })).toThrow(/suppressed/i);
 
@@ -233,7 +233,7 @@ module t {
             platform: "instagram",
             city: "sf",
             door: "friendship",
-            campaignId: "the-network-v1-friendship-nyc-sf",
+            campaignId: "commons-v1-friendship-nyc-sf",
           })).toThrow(/Global STOP/i);
         } finally {
           w.close();
@@ -252,7 +252,7 @@ module t {
             segment: "ntwrk-nyc-sf",
             role: "customer",
             profiles: { x: "@banned_person" },
-            sources: ["https://ntwrk.party/join"],
+            sources: ["https://commons.example/join"],
             timeZone: "America/New_York",
             basis: "consent",
             permission: "Opted in",
@@ -274,7 +274,7 @@ module t {
                 threadUrl: "https://x.com/curious_nyc/status/1900000000000000101",
                 city: "nyc",
                 door: "ntwrk",
-                campaignId: "the-network-v1-ntwrk-nyc-sf",
+                campaignId: "commons-v1-ntwrk-nyc-sf",
                 observedAt: NOW - 60_000,
               },
               {
@@ -286,7 +286,7 @@ module t {
                 text: "STOP please remove me",
                 city: "sf",
                 door: "friendship",
-                campaignId: "the-network-v1-friendship-nyc-sf",
+                campaignId: "commons-v1-friendship-nyc-sf",
                 observedAt: NOW - 50_000,
               },
               {
@@ -298,7 +298,7 @@ module t {
                 text: "I'm 16 and in high school, can I join?",
                 city: "nyc",
                 door: "friendship",
-                campaignId: "the-network-v1-friendship-nyc-sf",
+                campaignId: "commons-v1-friendship-nyc-sf",
                 observedAt: NOW - 40_000,
               },
               {
@@ -310,7 +310,7 @@ module t {
                 text: "Send me the link!",
                 city: "nyc",
                 door: "ntwrk",
-                campaignId: "the-network-v1-ntwrk-nyc-sf",
+                campaignId: "commons-v1-ntwrk-nyc-sf",
                 contactId: "c-banned",
                 observedAt: NOW - 30_000,
               },
@@ -323,7 +323,7 @@ module t {
                 text: "How does it work? My email is leak@example.org and phone is 212-555-0144.",
                 city: "nyc",
                 door: "career",
-                campaignId: "the-network-v1-career-nyc-sf",
+                campaignId: "commons-v1-career-nyc-sf",
                 observedAt: NOW - 20_000,
               },
               {
@@ -335,7 +335,7 @@ module t {
                 text: "No thanks, not interested.",
                 city: "sf",
                 door: "love",
-                campaignId: "the-network-v1-love-nyc-sf",
+                campaignId: "commons-v1-love-nyc-sf",
                 observedAt: NOW - 10_000,
               },
             ],
@@ -368,7 +368,7 @@ module t {
               text: "Actually send me the link",
               city: "sf",
               door: "friendship",
-              campaignId: "the-network-v1-friendship-nyc-sf",
+              campaignId: "commons-v1-friendship-nyc-sf",
               observedAt: NOW,
             }],
           });
@@ -381,13 +381,13 @@ module t {
           expect(queue.total).toBe(2);
           const xItem = queue.items.find(i => i.externalId === "x-mention-1");
           const rdItem = queue.items.find(i => i.externalId === "rd-pii-question");
-          expect(xItem?.draftReply).toContain("https://ntwrk.party/join");
+          expect(xItem?.draftReply).toContain("https://commons.example/join");
           expect(xItem?.draftReply).toContain(META_SMS_NUMBER);
           expect(xItem?.threadUrl).toBe("https://x.com/i/web/status/1900000000000000101");
           expect(JSON.stringify(xItem)).not.toContain("curious_nyc");
           expect(xItem?.draftReply).toContain("AI-assisted");
           expect(rdItem?.privacyRedacted).toBe(true);
-          expect(rdItem?.draftReply).toContain("https://peon.biz/join");
+          expect(rdItem?.draftReply).toContain("https://careers.example/join");
           expect(rdItem?.draftReply).not.toContain("leak@example.org");
           expect(() => metaNetworkCommand(w, PRODUCT, {
             op: "triage-approve", triageId: rdItem!.id, draftFingerprint: rdItem!.draftFingerprint,
@@ -456,7 +456,7 @@ module t {
               threadUrl: "https://x.com/curious_nyc/status/1900000000000000101",
               city: "nyc",
               door: "ntwrk",
-              campaignId: "the-network-v1-ntwrk-nyc-sf",
+              campaignId: "commons-v1-ntwrk-nyc-sf",
               observedAt: NOW,
             }],
           });
@@ -477,7 +477,7 @@ module t {
               text: "Hey! Interested in joining in NYC.",
               city: "nyc",
               door: "ntwrk",
-              campaignId: "the-network-v1-ntwrk-nyc-sf",
+              campaignId: "commons-v1-ntwrk-nyc-sf",
               observedAt: NOW,
             }],
           });
@@ -499,7 +499,7 @@ module t {
             segment: "ntwrk-nyc-sf",
             role: "customer",
             profiles: { x: "@sam_nyc_dm" },
-            sources: ["https://ntwrk.party/join"],
+            sources: ["https://commons.example/join"],
             timeZone: "America/New_York",
             basis: "consent",
             permission: "Requested NYC room invite via X DM",
@@ -533,7 +533,7 @@ module t {
               text: "Yes please send me the link!",
               city: "nyc",
               door: "ntwrk",
-              campaignId: "the-network-v1-ntwrk-nyc-sf",
+              campaignId: "commons-v1-ntwrk-nyc-sf",
               contactId: "c-dm-consented",
               observedAt: NOW,
             }],
@@ -582,7 +582,7 @@ module t {
               threadUrl: "not-a-valid-thread",
               city: "nyc",
               door: "ntwrk",
-              campaignId: "the-network-v1-ntwrk-nyc-sf",
+              campaignId: "commons-v1-ntwrk-nyc-sf",
               observedAt: NOW + 1_000,
             }],
           });
@@ -643,7 +643,7 @@ module t {
           const deficitPlan = metaNetworkCommand(w, PRODUCT, {
             op: "scout-plan",
             source: "supply-deficits",
-            campaignId: "the-network-v1-love-nyc-sf",
+            campaignId: "commons-v1-love-nyc-sf",
           });
           if (deficitPlan.op !== "scout-plan") throw new Error("Expected scout-plan");
           expect(deficitPlan.singlePlayerReady).toBe(true);
@@ -659,7 +659,7 @@ module t {
           expect(deficitPlan.scoutTasks.some(t => t.category === "cua_platform")).toBe(true);
           expect(deficitPlan.scoutTasks.every(t => t.approvalRequired && !t.autoSend && t.readOnlyDiscovery)).toBe(true);
           expect(deficitPlan.cuaHandoffTemplates.every(t =>
-            t.status === "draft_pending_approval" && t.requiresHumanApproval && !t.autoSend && t.handoffLink.webUrl.startsWith("https://slop.date/join?"),
+            t.status === "draft_pending_approval" && t.requiresHumanApproval && !t.autoSend && t.handoffLink.webUrl.startsWith("https://dates.example/join?"),
           )).toBe(true);
 
           const singlePlayer = metaNetworkCommand(w, PRODUCT, {
@@ -672,14 +672,14 @@ module t {
               door: "friendship",
               interestTags: ["trail_running", "ceramics", "supper_clubs"],
               goalSummary: "Weekend trail runs and small SF dinner rooms",
-              campaignId: "the-network-v1-friendship-nyc-sf",
+              campaignId: "commons-v1-friendship-nyc-sf",
             },
           });
           if (singlePlayer.op !== "scout-plan") throw new Error("Expected scout-plan");
           expect(singlePlayer.targets).toHaveLength(1);
           expect(singlePlayer.targets[0]).toMatchObject({ city: "sf", door: "friendship" });
           expect(singlePlayer.scoutTasks.some(t => t.category === "reddit_scan" && t.city === "sf")).toBe(true);
-          expect(singlePlayer.cuaHandoffTemplates.every(t => t.handoffLink.webUrl.startsWith("https://friends.help/join?"))).toBe(true);
+          expect(singlePlayer.cuaHandoffTemplates.every(t => t.handoffLink.webUrl.startsWith("https://friends.example/join?"))).toBe(true);
 
           expect(() => metaNetworkCommand(w, PRODUCT, {
             op: "scout-plan",
@@ -690,7 +690,7 @@ module t {
               city: "sf",
               door: "friendship",
               interestTags: ["call 415-555-0199"],
-              campaignId: "the-network-v1-friendship-nyc-sf",
+              campaignId: "commons-v1-friendship-nyc-sf",
             },
           })).toThrow(/PII/i);
 
@@ -703,7 +703,7 @@ module t {
               city: "sf",
               door: "friendship",
               interestTags: ["running"],
-              campaignId: "the-network-v1-friendship-nyc-sf",
+              campaignId: "commons-v1-friendship-nyc-sf",
             },
           })).toThrow();
 
@@ -735,7 +735,7 @@ module t {
         const w = setupWorkspace(db);
         const post = w.run(PRODUCT, "draft", {
           id: "plan-export", channel: "x", kind: "post", accountId: "acc-x", body: "Weekend open house",
-          source: "https://ntwrk.party/join", target: "public", campaign: "the-network-v1-ntwrk-nyc-sf",
+          source: "https://commons.example/join", target: "public", campaign: "commons-v1-ntwrk-nyc-sf",
           review: "Human reviewed", rights: "Original copy",
         }) as { fingerprint: string };
         w.run(PRODUCT, "approve", { id: "plan-export", fingerprint: post.fingerprint, reviewer: "Human reviewer" });
@@ -774,7 +774,7 @@ module t {
               platform: "x",
               city: "nyc",
               door: "ntwrk",
-              campaignId: "the-network-v1-ntwrk-nyc-sf",
+              campaignId: "commons-v1-ntwrk-nyc-sf",
             }),
             "--out", linkOut,
           ],
@@ -782,8 +782,8 @@ module t {
         );
         expect(JSON.parse(linkCli.stdout)).toMatchObject({ output: linkOut });
         const linkDoc = JSON.parse(readFileSync(linkOut, "utf8"));
-        expect(linkDoc.link.webUrl).toContain("https://ntwrk.party/join?");
-        expect(linkDoc.link.smsUrl).toContain("sms:+18087881821?body=");
+        expect(linkDoc.link.webUrl).toContain("https://commons.example/join?");
+        expect(linkDoc.link.smsUrl).toContain("sms:+12025550143?body=");
 
         await expect(runCli(
           process.execPath,
@@ -813,7 +813,7 @@ module t {
                 city: "nyc",
                 door: "career",
                 interestTags: ["ai_infra", "founders"],
-                campaignId: "the-network-v1-career-nyc-sf",
+                campaignId: "commons-v1-career-nyc-sf",
               },
             }),
             "--out", scoutOut,
