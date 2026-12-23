@@ -15,13 +15,22 @@ module impl {
   const money = (cents: number) => "$" + String(Math.floor(cents / 100)) + (cents % 100 ? "." + String(cents % 100).padStart(2, "0") : "");
   const contactAllowed: Readonly<Record<Platform, boolean>> = { fiverr: false, upwork: true, contra: true, direct: true };
   const email = /[\w.+-]+@[\w-]+\.[\w.-]+/gu;
-  const gap = "[ \\u00a0().-]{0,3}";
+  const gap = "[ \\u00a0().\\u2010-\\u2014-]{0,3}";
   const apps = "whats\\s?app|telegram|signal|skype|viber|wechat";
-  const phone = new RegExp("(?<![\\p{L}\\p{N}$]|\\d[-./,:])(?:\\+\\s?\\(?\\d(?:" + gap + "\\d){7,14}|(?:1[ .-])?\\(?\\d{3}\\)?[ .-]{0,2}\\d{3}[ .-]?\\d{4}|" +
-    "(?!\\d{1,2}[-./]\\d{1,2}[-./]\\d{4})\\(?0\\d(?:" + gap + "\\d){7,9}|(?:" + apps + ")\\s*:?\\s*@[\\w.]{3,}|" +
-    "(?<=(?<!\\p{L})(?:call|phone|tel|ring|sms|" + apps + ")(?:\\s+(?:me|us|at|on|is|number))*\\s*:?\\s*)\\d(?:" + gap + "\\d){8,14})(?!\\d)", "giu");
+  const date = "(?:(?:19|20)\\d{2}([-./ ])\\d{1,2}\\1\\d{1,2}(?!\\d)|\\d{1,2}([-./ ])\\d{1,2}\\2(?:(?:19|20)\\d{2}(?!\\d)|\\d{2}(?!\\d|\\2\\d))|" +
+    "\\d{1,2}(?:[./]\\d{1,2})?\\.?\\s*[-–]\\s*\\d{1,2}[./]\\d{1,2}(?!\\d))";
+  const filler = "(?:\\s+(?:me|us|my|at|on|is|id|handle|username|number|no\\.?))*[\\s:–-]*";
+  const phoneWord = "(?:call|(?:tele)?phone|tel|ring|sms|mobile|cell(?:phone)?|contact|(?:text|reach)\\s+(?:me|us)|(?:my|our)\\s+number|" + apps + ")";
+  const phone = new RegExp("(?<![\\p{L}\\p{N}$#]|\\d[-–./,:])(?!" + date + ")(?:" +
+    "\\+(?!\\d{1,3}(?:[ \\u00a0.]\\d{3})*[ \\u00a0.]000(?!\\d))\\s?\\(?\\d(?:" + gap + "\\d){7,14}|" +
+    "(?:1[ .–-])?(?:\\(\\d{3}\\)[ .–-]{0,2}\\d{3}[ .–-]?\\d{4}|\\d{3}[.–-]\\d{3}[.–-]\\d{4}|\\d{3} \\d{3}[.–-](?!\\d\\d00)\\d{4}|\\d{10})|" +
+    "\\(?0{1,2}[1-9](?:" + gap + "\\d){7,13}|" +
+    "(?:" + apps + ")" + filler + "(?:\\(\\s*@[a-z_][\\w.]{2,}\\s*\\)?|@[a-z_][\\w.]{2,})|" +
+    "@[a-z_][\\w.]{2,}(?:\\s+(?:on|in|via)\\s+(?:my\\s+)?(?:" + apps + ")(?!\\p{L})|\\s*\\((?:" + apps + ")\\))|" +
+    "(?<=(?<!\\p{L})" + phoneWord + filler + "\\(?)\\d(?:" + gap + "\\d){8,14})(?!\\d)", "giu");
   const reviewedWords = new RegExp("\\b(?:I|we)(?:['’]ve|\\s+have)?\\s+(?:(?!(?:not|never|will|would)\\b)\\p{L}+\\s+){0,2}" +
-    "(?:reviewed|looked (?:at|through|over)|(?:went|gone) through|audited|studied)\\s+(?:your|the client['’]s)\\s+(?:site|website|product|app|store|page)", "iu");
+    "(?:reviewed|looked\\s+(?:\\p{L}+\\s+)?(?:at|through|over)|(?:went|gone)\\s+(?:\\p{L}+\\s+)?through|audited|studied)\\s+(?:your|the client['’]s)\\s+" +
+    "(?:(?!(?:about|for|on|to|of|in|with|from|regarding)\\b)[\\p{L}\\p{N}][\\p{L}\\p{N}'’-]*\\s+){0,2}(?:site|website|product|app|store|page)s?(?!\\p{L})", "iu");
 
   // spec/engine/gigs.md, "A gig is the same gig by link, fingerprint, or title and client"
   export function overlap(st: GigStore, canonical: string | undefined, client: string | undefined) {

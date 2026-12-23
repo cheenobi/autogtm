@@ -9,9 +9,15 @@ module impl {
   const stop = new Set(("a an and the of for to in on with your you our we i is are be as at by or from this that will can need needs " +
     "looking have has had was were it its my me").split(" "));
 
+  const scripts = /[.-]+(?=(?!\p{sc=Latin})\p{L})|-|(?<=[\p{sc=Latin}\p{N}+#])(?=(?!\p{sc=Latin})\p{L})|(?<=(?!\p{sc=Latin})\p{L}\p{M}*)(?=[\p{sc=Latin}\p{N}])/u;
+
+  function tokens(text: string) {
+    return [...text.normalize("NFKC").toLowerCase().matchAll(/[\p{L}\p{N}][\p{L}\p{M}\p{N}+#.-]*/gu)].map(m => m[0].replace(/[.-]+$/u, ""))
+      .filter(w => !stop.has(w));
+  }
+
   export function words(text: string) {
-    return new Set([...text.normalize("NFKC").toLowerCase().matchAll(/[\p{L}\p{N}][\p{L}\p{M}\p{N}+#.-]*/gu)].map(m => m[0].replace(/[.-]+$/u, ""))
-      .filter(w => w.length > 1 && !stop.has(w)));
+    return new Set(tokens(text).flatMap(w => /[^ -~]/u.test(w) ? w.split(scripts) : [w]).filter(w => w.length > 1 && !stop.has(w)));
   }
 
   export function platformOf(url?: string): Platform {
@@ -25,10 +31,11 @@ module impl {
   }
 
   const currency = "(?:usd|eur|gbp|cad|aud)\\b";
-  const figure = "(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*(k|thousand|mm?|million|bn|billion)(?!\\p{L})|(?=" + currency + ")|(?![\\d,]*(?:\\.\\d+)?\\p{L}))" +
-    "(?:\\s*" + currency + ")?";
+  const perHour = "p[/.]?h\\b";
+  const figure = "(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*(k|thousand|mm?|million|bn|billion)(?!\\p{L})|(?=" + currency + "|" + perHour + ")|(?![\\d,]*(?:\\.\\d+)?\\p{L}))" +
+    "\\+?(?:\\s*" + currency + "\\+?)?";
   const written = new RegExp("\\$\\s?" + figure + "(?:\\s*(?:-|to|–|—)\\s*\\$?\\s?" + figure + ")?" +
-    "\\s*(\\/\\s*h(?:(?:ou)?rs?)?\\b|(?:per|an)\\s+h(?:(?:ou)?r)?\\b(?!-)|hourly\\b)?", "iu");
+    "\\s*\\(?\\s*(\\/\\s*h(?:(?:ou)?rs?)?\\b|" + perHour + "|(?:per|an)\\s+h(?:(?:ou)?r)?\\b(?!-)|hourly\\b)?", "iu");
   const scales: Readonly<Record<string, number>> = { k: 1e3, t: 1e3, m: 1e6, b: 1e9 };
   const most = 9_000_000_000_000;
 
@@ -44,7 +51,7 @@ module impl {
   }
 
   function titleWords(title: string) {
-    return [...words(title)].join(" ") || title.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ").trim();
+    return [...new Set(tokens(title))].join(" ") || title.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ").trim();
   }
 
   export function gigFingerprint(platform: string, externalId: string | undefined, canonical: string | undefined, title: string, client?: string) {
@@ -59,7 +66,8 @@ module impl {
 
   // spec/engine/gigs.md, "A gig is the same gig by link, fingerprint, or title and client"
   export function isSameGig(row: Gig, canonical: string | undefined, fingerprint: string, key: string | undefined) {
-    return sameGig(!!canonical && row.canonical === canonical, row.fingerprint === fingerprint, !!key && titleKey(row.title, row.client) === key);
+    const current = row.canonical || row.externalId ? row.fingerprint : gigFingerprint(row.platform, undefined, undefined, row.title, row.client);
+    return sameGig(!!canonical && row.canonical === canonical, row.fingerprint === fingerprint || current === fingerprint, !!key && titleKey(row.title, row.client) === key);
   }
 
   const contraTiers: readonly (readonly [number, number])[] = [[0, 1500], [50000, 2900]];

@@ -17,8 +17,10 @@ module impl {
     const held = st.payments.list().filter(p => p.externalId === externalId && p.id !== input.id && (p.project === input.project ||
       (platform !== "direct" && st.gigs.get(st.projects.get(p.project).gig).platform === platform)));
     const same = held.find(p => !input.id && p.project === input.project && p.grossCents === input.grossCents && (p.status === "refunded") === refund);
-    const other = held.find(p => p.project !== input.project || !refund);
-    requireThat(same ?? !other, `Payment ${externalId} is already recorded as ${other?.id ?? ""}: pass that id to correct it`);
+    const refunded = (p: (typeof held)[number]) => p.status === "refunded" && (!!input.id || p.grossCents < input.grossCents);
+    const other = held.find(p => p.project !== input.project || (!refund && !refunded(p)));
+    requireThat(same ?? !other, `Payment ${externalId} is already recorded as ${other?.id ?? ""}: pass that id to correct it` +
+      (other?.status === "refunded" && other.project === input.project ? ", or a new id to record the payment beside its refund" : ""));
     return same;
   }
 
