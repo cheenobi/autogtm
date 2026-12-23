@@ -1,0 +1,49 @@
+// spec/engine/index.md, "Story: Measure acquisition"
+module t {
+  import { mkdtempSync, rmSync } from "node:fs";
+  import { tmpdir } from "node:os";
+  import { join } from "node:path";
+  import { expect, onTestFinished, test } from "vitest";
+  import { Workspace } from "../src/engine.vibe";
+  import { pixelEventsCommand } from "../src/pixel-intent.vibe";
+  import { brief, firm, outreach, product } from "./outreach-fixture.vibe";
+
+  const person = "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15";
+  const domain = "north.example";
+
+  // spec/engine/index.md, "Review an audience before working on its companies"
+  test("scanners are filtered, repeated clicks make one dated signal for a reviewed company, and no person is invented", () => {
+    const { w, open, change, view } = outreach();
+    onTestFinished(() => { w.close(); });
+    open();
+    const sentAt = w.now();
+    const hit = (after: number, userAgent = person, companyDomain = domain, actionId = "mail-one") => pixelEventsCommand(w, product, {
+      op: "record", actionId, event: "click", sentAt, at: sentAt + after, companyDomain, userAgent, syncSignals: true });
+    expect(hit(750)).toMatchObject({ recorded: { classification: "filtered_instant_scanner" } });
+    expect(hit(45_000, "Proofpoint URL Scanner/4.0")).toMatchObject({ recorded: { classification: "filtered_agent" } });
+    for (const after of [120_000, 300_000, 900_000]) hit(after, person, "unreviewed.example", "mail-two");
+    expect(view().signals).toEqual([]);
+    change({ op: "company", ...firm(domain) });
+    for (const after of [120_000, 300_000]) expect(hit(after)).toMatchObject({ emittedSignals: [] });
+    expect(hit(900_000)).toMatchObject({ emittedSignals: [{ domain, kind: "engagement" }] });
+    hit(1_200_000);
+    expect(view().signals).toHaveLength(1);
+    expect(view()).toMatchObject({ signals: [{ domain, kind: "engagement", observedOn: "2026-01-05", current: true }], people: [] });
+    expect(pixelEventsCommand(w, product, { op: "alerts" })).toMatchObject({ totals: { filteredInstantScanners: 1, filteredBotAgents: 1 },
+      alerts: expect.arrayContaining([expect.objectContaining({ actionId: "mail-one", genuineClicks: 4, contactName: null, contactTitle: null })]) });
+  });
+
+  test("a live ledger reads hits and refuses a made-up one", () => {
+    const folder = mkdtempSync(join(tmpdir(), "pixel-"));
+    const w = new Workspace(join(folder, "live.sqlite"), false);
+    onTestFinished(() => { w.close(); rmSync(folder, { recursive: true, force: true }); });
+    w.create({ brief });
+    expect(pixelEventsCommand(w, product, {})).toMatchObject({ op: "list", events: [] });
+    expect(() => pixelEventsCommand(w, product, { op: "record", actionId: "mail-one", event: "click" })).toThrow(/practice ledger/u);
+  });
+
+  export const loaded = true;
+}
+
+import { loaded } from t;
+void loaded;

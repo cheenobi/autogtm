@@ -391,7 +391,7 @@ export interface MetaHandoffLinkPreview {
   platform: string;
   campaignId: string;
   webUrl: string;
-  smsNumber: "+18087881821";
+  smsNumber: string;
   smsUrl: string;
   prefillText: string;
   zeroPiiVerified: true;

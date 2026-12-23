@@ -1,0 +1,24 @@
+// spec/engine/index.md, "A site's prepared replies belong to that site's own product"
+module impl {
+  import { readFileSync } from "node:fs";
+  import { Schema as S } from "effect";
+  import { requireThat } from "./ledger.vibe";
+
+  const host = S.String.check(S.isPattern(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/u));
+  const network = S.Struct({
+    name: S.NonEmptyString.check(S.isMaxLength(80)), sms: S.String.check(S.isPattern(/^\+[1-9]\d{7,14}$/u)),
+    ntwrk: host, friendship: host, love: host, career: host,
+  });
+
+  export function configured(moduleUrl: string) {
+    const value = process.env.AUTOGTM_NETWORK || readFileSync(new URL("../data/operations/network.json", moduleUrl), "utf8");
+    const read = S.decodeUnknownOption(S.fromJsonString(network), { onExcessProperty: "error" })(value);
+    requireThat(read._tag === "Some", "Set AUTOGTM_NETWORK to JSON with name, sms and the ntwrk, friendship, love and career domains");
+    return read.value;
+  }
+}
+
+export { configured as readNetwork } from impl;
+import { configured } from impl;
+const { name, sms, ...domains } = configured(import.meta.url);
+export const networkName = name, networkSms = sms, networkDomains = domains;

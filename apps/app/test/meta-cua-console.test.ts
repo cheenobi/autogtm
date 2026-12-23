@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   defaultEngineMainPath,
   sharedNodeCompileCacheDir,
@@ -21,7 +21,7 @@ import {
   type ProductDetail,
 } from "../src/console/types.ts";
 
-const PRODUCT = "the-network-v1-nyc-sf";
+const PRODUCT = "commons-v1-nyc-sf";
 
 function seedMetaCuaLedger(dbPath: string, cacheDir: string): void {
   const registerUrl = pathToFileURL(createRequire(import.meta.url).resolve("vibelang/register")).href;
@@ -45,14 +45,14 @@ function seedMetaCuaLedger(dbPath: string, cacheDir: string): void {
       workspace.create({
         brief: {
           id: ${JSON.stringify(PRODUCT)},
-          name: "The Network — Open 4-Door Launch (NYC + SF)",
-          url: "https://ntwrk.party/join",
+          name: "The Commons — Open 4-Door Launch (NYC + SF)",
+          url: "https://commons.example/join",
           description: "Open 4-door adult (18+) real-life social network in NYC and SF with zero invite wall.",
           audience: "Adults (18+) in NYC and SF",
           goals: ["Drive open 18+ signups across all 4 doors"],
           markets: ["New York City (NYC)", "San Francisco (SF)"],
           channels: ["x", "instagram", "tiktok", "linkedin", "reddit", "events"],
-          evidence: ["https://ntwrk.party/join", "https://friends.help/join", "https://slop.date/join", "https://peon.biz/join"],
+          evidence: ["https://commons.example/join", "https://friends.example/join", "https://dates.example/join", "https://careers.example/join"],
           exclusions: ["Minors (under 18)", "Unapproved automated outbound sends"],
         },
         limits: { turns: 40, sends: 0, perTask: 0, daily: 0, monthly: 0, armed: false },
@@ -107,7 +107,7 @@ function seedMetaCuaLedger(dbPath: string, cacheDir: string): void {
             threadUrl: "https://x.com/curious_nyc/status/1900000000000000101",
             city: "nyc",
             door: "ntwrk",
-            campaignId: "the-network-v1-ntwrk-nyc-sf",
+            campaignId: "commons-v1-ntwrk-nyc-sf",
             observedAt: NOW - 60000,
           },
           {
@@ -119,7 +119,7 @@ function seedMetaCuaLedger(dbPath: string, cacheDir: string): void {
             text: "How do I join? Reach me at leak@example.org or 212-555-0144.",
             city: "nyc",
             door: "career",
-            campaignId: "the-network-v1-career-nyc-sf",
+            campaignId: "commons-v1-career-nyc-sf",
             observedAt: NOW - 50000,
           },
           {
@@ -131,7 +131,7 @@ function seedMetaCuaLedger(dbPath: string, cacheDir: string): void {
             text: "STOP please remove me",
             city: "sf",
             door: "friendship",
-            campaignId: "the-network-v1-friendship-nyc-sf",
+            campaignId: "commons-v1-friendship-nyc-sf",
             observedAt: NOW - 40000,
           },
           {
@@ -143,7 +143,7 @@ function seedMetaCuaLedger(dbPath: string, cacheDir: string): void {
             text: "I am 16 in high school, can I join?",
             city: "nyc",
             door: "friendship",
-            campaignId: "the-network-v1-friendship-nyc-sf",
+            campaignId: "commons-v1-friendship-nyc-sf",
             observedAt: NOW - 30000,
           },
           {
@@ -155,7 +155,7 @@ function seedMetaCuaLedger(dbPath: string, cacheDir: string): void {
             text: "No thanks, not interested.",
             city: "sf",
             door: "love",
-            campaignId: "the-network-v1-love-nyc-sf",
+            campaignId: "commons-v1-love-nyc-sf",
             observedAt: NOW - 20000,
           },
         ],
@@ -200,7 +200,7 @@ function seedMetaCuaLedger(dbPath: string, cacheDir: string): void {
           city: "nyc",
           door: "friendship",
           interestTags: ["run-club", "indie-film"],
-          campaignId: "the-network-v1-friendship-nyc-sf",
+          campaignId: "commons-v1-friendship-nyc-sf",
         },
       });
     } finally {
@@ -227,7 +227,7 @@ async function ingestRepeatAuthorMessage(dbPath: string, cacheDir: string, autho
       text: "Actually send me the join link again!",
       city: "nyc",
       door: "career",
-      campaignId: "the-network-v1-career-nyc-sf",
+      campaignId: "commons-v1-career-nyc-sf",
       observedAt: Date.UTC(2026, 11, 20, 19, 0, 0),
     }],
   };
@@ -349,8 +349,8 @@ describe("Meta & CUA operator console server endpoints", () => {
     expect(snapshot.supplyDeficits?.kFloor).toBe(5);
     expect(snapshot.supplyDeficits?.cohorts).toHaveLength(1);
     expect(snapshot.scoutRuns).toHaveLength(1);
-    expect(snapshot.defaultHandoffPreview?.smsNumber).toBe("+18087881821");
-    expect(snapshot.defaultHandoffPreview?.webUrl).toContain("https://ntwrk.party/join?");
+    expect(snapshot.defaultHandoffPreview?.smsNumber).toBe("+12025550143");
+    expect(snapshot.defaultHandoffPreview?.webUrl).toContain("https://commons.example/join?");
   });
 
   // spec/app/index.md, "Story: Browse the workspace"
@@ -377,7 +377,7 @@ describe("Meta & CUA operator console server endpoints", () => {
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ draftFingerprint: "a".repeat(64), reviewer: "nubs-operator" }),
+        body: JSON.stringify({ draftFingerprint: "a".repeat(64), reviewer: "robin-operator" }),
       },
     );
     expect(traversalApprove.status).toBe(400);
@@ -395,7 +395,7 @@ describe("Meta & CUA operator console server endpoints", () => {
       {
         method: "POST",
         headers: { "Content-Type": "application/json", Origin: "https://evil.example" },
-        body: JSON.stringify({ draftFingerprint: xPending.draftFingerprint, reviewer: "nubs-operator" }),
+        body: JSON.stringify({ draftFingerprint: xPending.draftFingerprint, reviewer: "robin-operator" }),
       },
     );
     expect(crossSite.status).toBe(403);
@@ -415,7 +415,7 @@ describe("Meta & CUA operator console server endpoints", () => {
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reviewer: "nubs-operator" }),
+        body: JSON.stringify({ reviewer: "robin-operator" }),
       },
     );
     expect(missingFpDismiss.status).toBe(400);
@@ -425,7 +425,7 @@ describe("Meta & CUA operator console server endpoints", () => {
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ draftFingerprint: "0".repeat(64), reviewer: "nubs-operator" }),
+        body: JSON.stringify({ draftFingerprint: "0".repeat(64), reviewer: "robin-operator" }),
       },
     );
     expect(wrongFpApprove.status).toBe(409);
@@ -435,7 +435,7 @@ describe("Meta & CUA operator console server endpoints", () => {
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ draftFingerprint: "f".repeat(64), reviewer: "nubs-operator", suppressAuthor: true }),
+        body: JSON.stringify({ draftFingerprint: "f".repeat(64), reviewer: "robin-operator", suppressAuthor: true }),
       },
     );
     expect(wrongFpDismiss.status).toBe(409);
@@ -447,7 +447,7 @@ describe("Meta & CUA operator console server endpoints", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           draftFingerprint: xPending.draftFingerprint,
-          reviewer: "nubs-operator",
+          reviewer: "robin-operator",
           createAction: true,
           accountId: "acc-x",
         }),
@@ -468,7 +468,7 @@ describe("Meta & CUA operator console server endpoints", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           draftFingerprint: rdPending.draftFingerprint,
-          reviewer: "nubs-operator",
+          reviewer: "robin-operator",
           reason: "Operator dismissed and stopped",
           suppressAuthor: true,
         }),
@@ -487,7 +487,7 @@ describe("Meta & CUA operator console server endpoints", () => {
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ draftFingerprint: xPending.draftFingerprint, reviewer: "nubs-operator" }),
+        body: JSON.stringify({ draftFingerprint: xPending.draftFingerprint, reviewer: "robin-operator" }),
       },
     );
     expect(replayApprove.status).toBe(409);
@@ -498,7 +498,21 @@ describe("Meta & CUA operator console server endpoints", () => {
   }, 120_000);
 
   // spec/app/index.md, "Story: Browse the workspace"
-  it("generates zero-PII 4-door + sms:+18087881821 handoff links and rejects PII context hints", async () => {
+  it("shows the owner's own sites when they are configured", async () => {
+    vi.stubEnv("AUTOGTM_NETWORK", JSON.stringify({ name: "North Rooms", sms: "+12025550199", ntwrk: "rooms.example", friendship: "pals.example", love: "pairs.example", career: "work.example" }));
+    vi.resetModules();
+    try {
+      const reader = await import("../server/meta-cua-reader.ts");
+      expect(reader.META_DOOR_DOMAINS.career).toBe("work.example");
+      expect(reader.sanitizeZeroPiiText("Text +12025550199 or +12025550143")).toBe("Text +12025550199 or [redacted-phone]");
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
+  // spec/app/index.md, "Story: Browse the workspace"
+  it("generates zero-PII 4-door + sms:+12025550143 handoff links and rejects PII context hints", async () => {
     if (!server) throw new Error("Server not started");
 
     const okRes = await fetch(`${server.origin}/api/console/products/${PRODUCT}/meta/handoff-link`, {
@@ -515,11 +529,11 @@ describe("Meta & CUA operator console server endpoints", () => {
     const data = (await okRes.json()) as MetaHandoffLinkResponse;
     expect(data.autoSend).toBe(false);
     expect(data.link.zeroPiiVerified).toBe(true);
-    expect(data.link.domain).toBe("slop.date");
-    expect(data.link.webUrl).toContain("https://slop.date/join?");
+    expect(data.link.domain).toBe("dates.example");
+    expect(data.link.webUrl).toContain("https://dates.example/join?");
     expect(data.link.webUrl).toContain("utm_source=instagram");
     expect(data.link.webUrl).toContain("city=sf");
-    expect(data.link.smsUrl.startsWith("sms:+18087881821?body=")).toBe(true);
+    expect(data.link.smsUrl.startsWith("sms:+12025550143?body=")).toBe(true);
 
     const piiRes = await fetch(`${server.origin}/api/console/products/${PRODUCT}/meta/handoff-link`, {
       method: "POST",
@@ -538,6 +552,6 @@ describe("Meta & CUA operator console server endpoints", () => {
     const detail = (await productRes.json()) as ProductDetail;
     expect(detail.metaCua?.skills).toHaveLength(6);
     expect(detail.metaCua?.profileIsolation.boundCount).toBe(4);
-    expect(detail.metaCua?.defaultHandoffPreview?.domain).toBe("ntwrk.party");
+    expect(detail.metaCua?.defaultHandoffPreview?.domain).toBe("commons.example");
   }, 120_000);
 });

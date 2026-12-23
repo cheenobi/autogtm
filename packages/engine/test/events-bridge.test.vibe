@@ -341,7 +341,7 @@ module t {
         campaign: "nyc-irl-q4",
         status: "rsvp_confirmed",
         evidence: "Operator confirmed RSVP via supervised Partiful page",
-        reviewer: "nubs",
+        reviewer: "robin",
       });
       if (rsvp.op !== "attribute") throw new Error("Expected attribute");
       expect(rsvp.event.rsvpCount).toBe(1);
@@ -355,7 +355,7 @@ module t {
         metLeadsCount: 6,
         valueCents: 250000,
         evidence: "Checked in at LES Loft and met 6 qualified founder leads",
-        reviewer: "nubs",
+        reviewer: "robin",
       });
       if (attended.op !== "attribute") throw new Error("Expected attribute");
       expect(attended.event.attendedCount).toBe(1);

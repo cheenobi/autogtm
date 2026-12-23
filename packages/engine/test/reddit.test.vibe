@@ -30,7 +30,7 @@ module t {
   // spec/engine/index.md, "Story: Publish social posts"
   it("submits approved Reddit self and link posts with OAuth bearer and custom User-Agent and reads metrics back", async () => {
     setEnv("AUTOGTM_SOCIAL_REDDIT_TOKEN", "reddit-oauth-user-token-abc123xyz");
-    setEnv("AUTOGTM_SOCIAL_REDDIT_USER_AGENT", "autogtm-test:v1.0 (by /u/nubs)");
+    setEnv("AUTOGTM_SOCIAL_REDDIT_USER_AGENT", "autogtm-test:v1.0 (by /u/robin)");
 
     const requests: RedditHttpRequest[] = [];
     const transport: RedditHttpTransport = async req => {
@@ -70,7 +70,7 @@ module t {
                   title: "Built a local GTM engine",
                   permalink: "/r/SideProject/comments/slf123/built_a_local_gtm_engine/",
                   url: "https://www.reddit.com/r/SideProject/comments/slf123/built_a_local_gtm_engine/",
-                  author: "nubs",
+                  author: "robin",
                   score: 42,
                   upvote_ratio: 0.94,
                   num_comments: 9,
@@ -106,7 +106,7 @@ module t {
       postId: "slf123",
     });
     expect(requests[0].headers.authorization).toBe("Bearer reddit-oauth-user-token-abc123xyz");
-    expect(requests[0].headers["user-agent"]).toBe("autogtm-test:v1.0 (by /u/nubs)");
+    expect(requests[0].headers["user-agent"]).toBe("autogtm-test:v1.0 (by /u/robin)");
 
     const linkRes = await submitRedditPost({
       subreddit: "startups",
@@ -276,7 +276,7 @@ module t {
       w.run("prod-r", "account", {
         id: "red-1",
         channel: "reddit",
-        sender: "u/nubs",
+        sender: "u/robin",
         dailyCap: 5,
         warmupDay: 14,
         risk: 0,
@@ -293,10 +293,10 @@ module t {
         body: "Looking for feedback on our offline-first workflow.",
         source: "operator-brief",
         campaign: "reddit-launch",
-        review: "Approved by Nubs",
+        review: "Approved by Robin",
         rights: "Original writeup",
       }) as { fingerprint: string };
-      w.run("prod-r", "approve", { id: "red-post-1", fingerprint: draft.fingerprint, reviewer: "nubs" });
+      w.run("prod-r", "approve", { id: "red-post-1", fingerprint: draft.fingerprint, reviewer: "robin" });
 
       const submitted = await redditCommand(w, "prod-r", {
         op: "submit",

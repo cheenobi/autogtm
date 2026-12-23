@@ -1,0 +1,25 @@
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
+// spec/engine/index.md, "Find an address and never write to a guess"
+import { routeSendable } from "../gen/engine.ts";
+import { address, canonical, linkedKeys, postal } from "./contacts.vibe";
+import { fingerprint, requireThat } from "./ledger.vibe";
+import type { Contact, Tables } from "./records.vibe";
+
+export const routeKey = (email: string) => fingerprint(canonical("email", email));
+
+export function addressUsable(tables: Tables, target: string) {
+  return routeSendable(address.test(target) ? tables.prospectRoutes.find(routeKey(target))?.status ?? "" : "");
+}
+
+export function requireAddress(tables: Tables, contact: Contact, channel: string) {
+  const target = postal.has(channel) ? contact.profiles[channel] ?? contact.profiles.email : undefined;
+  requireThat(!target || addressUsable(tables, target), "This address is a guess or was rejected. Verify it or confirm it from a page first");
+}
+
+export function forgetRoutes(tables: Tables, contact: Pick<Contact, "name"|"profiles">, at: number) {
+  const keys = linkedKeys(tables, contact.profiles);
+  const named = (value: string) => value.normalize("NFKC").toLowerCase().trim();
+  for (const row of tables.prospectRoutes.list()) {
+    if (named(row.name) === named(contact.name) || keys.has(routeKey(row.email))) tables.prospectRoutes.erase(routeKey(row.email), at);
+  }
+}

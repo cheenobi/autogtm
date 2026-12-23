@@ -15,6 +15,7 @@ module impl {
     suppressionHmacKeyFromEnv,
     type GtmDigestScheme,
   } from "./network-bridge-crypto.vibe";
+  import { networkDomains } from "./network-doors.vibe";
   import { looksPrivate } from "./privacy.vibe";
   import { amount, id, label, resultInput, type Action, type Tables } from "./records.vibe";
   import { suppressionExport } from "./suppression-export.vibe";
@@ -150,13 +151,6 @@ module impl {
     signups: S.Array(attributionSignupBucketSchema),
     funnelEvents: S.Array(attributionFunnelBucketSchema),
   });
-
-  const APP_DOMAINS: Record<"love" | "friendship" | "career" | "ntwrk", string> = {
-    love: "slop.date",
-    friendship: "friends.help",
-    career: "peon.biz",
-    ntwrk: "ntwrk.party",
-  };
 
   export interface NetworkSyncDeps {
     readonly fetchFn?: typeof fetch;
@@ -299,15 +293,15 @@ module impl {
 
   function steeringFocus(entry: typeof supplyDeficitEntrySchema.Type): string {
     if (entry.appId === "love" && entry.loveBalance && (entry.loveBalance.deficitSide === "woman" || entry.loveBalance.deficitSide === "man")) {
-      return "Recruit " + entry.loveBalance.deficitSide + " cohort in " + entry.city + " (" + APP_DOMAINS.love + ")";
+      return "Recruit " + entry.loveBalance.deficitSide + " cohort in " + entry.city + " (" + networkDomains.love + ")";
     }
     if (entry.appId === "career" && entry.careerModes) {
       if ((entry.careerModes.jobsSeeking ?? 0) > (entry.careerModes.jobsOffering ?? 0)) {
-        return "Recruit hiring managers / employers in " + entry.city + " (" + APP_DOMAINS.career + ")";
+        return "Recruit hiring managers / employers in " + entry.city + " (" + networkDomains.career + ")";
       }
-      return "Recruit candidates & builders in " + entry.city + " (" + APP_DOMAINS.career + ")";
+      return "Recruit candidates & builders in " + entry.city + " (" + networkDomains.career + ")";
     }
-    return "Grow " + entry.desireLane + " supply in " + entry.city + " (" + APP_DOMAINS[entry.appId] + ")";
+    return "Grow " + entry.desireLane + " supply in " + entry.city + " (" + networkDomains[entry.appId] + ")";
   }
 
   function matchActionForBucket(actions: readonly Action[], bucket: typeof attributionSignupBucketSchema.Type, now: number): Action | undefined {
@@ -373,7 +367,7 @@ module impl {
     const recommendations = parsed.deficits.map(entry => ({
       city: entry.city,
       appId: entry.appId,
-      siteDomain: APP_DOMAINS[entry.appId],
+      siteDomain: networkDomains[entry.appId],
       desireLane: entry.desireLane,
       priority: entry.priority,
       deficitScore: entry.deficitScore,

@@ -13,8 +13,8 @@ module t {
   import { socialExamples } from "../src/social-input.vibe";
   import { rightsAudit } from "../src/rights-audit.vibe";
 
-  const slop = "slop.date";
-  const peon = "peon.biz";
+  const dates = "dates.example";
+  const careers = "careers.example";
   const script = { stage: "VideoScript", evidence: "Script 12" };
   const render = { stage: "VideoVoiceRender", safetyLintPass: true, evidence: "Safety and isolation lint report 14" };
   const qa = { stage: "VideoQa", qaApproved: true, evidence: "Editor sign-off 15" };
@@ -30,7 +30,7 @@ module t {
       workspace.close();
       rmSync(dir, { recursive: true, force: true });
     });
-    for (const id of [slop, peon]) {
+    for (const id of [dates, careers]) {
       workspace.create({ brief: {
         id, name: id, url: "https://" + id, description: "Rehearsal", goals: ["Review"],
         audience: "Testers", markets: ["North"], channels: ["youtube", "tiktok", "x"],
@@ -38,19 +38,19 @@ module t {
     }
     const input = { id: "launch", path: join(dir, "launch.mp4"), description: "Launch preview" };
     writeFileSync(input.path, Buffer.from(socialExamples.youtube.videoBase64, "base64"));
-    const tables = workspace.tables(slop);
-    const review = (decision: object) => workspace.run(slop, "asset-review", { id: input.id, ...decision });
-    const register = () => registerAsset(workspace, slop, input);
+    const tables = workspace.tables(dates);
+    const review = (decision: object) => workspace.run(dates, "asset-review", { id: input.id, ...decision });
+    const register = () => registerAsset(workspace, dates, input);
     return { workspace, second, database, input, tables, review, register };
   }
 
   function post(assetHash: string, channel = "youtube"): Action["packet"] {
-    return { id: channel + "-post", accountId: channel, accountHash: "sender", productId: slop, channel, kind: "post",
+    return { id: channel + "-post", accountId: channel, accountHash: "sender", productId: dates, channel, kind: "post",
       sender: "Studio", campaign: "launch", body: "Preview", target: "Testers", source: "Release",
       review: "Editor", rights: "Original", asset: "launch", assetHash };
   }
 
-  test.each([[slop, peon], [peon, slop]])("refuses a second registration from %s to %s regardless of name", (source, target) => {
+  test.each([[dates, careers], [careers, dates]])("refuses a second registration from %s to %s regardless of name", (source, target) => {
     const { workspace, second, input } = studio();
     const original = registerAsset(workspace, source, input);
     const copy = { ...input, id: "different", path: input.path + ".webm" };
@@ -72,7 +72,7 @@ module t {
     const { digest, format } = media(input.path);
     const old = { id: input.id, description: input.description, digest, format, created: 1 };
     workspace.store.transaction(() => tables.media.put(old.id, old, 1, "creative fingerprinted"));
-    expect(() => registerAsset(second, peon, input)).toThrow(/already registered/);
+    expect(() => registerAsset(second, careers, input)).toThrow(/already registered/);
     expect(register()).toEqual(old);
     expect(() => checkAsset(tables, post(digest))).toThrow(/QA/);
     expect(tables.creative.get(old.id)).toMatchObject({ stage: "VideoTrend", qaApproved: false });
@@ -107,7 +107,7 @@ module t {
     expect(review(qa)).toMatchObject({ lintEvidence: render.evidence, qaEvidence: qa.evidence });
     expect(() => review({ stage: "VideoQa", evidence: "Missing decision" })).toThrow(/stage/);
     checkAsset(tables, packet);
-    expect(() => checkAsset(tables, { ...packet, productId: peon })).toThrow(/product/);
+    expect(() => checkAsset(tables, { ...packet, productId: careers })).toThrow(/product/);
     expect(() => checkAsset(tables, { ...packet, assetHash: "replacement" })).toThrow(/changed/);
     expect(() => checkAsset(tables, { ...packet, assetHash: undefined })).toThrow(/changed/);
     expect(() => checkAsset(tables, { ...packet, asset: undefined })).toThrow(/Missing/);
@@ -129,7 +129,7 @@ module t {
     review(script);
     review(render);
     review(qa);
-    const other = second.tables(slop);
+    const other = second.tables(dates);
     checkAsset(other, first);
     second.store.transaction(() => measuredAsset(other, first, second.now()));
     expect(tables.creative.get(input.id).stage).toBe("VideoQa");
@@ -161,33 +161,33 @@ module t {
       review(script);
       review(render);
       review(qa);
-      workspace.run(slop, "account", { id: "video", sender: "Studio", channel: "youtube", dailyCap: 5,
+      workspace.run(dates, "account", { id: "video", sender: "Studio", channel: "youtube", dailyCap: 5,
         warmupDay: 4, risk: 0, linkFree: false, suspended: false });
       for (const id of ["first", "queued"]) {
-        workspace.run(slop, "draft", { id, accountId: "video", channel: "youtube", kind: "post", body: "Preview",
+        workspace.run(dates, "draft", { id, accountId: "video", channel: "youtube", kind: "post", body: "Preview",
           target: "Testers", source: "Release", campaign: "launch", rights: "Owned", review: "Editor", asset: input.id });
-        workspace.run(slop, "approve", { id, reviewer: "Operator", fingerprint: tables.actions.get(id).fingerprint });
+        workspace.run(dates, "approve", { id, reviewer: "Operator", fingerprint: tables.actions.get(id).fingerprint });
       }
       const claim = (id: string) => workspace.store.transaction(() =>
-        reserve(tables, slop, id, workspace.now(), tables.actions.get(id).fingerprint));
+        reserve(tables, dates, id, workspace.now(), tables.actions.get(id).fingerprint));
       expect(claim("first").state.phase).toBe("Reserved");
-      const revoked = second.run(slop, "asset-review", { id: input.id, ...decision });
-      workspace.run(slop, "reconcile", { id: "first", outcome: "confirmed", evidence: "receipt-1", reviewer: "Operator" });
-      workspace.run(slop, "measure", { actionId: "first", observed: workspace.now(), views: 1, evidence: "receipt-1" });
+      const revoked = second.run(dates, "asset-review", { id: input.id, ...decision });
+      workspace.run(dates, "reconcile", { id: "first", outcome: "confirmed", evidence: "receipt-1", reviewer: "Operator" });
+      workspace.run(dates, "measure", { actionId: "first", observed: workspace.now(), views: 1, evidence: "receipt-1" });
       const refusal = decision === kill ? /Killed/ : /QA/;
       expect(() => claim("queued")).toThrow(refusal);
       const reopened = new Workspace(database);
       try {
-        const saved = reopened.tables(slop);
+        const saved = reopened.tables(dates);
         expect(saved.actions.get("first")).toMatchObject({ state: { phase: "Confirmed" }, receipt: "receipt-1" });
         expect(saved.video.get("first").views).toBe(1);
         expect(saved.actions.get("queued").state).toEqual({ phase: "Approved", attempts: 0 });
         expect(saved.creative.get(input.id)).toEqual(revoked);
-        expect(rightsAudit(reopened, slop)).toMatchObject({ checked: 1, postsToCheck: 1,
+        expect(rightsAudit(reopened, dates)).toMatchObject({ checked: 1, postsToCheck: 1,
           publications: [{ channel: "youtube", approved: false, advice: "review-archive" }] });
-        expect(rightsAudit(reopened, peon)).toMatchObject({ checked: 0, publications: [] });
+        expect(rightsAudit(reopened, careers)).toMatchObject({ checked: 0, publications: [] });
         expect(() => checkAsset(saved, saved.actions.get("queued").packet)).toThrow(refusal);
-        expect(() => registerAsset(reopened, slop, { ...input, id: "reupload" })).toThrow(/original asset ID/);
+        expect(() => registerAsset(reopened, dates, { ...input, id: "reupload" })).toThrow(/original asset ID/);
         if (decision === kill) {
           for (const stage of [script, render, qa, kill]) expect(() => review(stage)).toThrow(/terminal/);
         }

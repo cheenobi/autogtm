@@ -8,15 +8,13 @@ module impl {
   import { forgetCommunity } from "./conversations.vibe";
   import { inboxImport, forgetInbox } from "./inbox-import.vibe";
   import { contactCompany, erasedEmployerHistory, sourceActive } from "./prospecting-gates.vibe";
+  import { forgetProspect } from "./prospect-message.vibe";
   import { forgetProspectSocial } from "./prospect-social.vibe";
   import { socialTriage, forgetSocialTriage } from "./social-triage.vibe";
   import { forgetAnalytics } from "./analytics.vibe";
-  import { accountDossierSchema } from "./account-research.vibe";
-  import { companyWaveSchema, isCompanyExternallySuppressed, warmTouchSchema } from "./company-waves.vibe";
-  import { cuaNextActionRecordSchema } from "./cua-next-action.vibe";
-  import { signalRecordSchema } from "./gojiberry-signals.vibe";
   import { forgetPixelEvents } from "./pixel-intent.vibe";
-  import { enrichedLeadSchema, profilesOf } from "./waterfall-enrich.vibe";
+  import { forgetRoutes } from "./prospect-routes.vibe";
+  import { forgetRetired } from "./retired-pipeline.vibe";
   import { forgetCoverage } from "./coverage.vibe";
   import { forgetInquiries, inquiryCandidate } from "./inquiries.vibe";
   import { forgetCandidates } from "./candidate-review.vibe";
@@ -36,7 +34,7 @@ module impl {
   import { approve, metaReplyRoute, propose, reserved, settle } from "./dispatch.vibe";
   import { enrichment } from "./enrichment.vibe";
   import { fingerprint, Ledger, parse, requireThat } from "./ledger.vibe";
-  import { accountInput, amount, brief, clock, collections, defaults, id, label, limits, researchUrl, target, text, product as productRecord, type Action, type Contact, type Tables } from "./records.vibe";
+  import { accountInput, amount, brief, clock, collections, defaults, id, label, limits, researchUrl, target, text, product as productRecord, type Action, type Tables } from "./records.vibe";
   import { attribute, measure, observePerformance, snapshot } from "./report.vibe";
   import { researchReview } from "./research-review.vibe";
   import { inspectSources, publicUrl, withResearchBrowser, type InspectedPage, type ResearchBrowser } from "./research.vibe";
@@ -45,65 +43,6 @@ module impl {
 
   const key = S.Struct({ id });
   const withEvidence = S.Struct({ id, evidence: text });
-
-  // spec/engine/index.md, "Story: Qualify contacts"
-  // spec/engine/index.md, "Story: Measure acquisition"
-  function forgetPipelineContact(store: Ledger, tables: Tables, productId: string, contact: Contact, actionIds: Set<string>, at: number) {
-    const keys = linkedKeys(tables, contact.profiles);
-    const matches = (profiles: Record<string, string>) => [...linkedKeys(tables, profiles)].some(key => keys.has(key));
-    const domains = new Set<string>();
-    const leadIds = new Set<string>();
-    const slotIds = new Set<string>();
-    const leads = store.collection(productId, "gojiberry-enrichment", enrichedLeadSchema);
-    for (const lead of leads.list()) {
-      const profiles = profilesOf(lead);
-      if (lead.contactId !== contact.id && !matches(profiles)) continue;
-      for (const key of linkedKeys(tables, profiles)) keys.add(key);
-      leadIds.add(lead.id);
-      domains.add(lead.companyDomain);
-      leads.erase(lead.id, at);
-    }
-    const waves = store.collection(productId, "gojiberry-company-wave", companyWaveSchema);
-    for (const wave of waves.list()) {
-      const slots = wave.slots.filter(slot => {
-        if (slot.contactId !== contact.id && !leadIds.has(slot.leadId) && !matches(profilesOf(slot))) return true;
-        slotIds.add(wave.companyDomain + ":" + slot.id);
-        if (slot.actionId) actionIds.add(slot.actionId);
-        return false;
-      });
-      if (slots.length === wave.slots.length) continue;
-      domains.add(wave.companyDomain);
-      const stopped = wave.status === "active" && isCompanyExternallySuppressed(tables, wave);
-      waves.put(wave.companyDomain, { ...wave, slots, updatedAt:at, fenceReason:null,
-        ...(stopped ? { status:"fenced_stopped" as const, fencedAt:at } : {}) }, at, "erased wave recipient");
-    }
-    const warm = store.collection(productId, "gojiberry-warm-touch", warmTouchSchema);
-    for (const row of warm.list()) {
-      if (leadIds.has(row.leadId) || slotIds.has(row.companyDomain + ":" + row.slotId) || matches({ [row.platform]:row.targetProfile })) {
-        warm.erase(row.id, at);
-      }
-    }
-    const actions = store.collection(productId, "gojiberry-cua-action", cuaNextActionRecordSchema);
-    for (const row of actions.list()) {
-      if (!row.slotId || !row.companyDomain) continue;
-      if (slotIds.has(row.companyDomain + ":" + row.slotId) || matches({ [row.platform]:row.target })) {
-        actionIds.add(row.actionId);
-        actions.erase(row.actionId, at);
-      }
-    }
-    const repeats = forgetPixelEvents(store, productId, contact.id, actionIds, at);
-    const signals = store.collection(productId, "gojiberry-signal", signalRecordSchema);
-    for (const row of signals.list()) {
-      if (!repeats.has(row.id) && !matches(profilesOf(row))) continue;
-      if (row.companyDomain) domains.add(row.companyDomain);
-      signals.erase(row.id, at);
-    }
-    const dossiers = store.collection(productId, "account-dossier", accountDossierSchema);
-    for (const row of dossiers.list()) {
-      const person = row.recommendedDecisionMaker;
-      if (domains.has(row.domain) || (person && matches(profilesOf(person)))) dossiers.erase(row.domain, at);
-    }
-  }
 
   // spec/engine/index.md, "Suppression follows the recipient across products and channels"
   function forgetActions(tables: Tables, productId: string, contactId: string, related: readonly Action[], at: number, employer?: string) {
@@ -423,6 +362,9 @@ module impl {
               !erased && [...linkedKeys(tables, metaReplyRoute(productId, packet.id))].some(route => keys.has(route)));
             requireThat(!related.some(reserved), "Reconcile pending actions before erasing");
             const actionIds = new Set(related.map(row => row.packet.id));
+            const person = network ? { id: contactId, name: "", profiles: network } : tables.contacts.get(contactId);
+            forgetRetired(this.store, person, at);
+            for (const { brief: { id: other } } of this.store.collection("workspace", "product", productRecord).list()) forgetRoutes(this.tables(other), person, at);
             if (network) {
               block(tables, network, at, "erased");
               forgetEventAttributions(this, productId, contactId, actionIds, at);
@@ -435,13 +377,14 @@ module impl {
               return result;
             }
             const contact = tables.contacts.get(contactId);
-            forgetPipelineContact(this.store, tables, productId, contact, actionIds, at);
+            forgetPixelEvents(this.store, productId, contactId, actionIds, at);
             block(tables, contact.profiles, at, "erased");
             forgetCommunity(this,productId,contactId,at);
             forgetSocialTriage(this,productId,contactId,at);
             // spec/engine/index.md, "Story: Run a local prospecting pipeline"
             const employer = contactCompany(tables, contact);
             forgetProspectSocial(this, productId, contactId, at);
+            forgetProspect(tables, contactId, at);
             if (tables.prospectBuyers.find(contactId)) tables.prospectBuyers.erase(contactId, at);
             if (tables.prospectFollowups.find(contactId)) tables.prospectFollowups.erase(contactId, at);
             forgetInbox(this,productId,related,at);

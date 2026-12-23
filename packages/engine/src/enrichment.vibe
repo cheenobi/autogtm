@@ -19,7 +19,7 @@ module impl {
   const selection = S.Struct({ at: amount, row: candidate, fingerprint: id, domains, approval: S.optionalKey(id) });
   export const credit = S.Struct({
     at: amount, id, fingerprint: S.optionalKey(id), status: S.Literals(["reserved", "matched", "charged", "released"]),
-    reviewer: label, evidenceHash: S.optionalKey(id), withheld: S.optionalKey(S.Literal(true)), purpose: S.optionalKey(S.Literal("companies")),
+    reviewer: label, evidenceHash: S.optionalKey(id), withheld: S.optionalKey(S.Literal(true)), purpose: S.optionalKey(S.Literals(["companies", "lookup"])),
   });
   const key = (value: string) => "apollo:" + fingerprint(value);
   const withheld = (value: string) => "withheld-" + fingerprint(["apollo", value]);
@@ -112,7 +112,7 @@ module impl {
         else remove(searches, entry.row.id, at);
       }
       function retire(row: typeof credit.Type, token: string) {
-        if (row.purpose === "companies") return;
+        if (row.purpose) return;
         if (!row.withheld && !retained.has(row.id)) {
           credits.put(token, { ...row, id: withheld(row.id), fingerprint: token, withheld: true }, at, "Apollo identifier retired");
         } else if (!row.fingerprint) {

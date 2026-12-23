@@ -90,6 +90,9 @@ module t {
     };
 
     try {
+      for (const [studio, more] of [["cold-open", { episode: "only-model" }], ["hyperframes", { project: "examples/demo" }], ["launch-videos", { project: "demo" }]] as const) {
+        await expect(generateVideoAsset(w, "vid-prod", { id: "no-studio", description: "No studio folder", studio, ...more, mediaDir }, { runner })).rejects.toThrow(/studioDir.*exportPath/u);
+      }
       const coldOpenRes = await generateVideoAsset(w, "vid-prod", {
         id: "cold-cut-a",
         description: "Cold Open pilot cut A",

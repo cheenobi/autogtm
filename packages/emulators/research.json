@@ -13,7 +13,7 @@
       "decision": "Use a fresh Chromium context, allow only the chosen local document routes, block service workers and WebSockets, and refuse redirects before fulfilling a request. Exercise forms by accessible name with the exact story and action."
     },
     {
-      "subject": "Marketing workflows from The Network",
+      "subject": "Marketing workflows from an earlier project",
       "sources": [
         "https://github.com/eliza-research/thenetwork/tree/6ebc064c7baeeb648bf6e16cba290ab13761fc37/packages/mock-services/src",
         "https://github.com/eliza-research/thenetwork/blob/6ebc064c7baeeb648bf6e16cba290ab13761fc37/emulators/manifest.json"

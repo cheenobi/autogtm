@@ -1,0 +1,235 @@
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
+// spec/engine/index.md, "Give every person and company a stage"
+module t {
+  import { expect, onTestFinished, test } from "vitest";
+  import { fingerprint } from "../src/ledger.vibe";
+  import { prospectEmails } from "../src/prospect-message.vibe";
+  import { prospectingCommand } from "../src/prospecting.vibe";
+  import { dayMs, desk, firm, footer, outreach, page, product, reviewer, segment } from "./outreach-fixture.vibe";
+
+  const west = "west.example", east = "east.example";
+  const pitch = segment.pitch + " " + segment.ask, later = segment.followup.pitch + " " + segment.followup.ask;
+  const sentence = "Your spring visitor plan caught my eye.";
+
+  function pilot() {
+    const world = outreach();
+    onTestFinished(() => { world.w.close(); });
+    world.open();
+    for (const domain of [west, east]) world.change({ op: "company", ...firm(domain, domain === west ? 60 : 50) });
+    world.add({ id: "ana", domain: west, authority: "buyer" });
+    world.add({ id: "ben", domain: west, authority: "champion" });
+    world.add({ id: "cat", domain: east, authority: "buyer" });
+    const person = (id: string) => world.view().people.find(row => row.contactId === id);
+    const company = (domain: string) => world.view().companies.find(row => row.domain === domain);
+    const ready = () => world.view().wave.filter(row => row.ready).map(row => row.contactId);
+    const tables = () => world.w.tables(product);
+    return { ...world, person, company, ready, tables };
+  }
+
+  // spec/engine/index.md, "Follow up once after the list is exhausted"
+  test("one follow-up opens after everyone has had a first email and nobody gets a third", () => {
+    const { send, advance, view, ready, sent, person, company, w } = pilot();
+    expect(view().pass).toEqual({ number: 1, remainingFirst: 3, opensAt: null });
+    expect(send("ana") && send("cat")).toBe(true);
+    expect(company(west)).toMatchObject({ stage: "Emailed", held: "Wait 48 hours after the last company attempt", nextAt: w.now() + 2 * dayMs });
+    advance(15);
+    expect(view().pass).toEqual({ number: 1, remainingFirst: 1, opensAt: null });
+    expect(ready()).toEqual(["ben"]);
+    expect(person("ana")).toMatchObject({ stage: "Emailed", reason: "Already contacted in this project. The follow-up waits for 1 first contact" });
+    expect(send("cat")).toBe(false);
+    expect(send("ben")).toBe(true);
+    expect(view().pass).toEqual({ number: 2, remainingFirst: 0, opensAt: w.now() - dayMs });
+    expect(ready()).toEqual(["cat"]);
+    expect(send("cat")).toBe(true);
+    expect(sent("cat").at(-1)?.packet.body).toBe(["Hi Guide,", later, footer].join("\n\n"));
+    advance(2);
+    expect(send("ana")).toBe(true);
+    advance(14);
+    expect(ready()).toEqual(["ben"]);
+    expect(send("ben")).toBe(true);
+    advance(60);
+    expect(ready()).toEqual([]);
+    expect(view().wave.map(row => row.reason)).toEqual(Array(3).fill("Already contacted in this project. The one follow-up was sent"));
+    expect(view().pass).toEqual({ number: 2, remainingFirst: 0, opensAt: null });
+  });
+
+  test.each(["reply", "stop", "bounce"] as const)("a %s closes the follow-up", kind => {
+    const { send, advance, reply, stop, bounce, ready } = pilot();
+    for (const id of ["ana", "cat"]) send(id);
+    ({ reply, stop, bounce })[kind]("cat");
+    advance(2);
+    send("ben");
+    advance(20);
+    expect(ready()).toEqual(["ana"]);
+    expect(send("cat")).toBe(false);
+  });
+
+  test("a segment without follow-up text keeps the first pass closed", () => {
+    const { change, send, advance, ready, view } = pilot();
+    const { followup: _followup, ...single } = segment;
+    change({ op: "segment", ...single });
+    change({ op: "decide", id: segment.id, status: "approved" });
+    send("ana");
+    send("cat");
+    advance(2);
+    send("ben");
+    advance(20);
+    expect(ready()).toEqual([]);
+    expect(view().wave[0].reason).toBe("Already contacted in this project. Add a reviewed follow-up to this segment");
+  });
+
+  // spec/engine/index.md, "Open a first email with one reviewed sentence"
+  test("the opening sentence is sourced, exact in the email and returns a prepared draft to review", () => {
+    const { change, draft, deliver, run, view, tables, w } = pilot();
+    const opener = { op: "opener", contactId: "ana", text: sentence, source: page(west) };
+    for (const extra of [{ text: "See https://west.example/plan first." }, { text: "One idea. Then another." }, { text: "Long ".repeat(50) },
+      { source: "https://elsewhere.example/plan" }, { source: "record:visit" }, { text: "Hello {{name}}." }, { text: "  " }]) {
+      expect(() => change({ ...opener, ...extra })).toThrow();
+    }
+    expect(view().wave[0]).toMatchObject({ contactId: "ana", opener: null });
+    change(opener);
+    expect(view().wave[0]).toMatchObject({ contactId: "ana", opener: sentence, pass: 1 });
+    const shown = prospectingCommand(w, product, { op: "preview", contactIds: ["ana", "ben"] });
+    const body = ["Hi Guide,", sentence, pitch, footer].join("\n\n");
+    expect(shown).toMatchObject({ drafts: [], held: [{ contactId: "ben", reason: "A higher-ranked buyer is first" }],
+      emails: [{ contactId: "ana", target: "ana@west.example", body, subject: "Field Guide for west hall", pass: 1 }] });
+    expect(tables().actions.list()).toEqual([]);
+    const id = draft("ana") ?? "";
+    expect(view().drafts).toMatchObject([{ actionId: id, contactId: "ana", state: "to-approve", body }]);
+    const { packet } = tables().actions.get(id);
+    const plain = { ...packet, id: "plain", body: ["Hi Guide,", pitch, footer].join("\n\n") };
+    run("reconcile", { id, outcome: "cancelled", evidence: "Discarded before sending", reviewer });
+    const manual = ({ accountId, channel, contactId, source, campaign, kind, subject, body: text, id: key }: typeof packet) =>
+      ({ accountId, channel, contactId, source, campaign, kind, subject, body: text, id: key });
+    expect(() => run("draft", manual(plain))).toThrow("opening sentence");
+    expect(() => run("draft", manual({ ...plain, body: ["Hi Guide,", sentence, "Extra words.", pitch, footer].join("\n\n") }))).toThrow("only the greeting");
+    run("draft", manual({ ...plain, body }));
+    change({ ...opener, text: "Your autumn visitor plan caught my eye." });
+    expect(view().drafts).toMatchObject([{ actionId: "plain", state: "held", reason: "Prospecting review changed. Prepare a new draft" }]);
+    expect(() => run("approve", { id: "plain", fingerprint: tables().actions.get("plain").fingerprint, reviewer })).toThrow("reviewed opening sentence");
+    run("reconcile", { id: "plain", outcome: "cancelled", evidence: "Discarded before sending", reviewer });
+    const revised = draft("ana") ?? "";
+    deliver(revised);
+    expect(view().drafts).toMatchObject([{ actionId: revised, state: "sent" }]);
+  });
+
+  test("a prepared batch stays bound to its preview", () => {
+    const { change, w, tables } = pilot();
+    const asked = prospectEmails(w, product, { contactIds: ["ana", "cat"] });
+    expect(asked.emails.map(row => row.contactId)).toEqual(["ana", "cat"]);
+    change({ op: "company", ...firm(west, 61) });
+    change({ op: "opener", contactId: "ana", text: sentence, source: page(west) });
+    const commit = { op: "draft", contactIds: ["ana", "cat"], preview: asked.preview };
+    expect(() => prospectingCommand(w, product, commit)).toThrow("Review a fresh preview");
+    expect(tables().actions.list()).toEqual([]);
+    const { preview } = prospectEmails(w, product, { contactIds: ["ana", "cat"] });
+    expect(prospectingCommand(w, product, { ...commit, preview })).toMatchObject({ emails: [{ contactId: "ana" }, { contactId: "cat" }], held: [] });
+    expect(tables().actions.list()).toHaveLength(2);
+  });
+
+  // spec/engine/index.md, "Close a bounced address without closing its company"
+  test("one bounce leaves the colleague eligible and two hold the company until it is reviewed", () => {
+    const { add, send, bounce, advance, ready, person, company, change } = pilot();
+    add({ id: "dee", domain: west, authority: "user" });
+    send("ana");
+    bounce("ana");
+    expect(person("ana")).toMatchObject({ stage: "Do not contact", reason: "The address bounced" });
+    advance(2);
+    expect(ready().sort()).toEqual(["ben", "cat"]);
+    send("ben");
+    bounce("ben");
+    advance(2);
+    expect(ready()).toEqual(["cat"]);
+    expect(company(west)).toMatchObject({ held: "Two emails bounced here. Check the company and save it again" });
+    change({ op: "company", ...firm(west) });
+    expect(ready().sort()).toEqual(["cat", "dee"]);
+  });
+
+  test("every person and company has a stage and the furthest one shows", () => {
+    const { add, send, reply, stop, advance, person, company, change, view, run, tables } = pilot();
+    change({ op: "company", ...firm("north.example") });
+    change({ op: "company", ...firm("south.example"), status: "relationship" });
+    add({ id: "eve", domain: east, authority: "champion", email: "", more: { linkedin: "https://www.linkedin.com/in/eve-guide" } });
+    expect(["ana", "ben", "cat", "eve"].map(id => person(id)?.stage)).toEqual(["Ready", "Enriched", "Ready", "Found"]);
+    expect(person("eve")).toMatchObject({ domain: east, routes: ["linkedin"], lastTouchAt: null, reason: "Verify a business mailbox and channel" });
+    expect(company("north.example")).toMatchObject({ stage: "Found", held: "Find a decision maker at this company", nextAt: null });
+    expect(company("south.example")).toMatchObject({ stage: "Do not contact", held: "Existing relationship" });
+    send("ana");
+    send("cat");
+    reply("ana", "Yes, when can we meet?");
+    expect(person("ana")).toMatchObject({ stage: "Replied" });
+    expect(company(west)).toMatchObject({ stage: "Replied", held: "Review the existing conversation or follow-up", nextAt: null });
+    expect(view().messages).toMatchObject([{ contactId: "ana", accountId: desk.id, channel: "email", text: "Yes, when can we meet?", answered: false }]);
+    run("attribute", { id: "visit-1", event: "meeting", actionId: view().messages[0].actionId, evidence: "Calendar receipt" });
+    expect(person("ana")).toMatchObject({ stage: "Meeting" });
+    expect(view().results).toMatchObject([{ kind: "segment", label: "Guides", emailed: 2, replied: 1, meetings: 1 }]);
+    advance();
+    stop("ana");
+    expect(person("ana")).toMatchObject({ stage: "Do not contact", reason: "Opted out or suppressed" });
+    expect(view()).toMatchObject({ inbox: { unanswered: 0 }, counts: { Found: 1, Enriched: 1, Emailed: 1, "Do not contact": 1, Ready: 0 } });
+    expect(view().messages.every(row => row.answered)).toBe(true);
+    stop("cat");
+    expect(view().results).toMatchObject([{ emailed: 2, replied: 1, meetings: 1 }]);
+    run("forget", { id: "ana" });
+    expect(tables().prospectReplies.list()).toMatchObject([{ contactId: "cat", text: "STOP" }]);
+    expect(view().messages).toMatchObject([{ contactId: "cat" }]);
+    expect(JSON.stringify(tables().replies.list())).not.toContain("when can we meet");
+  });
+
+  test("a batch of companies saves together or not at all", () => {
+    const { change, view, w } = pilot();
+    const rows = Array.from({ length: 50 }, (_, index) => firm("hall-" + index + ".example"));
+    const domains = () => view().companies.map(row => row.domain).sort();
+    for (const bad of [{ ...rows[1], segment: "missing" }, rows[0], { ...firm(west), name: "Other owner" }]) {
+      expect(() => change({ op: "companies", rows: [rows[0], bad] })).toThrow();
+      expect(domains()).toEqual([east, west]);
+    }
+    expect(() => change({ op: "companies", rows: [...rows, firm("extra.example")] })).toThrow();
+    change({ op: "companies", rows });
+    expect(domains()).toHaveLength(52);
+    expect(w.store.verify().count).toBeGreaterThan(0);
+  });
+
+  // spec/engine/index.md, "Learn why early users leave"
+  test("early users are counted by reason only when they left within a minute", () => {
+    const { change, view } = pilot();
+    const tester = { op: "tester", joinedOn: "2026-01-04", leftWithin60s: true, reason: "Setup took too long", community: "guide forum" };
+    change({ ...tester, alias: "early-one" });
+    change({ ...tester, alias: "early-two", reason: "setup took too long" });
+    change({ ...tester, alias: "early-three", leftWithin60s: false, reason: "Still using it" });
+    expect(() => change({ ...tester, alias: "early-four", joinedOn: "2026-02-01" })).toThrow("today");
+    expect(() => change({ ...tester, alias: "someone@field.example" })).toThrow();
+    expect(view().learning).toEqual({ testers: 3, left60s: 2, reasons: [{ reason: expect.stringMatching(/^setup took too long$/iu), count: 2 }] });
+    expect(view().owners).toContain(reviewer);
+  });
+
+  // spec/engine/index.md, "Rank each company once and preserve the first pass"
+  test("one view of 500 companies and 2000 people takes less than two seconds", () => {
+    const { tables, w, view } = pilot();
+    const store = tables(), at = w.now(), stamp = { reviewer, at };
+    w.store.transaction(() => {
+      for (let index = 0; index < 498; index++) {
+        const domain = "hall-" + index + ".example", company = firm(domain, index % 100);
+        store.prospectCompanies.put(domain, { ...company, status: "prospect", reviewer, at }, at, "seed");
+        for (let place = 0; place < (index ? 4 : 9); place++) {
+          const id = "guide-" + index + "-" + place, profiles = { email: id + "@" + domain };
+          const { fit, ...person } = store.contacts.get("ana");
+          store.contacts.put(id, { ...person, fit, id, company: company.name, profiles, sources: [page(domain)] }, at, "seed");
+          store.permissions.put(id, { contactId: id, reviewer, digest: fingerprint(id), at }, at, "seed");
+          store.prospectBuyers.put(id, { contactId: id, domain, authority: place ? "user" : "buyer", evidence: "Team page", ...stamp }, at, "seed");
+        }
+      }
+    });
+    const start = performance.now();
+    const { companies, people, wave } = view();
+    const elapsed = performance.now() - start;
+    expect([companies.length, people.length, wave.length]).toEqual([500, 2000, 2000]);
+    expect(wave.filter(row => row.ready)).toHaveLength(500);
+    expect(elapsed).toBeLessThan(2000);
+  }, 120_000);
+
+  export const loaded = true;
+}
+
+import { loaded } from t;
+void loaded;

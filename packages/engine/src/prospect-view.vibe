@@ -1,0 +1,225 @@
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
+// spec/engine/index.md, "Give every person and company a stage"
+module impl {
+  import { prospectListed, prospectStage, prospectStageRank, testerReasonCounted } from "../gen/engine.ts";
+  import { active } from "./authority.vibe";
+  import { counted, day, excluded, fitBinding, postal } from "./contacts.vibe";
+  import { conversationState, reserved } from "./dispatch.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, requireThat } from "./ledger.vibe";
+  import { mailboxVerified, prospectStanding, restrictedPerson, type Standing } from "./prospect-wave.vibe";
+  import { areaActive, companyDiscoverable, contactCompany, firmName, prospectingEnabled } from "./prospecting-gates.vibe";
+  import { socialRow } from "./prospect-social-usage.vibe";
+  import type { Action, Contact, Tables } from "./records.vibe";
+  import { terminal } from "./targets.vibe";
+
+  type Company = ReturnType<Tables["prospectCompanies"]["get"]>;
+  const stages = ["Found", "Enriched", "Warming", "Ready", "Emailed", "Replied", "Meeting", "Closed", "Do not contact"];
+  const reviewReason = "Prospecting review changed. Prepare a new draft";
+
+  // spec/engine/index.md, "Reconcile a mailbox within its project"
+  function openReplies(tables: Tables) {
+    const actions = new Map(tables.actions.list().filter(row => !row.erased).map(row => [row.packet.id, row]));
+    const state = conversationState(tables, [...actions.values()], tables.deliveryHistory());
+    return (actionId: string, replyId: string) => {
+      const packet = actions.get(actionId)?.packet;
+      if (!packet || !state.unanswered(actionId, replyId)) return;
+      const contact = packet.contactId ? tables.contacts.find(packet.contactId) : undefined;
+      return packet.contactId && (!contact || restrictedPerson(tables, contact)) ? undefined : packet;
+    };
+  }
+
+  export function inboxView(tables: Tables, review: number) {
+    const open = openReplies(tables);
+    const threads = tables.deliveryHistory().flatMap(reply => {
+      const packet = open(reply.deliveryId ?? reply.actionId, reply.id);
+      return packet ? [{ actionId: packet.id, accountId: packet.accountId, contactId: packet.contactId, channel: packet.channel,
+        type: reply.type, at: reply.receivedAt ?? reply.at, next: reply.nextStep }] : [];
+    });
+    const receipts = tables.actions.list().filter(row => !row.erased && reserved(row)).map(row => ({
+      actionId: row.packet.id, accountId: row.packet.accountId, channel: row.packet.channel, phase: row.state.phase,
+    }));
+    return { unanswered: threads.length, uncertain: receipts.length, threads, receipts, review };
+  }
+
+  function conversations(tables: Tables) {
+    const deliveries = tables.deliveryHistory();
+    const open = openReplies(tables);
+    const packets = new Map(tables.actions.list().filter(row => !row.erased).map(row => [row.packet.id, row.packet]));
+    const texts = new Map(tables.prospectReplies.list().map(row => [row.id, row.text]));
+    return deliveries.flatMap(reply => {
+      const actionId = reply.deliveryId ?? reply.actionId;
+      const packet = packets.get(actionId);
+      if (!packet?.contactId) return [];
+      return [{ id: reply.id, actionId, contactId: packet.contactId, accountId: packet.accountId, channel: packet.channel,
+        type: reply.type, at: reply.receivedAt ?? reply.at, text: texts.get(reply.id) ?? "",
+        answered: !open(actionId, reply.id), next: reply.nextStep }];
+    }).sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1)).slice(0, 200);
+  }
+
+  // spec/engine/index.md, "Warm up a public profile without holding email"
+  function touches(tables: Tables, at: number) {
+    const last = new Map<string, number>(), warming = new Set<string>();
+    const touch = (id: string, time: number) => { last.set(id, Math.max(last.get(id) ?? 0, time)); };
+    for (const { contactId, status, kind, updatedAt } of tables.prospectSocial(socialRow).list()) {
+      const reached = status === "recorded" || status === "rehearsed";
+      if (reached) touch(contactId, updatedAt);
+      if (status === "pending" || reached && (kind === "connect" || at - updatedAt < 14 * day)) warming.add(contactId);
+    }
+    for (const row of tables.actions.list()) {
+      const { packet: { contactId, kind, channel }, erased, verifiedAt, reservedAt, created } = row;
+      if (!contactId || erased || !counted(row)) continue;
+      const reached = verifiedAt ?? reservedAt ?? created;
+      touch(contactId, reached);
+      if ((kind === "message" || kind === "comment") && !postal.has(channel) && at - reached < 14 * day) warming.add(contactId);
+    }
+    return { last, warming };
+  }
+
+  // spec/engine/index.md, "Distinguish a booking from a completed conversation"
+  function milestones(w: Workspace, tables: Tables, productId: string) {
+    const actions = new Map(tables.actions.list().map(row => [row.packet.id, row.packet.contactId]));
+    const met = new Set<string>(), closed = new Map<string, string>();
+    for (const row of tables.results.list()) {
+      const contactId = actions.get(row.actionId);
+      if (!contactId) continue;
+      if (row.event === "meeting") met.add(contactId);
+      if (row.event === "sale" || row.event === "hire" || row.event === "funded") closed.set(contactId, "won");
+    }
+    const { target } = tables.products.get(productId).brief;
+    for (const row of tables.opportunities.list()) {
+      if (row.contactId && terminal(row.stage, target)) closed.set(row.contactId, row.stage);
+    }
+    const booked = new Set(w.store.db.prepare("SELECT json_extract(data,'$.participant') AS participant, json_extract(data,'$.event') AS event, " +
+      "max(rowid) FROM documents WHERE scope=? AND collection='meeting' AND version=1 GROUP BY json_extract(data,'$.series')").all(productId)
+      .filter(row => row.event !== "cancelled" && row.event !== "no-show").map(row => row.participant));
+    if (booked.size) for (const { id } of tables.contacts.list()) if (booked.has(fingerprint([productId, id]))) met.add(id);
+    return { met, closed };
+  }
+
+  function employers(tables: Tables) {
+    const byName = new Set(tables.prospectCompanies.list().map(row => firmName(row.name)));
+    return (person: Contact) => tables.prospectBuyers.find(person.id)?.domain ??
+      (person.apolloOrigin ?? person.csvOrigin ?? person.profiles.email ?? byName.has(firmName(person.company)) ?
+        contactCompany(tables, person) : undefined) ?? "";
+  }
+
+  function draftStates(tables: Tables, productId: string, at: number) {
+    const direct = tables.actions.list().filter(row => row.packet.contactId && !row.erased && row.state.phase !== "Cancelled" &&
+      (row.packet.kind === "message" || row.packet.kind === "reply"));
+    const open = direct.filter(row => row.state.phase === "Draft" || row.state.phase === "Approved");
+    const messages = open.filter(row => row.packet.kind === "message" && postal.has(row.packet.channel));
+    const planned = messages.length && prospectingEnabled(tables) ?
+      prospectStanding(tables, productId, at, new Set(open.map(row => row.packet.id))) : undefined;
+    const rows = new Map(planned?.rows.map(row => [row.contactId, row]));
+    function held(row: Action) {
+      const { packet, state } = row;
+      if (state.phase === "Uncertain") return "Check whether this message was sent";
+      if (state.phase === "Confirmed" || state.phase === "Reserved") return "";
+      const person = packet.contactId ? tables.contacts.find(packet.contactId) : undefined;
+      if (!person || restrictedPerson(tables, person)) return "Suppressed or restricted contact";
+      if (!active(tables, productId)) return "Workspace or product on hold";
+      if (!planned || packet.kind !== "message" || !postal.has(packet.channel)) return "";
+      const standing = rows.get(person.id);
+      if (!standing) return "Review this person's buying role first";
+      if (!standing.ready) return standing.reason;
+      return packet.prospectHash === planned.reviewed(person.id) && packet.fitHash === fitBinding(person).fitHash ? "" : reviewReason;
+    }
+    return direct.map(row => {
+      const { packet, state: { phase } } = row;
+      const reason = held(row);
+      const state = phase === "Confirmed" ? "sent" as const : reason ? "held" as const : phase === "Draft" ? "to-approve" as const : "ready-to-click" as const;
+      return { actionId: packet.id, contactId: packet.contactId ?? "", channel: packet.channel, subject: packet.subject ?? "", body: packet.body, state,
+        reason: reason || (state === "sent" ? "Confirmed as sent" : state === "to-approve" ? "Read and approve this exact message" :
+          "Approved. A person sends it and records the receipt"), createdAt: row.created };
+    }).sort((a, b) => b.createdAt - a.createdAt || (a.actionId < b.actionId ? -1 : 1));
+  }
+
+  function companyHold(tables: Tables, productId: string, company: Company, rows: Standing[], people: { stage: string }[]) {
+    if (company.status !== "prospect") return company.status === "relationship" ? "Existing relationship" : "Set aside from outreach";
+    if (rows.some(row => row.ready)) return null;
+    if (!active(tables, productId)) return "Workspace or product on hold";
+    if (!areaActive(tables, productId, company.segment)) return "Review segment approval and focus";
+    if (!companyDiscoverable(tables, productId, company.domain)) return "This company is excluded or asked not to be contacted";
+    if (!rows.length) return people.length ? "Choose the buying role of a person already found here" : "Find a decision maker at this company";
+    return (rows.find(row => row.opens !== null) ?? rows.find(row => !row.reason.startsWith("Suppressed")) ?? rows[0]).reason;
+  }
+
+  export function prospectView(w: Workspace, tables: Tables, productId: string, at: number) {
+    const { rows, pass, prior, keysOf } = prospectStanding(tables, productId, at);
+    const standing = new Map(rows.map(row => [row.contactId, row]));
+    const { last, warming } = touches(tables, at);
+    const { met, closed } = milestones(w, tables, productId);
+    const domainOf = employers(tables);
+    const firms = new Map(tables.prospectCompanies.list().map(row => [row.domain, row]));
+    const buyers = new Map(tables.prospectBuyers.list().map(row => [row.contactId, row]));
+    const facts = new Map<string, { emailed: boolean; replied: boolean; met: boolean }>();
+    const people = tables.contacts.list().map(person => {
+      const { id: contactId, name, company, segment, role, title, profiles } = person;
+      const domain = domainOf(person), firm = firms.get(domain), row = standing.get(contactId);
+      const keys = [...keysOf(person)];
+      const mail = prior.emails(keys).some(item => item.email), replied = keys.some(key => prior.replied.has(key));
+      facts.set(contactId, { emailed: mail, replied, met: met.has(contactId) });
+      const setAside = !!firm && firm.status !== "prospect";
+      const block = person.minor || person.banned ? "Restricted contact" : keys.some(key => prior.bounced.has(key)) ? "The address bounced" :
+        restrictedPerson(tables, person) ? "Opted out or suppressed" : excluded(tables, productId, person) ? "Excluded by the project brief" :
+        setAside ? "This company is set aside" : "";
+      const authority = buyers.get(contactId)?.authority;
+      const routed = row?.routed ?? (!!domain && mailboxVerified(tables, person, domain));
+      const outcome = closed.get(contactId);
+      const stage = prospectStage(!!block, !!outcome, met.has(contactId), replied, mail, !!row?.ready, warming.has(contactId),
+        routed && !!authority && authority !== "blocker");
+      const reason = block || (outcome ? "Outcome: " + outcome : stage === "Meeting" ? "A meeting is on record" :
+        row?.reason ?? (firm ? "Choose this person's buying role" : "Link this person to a reviewed company"));
+      return { contactId, name, company, segment, role, title: title ?? "", stage, reason, domain,
+        routes: Object.keys(profiles).filter(channel => channel !== "apollo").sort(), lastTouchAt: last.get(contactId) ?? null };
+    });
+    const staff = new Map<string, typeof people>(), waves = new Map<string, Standing[]>();
+    for (const person of people) staff.set(person.domain, [...staff.get(person.domain) ?? [], person]);
+    for (const row of rows) waves.set(row.domain, [...waves.get(row.domain) ?? [], row]);
+    const companies = [...firms.values()].map(company => {
+      const team = staff.get(company.domain) ?? [], wave = waves.get(company.domain) ?? [];
+      const held = companyHold(tables, productId, company, wave, team);
+      const best = team.reduce((stage, person) => prospectStageRank(person.stage) > prospectStageRank(stage) ? person.stage : stage, "Do not contact");
+      const stage = company.status === "prospect" && !team.length ? "Found" : company.status === "prospect" ? best : "Do not contact";
+      const next = wave.flatMap(row => row.opens !== null && row.opens > at ? [row.opens] : []);
+      requireThat(prospectListed(stage, wave.some(row => row.ready), !!held), "Every company needs a stage or a hold");
+      return { ...company, stage, held, nextAt: held && next.length && company.status === "prospect" ? Math.min(...next) : null };
+    });
+    const counts: Record<string, number> = Object.fromEntries(stages.map(stage => [stage, 0]));
+    for (const { stage } of people) counts[stage]++;
+    const tally = (kind: "segment" | "signal", label: string, members: Iterable<string>) => {
+      const seen = [...new Set(members)].flatMap(id => facts.get(id) ?? []).filter(item => item.emailed);
+      return { kind, label, emailed: seen.length, replied: seen.filter(item => item.replied).length, meetings: seen.filter(item => item.met).length };
+    };
+    const signals = new Map<string, Set<string>>();
+    for (const { kind, domain } of tables.prospectSignals.list()) signals.set(kind, new Set([...signals.get(kind) ?? [], domain]));
+    const results = [
+      ...tables.prospectSegments.list().map(({ id, name }) => tally("segment", name, people.filter(row => row.segment === id).map(row => row.contactId))),
+      ...[...signals].map(([kind, domains]) => tally("signal", kind, people.filter(row => domains.has(row.domain)).map(row => row.contactId))),
+    ];
+    const wave = rows.map(({ opens: _opens, routed: _routed, ...row }) => row);
+    return { companies, people, wave, counts, pass, drafts: draftStates(tables, productId, at), messages: conversations(tables), results };
+  }
+
+  // spec/engine/index.md, "Learn why early users leave"
+  export function testerView(tables: Tables) {
+    const testers = tables.prospectTesters.list();
+    const reasons = new Map<string, { reason: string; count: number }>();
+    for (const { leftWithin60s, reason } of testers) {
+      if (!testerReasonCounted(leftWithin60s, reason)) continue;
+      const item = reasons.get(firmName(reason)) ?? { reason, count: 0 };
+      item.count++;
+      reasons.set(firmName(reason), item);
+    }
+    return { testers, learning: { testers: testers.length, left60s: testers.filter(row => row.leftWithin60s).length,
+      reasons: [...reasons.values()].sort((a, b) => b.count - a.count || (a.reason < b.reason ? -1 : 1)) } };
+  }
+
+  export function ownerAliases(tables: Tables) {
+    const reviewed = [tables.prospectSegments.list(), tables.prospectCompanies.list(), tables.prospectBuyers.list(), tables.prospectSignals.list(),
+      tables.prospectFollowups.list(), tables.prospectOpeners.list(), tables.prospectTesters.list()].flat();
+    return [...new Set([...reviewed.map(row => row.reviewer), ...tables.prospectFollowups.list().map(row => row.owner)])].sort();
+  }
+}
+export { inboxView, prospectView, testerView, ownerAliases } from impl;

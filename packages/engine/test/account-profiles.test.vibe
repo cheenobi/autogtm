@@ -1,0 +1,57 @@
+// spec/engine/index.md, "Story: Lease a healthy account"
+// spec/engine/index.md, "Keep account profiles without their secrets"
+module t {
+  import { mkdtempSync, rmSync } from "node:fs";
+  import { tmpdir } from "node:os";
+  import { join } from "node:path";
+  import { expect, onTestFinished, test } from "vitest";
+  import { accountProfiles } from "../src/account-profiles.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import { brief, desk, product } from "./outreach-fixture.vibe";
+
+  const row = { id: "field-x", channel: "x", sender: "@field_guide", profile: "Field Guide", owner: "robin", vaultItem: "Field Guide X", login: "ready" };
+
+  function workspace(simulated: boolean) {
+    const folder = mkdtempSync(join(tmpdir(), "profiles-"));
+    const w = new Workspace(join(folder, "ledger.sqlite"), simulated);
+    onTestFinished(() => { w.close(); rmSync(folder, { recursive: true, force: true }); });
+    w.create({ brief, account: desk });
+    w.create({ brief: { ...brief, id: "second", name: "Second", url: "https://second.example/" } });
+    return w;
+  }
+
+  test("live and practice projects keep each account's profile, and one project never reuses another's", () => {
+    for (const simulated of [true, false]) {
+      const w = workspace(simulated);
+      expect(accountProfiles(w, product)).toMatchObject({ simulated, accounts: [], next: expect.stringContaining("Save") });
+      expect(accountProfiles(w, product, row)).toMatchObject({ accounts: [{ ...row, health: "not enrolled" }] });
+      const mail = { id: desk.id, channel: "email", sender: desk.sender, vaultItem: "op://Work/Field-Guide-mail" };
+      expect(accountProfiles(w, product, mail)).toMatchObject({ next: expect.stringContaining(desk.id),
+        accounts: expect.arrayContaining([expect.objectContaining({ id: desk.id, health: "healthy", login: "unknown", owner: null })]) });
+      expect(accountProfiles(w, "second").accounts).toEqual([]);
+      expect(() => accountProfiles(w, "second", { ...row, id: "other", sender: "@second" })).toThrow(/browser profile/u);
+      expect(() => accountProfiles(w, "second", { ...row, id: "other", profile: null, sender: "https://x.com/field_guide" })).toThrow(/uses this account/u);
+      expect(accountProfiles(w, product, { op: "remove", id: row.id }).accounts.map(item => item.id)).toEqual([desk.id]);
+    }
+  });
+
+  test("a value that looks like a secret is refused, not repeated and not stored", () => {
+    const w = workspace(false);
+    const before = w.store.verify();
+    for (const secret of ["Tr0ub4dor&3x", "password: hunter", "ghp_" + "a1".repeat(12), "123456", "Xk29sLq81mZp", "https://vault.example/item",
+      "apple brick cloud dance eagle flame grape house igloo joker koala lemon"]) {
+      let message = "";
+      try { accountProfiles(w, product, { ...row, vaultItem: secret }); } catch (error) { message = String(error); }
+      expect(message, secret).toMatch(/password manager/u);
+      expect(message).not.toContain(secret);
+    }
+    expect(() => accountProfiles(w, product, { ...row, notes: "Ask Robin" })).toThrow(/Never send a password/u);
+    expect(() => accountProfiles(w, product, { ...row, owner: "Robin Vale" })).toThrow();
+    expect(w.store.verify()).toEqual(before);
+  });
+
+  export const loaded = true;
+}
+
+import { loaded } from t;
+void loaded;

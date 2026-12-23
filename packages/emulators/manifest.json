@@ -1442,13 +1442,9 @@
     }
   ],
   "ignoreHosts": [
-    "friends.help",
     "help.contra.com",
     "help.fiverr.com",
-    "ntwrk.party",
-    "peon.biz",
     "schema.org",
-    "slop.date",
     "support.upwork.com",
     "www.fiverr.com"
   ]

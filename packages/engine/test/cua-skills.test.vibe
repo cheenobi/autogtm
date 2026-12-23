@@ -1,0 +1,74 @@
+// spec/engine/index.md, "Story: Review an action before release"
+module t {
+  import { existsSync, readFileSync } from "node:fs";
+  import { join, resolve } from "node:path";
+  import { expect, test } from "vitest";
+  import { ALL_CUA_PLATFORMS, CUA_PLATFORMS, EXTENDED_CUA_PLATFORMS, loadAllCuaSkills, loadAllExtendedCuaSkills, loadCuaSkill } from "../src/cua-runner.vibe";
+
+  test("every site skill stops at sign-in, CAPTCHA and the last button, and the open-source stack listens only on this machine", () => {
+    const core = loadAllCuaSkills();
+    expect(core.skills.map(s => s.platform)).toEqual([...CUA_PLATFORMS]);
+    expect(core.skills).toHaveLength(6);
+
+    const extended = loadAllExtendedCuaSkills();
+    expect(extended.skills.map(s => s.platform)).toEqual([...ALL_CUA_PLATFORMS]);
+    expect(extended.skills).toHaveLength(12);
+
+    for (const platform of EXTENDED_CUA_PLATFORMS) {
+      const skill = loadCuaSkill(platform);
+      expect(skill.platform).toBe(platform);
+      expect(skill.safetyGates.pauseOnLogin).toBe(true);
+      if (platform === "telegram" || platform === "imessage" || platform === "freefall") expect(skill.safetyGates.pauseOnCaptcha).toBe(true);
+      expect(skill.safetyGates.neverBypassSecurity).toBe(true);
+      expect(skill.aiDisclosureRequired).toBe(true);
+    }
+
+    const freefallRaw = readFileSync(loadCuaSkill("freefall").path, "utf8");
+    expect(freefallRaw).toContain("walidboulanouar/freefall");
+    expect(freefallRaw).toContain("SecureFieldMask");
+    expect(freefallRaw).toContain("Esc×2");
+
+    const imessageRaw = readFileSync(loadCuaSkill("imessage").path, "utf8");
+    expect(imessageRaw).toMatch(/STOP BEFORE SEND/i);
+    expect(imessageRaw).toMatch(/Warm \/ explicitly opted-in/i);
+
+    const videoUploadSkill = loadCuaSkill("video-upload");
+    expect(videoUploadSkill.allowedHosts).toContain("reddit.com");
+    expect(videoUploadSkill.targetUrls.reddit).toBe("https://www.reddit.com/submit");
+    const videoUploadRaw = readFileSync(videoUploadSkill.path, "utf8");
+    expect(videoUploadRaw).toMatch(/First Reply/i);
+    expect(videoUploadRaw).toMatch(/reddit\.com\/submit/i);
+    expect(videoUploadRaw).toMatch(/STOP BEFORE/i);
+
+    const astraSkillRaw = readFileSync(join(core.dir, "astra-viral-studio.md"), "utf8");
+    expect(astraSkillRaw).toContain("launch-videos");
+    expect(astraSkillRaw).toContain("HyperFrames");
+    expect(astraSkillRaw).toContain("bounced_60s_reason");
+    expect(astraSkillRaw).toContain("brief/claims.md");
+    expect(astraSkillRaw).toContain("18+");
+    expect(astraSkillRaw).toContain("armed: false");
+
+    const composePath = resolve(core.dir, "../../infra/oss-gtm-stack.compose.yml");
+    const composeRaw = readFileSync(composePath, "utf8");
+    expect(composeRaw.toLowerCase()).not.toContain("quickly");
+    expect(composeRaw).toContain("reacherhq/backend");
+    expect(composeRaw).toContain("unclecode/crawl4ai");
+    expect(composeRaw).toContain("searxng/searxng");
+    expect(composeRaw).toContain("dgtlmoon/changedetection.io");
+    expect(composeRaw).toContain("gitroomhq/postiz-app");
+    expect(composeRaw).toContain("POSTIZ_MODE: \"draft_only\"");
+    expect(composeRaw).toContain("AUTO_SEND: \"false\"");
+    const portLines = composeRaw.split("\n").filter(line => /^\s*-\s*"[^"]*:\d+"/u.test(line));
+    expect(portLines.length).toBeGreaterThanOrEqual(5);
+    for (const line of portLines) {
+      expect(line).toContain("127.0.0.1:");
+    }
+    expect(composeRaw).not.toMatch(/(?:sk-|ghp_|AKIA[A-Z0-9]{16}|password:\s*["']?[A-Za-z0-9]{6,})/u);
+    expect(existsSync(join(extended.dir, "AUTOGTM_AGENT_SKILL.md"))).toBe(true);
+  });
+
+  export const loaded = true;
+}
+
+import { loaded } from t;
+void loaded;

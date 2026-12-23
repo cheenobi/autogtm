@@ -1,0 +1,43 @@
+// spec/engine/index.md, "Story: Qualify contacts"
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+module impl {
+  import { Schema as S } from "effect";
+  import { canonical, senderKeys } from "./contacts.vibe";
+  import type { Ledger } from "./ledger.vibe";
+  import type { Contact } from "./records.vibe";
+
+  const retired = ["gojiberry-enrichment", "gojiberry-company-wave", "gojiberry-warm-touch", "gojiberry-cua-action", "gojiberry-signal",
+    "gojiberry-content", "gojiberry-wow", "gojiberry-account-roster", "account-dossier", "hq-import-receipt"] as const;
+  const stored = S.decodeUnknownSync(S.Array(S.Struct({ scope: S.String, collection: S.String, key: S.String, data: S.String })));
+  const plain = (value: string) => value.normalize("NFKC").toLowerCase().trim();
+
+  function strings(value: unknown): string[] {
+    if (typeof value === "string") return [value];
+    return value !== null && typeof value === "object" ? Object.values(value).flatMap(strings) : [];
+  }
+
+  export function forgetRetired(store: Ledger, contact: Pick<Contact, "id"|"name"|"profiles">, at: number) {
+    const rows = stored(store.db.prepare("SELECT scope,collection,key,data FROM documents WHERE collection IN (" +
+      retired.map(() => "?").join(",") + ")").all(...retired));
+    if (!rows.length) return;
+    const routes = Object.entries(contact.profiles);
+    const keys = new Set(routes.flatMap(([channel, value]) => senderKeys(channel, value)));
+    const words = [contact.name, ...routes.map(([, value]) => value)].map(plain).filter(value => value.length > 3);
+    const known = new Set([contact.id]);
+    const open = rows.map(row => ({ ...row, values: strings(JSON.parse(row.data)) }));
+    const names = (value: string) => known.has(value) || words.some(word => plain(value).includes(word)) ||
+      routes.some(([channel]) => keys.has(canonical(channel, value)));
+    for (let found = true; found;) {
+      found = false;
+      for (const row of open.splice(0)) {
+        if (!row.values.some(names)) { open.push(row); continue; }
+        store.collection(row.scope, row.collection, S.Unknown).erase(row.key, at);
+        if (row.collection === "gojiberry-enrichment") {
+          known.add(row.key);
+          found = true;
+        }
+      }
+    }
+  }
+}
+export { forgetRetired } from impl;

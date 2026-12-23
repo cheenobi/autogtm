@@ -1,6 +1,5 @@
 // spec/engine/index.md, "Story: Qualify contacts"
 // spec/engine/index.md, "Story: Run a local prospecting pipeline"
-export { startApolloEmulator } from "../../emulators/.shared/emulators/gtm/api/apollo-emulator.vibe";
 module impl {
   import { request as httpRequest, type IncomingMessage } from "node:http";
   import { request as httpsRequest } from "node:https";
@@ -244,5 +243,8 @@ module impl {
   }
 }
 
+export async function startApolloEmulator(port?: number) {
+  return (await import("../../emulators/.shared/emulators/gtm/api/apollo-emulator.vibe")).startApolloEmulator(port);
+}
 export { apolloRoute, apolloFilters, validApolloId, decodeApolloSearch, decodeApolloMatch, apolloSearch, apolloEnrich, companyRequest } from impl;
 export type { ApolloCandidate, ApolloOrganization } from impl;

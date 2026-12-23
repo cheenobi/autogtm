@@ -47,7 +47,7 @@ module t {
         AUTOGTM_GOOGLE_CLIENT_SECRET: "csec",
         AUTOGTM_GMAIL_REFRESH_TOKEN: "rref",
         AUTOGTM_SOCIAL_BLUESKY_TOKEN: expiredToken,
-        AUTOGTM_SOCIAL_BLUESKY_HANDLE: "pilot.ntwrk.party",
+        AUTOGTM_SOCIAL_BLUESKY_HANDLE: "pilot.commons.example",
         AUTOGTM_SOCIAL_BLUESKY_APP_PASSWORD: "xxxx-xxxx-xxxx-xxxx",
         AUTOGTM_SOCIAL_X_TOKEN: soonToken,
         APOLLO_API_KEY: "apollo-key-secret",
@@ -84,8 +84,8 @@ module t {
       const { stdout: dryOut } = await runExec(process.execPath, [oauthHelper, "refresh", "bluesky", "--dry-run"], {
         env: {
           PATH: process.env.PATH ?? "",
-          AUTOGTM_SOCIAL_BLUESKY_PDS: "https://pds.ntwrk.party",
-          AUTOGTM_SOCIAL_BLUESKY_HANDLE: "pilot.ntwrk.party",
+          AUTOGTM_SOCIAL_BLUESKY_PDS: "https://pds.commons.example",
+          AUTOGTM_SOCIAL_BLUESKY_HANDLE: "pilot.commons.example",
           AUTOGTM_SOCIAL_BLUESKY_APP_PASSWORD: "abcd-efgh-ijkl-mnop",
         },
       });
@@ -93,7 +93,7 @@ module t {
         dryRun: true,
         provider: "bluesky",
         flow: "atproto-create-session",
-        endpoint: "https://pds.ntwrk.party/xrpc/com.atproto.server.createSession",
+        endpoint: "https://pds.commons.example/xrpc/com.atproto.server.createSession",
       });
       expect(dryOut).not.toContain("abcd-efgh-ijkl-mnop");
 
@@ -107,8 +107,8 @@ module t {
         let captured = "";
         const refreshed = await refreshProvider("bluesky", {
           env: {
-            AUTOGTM_SOCIAL_BLUESKY_PDS: "https://pds.ntwrk.party",
-            AUTOGTM_SOCIAL_BLUESKY_HANDLE: "pilot.ntwrk.party",
+            AUTOGTM_SOCIAL_BLUESKY_PDS: "https://pds.commons.example",
+            AUTOGTM_SOCIAL_BLUESKY_HANDLE: "pilot.commons.example",
             AUTOGTM_SOCIAL_BLUESKY_APP_PASSWORD: "abcd-efgh-ijkl-mnop",
           },
           fetch: async (url) => {
@@ -131,7 +131,7 @@ module t {
       expect(JSON.parse(probeOut)).toEqual({
         gmailUrl: "https://oauth2.googleapis.com/token",
         gmailHasGrant: true,
-        captured: "https://pds.ntwrk.party/xrpc/com.atproto.server.createSession",
+        captured: "https://pds.commons.example/xrpc/com.atproto.server.createSession",
         exports: {
           AUTOGTM_SOCIAL_BLUESKY_TOKEN: "jwt-access-1",
           AUTOGTM_SOCIAL_BLUESKY_REFRESH_JWT: "jwt-refresh-2",

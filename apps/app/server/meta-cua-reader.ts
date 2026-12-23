@@ -52,14 +52,23 @@ export const CUA_PLATFORMS: readonly CuaPlatform[] = [
 
 export const META_CITIES: readonly MetaCity[] = ["nyc", "sf", "la", "chicago", "miami"];
 export const META_DOORS: readonly MetaDoor[] = ["ntwrk", "friendship", "love", "career"];
-export const META_SMS_NUMBER = "+18087881821" as const;
 
-export const META_DOOR_DOMAINS: Readonly<Record<MetaDoor, string>> = {
-  ntwrk: "ntwrk.party",
-  friendship: "friends.help",
-  love: "slop.date",
-  career: "peon.biz",
-};
+function readNetwork() {
+  const configured: unknown = JSON.parse(process.env.AUTOGTM_NETWORK
+    || readFileSync(new URL("../../../packages/engine/data/operations/network.json", import.meta.url), "utf8"));
+  const value = (key: string) => {
+    const text = isRecord(configured) ? configured[key] : undefined;
+    if (typeof text !== "string") throw new Error("Set AUTOGTM_NETWORK to JSON with name, sms and the four site domains");
+    return text;
+  };
+  return { sms: value("sms"), doors: { ntwrk: value("ntwrk"), friendship: value("friendship"), love: value("love"), career: value("career") } };
+}
+
+const network = readNetwork();
+export const META_SMS_NUMBER = network.sms;
+const META_SMS_SPACED = META_SMS_NUMBER.replace(/^\+1(\d{3})(\d{3})(\d{4})$/u, "+1 $1-$2-$3");
+
+export const META_DOOR_DOMAINS: Readonly<Record<MetaDoor, string>> = network.doors;
 
 const MAX_SKILL_BYTES = 262_144;
 const HOUR_MS = 3_600_000;
@@ -88,15 +97,15 @@ export function defaultSkillsDir(): string {
 
 export function sanitizeZeroPiiText(raw: string): string {
   const shielded = raw
-    .replaceAll("+18087881821", SMS_PLACEHOLDER_RAW)
-    .replaceAll("+1 808-788-1821", SMS_PLACEHOLDER_FMT);
+    .replaceAll(META_SMS_NUMBER, SMS_PLACEHOLDER_RAW)
+    .replaceAll(META_SMS_SPACED, SMS_PLACEHOLDER_FMT);
   const scrubbed = shielded
     .replace(SECRET_PATTERN, "[redacted-secret]")
     .replace(EMAIL_PATTERN, "[redacted-email]")
     .replace(PHONE_PATTERN, "[redacted-phone]");
   return scrubbed
-    .replaceAll(SMS_PLACEHOLDER_RAW, "+18087881821")
-    .replaceAll(SMS_PLACEHOLDER_FMT, "+1 808-788-1821");
+    .replaceAll(SMS_PLACEHOLDER_RAW, META_SMS_NUMBER)
+    .replaceAll(SMS_PLACEHOLDER_FMT, META_SMS_SPACED);
 }
 
 function parseDocData(raw: unknown): Record<string, unknown> | null {

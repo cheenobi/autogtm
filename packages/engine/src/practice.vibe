@@ -1,0 +1,50 @@
+// spec/engine/index.md, "Story: Rehearse the plan offline"
+// spec/engine/index.md, "Share progress without delegating dispatch"
+module impl {
+  import { Schema as S } from "effect";
+  import { prospectToolOffered } from "../gen/engine.ts";
+  import { day } from "./contacts.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { requireThat, sha256Hex } from "./ledger.vibe";
+  import { prospecting } from "./prospecting.vibe";
+
+  const step = S.optionalKey(S.Record(S.String, S.Unknown));
+  const read = S.decodeUnknownOption(S.Struct({
+    account: step, segment: step, decision: step, company: step, contact: step, buyer: step, review: step, signal: step, followup: step,
+    advanceDays: S.optionalKey(S.Int.check(S.isBetween({ minimum: 1, maximum: 60 }))),
+  }), { onExcessProperty: "error" });
+  const previewed = S.decodeUnknownOption(S.Struct({ preview: sha256Hex }));
+  const reserved = /@(?:[a-z0-9-]+\.)*(?:example|test|invalid)$|@(?:[a-z0-9-]+\.)*example\.(?:com|net|org)$/iu;
+
+  export function practise(w: Workspace, productId: string, value: unknown, reviewer: string) {
+    requireThat(prospectToolOffered(w.simulated, true), "Practice runs only on a simulated ledger");
+    const input = read(value);
+    requireThat(input._tag === "Some", "Describe the scenario with account, segment, decision, company, contact, buyer, review, signal, followup or advanceDays");
+    const { account, contact, review, advanceDays, ...scenario } = input.value;
+    const addresses = JSON.stringify(input.value).match(/[^\s"<>@]+@[a-z0-9.-]+\.[a-z]+/giu) ?? [];
+    requireThat(addresses.every(address => reserved.test(address)), "Use invented people on .example addresses in practice");
+    const steps: { step: string; ok: boolean; note?: string }[] = [];
+    const attempt = (name: string, data: object | undefined, run: (data: object) => unknown) => {
+      if (!data || steps.some(row => !row.ok)) return;
+      try {
+        run(data);
+        steps.push({ step: name, ok: true });
+      } catch (error) { steps.push({ step: name, ok: false, note: error instanceof Error ? error.message.slice(0, 600) : "Refused" }); }
+    };
+    const change = (data: object) => prospecting(w, productId, { ...data, reviewer, revision: prospecting(w, productId).revision });
+    attempt("account", account, data => w.run(productId, "account", data));
+    for (const name of ["segment", "decision", "company"] as const) attempt(name, scenario[name], change);
+    attempt("contact", contact, data => w.run(productId, "contact", data));
+    attempt("buyer", scenario.buyer, change);
+    attempt("review", review, data => {
+      const seen = previewed(w.run(productId, "contact-review", data));
+      requireThat(seen._tag === "Some", "This review needs no permission change");
+      return w.run(productId, "contact-review", { ...data, preview: seen.value.preview, reviewer });
+    });
+    for (const name of ["signal", "followup"] as const) attempt(name, scenario[name], change);
+    if (advanceDays) attempt("advanceDays", { milliseconds: advanceDays * day }, data => w.run(productId, "advance", data));
+    const { next, revision, wave, counts } = prospecting(w, productId);
+    return { productId, simulated: true, steps, next, revision, counts, wave };
+  }
+}
+export { practise } from impl;

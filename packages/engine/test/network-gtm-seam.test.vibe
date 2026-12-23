@@ -6,7 +6,7 @@ module impl {
   import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
-  import { afterEach, describe, expect, test } from "vitest";
+  import { afterEach, describe, expect, test, vi } from "vitest";
   import { vibelangRegister } from "./cli-paths.vibe";
   import { checkRecipient, isSuppressed } from "../src/contacts.vibe";
   import { cuaHandoffCommand } from "../src/cua-handoff.vibe";
@@ -20,6 +20,7 @@ module impl {
     signGtmBridgeHeaders,
     verifyGtmBridgeAuth,
   } from "../src/network-bridge-crypto.vibe";
+  import { readNetwork } from "../src/network-doors.vibe";
   import { networkSync } from "../src/network-sync.vibe";
   import { outcomes } from "../src/outcomes.vibe";
   import { schedule } from "../src/schedule.vibe";
@@ -28,9 +29,9 @@ module impl {
 
   const BRIDGE_SECRET = "gtm-bridge-test-secret-0123456789abcdef0123456789";
   const HMAC_KEY = "shared-suppression-hmac-key-0123456789abcdef0123456789";
-  const PRODUCT = "the-network-nyc-pilot";
-  const PARTNER = "the-network-partner";
-  const REVIEWER = "Nubs Operator";
+  const PRODUCT = "commons-nyc-pilot";
+  const PARTNER = "commons-partner";
+  const REVIEWER = "Robin Operator";
   const NOW = Date.UTC(2026, 11, 19, 18, 0, 0);
   const NOW_S = Math.floor(NOW / 1000);
   export function register(__metaUrl: string) {
@@ -55,8 +56,8 @@ module impl {
     w.create({
       brief: {
         id: PRODUCT,
-        name: "The Network NYC",
-        url: "https://slop.date",
+        name: "The Commons NYC",
+        url: "https://dates.example",
         description: "Real offline introductions in NYC across love, friendship and career.",
         audience: "Adults in NYC seeking curated offline introductions",
         goals: ["Grow NYC supply across love, friendship, career, and ntwrk"],
@@ -68,7 +69,7 @@ module impl {
     w.run(PRODUCT, "account", {
       id: "tiktok-nyc",
       channel: "tiktok",
-      sender: "@slopdate",
+      sender: "@dates_pilot",
       dailyCap: 10,
       warmupDay: 10,
       risk: 0,
@@ -78,7 +79,7 @@ module impl {
     w.run(PRODUCT, "account", {
       id: "mail-nyc",
       channel: "email",
-      sender: "hello@slop.date",
+      sender: "hello@dates.example",
       dailyCap: 25,
       warmupDay: 10,
       postalAddress: "100 Mercer St, New York, NY 10012",
@@ -136,7 +137,7 @@ module impl {
       segment: "nyc-adults",
       role: "customer" as const,
       profiles: { email, ...(sms ? { sms } : {}) },
-      sources: ["https://slop.date/pilot"],
+      sources: ["https://dates.example/pilot"],
       timeZone: "America/New_York",
       basis: "consent" as const,
       permission: "Opted in for NYC launch updates",
@@ -146,9 +147,9 @@ module impl {
     };
   }
 
-  describe("The Network <-> AutoGTM integration seam", () => {
+  describe("The Commons <-> AutoGTM integration seam", () => {
     // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
-    test("crypto and HMAC bridge auth contract matches The Network byte-for-byte", () => {
+    test("crypto and HMAC bridge auth contract matches The Commons byte-for-byte", () => {
       expect(bridgeCanonicalContact("phone", "+1 (212) 555-0199")).toBe("phone:12125550199");
       expect(bridgeCanonicalContact("email", "OptOut.User+promo@googlemail.com")).toBe("email:optoutuser@gmail.com");
 
@@ -348,7 +349,7 @@ module impl {
       const dir = tempFolder();
       const w = setupWorkspace(join(dir, "sync-ledger.sqlite"));
       const env = {
-        NETWORK_GTM_BRIDGE_ORIGIN: "https://api.ntwrk.party",
+        NETWORK_GTM_BRIDGE_ORIGIN: "https://api.commons.example",
         GTM_BRIDGE_SECRET: BRIDGE_SECRET,
         AUTOGTM_SUPPRESSION_HMAC_KEY: HMAC_KEY,
       };
@@ -380,11 +381,11 @@ module impl {
           accountId: "tiktok-nyc",
           channel: "tiktok",
           kind: "post",
-          target: "@slopdate",
+          target: "@dates_pilot",
           rights: "Studio owned",
           review: "Checked locally",
-          body: "NYC real offline dates without swiping https://slop.date/r/nyc-vid-a",
-          source: "https://slop.date/pilot",
+          body: "NYC real offline dates without swiping https://dates.example/r/nyc-vid-a",
+          source: "https://dates.example/pilot",
           campaign: "nyc_love_q4",
           asset: "cold_open_cut_a",
         });
@@ -561,8 +562,8 @@ module impl {
         expect(all.supplyDeficits.recommendations[0]).toMatchObject({
           city: "nyc",
           appId: "love",
-          siteDomain: "slop.date",
-          recommendedFocus: "Recruit woman cohort in nyc (slop.date)",
+          siteDomain: "dates.example",
+          recommendedFocus: "Recruit woman cohort in nyc (dates.example)",
         });
 
         expect(all.attributionSync).toMatchObject({
@@ -591,16 +592,16 @@ module impl {
         expect(tables.actions.list()).toHaveLength(1);
         expect(schedule(w, PRODUCT).posts).toHaveLength(0);
         w.run(PRODUCT, "contact", makeContact("c-open", "open@example.org"));
-        w.run(PRODUCT, "account", { id: "mail-keyed", channel: "email", sender: "keyed@slop.date", postalAddress: "100 Example Plaza",
+        w.run(PRODUCT, "account", { id: "mail-keyed", channel: "email", sender: "keyed@dates.example", postalAddress: "100 Example Plaza",
           dailyCap: 10, warmupDay: 10, risk: 0, linkFree: true, suspended: false });
         const { fingerprint: exact } = S.decodeUnknownSync(S.Struct({ fingerprint: S.String }))(w.run(PRODUCT, "draft", {
           id: "keyed", accountId: "mail-keyed", channel: "email", kind: "message", contactId: "c-open", campaign: "nyc_love_q4",
-          subject: "Your updates", body: "The Network NYC\n100 Example Plaza\nReply STOP to opt out.", source: "https://slop.date/pilot" }));
+          subject: "Your updates", body: "The Commons NYC\n100 Example Plaza\nReply STOP to opt out.", source: "https://dates.example/pilot" }));
         w.run(PRODUCT, "approve", { id: "keyed", fingerprint: exact, reviewer: REVIEWER });
         const gate = () => checkRecipient(tables, tables.actions.get("keyed"), NOW, 0, 10, true);
         expect(gate).not.toThrow();
         delete process.env.AUTOGTM_SUPPRESSION_HMAC_KEY;
-        expect(gate).toThrow("opt-outs from The Network");
+        expect(gate).toThrow("opt-outs from another system");
         process.env.AUTOGTM_SUPPRESSION_HMAC_KEY = HMAC_KEY;
 
         const secondPush = await networkSync(w, PRODUCT, { op: "suppressions-push" }, { fetchFn: mockNetworkFetch, env, nowS: () => NOW_S });
@@ -1064,7 +1065,7 @@ module impl {
 
         await expect(networkSync(w, PRODUCT, {
           op: "suppressions-pull",
-          origin: "https://api.ntwrk.party",
+          origin: "https://api.commons.example",
           secret: BRIDGE_SECRET,
         }, {
           env: {},
@@ -1073,7 +1074,7 @@ module impl {
 
         await expect(networkSync(w, PRODUCT, {
           op: "suppressions-push",
-          origin: "https://api.ntwrk.party",
+          origin: "https://api.commons.example",
           secret: BRIDGE_SECRET,
         }, {
           env: {},
@@ -1087,7 +1088,7 @@ module impl {
           segment: "nyc-climbing",
           role: "customer",
           profiles: { email: "casey.private@example.test", sms: "+12125550178" },
-          sources: ["https://friends.help/pilot"],
+          sources: ["https://friends.example/pilot"],
           timeZone: "America/New_York",
           basis: "research",
           minor: false,
@@ -1102,7 +1103,7 @@ module impl {
           contactId: "unconsented-research",
           subject: "Tuesday climbing",
           body: "Join our climbing campaign.",
-          source: "https://friends.help/pilot",
+          source: "https://friends.example/pilot",
           campaign: "nyc-climbing",
         })).toThrow(/permission/i);
 
@@ -1146,7 +1147,7 @@ module impl {
           kind: "message",
           contactId: "pilot-opted-in",
           body: "Opted-in pilot check-in. Reply STOP to opt out.",
-          source: "https://slop.date/pilot",
+          source: "https://dates.example/pilot",
           campaign: "nyc-climbing",
         }) as { fingerprint: string };
         w.run(PRODUCT, "approve", { id: "sms-consented-1", fingerprint: consentedDraft.fingerprint, reviewer: REVIEWER });
@@ -1179,6 +1180,19 @@ module impl {
         w.close();
       }
     });
+  });
+
+  // spec/engine/index.md, "A site's prepared replies belong to that site's own product"
+  test("prepared replies use the owner's own sites and refuse a malformed setting", () => {
+    const own = { name: "North Rooms", sms: "+12025550199", ntwrk: "rooms.example", friendship: "pals.example", love: "pairs.example", career: "work.example" };
+    try {
+      vi.stubEnv("AUTOGTM_NETWORK", JSON.stringify(own));
+      expect(readNetwork(__metaUrl)).toEqual(own);
+      vi.stubEnv("AUTOGTM_NETWORK", JSON.stringify({ ...own, career: "https://work.example/" }));
+      expect(() => readNetwork(__metaUrl)).toThrow(/AUTOGTM_NETWORK/u);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
   }
 }
