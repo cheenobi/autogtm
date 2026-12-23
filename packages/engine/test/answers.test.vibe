@@ -3,7 +3,7 @@ module t {
   import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
-  import { afterEach, beforeEach, describe, expect, it } from "vitest";
+  import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
   import { answerBook, answersCommand, chooseOption, coverLetter, parsePay, planner, quotePay, recordQuote, resolve } from "../src/answers.vibe";
   import { agenda } from "../src/agenda.vibe";
   import { applications, takeEmployerForm } from "../src/applications.vibe";
@@ -276,6 +276,25 @@ module t {
         expect(plan(page(field("Yes, send me marketing email", "checkbox", true))).ownerOnly).toBe("a required marketing consent");
       });
 
+      // spec/engine/applications.md, "A consent box is ticked only when the form needs it, and marketing is always No"
+      it("answers No to a request to send marketing or texts, and asks the owner about marketing experience", () => {
+        const choices = (labels: string[]) => page(...labels.map((label, i) => field(label, "radio", true, ["Yes", "No"], { key: "k" + i })));
+        const requests = ["Would you like to receive marketing email?", "May we send you our newsletter?", "Do you consent to receive SMS text messages?",
+          "Would you like job alerts that match your experience?", "Have you subscribed to our newsletter, or may we add you?",
+          "Do you have any interest in receiving marketing emails about jobs that need experience with design?", "Are you comfortable with receiving text messages?",
+          "Join our talent community to hear about roles matching your experience in design", "Have you read our policy, and would you like marketing email?",
+          "Join our newsletter to improve your experience with us"];
+        expect(plan(choices(requests))).toEqual({ values: Object.fromEntries(requests.map((_, i) => ["k" + i, "No"])), missing: [] });
+        const work = ["Do you have experience with email marketing?", "Do you have hands-on experience with email marketing platforms (e.g., Klaviyo, Mailchimp)?",
+          "Have you managed email marketing campaigns?", "Do you have at least 3 years of email marketing experience?", "Have you designed email newsletters before?",
+          "Have you managed newsletters with 10,000 subscribers?", "Have you worked on mobile marketing campaigns?", "Does your portfolio include marketing or brand work?",
+          "Have you led website and marketing design projects?", "Do you have experience with SMS and email campaigns?", "Are you familiar with email marketing tools?", "Can you design email newsletters?",
+          "Do you have experience with marketing?"];
+        expect(plan(choices(work))).toEqual({ values: {}, missing: work });
+        run({ op: "answer", question: work[0], answer: "Yes" });
+        expect(plan(choices([work[0]]))).toEqual({ values: { k0: "Yes" }, missing: [] });
+      });
+
       // spec/engine/applications.md, "An option is chosen only by a clear match"
       it("chooses an option only by a clear match and asks a close second", () => {
         expect(chooseOption("Yes", ["No", "Yes - Intern", "Yes - Full Time Employment"]).choice).toBeUndefined();
@@ -461,6 +480,29 @@ module t {
         expect(() => run({ op: "draft", kind: "reply", target: "unknown", text: "Hello." })).toThrow(/opening on record/u);
       });
 
+      // spec/engine/applications.md, "An answer fills a field only from an exact match that its tier agrees on"
+      it("reads each opening's links once however many job questions are open", async () => {
+        const { add } = shell();
+        const why = "Why are you interested in this role?", many = 30;
+        for (let i = 0; i < many; i++) {
+          await add("m" + i, "Company " + i, []);
+          planner(w, productId)(page(field(why, "textarea", true)), { ...opening, employer: "Company " + i, url: "https://jobs.example.test/m" + i });
+        }
+        const parsed = (read: () => unknown) => {
+          const parse = vi.spyOn(URL, "parse");
+          try {
+            read();
+            return parse.mock.calls.length;
+          } finally {
+            parse.mockRestore();
+          }
+        };
+        expect(parsed(() => expect(run({ op: "questions" })).toMatchObject({ questions: { length: many } }))).toBeLessThan(many * 10);
+        expect(parsed(() => expect(run({ op: "answer", question: "What is your favourite tool?", answer: "Figma" })).toMatchObject({ open: many }))).toBeLessThan(many * 10);
+        expect(parsed(() => expect(waiting()).toEqual([]))).toBe(0);
+        expect(run({ op: "answer", question: why, answer: "The transit work.", scope: "job", scopeValue: "m3" })).toMatchObject({ open: many - 1 });
+      });
+
       // spec/engine/applications.md, "A drafted answer, letter or reply is used only once the owner approves exactly that text"
       // spec/engine/applications.md, "Pay is quoted from the posted range by the owner's strategy and never below the floor"
       it("keeps the approved letter and the pay quoted for an opening saved before its link kept the route", async () => {
@@ -568,18 +610,25 @@ module t {
             "Link to case studies or portfolio", "Portfolio or relevant work samples", "Portfolio PDF or link", "Portfolio submission", "Portfolio of design work",
             "Updated portfolio link"].map((label): [string, string] => [label, "https://portfolio.example"]),
           ["Drop your LinkedIn here", "https://www.linkedin.com/in/example"], ["Public profile (LinkedIn)", "https://www.linkedin.com/in/example"], ["Candidate email", "maya@example.test"],
-          ["Phone or WhatsApp number", "+1 714 555 0100"], ["Phone number for interview scheduling", "+1 714 555 0100"], ["Email for updates", "maya@example.test"]];
+          ["Phone or WhatsApp number", "+1 714 555 0100"], ["Phone number for interview scheduling", "+1 714 555 0100"], ["Email for updates", "maya@example.test"],
+          ...["Please share a link to your portfolio so we can review your work", "We'd love to see your work! Please share a link to your portfolio",
+            "If you have a portfolio, please share it here", "Please share your portfolio and any case studies you're proud of", "Link(s) to portfolio or work samples",
+          ].map((label): [string, string] => [label, "https://portfolio.example"]),
+          ["Please provide your email address so that we can contact you.", "maya@example.test"], ["Which email should we use to contact you?", "maya@example.test"],
+          ["Mobile number for interview coordination", "+1 714 555 0100"]];
         const details = plan(page(...asked.map(([label], i) => field(label, "text", true, [], { key: "k" + i }))));
         expect(Object.values(details.values)).toEqual(asked.map(([, value]) => value));
         run({ op: "profile", facts: { currentCompany: "Initech", eeoDecline: true } });
-        expect(plan(page(field("Current company", "text", true), field("Current employer name", "text", true))).values)
-          .toEqual({ "current-company": "Initech", "current-employer-name": "Initech" });
+        expect(plan(page(field("Current company", "text", true), field("Current employer name", "text", true), field("What's your current company?", "text", true))).values)
+          .toEqual({ "current-company": "Initech", "current-employer-name": "Initech", "what-s-your-current-company-": "Initech" });
         const about = ["How many years of mobile development experience do you have?", "Describe your experience with email marketing",
           "What is your experience with phone sales?", "Have you built a website from scratch? Tell us about it", "What mobile platforms have you shipped on?",
           "Why are you leaving your current company?", "May we contact your current employer?", "Describe your experience with compensation planning",
           "Current employer phone number", "Current company website", "Current employer address", "Company email", "Can we call you by phone?",
           "Describe your experience designing for people with a disability", "Country code (mobile phone)", "Product website you are proud of", "Show my phone number to employers?",
-          "Website design", "Email design work", "Describe a case study in your portfolio", "Which portfolio case study are you proud of?", "Mobile design case studies"];
+          "Website design", "Email design work", "Describe a case study in your portfolio", "Which portfolio case study are you proud of?", "Mobile design case studies",
+          "Enter your email so we can send you our newsletter", "If you have a website from a past project, describe it here", "We'd love to see your work! Which mobile app are you proud of?",
+          "Which email platform should we use to contact you?"];
         expect(plan(page(...about.map(label => field(label, "text", true))))).toEqual({ values: {}, missing: about });
       });
 
