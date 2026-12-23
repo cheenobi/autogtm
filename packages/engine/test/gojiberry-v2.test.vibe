@@ -561,7 +561,7 @@ module t {
         expect(skill.safetyGates.neverBypassSecurity).toBe(true);
         expect(skill.aiDisclosureRequired).toBe(true);
       }
-      expect(existsSync(join(extended.dir, "AUTOGTM_AGENT_SKILL.md"))).toBe(true);
+      expect(existsSync(join(extended.dir, "../../autogtm-simulate/SKILL.md"))).toBe(true);
 
       const { w } = makeWorkspace();
       await projectsCommand(w, { op: "seed-v2" });
