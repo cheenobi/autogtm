@@ -83,7 +83,7 @@ module impl {
   function report(all: Receipt[], latest: Receipt[], eligible: Set<string>, terminalStages: Map<string, Opportunity>,
     threads: Set<string>, at: number) {
     const counts = new Map<string, number>();
-    const answered = new Set<string>(), completed = new Set<string>(), completedFromReply = new Set<string>();
+    const answered = new Set<string>(), credited = new Set<string>(), completed = new Set<string>(), completedFromReply = new Set<string>();
     const stages = { won: 0, committed: 0, accepted: 0, lost: 0, other: 0 };
     let qualifiedMeetings = 0, completedInterviews = 0;
     for (const row of latest) {
@@ -96,10 +96,10 @@ module impl {
       if (row.interview) completedInterviews++;
       if (meetingQualified(row.interview, status, facts.attended, facts.intendedRole, facts.fitVerified, !!facts.outcome)) qualifiedMeetings++;
       if (linked) completedFromReply.add(row.deal);
-      if (completed.has(row.deal)) continue;
       completed.add(row.deal);
       const stage = terminalStages.get(row.deal);
-      if (stage && meetingProgress(row.occurredAt, stage.updated, at, !!stage.milestone, true)) {
+      if (stage && !credited.has(row.deal) && meetingProgress(row.occurredAt, stage.updated, at, !!stage.milestone, true)) {
+        credited.add(row.deal);
         const name = stage.stage;
         stages[name === "won" || name === "committed" || name === "accepted" || name === "lost" ? name : "other"]++;
       }

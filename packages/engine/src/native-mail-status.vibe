@@ -19,6 +19,13 @@ export function browserReadBinding(mail:Mail, receipt:string|undefined, replies:
   return fingerprint(["gmail-web",gmailBinding(mail),receipt,replies.map(item => fingerprint(item)).sort()]);
 }
 
+// spec/engine/index.md, "Reconcile a mailbox within its project"
+export function openReview(tables:Tables, row:ReturnType<Tables["mailReviews"]["get"]>, contactId:string|undefined) {
+  if (tables.replies.find(row.id)) return false;
+  const contact = contactId && tables.contacts.find(contactId);
+  return !suppress(row.reason) || !contact || !isSuppressed(tables,contact.profiles);
+}
+
 export function nativeMailStatus(tables:Tables, at:number, omit?:string) {
   const actions = new Map(tables.actions.list().map(row => [row.packet.id,row]));
   const uncertain = [...actions.values()].filter(row => !row.erased && row.packet.contactId &&
@@ -38,15 +45,15 @@ export function nativeMailStatus(tables:Tables, at:number, omit?:string) {
     const contact = action?.packet.contactId && tables.contacts.find(action.packet.contactId);
     if (!suppress(item.type) || !contact || !isSuppressed(tables,contact.profiles)) uncredited++;
   }
-  const reviews = new Map<string,number>();
-  for (const row of tables.mailReviews.list()) reviews.set(row.actionDigest,(reviews.get(row.actionDigest) ?? 0) + 1);
+  const reviews = tables.mailReviews.list();
   const gmail = tables.mail.list().flatMap(mail => {
     const action = actions.get(mail.actionId);
     if (!action || action.erased || action.state.phase !== "Confirmed") return [];
     const accountId = action.packet.accountId;
     const account = tables.accounts.find(accountId);
     if (!mail.threadId && !mail.draftId && action.providerSubmittedAt === undefined) return [];
-    const pending = reviews.get(mail.fingerprint) ?? 0;
+    const pending = reviews.filter(row => row.actionDigest === mail.fingerprint &&
+      openReview(tables,row,action.packet.contactId)).length;
     const read = tables.gmailReads.find(mail.fingerprint);
     const binding = account?.browser ? browserReadBinding(mail,action.receipt,conversations.get(mail.actionId) ?? []) : gmailBinding(mail);
     const same = mail.threadId && mail.fingerprint === action.fingerprint && read?.binding === binding;

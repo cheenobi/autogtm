@@ -858,9 +858,9 @@ export function checkRecipient(tables: Tables, action: Action, at: number, used:
 }
 
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
-export function inboundDisposition(channel:string, message:typeof replyInput.Type) {
+export function inboundDisposition(channel:string, message:typeof replyInput.Type, sentSubject = "") {
   const mail = postal.has(channel);
-  const { type, minorOptOut } = replySignals({ text: message.body, channel: mail ? "email" : channel, ...message });
+  const { type, minorOptOut } = replySignals({ text: message.body, channel: mail ? "email" : channel, sentSubject, ...message });
   const bulk = Object.entries(message.headers ?? {}).some(([k,v]) =>
     /^list-id$|^list-unsubscribe$/i.test(k) || (/^precedence$/i.test(k) && /bulk|list|junk/i.test(v)));
   const stopped = suppress(type) && (!mail || shouldSuppressFromGmailPoll(type === "bounce", false, bulk, true, true, type === "minor"));
@@ -886,7 +886,7 @@ export function receive(tables: Tables, input: unknown, at: number, origin:"manu
   requireThat(sender !== canonical(packet.channel, packet.sender), "Reply sender mismatch");
   const tracked = sender === canonical(packet.channel, packet.target);
   const contact = tables.contacts.get(packet.contactId);
-  const { type, bulk, stopped, minorOptOut } = inboundDisposition(packet.channel, message);
+  const { type, bulk, stopped, minorOptOut } = inboundDisposition(packet.channel, message, packet.subject);
   requireThat((tracked && action.state.phase === "Confirmed") || stopped, "Reply sender mismatch or unresolved delivery");
   const prior = tables.replies.find(message.id);
   const digest = fingerprint(message);

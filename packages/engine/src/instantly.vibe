@@ -90,7 +90,14 @@ module impl {
     } finally { result.destroy(); }
   }
 
-  function message(item:typeof email.Type, input:Input, sender:string) {
+  function disposition(tables:Tables, input:Input, message:Parameters<typeof inboundDisposition>[1]) {
+    const verdicts = tables.actions.list().filter(({packet}) => packet.accountId === input.accountId && packet.channel === "email" &&
+      packet.campaign === input.campaignId && canonical("email",packet.target) === canonical("email",message.from))
+      .map(({packet}) => inboundDisposition("email",message,packet.subject));
+    return verdicts.find(verdict => !verdict.stopped) ?? verdicts[0] ?? inboundDisposition("email",message);
+  }
+
+  function message(tables:Tables, item:typeof email.Type, input:Input, sender:string) {
     const receivedAt = Date.parse(item.timestamp_email);
     const body = item.body.text.trim(), subject = item.subject.trim(), from = item.from_address_email;
     requireThat(instantReplyScoped(item.organization_id === input.organizationId,
@@ -102,14 +109,14 @@ module impl {
       !!body && body.length <= 5000 && (!subject || S.is(label)(subject))),invalid);
     const event = { messageId:item.message_id, receivedAt, body, ...(subject ? { subject } : {}), automatic:item.is_auto_reply === 1 };
     const natural = { id:item.id, actionId:item.id, from, body, ...(subject ? { subject } : {}) };
-    const verdict = inboundDisposition("email",natural);
+    const verdict = disposition(tables,input,natural);
     const { type, stopped } = event.automatic && !verdict.stopped
-      ? inboundDisposition("email",{ ...natural, headers:{ "Auto-Submitted":"auto-replied" } }) : verdict;
+      ? disposition(tables,input,{ ...natural, headers:{ "Auto-Submitted":"auto-replied" } }) : verdict;
     return { id:item.id, threadId:item.thread_id, key:fingerprint(item.id), digest:fingerprint(item), type, safety:stopped, from, event };
   }
   type Message = ReturnType<typeof message>;
 
-  async function read(input:Input, sender:string) {
+  async function read(tables:Tables, input:Input, sender:string) {
     const { simulated, campaignId, organizationId } = input;
     const key = simulated ? synthetic : process.env.INSTANTLY_API_KEY;
     requireThat(key && (simulated || (key !== synthetic && process.env.INSTANTLY_ORGANIZATION_ID === organizationId)) &&
@@ -134,7 +141,7 @@ module impl {
           requireThat(!ids.has(item.id) && !messages.has(item.message_id),invalid);
           ids.add(item.id);
           messages.add(item.message_id);
-          rows.push(message(item,input,sender));
+          rows.push(message(tables,item,input,sender));
         }
         if (!next) return rows;
         cursors.add(next);
@@ -154,7 +161,7 @@ module impl {
     if (input.op === "review") {
       const { selection } = input;
       const action = tables.actions.get(selection.actionId);
-      requireThat(selection.productId === productId && selection.accountHash === identity(account) &&
+      requireThat(selection.productId === productId && selection.accountHash === action.packet.accountHash &&
         selection.campaign === input.campaignId && action.packet.campaign === input.campaignId && !action.erased &&
         action.packet.accountId === account.id && action.fingerprint === selection.fingerprint,
         "Use the exact campaign and manual delivery selection from inbox-import");
@@ -268,12 +275,12 @@ module impl {
     const stamps = new Set(prior?.entries.filter(row => row.thread === thread).map(row => row.digest));
     if (input.op !== "scan") requireThat(prior && !prior.failed && !prior.reading && prior.lastReadAt === input.observedAt && stamps.size,
       "Scan this mailbox and campaign again before reviewing the thread");
-    const rows = await read(input,account.sender).then(messages => {
+    const rows = await read(w.tables(productId),input,account.sender).then(messages => {
       if (input.op !== "scan") requireThat(messages.length === stamps.size && messages.every(row => stamps.has(row.digest)),
         "Instantly thread changed. Refresh the mailbox scan and review every message");
       else {
-        const stops = new Set(prior?.entries.filter(row => row.safety && !row.reviewed).map(row => row.key));
-        requireThat(messages.every(row => row.safety || !stops.has(row.key)),invalid);
+        const stops = new Map(prior?.entries.filter(row => row.safety && !row.reviewed).map(row => [row.key,row.digest]));
+        requireThat(messages.every(row => row.safety || (stops.get(row.key) ?? row.digest) === row.digest),invalid);
       }
       return messages;
     }).catch(error => {
