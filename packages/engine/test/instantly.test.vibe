@@ -223,7 +223,7 @@ module t {
   test("reviews a reply after the postal address and an earlier safety reading change, and ignores our own echoed subject", async () => {
     const { w, run, poll, advance, invitation, tables, server, control } = await rehearsal();
     const subject = "Cut your unsubscribe rate";
-    const proposal = await invitation("avery","Orbit Tools","orbit.example",2,subject);
+    const proposal = await invitation("avery","Orbit Tools","orbit.example",2,undefined,subject);
     advance();
     const query = new URLSearchParams({ eaccount:sender, mode:"emode_all", email_type:"received", latest_of_thread:"false", limit:"100" });
     const { items } = S.decodeUnknownSync(S.Struct({ items:S.Array(S.Record(S.String,S.Unknown)) }))(
