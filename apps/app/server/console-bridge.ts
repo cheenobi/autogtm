@@ -38,7 +38,7 @@ import {
   num,
   optNum,
   optStr,
-  readActionFingerprint,
+  readActionReview,
   readProductLedgerRecords,
   readRegisteredMediaAsset,
   readWorkspaceMeta,
@@ -848,17 +848,21 @@ async function handleCorePostRoute(
     const reviewer = validateLabel(body.reviewer, "reviewer");
     const reason = validateLabel(body.reason, "reason");
     const result = await deps.enqueueMutation(async () => {
-      const currentFingerprint = readActionFingerprint(dbPath, productId, actionId);
-      if (!currentFingerprint) throw new ConsoleBridgeError(404, `Unknown draft action: ${actionId}`);
-      if (currentFingerprint !== expectedFingerprint) {
+      const current = readActionReview(dbPath, productId, actionId);
+      if (!current) throw new ConsoleBridgeError(404, `Unknown draft action: ${actionId}`);
+      if (current.fingerprint !== expectedFingerprint) {
         throw new ConsoleBridgeError(409, "Draft fingerprint changed; refresh before rejecting");
+      }
+      // spec/engine/index.md, "Claim a reviewed action once and reconcile uncertainty"
+      if (current.phase !== "Draft" && current.phase !== "Approved") {
+        throw new ConsoleBridgeError(409, `This action is ${current.phase}. Refresh, then reconcile it with evidence of non-delivery`);
       }
       const meta = readWorkspaceMeta(dbPath);
       await deps.runEngine([
         ...deps.dbArgs(meta.mode.simulated),
         "reconcile",
         productId,
-        JSON.stringify({ id: actionId, outcome: "cancelled", evidence: reason, reviewer }),
+        JSON.stringify({ id: actionId, outcome: "cancelled", evidence: reason, reviewer, fingerprint: expectedFingerprint }),
       ]);
       return deps.buildMutationResult("reject", productId);
     });

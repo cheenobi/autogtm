@@ -331,7 +331,6 @@ function parseMetaTriageItems(db: DatabaseSync, productId: string): {
     const draftReply = rawDraft ? sanitizeZeroPiiText(rawDraft) : null;
     const rawWebUrl = optStr(doc.handoffWebUrl);
     const rawSmsUrl = optStr(doc.handoffSmsUrl);
-    const rawThreadUrl = optStr(doc.threadUrl);
     items.push({
       id: str(doc.id, key),
       externalId: str(doc.externalId),
@@ -343,7 +342,7 @@ function parseMetaTriageItems(db: DatabaseSync, productId: string): {
       door,
       doorDomain: META_DOOR_DOMAINS[door],
       campaignId: str(doc.campaignId),
-      threadUrl: rawThreadUrl ? sanitizeZeroPiiText(rawThreadUrl) : null,
+      threadUrl: optStr(doc.threadUrl),
       contactId: optStr(doc.contactId),
       observedAt: num(doc.observedAt),
       ingestedAt: num(doc.ingestedAt),
@@ -387,6 +386,9 @@ function parseCuaOutcomes(db: DatabaseSync, productId: string): CuaOutcomeSummar
     const doc = parseDocData(row.data);
     if (!key || !doc) continue;
     const browserProfile = isRecord(doc.browserProfile) ? doc.browserProfile : null;
+    const evidence = str(doc.evidence);
+    const postUrl = optStr(doc.postUrl);
+    const receipt = optStr(doc.receipt);
     const profileId = optStr(doc.profileId) ?? (browserProfile ? optStr(browserProfile.profileId) : null);
     outcomes.push({
       id: str(doc.id, key),
@@ -396,9 +398,9 @@ function parseCuaOutcomes(db: DatabaseSync, productId: string): CuaOutcomeSummar
       driver: str(doc.driver, "chrome-devtools"),
       state: str(doc.state, "paused_dialog"),
       fingerprint: str(doc.fingerprint),
-      evidence: sanitizeZeroPiiText(str(doc.evidence)),
-      postUrl: optStr(doc.postUrl),
-      receipt: optStr(doc.receipt),
+      evidence: evidence === postUrl || evidence === receipt ? evidence : sanitizeZeroPiiText(evidence),
+      postUrl,
+      receipt,
       profileId,
       reviewer: str(doc.reviewer),
       recordedAt: num(doc.recordedAt),
@@ -425,7 +427,7 @@ function readActionPacing(db: DatabaseSync, productId: string, recorded: Set<str
     const targetUrl = str(doc.packet.link || doc.packet.target).toLowerCase();
     const platform = isCuaPlatform(channel)
       ? channel
-      : channel === "events" && targetUrl.startsWith("https://partiful.com/")
+      : channel === "events" && /^https:\/\/(?:www\.)?partiful\.com\//u.test(targetUrl)
         ? "partiful"
         : null;
     if (!platform) continue;
@@ -533,6 +535,7 @@ function parseEnrolledAccounts(db: DatabaseSync, productId: string): EnrolledAcc
 function parseEngineBrowserProfiles(
   rawProfiles: unknown,
   productId: string,
+  accounts: readonly EnrolledAccountRef[],
 ): {
   profileRoot: string | null;
   isolationScope: string;
@@ -559,6 +562,7 @@ function parseEngineBrowserProfiles(
     : Array.isArray(rawProfiles.items)
       ? rawProfiles.items
       : [];
+  const suspended = (accountId: string | null) => accounts.some((acc) => acc.id === accountId && acc.suspended);
   for (const entry of candidates) {
     if (!isRecord(entry)) continue;
     const profileObj = isRecord(entry.browserProfile) ? entry.browserProfile : entry;
@@ -569,6 +573,8 @@ function parseEngineBrowserProfiles(
     const profileDir = str(profileObj.profileDir || profileObj.dir);
     if (!profileId || !profileDir) continue;
     const accountId = optStr(profileObj.accountId);
+    const bound = byPlatform.get(rawPlatform);
+    if (bound && (suspended(accountId) || !suspended(bound.accountId))) continue;
     const expectedAccount = optStr(profileObj.expectedAccount) ?? accountId;
     const expectedHandle = optStr(profileObj.expectedHandle) ?? optStr(profileObj.sender);
     byPlatform.set(rawPlatform, {
@@ -681,7 +687,7 @@ export function readMetaCuaSnapshot(
     const enrolledAccounts = parseEnrolledAccounts(db, productId);
 
     const parsedSkills = readCuaSkillFiles(options?.skillsDir);
-    const engineProfiles = parseEngineBrowserProfiles(options?.engineProfiles, productId);
+    const engineProfiles = parseEngineBrowserProfiles(options?.engineProfiles, productId, enrolledAccounts);
     const fallbackRoot = `${resolve(dbPath)}.profiles`;
 
     const skills: CuaSkillSummary[] = parsedSkills.map((skill) => {

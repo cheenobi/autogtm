@@ -3,7 +3,7 @@ module impl {
   import { isPageReel, pageReelDisposition, requireDistinctPageReel } from "./page-reel-store.vibe";
   import { currentBrief, revisionHash } from "./revisions.vibe";
   import { Schema as S } from "effect";
-  import { apply, pinEligible, xVideoEligible, distinctSentProof, mayReconcile, decodeEvent, decodeState, initial, publishable, sameAccount } from "../gen/engine.store.ts";
+  import { apply, canCancel, pinEligible, xVideoEligible, distinctSentProof, mayReconcile, decodeEvent, decodeState, initial, publishable, sameAccount } from "../gen/engine.store.ts";
   import { campaignDraftId, requireCampaignEvidence } from "./agents.vibe";
   import { checkTracking } from "./analytics.vibe";
   import { checkAsset, publishedAsset } from "./assets.vibe";
@@ -345,13 +345,17 @@ module impl {
   // spec/engine/index.md, "Story: Buy and reconcile paid placements"
   export function settle(tables: Tables, input: unknown, at: number, token?: string, verifiedMail?: string, verifiedSocial?:string | {owner:string}) {
     const disposition = parse(S.Struct({ id, outcome: S.Literals(["confirmed","cancelled","uncertain","takeover"]), evidence: text,
-      reviewer:S.optionalKey(label), nonSubmission: S.optionalKey(nonSubmission) }), input);
+      reviewer:S.optionalKey(label), fingerprint:S.optionalKey(id), nonSubmission: S.optionalKey(nonSubmission) }), input);
     const answer = { ...disposition };
     const row = tables.actions.get(answer.id);
     const owned = !!token && row.flight?.tokenHash === fingerprint(token);
     requireThat(!row.erased && mayReconcile(row.flight?.until ?? 0, at, owned, !!answer.reviewer),
       "Active execution or missing reconciliation reviewer");
     requireThat(!answer.nonSubmission || answer.outcome === "cancelled", "Non-submission evidence requires cancellation");
+    // spec/engine/index.md, "Claim a reviewed action once and reconcile uncertainty"
+    requireThat(answer.fingerprint === undefined || (answer.outcome === "cancelled" &&
+      answer.fingerprint === row.fingerprint && canCancel(row.state, false)),
+    "Already handed off or changed. Refresh, then reconcile with evidence of non-delivery");
     const confirmed = answer.outcome === "confirmed";
     const reelPending = pageReelDisposition(tables,row,answer,at);
     requireThat(!confirmed || !/^(?:inbox|upload|container):/i.test(answer.evidence), "A pending upload is not a publication receipt");

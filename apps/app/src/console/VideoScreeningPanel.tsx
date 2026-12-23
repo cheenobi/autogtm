@@ -76,7 +76,11 @@ export function VideoScreeningPanel({
               </div>
 
               <div className="mt-4 overflow-hidden rounded-lg border border-border bg-background">
-                {asset.streamAvailable && asset.format.startsWith("video/") ? (
+                {!asset.streamAvailable ? (
+                  <div className="flex h-48 items-center justify-center p-4 text-center text-xs text-muted-foreground">
+                    Local file matching SHA-256 digest {shortDigest(asset.digest)} was not found in the ledger media directory.
+                  </div>
+                ) : asset.format.startsWith("video/") ? (
                   <video
                     controls
                     playsInline
@@ -88,9 +92,7 @@ export function VideoScreeningPanel({
                     <track kind="captions" label="No external captions file" />
                   </video>
                 ) : (
-                  <div className="flex h-48 items-center justify-center p-4 text-center text-xs text-muted-foreground">
-                    Local MP4 matching SHA-256 digest {shortDigest(asset.digest)} was not found in the ledger media directory.
-                  </div>
+                  <img src={asset.streamUrl} alt={asset.description} className="mx-auto max-h-96 object-contain" />
                 )}
               </div>
 

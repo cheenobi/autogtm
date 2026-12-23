@@ -30,11 +30,13 @@ function seedMetaCuaLedger(dbPath: string, cacheDir: string): void {
   const metaUrl = pathToFileURL(join(engineSrcDir, "meta-network.vibe")).href;
   const handoffUrl = pathToFileURL(join(engineSrcDir, "cua-handoff.vibe")).href;
   const syncUrl = pathToFileURL(join(engineSrcDir, "network-sync.vibe")).href;
+  const cuaUrl = pathToFileURL(join(engineSrcDir, "cua-runner.vibe")).href;
   const script = `
     const { Workspace } = await import(${JSON.stringify(engineUrl)});
     const { metaNetworkCommand } = await import(${JSON.stringify(metaUrl)});
     const { networkSync } = await import(${JSON.stringify(syncUrl)});
     const { cuaHandoffCommand } = await import(${JSON.stringify(handoffUrl)});
+    const { cuaRunnerCommand } = await import(${JSON.stringify(cuaUrl)});
     const [dbPath] = process.argv.slice(1);
     const NOW = Date.UTC(2026, 11, 20, 18, 0, 0);
     const workspace = new Workspace(dbPath, true);
@@ -67,6 +69,31 @@ function seedMetaCuaLedger(dbPath: string, cacheDir: string): void {
           suspended: false,
         });
       }
+      for (const id of ["acc-old-x", "acc-x-old"]) {
+        workspace.run(${JSON.stringify(PRODUCT)}, "account", {
+          id, channel: "x", sender: "ntwrk-" + id, dailyCap: 10, warmupDay: 14, risk: 0, linkFree: false, suspended: true,
+        });
+      }
+      const cua = (input) => cuaRunnerCommand(workspace, ${JSON.stringify(PRODUCT)}, input);
+      const reserveCua = (id, channel, target, plan) => {
+        const { fingerprint } = workspace.run(${JSON.stringify(PRODUCT)}, "draft", {
+          id, accountId: "acc-" + channel, channel, kind: "post", target, body: "Open house note " + id,
+          source: "https://ntwrk.party/join", campaign: "the-network-v1-ntwrk-nyc-sf",
+          review: "Reviewed by Nubs", rights: "Original content",
+        });
+        workspace.run(${JSON.stringify(PRODUCT)}, "approve", { id, fingerprint, reviewer: "nubs-operator" });
+        cua({ op: "plan", actionId: id, fingerprint, dryRun: false, ...plan });
+        return { op: "outcome", actionId: id, fingerprint, reviewer: "nubs-operator", ...plan };
+      };
+      const web = (channel) => ({ surface: "browser", observedAccounts: ["ntwrk-" + channel] });
+      cua({ ...reserveCua("x-post", "x", "public", web("x")), state: "completed",
+        postUrl: "https://x.com/network_new/status/1900000000000000101" });
+      workspace.run(${JSON.stringify(PRODUCT)}, "advance", { milliseconds: 601000 });
+      cua({ ...reserveCua("x-native", "x", "public", { surface: "mac-app", nativeApp: "X" }), state: "completed",
+        receipt: "x:post:1900000000000000102" });
+      cua({ ...reserveCua("rd-held", "reddit", "public", web("reddit")), state: "paused_dialog",
+        reason: "Dialog showed 212-555-0144" });
+      reserveCua("event-www", "events", "https://www.partiful.com/e/nycNight99", web("events"));
       metaNetworkCommand(workspace, ${JSON.stringify(PRODUCT)}, {
         op: "triage-ingest",
         items: [
@@ -277,6 +304,14 @@ describe("Meta & CUA operator console server endpoints", () => {
     expect(serialized).not.toContain("212-555-0144");
     expect(serialized).not.toContain("@curious_nyc");
     expect(serialized).not.toContain("curious_nyc");
+    expect(snapshot.triageItems.find((item) => item.externalId === "x-mention-101")?.threadUrl)
+      .toBe("https://x.com/i/web/status/1900000000000000101");
+    expect(Object.fromEntries(snapshot.cuaOutcomes.map((run) => [run.actionId, run.evidence]))).toEqual({
+      "x-post": "https://x.com/network_new/status/1900000000000000101",
+      "x-native": "x:post:1900000000000000102",
+      "rd-held": "paused_dialog: Dialog showed [redacted-phone]",
+    });
+    expect(snapshot.skills.find((skill) => skill.platform === "partiful")).toMatchObject({ hourlyUsed: 1, dailyUsed: 1 });
 
     expect(snapshot.skills.map((skill) => skill.platform)).toEqual([
       "x",
@@ -306,7 +341,7 @@ describe("Meta & CUA operator console server endpoints", () => {
     expect(xSkill?.browserProfile.source).toBe("engine");
     expect(xSkill?.browserProfile.status).toBe("bound");
     expect(xSkill?.browserProfile.profileId).toMatch(/^cua-/u);
-    expect(xSkill?.browserProfile.expectedHandle).toBe("ntwrk-x");
+    expect(xSkill?.browserProfile).toMatchObject({ accountId: "acc-x", expectedHandle: "ntwrk-x" });
 
     expect(snapshot.supplyDeficits?.kFloor).toBe(5);
     expect(snapshot.supplyDeficits?.cohorts).toHaveLength(1);
