@@ -17,13 +17,7 @@ module t {
   import { withSnapshot, Workspace } from "../src/engine.vibe";
   import { landingReview } from "../src/landing-review.vibe";
   import { campaignLinks } from "../src/campaign-links.vibe";
-  import { listAccountDossiers, researchAccount } from "../src/account-research.vibe";
-  import { planCompanyWaves, recordWarmTouch, recordWaveEvent } from "../src/company-waves.vibe";
-  import { nextActionCommand, recordOutcomeCommand } from "../src/cua-next-action.vibe";
-  import { signalsCommand } from "../src/gojiberry-signals.vibe";
   import { summarizePixelIntent } from "../src/pixel-intent.vibe";
-  import { exportSharedState } from "../src/project-sync.vibe";
-  import { enrichCompany } from "../src/waterfall-enrich.vibe";
 
   export function register(baseUrl: string) {
     const origin = "https://studio.example";
@@ -600,35 +594,6 @@ module t {
       await fetch(url + "/click", { redirect:"manual", headers:{ "user-agent":agent } });
       expect(report().totals.clicks).toBe(1);
       expect(summarizePixelIntent(w, "walk").events).toEqual([]);
-    });
-
-    // spec/engine/index.md, "Story: Qualify contacts"
-    // spec/engine/index.md, "Story: Prepare campaign drafts"
-    test.each(["paused_replied", "fenced_stopped"])("forget removes local copies while retaining the %s hold and other buyers", async status => {
-      const { w, run } = setup();
-      const companyDomain = "market.example";
-      const company = "Market";
-      const mira = { name:"Mira", email:"mira@market.example", title:"VP Sales", linkedin:"https://www.linkedin.com/in/mira" };
-      await enrichCompany(w, "walk", { op:"company", companyDomain, company, syncContacts:true,
-        contacts:[mira, { name:"Neighbor", email:"neighbor@market.example", title:"CEO" }] });
-      signalsCommand(w, "walk", { op:"ingest", items:[{ companyDomain, company, kind:"job_change",
-        email:mira.email.toUpperCase(), personName:mira.name, summary:"Mira joined the team" }] });
-      const [wave] = planCompanyWaves(w, "walk").waves;
-      const slotId = wave.slots[0].id;
-      const { packet } = nextActionCommand(w, { projectId:"walk", preferredPlatform:"linkedin" });
-      if (!packet) throw new Error("Expected a staged social follow");
-      recordWarmTouch(w, "walk", { op:"record-warm", companyDomain, slotId, action:"stage" });
-      if (status === "paused_replied") recordWaveEvent(w, "walk", { op:"record-event", companyDomain, slotId, event:"reply", reason:"Mira replied" });
-      else run("stop", { contactId:"mira", reason:"Mira opted out" });
-      researchAccount(w, "walk", { domain:companyDomain });
-      expect(listAccountDossiers(w, "walk").count).toBe(1);
-      run("forget", { id:"mira" });
-      const [project] = exportSharedState(w).projects;
-      expect(project).toMatchObject({ signals:[], warmTouches:[], enrichments:[{ name:"Neighbor" }],
-        waves:[{ status, slots:[{ name:"Neighbor" }] }] });
-      expect(JSON.stringify(project)).not.toMatch(/mira/iu);
-      expect(listAccountDossiers(w, "walk").count).toBe(0);
-      expect(() => recordOutcomeCommand(w, { projectId:"walk", actionId:packet.actionId, status:"paused_login" })).toThrow("Unknown");
     });
 
     test("filter proxy IPs, verified host suffixes and scanner agents without discarding a genuine browser click", async () => {

@@ -1,0 +1,69 @@
+// spec/engine/index.md, "Story: Qualify contacts"
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+module t {
+  import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+  import { tmpdir } from "node:os";
+  import { join } from "node:path";
+  import { Schema as S } from "effect";
+  import { expect, onTestFinished, test } from "vitest";
+  import { Workspace } from "../src/engine.vibe";
+  import { attach, brief, desk, outreach, product } from "./outreach-fixture.vibe";
+  import { testUrl } from "./cli-paths.vibe";
+
+  const domain = "north.example";
+  const old: readonly (readonly [string, string, object])[] = [
+    ["gojiberry-enrichment", "lead-1", { id: "lead-1", name: "Guide Ada", email: "ada@" + domain, companyDomain: domain }],
+    ["gojiberry-company-wave", domain, { companyDomain: domain, slots: [{ id: "w1-1", leadId: "lead-1", contactId: null }] }],
+    ["gojiberry-warm-touch", "warm-1", { id: "warm-1", leadId: "lead-1", targetProfile: "https://x.com/someone" }],
+    ["gojiberry-cua-action", "act-1", { actionId: "act-1", target: "ADA@" + domain, exactCopy: "Hi" }],
+    ["gojiberry-signal", "sig-1", { id: "sig-1", personName: "Guide Ada", summary: "Guide Ada spoke at an open day" }],
+    ["account-dossier", domain, { domain, recommendedDecisionMaker: { name: "Guide Ada" } }],
+    ["gojiberry-signal", "sig-2", { id: "sig-2", personName: "Guide Bo", summary: "Bo hosts a tour" }],
+    ["gojiberry-account-roster", "desk", { id: "desk", notes: "Shared browser" }],
+  ];
+
+  test("a ledger from the removed pipeline still opens, keeps its rows and forgets a person in every project", () => {
+    const folder = mkdtempSync(join(tmpdir(), "retired-"));
+    const file = join(folder, "ledger.sqlite");
+    onTestFinished(() => { rmSync(folder, { recursive: true, force: true }); });
+    const first = outreach(file);
+    first.w.create({ brief: { ...brief, id: "second", name: "Second", url: "https://second.example/" } });
+    first.open();
+    first.change({ op: "company", domain, name: "north hall", segment: "guides", status: "prospect", value: 60, urgency: 50, evidence: "Public visitor plan" });
+    first.add({ id: "ada", domain, authority: "buyer" });
+    for (const scope of [product, "second"]) for (const [name, key, value] of old) first.w.store.transaction(() =>
+      first.w.store.collection(scope, name, S.Unknown).put(key, value, first.w.now(), "earlier version"));
+    first.w.close();
+
+    const w = new Workspace(file);
+    try {
+      const flow = attach(w);
+      expect(flow.view()).toMatchObject({ people: [{ contactId: "ada" }], companies: [{ domain }] });
+      const kept = (scope: string) => [...new Set(old.map(([name]) => name))].flatMap(name => w.store.collection(scope, name, S.Unknown).list());
+      expect(kept(product)).toHaveLength(old.length);
+      expect(w.tables(product).accounts.get(desk.id).sender).toBe(desk.sender);
+      flow.run("forget", { id: "ada" });
+      for (const scope of [product, "second"]) expect(kept(scope)).toEqual(expect.arrayContaining([old[6][2], old[7][2]]));
+      for (const scope of [product, "second"]) expect(kept(scope)).toHaveLength(2);
+      expect(w.store.verify()).toBeTruthy();
+    } finally { w.close(); }
+    expect(readFileSync(file).includes("Guide Ada")).toBe(false);
+  });
+
+  test("the command line and the surviving pipeline load no practice service at start", () => {
+    const source = new URL("../src/", testUrl);
+    const names = new Set(readdirSync(source));
+    for (const gone of ["company-waves", "cua-next-action", "gojiberry-signals", "gojiberry-mcp", "waterfall-enrich", "account-research", "account-roster",
+      "project-sync", "simulate-e2e", "prospecting-tools"]) expect(names.has(gone + ".vibe"), gone).toBe(false);
+    for (const name of ["main", "apollo", "enrich", "lookup-providers", "account-profiles", "agent-server", "practice", "prospect-routes", "prospect-social",
+      "prospect-sync", "prospecting", "pixel-intent", "retired-pipeline"]) {
+      const text = readFileSync(new URL(name + ".vibe", source), "utf8");
+      expect(text.match(/^\s*(?:import|export)\b[^;(]*?\bfrom\s+"[^"]*-emulator\.vibe"/gmu), name).toBeNull();
+    }
+  });
+
+  export const loaded = true;
+}
+
+import { loaded } from t;
+void loaded;

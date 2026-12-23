@@ -3,8 +3,9 @@ module impl {
   import { randomUUID } from "node:crypto";
   import { Schema as S } from "effect";
   import type { Workspace } from "./engine.vibe";
-  import { ingestSignalsInTx, normalizeDomainValue } from "./gojiberry-signals.vibe";
+  import { employerDomain } from "./contacts.vibe";
   import { fingerprint, type Ledger, parse, requireThat } from "./ledger.vibe";
+  import { companyActive } from "./prospecting-gates.vibe";
   import { amount, id, label, type Tables } from "./records.vibe";
 
   const opt = S.optionalKey;
@@ -145,20 +146,10 @@ module impl {
     return record;
   }
 
-  function repeatSignalId(productId: string, actionId: string) {
-    return "pxsig-" + fingerprint([productId, actionId]).slice(0, 14);
-  }
-
   export function forgetPixelEvents(store: Ledger, productId: string, contactId: string, actionIds: ReadonlySet<string>, at: number) {
     const contactHash = fingerprint(contactId);
     const col = pixelCollection(store, productId);
-    const signals = new Set<string>();
-    for (const row of col.list()) {
-      if (row.contactHash !== contactHash && !actionIds.has(row.actionId)) continue;
-      signals.add(repeatSignalId(productId, row.actionId));
-      col.erase(row.id, at);
-    }
-    return signals;
+    for (const row of col.list()) if (row.contactHash === contactHash || actionIds.has(row.actionId)) col.erase(row.id, at);
   }
 
   export interface PixelActionSummary {
@@ -177,6 +168,11 @@ module impl {
     highIntentAlert: boolean;
     alertReason: string | null;
     lastGenuineAt: number | null;
+  }
+
+  function normalizeDomainValue(raw?: string | null): string | null {
+    const domain = raw?.trim().normalize("NFKC").toLowerCase().replace(/^https?:\/\//u, "").replace(/^www\./u, "").split(/[/?#]/u)[0] ?? "";
+    return employerDomain.test(domain) ? domain : null;
   }
 
   function domainFromTarget(target: string): string | null {
@@ -309,31 +305,21 @@ module impl {
   function emitPixelRepeatSignalsInTx(workspace: Workspace, productId: string, alerts: readonly PixelActionSummary[]) {
     if (alerts.length === 0) return [];
     const tables = workspace.tables(productId);
-    const items = alerts.map(alert => {
-      const action = tables.actions.find(alert.actionId);
-      const contact = alert.contactId ? tables.contacts.find(alert.contactId) : undefined;
-      return {
-        id: repeatSignalId(productId, alert.actionId),
-        kind: "pixel_repeat" as const,
-        company: contact?.company ?? alert.companyDomain ?? "Tracked Account",
-        companyDomain: alert.companyDomain ?? undefined,
-        personName: contact?.name ?? undefined,
-        personTitle: contact?.title ?? "VP Decision Maker",
-        email: contact?.profiles.email ?? (action?.packet.target.includes("@") ? action.packet.target : undefined),
-        linkedin: contact?.profiles.linkedin,
-        vertical: contact?.segment ?? "High-Intent Email Engagement",
-        summary: alert.alertReason ?? "Repeated genuine email link clicks without reply",
-        keywords: ["pixel", "repeat-click", "high-intent", "enterprise"],
-        observedAt: alert.lastGenuineAt ?? workspace.now(),
-        relevanceHint: 94,
-      };
+    const at = workspace.now();
+    return alerts.flatMap(({ actionId, companyDomain: domain, genuineClicks, genuineOpens, lastGenuineAt }) => {
+      if (!domain || !companyActive(tables, productId, domain)) return [];
+      const observedOn = new Date(lastGenuineAt ?? at).toISOString().slice(0, 10);
+      const source = "record:pixel-" + fingerprint([productId, actionId]).slice(0, 14);
+      const signal = { domain, kind: "engagement" as const, source, observedOn, key: fingerprint([domain, "engagement", source, observedOn]),
+        evidence: `${genuineClicks} link clicks and ${genuineOpens} opens without a reply`, reviewer: "local-agent", at };
+      return [tables.prospectSignals.put(signal.key, signal, at, "recorded prospect signal")];
     });
-    return ingestSignalsInTx(workspace, productId, items).items;
   }
 
   export function pixelEventsCommand(workspace: Workspace, productId: string, value: unknown) {
     const input = parse(commandSchema, value ?? { op: "list" });
     if (input.op === "record") {
+      requireThat(workspace.simulated, "Only a practice ledger can record a made-up hit. The tracking service records real ones");
       return workspace.store.transaction(() => {
         const tables = workspace.tables(productId);
         const now = input.at ?? workspace.now();
