@@ -7,6 +7,7 @@ module impl {
   import { canonical, day, excluded, isSuppressed, links } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
+  import { inPlaceSense } from "./market-map.vibe";
   import { amount, id, label, type Tables } from "./records.vibe";
   import * as research from "./research.vibe";
   import { revisionHash } from "./revisions.vibe";
@@ -136,10 +137,10 @@ module impl {
       return section.test(other.replaceAll(" ", "-"));
     });
     const matched: Source["matched"] = page.headings.some(named) ? "heading" : named(page.title) ? "title" : "none";
-    const body = [page.title, ...page.headings, page.text].join(" ");
+    const body = [page.title, ...page.headings, page.text].join("\n");
     const content = " " + fold(body) + " ";
     const denied = /\b(?:no (?:(?:unsolicited|cold|marketing|sales) )?(?:solicitations?|contact|outreach|emails?|pitches|submissions|calls)|do not (?:contact|email|pitch) us|not accepting (?:pitches|submissions))\b/u.test(content)
-      || !!tables.products.get(productId).brief.exclusions?.some(rule => fold(rule).length >= 2 && content.includes(" " + fold(rule) + " "));
+      || !!tables.products.get(productId).brief.exclusions?.some(rule => fold(rule).length >= 2 && (" " + fold(inPlaceSense(body, rule, true)) + " ").includes(" " + fold(rule) + " "));
     const found = new Map<string, Route>();
     const channels = new Set<string>(), conflicts = new Set<string>();
     function add(row: Route) {

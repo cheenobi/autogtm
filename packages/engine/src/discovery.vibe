@@ -60,7 +60,7 @@ module impl {
           gated: !!doc.querySelector('input[type="password" i]'),
         };
         const ids = [...doc.querySelectorAll("[id],a[name]")].flatMap(node =>
-          [node.id, node.localName === "a" ? node.getAttribute("name") ?? "" : ""]);
+          [node.getAttribute("id") ?? "", node.localName === "a" ? node.getAttribute("name") ?? "" : ""]);
         doc.querySelectorAll("script,link,base,meta,iframe,frame,object,embed,svg,math,template,noscript,form,picture source,video,audio,track").forEach(node => node.remove());
         doc.body.querySelectorAll("[hidden],[aria-hidden=true i]").forEach(node => node.remove());
         document.head.append(...doc.querySelectorAll("head style"));

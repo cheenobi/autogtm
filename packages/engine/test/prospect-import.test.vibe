@@ -110,7 +110,7 @@ module t {
       const header = "Full Name,Company,Company Domain,Work Email,LinkedIn URL,Role,Title,Lists\r\n";
       const one = 'A Brook,Venue,venue.example,a@venue.example,https://www.linkedin.com/in/aa/,buyer,"Lead ""East""","One\r\nTwo"\r\n';
       const two = "B Rowe,Venue,venue.example,b@venue.example,https://linkedin.com/in/bb,recruiter,Hiring lead,Two\r\n";
-      const { run, csvFile, tables } = setup("\uFEFF" + header + one + two);
+      const { w, run, csvFile, tables } = setup("\uFEFF" + header + one + two);
       const options = { defaults, sourceUrl, filters: { roles: ["buyer"] } };
       expect(run(options).canCommit).toBe(true);
       expect(run({ defaults }).rows[0].reason).toContain("Source URL");
@@ -136,6 +136,13 @@ module t {
       const alias = row("www.venue.example", "");
       expect(run({ defaults, sourceUrl, preview: alias.preview, reviewer }).added).toBe(1);
       expect(tables.contacts.list().map(contact => contact.csvOrigin?.employerDomain)).toEqual(["venue.example", "venue.example"]);
+      const [saved] = tables.contacts.list().filter(contact => contact.profiles.email === "c@venue.example");
+      const record = (employerDomain: string) =>
+        w.store.transaction(() => tables.contacts.put(saved.id, { ...saved, csvOrigin: { receipt: alias.preview, employerDomain } }, w.now(), "earlier import"));
+      record("www.venue.example");
+      expect(row("www.venue.example", "")).toMatchObject({ rows: [{ status: "duplicate" }] });
+      record("other.example");
+      expect(row("www.venue.example", "")).toMatchObject({ rows: [{ status: "conflict" }] });
     });
 
     test("never infers missing contacts, accepts permission columns or partially imports a rejected file", () => {

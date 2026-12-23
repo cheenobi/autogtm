@@ -204,7 +204,7 @@ module impl {
       for (const item of roster?.rows ?? []) {
         const { members } = candidates[item.row - 1];
         const origin = item.status === "duplicate" && tables.contacts.get(members[0].contact.id).csvOrigin;
-        if (origin && origin.employerDomain !== members[0].employerDomain) {
+        if (origin && origin.employerDomain?.replace(/^www\./u, "") !== members[0].employerDomain) {
           for (const {row} of members) {
             row.status = "conflict";
             row.reason = origin.employerDomain ? "Check the recorded employer domain before importing" :

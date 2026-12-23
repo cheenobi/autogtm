@@ -28,8 +28,16 @@ const blocked = /(?:^|\.)(?:gmail\.com|googlemail\.com|outlook\.com|yahoo\.com|h
 const privateText = /[@＠]|%40|(?:\d[\s().+-]*){8}|password|bearer\s|(?:secret|token|api[ _-]?key|credential|authorization)\b|ignore (?:all |the )?(?:previous|prior) instructions|(?:sk-|gh[pousr]_|xox[baprs]-)[a-z0-9_-]{12,}/iu;
 const fold = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, " ").trim();
 // spec/engine/index.md, "Shortlist companies from current first-party observations"
-const pronoun = /(?<=\S\s*)(?<!\b[Tt]he\s+)\b[Uu]s\b(?!-based\b)|(?<=\p{Lu}{2}\s+)(?<!\b(?:THE|ACROSS|WITHIN|BASED IN)\s+)US\b(?![ -](?:BASED|HEADQUARTERED|MARKETS?|COMPANIES|CUSTOMERS|CLIENTS|STARTUPS)\b)|\bUS(?=\s*\$)/gu;
-export const inPlaceSense = (text: string, term: string) => fold(term) === "us" ? text.replace(pronoun, "we") : text;
+const pronoun = /(?<=\S\s*)(?<!\b[Tt]he\s+)\b[Uu]s\b(?!-\p{L})|\bUS(?=\s*\$)/gu;
+const addressed = new RegExp("(?<=\\b(?:contact|about|join|follow|call|e-?mail|visit|tell|with|why|message|text|ask|meet|find|reach|review|rate|trust|help|support|hire|choose|" +
+  "believe in|trust in|(?:write|talk|speak|reach out|reply|listen) to)[\\s-]+)US(?=\\s*(?:$|\\n|[.!?:;)\"'’”|–—]|- )|" +
+  "\\s+(?:today|now|here|directly|anytime|online|first|again|at|by|for|on|in|via|if|to|with|when|where|through|before|from|(?:and|or) (?:we|you|our|your|let|get|see))\\b)", "giu");
+const capitals = /(?<=\p{Lu}{2}\s+)(?<!\b(?:THE|ACROSS|WITHIN|IN|AND|OR|UK|EU|EMEA|APAC)\s+)US\b(?!\s+\p{Ll})(?![ -](?:BASED|HEADQUARTERED|MARKETS?|COMPANIES|CUSTOMERS|CLIENTS|STARTUPS|ONLY)\b)/gu;
+export function inPlaceSense(text: string, term: string, exclusion = false) {
+  if (fold(term) !== "us") return text;
+  const clear = text.replace(pronoun, "we").replace(addressed, "we");
+  return exclusion ? clear : clear.replace(capitals, "we");
+}
 const same = (a: string, b: string) => fold(a) === fold(b);
 const visible = (s: string) => !privateText.test(s.normalize("NFKC")) && !links(s).length && !/[\p{Cc}\p{Cf}<>]/u.test(s);
 const exclusionLabel = (value: string) => value.length <= 120 && visible(value) ? value : "withheld brief exclusion";
@@ -164,7 +172,7 @@ function assess(target: Company, filter: Query, pages: Page[], owners: Map<strin
       const publishable = !!source.url && visible(excerpt);
       const lines = excerpt.split(/[.!?;]\s+/u);
       for (const { kind, value } of phrases) {
-        for (const negative of lines.flatMap(line => mentions(" " + fold(inPlaceSense(line, value)) + " ", value))) {
+        for (const negative of lines.flatMap(line => mentions(" " + fold(inPlaceSense(line, value, kind === "exclusion")) + " ", value))) {
           if (!publishable) {
             if (kind === "exclusion") withheld.add(value);
             if (negative) concerns.add("Review a withheld negative statement on the source page.");

@@ -35,7 +35,8 @@ module impl {
 
   const fold = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, " ").trim();
   export const words = (value: string) => " " + fold(value) + " ";
-  const includes = (text: string, term: string) => words(inPlaceSense(text, term)).includes(words(term));
+  const includes = (text: string, term: string) => words(text).includes(words(term));
+  export const excludedBy = (text: string, term: string) => includes(inPlaceSense(text, term, true), term);
   const key = (host: string) => host.toLowerCase().replace(/^www\./u, "");
   const under = (host: string, root: string) => host === root || host.endsWith("." + root);
   const related = (a: string, b: string) => under(a, b) || under(b, a);
@@ -107,13 +108,14 @@ module impl {
     const rules = brief.exclusions ?? [];
     requireThat(rules.length <= 100 && rules.every(item => item.length <= 320), "Narrow the brief exclusions for directory review");
     const negatives = [...rules, ...exclusions].filter(term => fold(term));
-    const excludes = (text: string) => negatives.some(term => includes(text, term));
+    const excludes = (text: string) => negatives.some(term => excludedBy(text, term));
+    const labeled = (text: string) => negatives.some(term => includes(text, term));
     // spec/engine/index.md, "Test several audience hypotheses for the same product"
     const selection = crmSelection(brief, segment, input.audienceId);
-    const blocked = [segment, selection.segment, goal, ...markets, ...titles, ...matchTerms].some(excludes);
+    const blocked = excludes(goal) || [segment, selection.segment, ...markets, ...titles, ...matchTerms].some(labeled);
     const query = { segment, goal, markets, titles, matchTerms, maxAgeDays, ...(exclusions.length ? { exclusions } : {}),
       ...(selection.campaign ? { audienceId: selection.segment } : {}) };
-    return { query, selection, minTerms, requireMarket, limit, selectedUrls, excludes, blocked, domains: excludeDomains.map(key) };
+    return { query, selection, minTerms, requireMarket, limit, selectedUrls, excludes, labeled, blocked, domains: excludeDomains.map(key) };
   }
   type Filters = ReturnType<typeof filters>;
 
@@ -298,7 +300,7 @@ module impl {
       const unsafe = !businessName(item.name, item.labeled) || !safeText(item.excerpt)
         || personal.test(evidence.normalize("NFKC"));
       const conflict = group.name !== fold(item.name) || negative.test(fold(item.excerpt));
-      const withheld = filter.excludes(evidence) || filter.excludes(target.hostname)
+      const withheld = filter.excludes(evidence) || filter.labeled(target.hostname)
         || (scoped && !companyVisible(tables, product.brief.id, filter.selection.segment, item.name, host))
         || excluded(tables, product.brief.id, { name: item.name, company: item.name, domain: target.hostname, profiles: {} });
       group.blocked ||= scoutHold(withheld, suppressed(tables, target), unsafe, conflict);
@@ -329,7 +331,7 @@ module impl {
         group.blocked ||= row.facts.some(fact => {
           if (/^(?:Canonical URL declared|Robots directives|Declared JSON-LD types)/u.test(fact)) return false;
           return filter.excludes(fact) || (negative.test(words(fact)) &&
-            [...filter.query.matchTerms, ...filter.query.markets].some(term => includes(fact, term)));
+            [...filter.query.matchTerms, ...filter.query.markets].some(term => excludedBy(fact, term)));
         });
       }
       const list = observations.get(url.hostname) ?? [];
@@ -344,7 +346,7 @@ module impl {
   }
 
   function matches(item: Listing, filter: Filters, blocked: boolean) {
-    const found = (term: string) => includes(item.excerpt, term);
+    const found = (term: string) => includes(inPlaceSense(item.excerpt, term), term);
     const matchedTerms = filter.query.matchTerms.filter(found);
     const matchedMarkets = filter.query.markets.filter(found);
     const score = scoutScore(matchedTerms.length, matchedMarkets.length, filter.minTerms, filter.requireMarket, blocked);
@@ -442,4 +444,4 @@ module impl {
   }
 
 }
-export { businessName, externalCompany, filters, directoryDocument, terms, words, safeText, precise, direct, planningPage, directoryData, suppressed, inspectDirectory, companyScout } from impl;
+export { businessName, excludedBy, externalCompany, filters, directoryDocument, terms, words, safeText, precise, direct, planningPage, directoryData, suppressed, inspectDirectory, companyScout } from impl;

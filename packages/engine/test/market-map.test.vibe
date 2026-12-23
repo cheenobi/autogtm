@@ -312,6 +312,8 @@ module t {
       const query = { ...input, markets: ["US"] };
       for (const [line, found] of [
         ["Contact us for opening hours.", false], ["CONTACT US today.", false], ["ABOUT US", false], ["Passes from US$20.", false],
+        ["Contact US", false], ["About US", false], ["Follow US on X.", false], ["MADE BY US", false], ["Work with US companies.", true],
+        ["OFFICES IN US AND CANADA", true], ["Serving EMEA US and APAC.", true],
         ["Based in the US.", true], ["A US-based team.", true], ["SERVING THE US MARKET", true], ["Offices in Berlin, US and Canada.", true],
       ] as const) {
         await w.research(national, { url, html: html + "<p>" + line + "</p>" });
@@ -320,8 +322,15 @@ module t {
       }
       await w.research(national, { url, html: html + "<p>We are not based in the US.</p>" });
       expect(marketMap(w, national, query).companies[0]).toMatchObject({ decision: "conflict", matchedMarkets: [], apolloSearch: null });
-      await w.research(id, { url, html: html + "<p>Contact us.</p>" });
-      expect(marketMap(w, id, { ...input, exclusions: ["US"] }).companies[0].decision).toBe("shortlist");
+      for (const [line, decision] of [
+        ["Contact us.", "shortlist"], ["CONTACT US", "shortlist"], ["About US", "shortlist"], ["Join US today.", "shortlist"],
+        ["OFFICES IN US AND CANADA", "excluded"], ["AVAILABLE IN US", "excluded"], ["SHIPPING TO US ONLY", "excluded"],
+        ["ACROSS UK AND US", "excluded"], ["Serving EMEA US and APAC.", "excluded"], ["Built for AI US startups.", "excluded"],
+        ["UK US", "excluded"], ["We work with US and Canadian venues.", "excluded"],
+      ] as const) {
+        await w.research(id, { url, html: html + "<p>" + line + "</p>" });
+        expect(marketMap(w, id, { ...input, exclusions: ["US"] }).companies[0].decision, line).toBe(decision);
+      }
     }, 120_000);
 
     // spec/engine/index.md, "Shortlist companies from current first-party observations"

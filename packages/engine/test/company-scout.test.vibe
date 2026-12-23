@@ -722,7 +722,9 @@ module t {
     const { leads } = await companyScout(w, national, { ...sample, markets: ["US"], html });
     expect(leads.map(item => [item.domain, item.matchedMarkets])).toEqual([["country.example", ["US"]]]);
     const local = card("pronoun.example", "One Gallery", "Guided walks in Queens made by us.") +
-      card("country.example", "Two Gallery", "Guided walks in Queens and the US.");
+      card("country.example", "Two Gallery", "Guided walks in Queens and the US.") +
+      card("capitals.example", "Three Gallery", "GUIDED WALKS IN QUEENS US AND CANADA") +
+      card("acme.us", "Four Gallery", "Guided walks in Queens.") + card("acme-us.example", "Five Gallery", "Guided walks in Queens.");
     const kept = await companyScout(w, id, { ...sample, exclusions: ["US"], html: local });
     expect(kept.leads.map(item => item.domain)).toEqual(["pronoun.example"]);
   }, 90_000);
@@ -947,6 +949,14 @@ module t {
     "@type": "Event", name: "Independent Venue Summit", url: "/events/" + slug, startDate: "2025-05-02T18:00:00Z",
     isAccessibleForFree: true, ...changes,
   });
+
+  it("withholds an event for a US exclusion by country and never by the pronoun", async () => {
+    const html = schedule([session("pronoun", { description: "Join us for a venue tour. CONTACT US" }),
+      session("country", { description: "A venue tour for teams in the US." }), session("capitals", { description: "VENUES IN US AND CANADA" }),
+      session("area", { location: { "@type": "Place", name: "Hall", address: { "@type": "PostalAddress", addressLocality: "Queens", addressCountry: "US" } } })]);
+    const result = await eventWatch(w, id, { ...calendar, html, exclusions: ["US"] });
+    expect(result.events.map(item => item.url)).toEqual(["https://calendar.example/events/pronoun"]);
+  }, 90_000);
 
   it("reviews a dated public event calendar and cites the link, locality and price without registering or storing anyone", async () => {
     const audit = w.store.verify();

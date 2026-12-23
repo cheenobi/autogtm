@@ -93,6 +93,14 @@ function selection(input: unknown, product: ReturnType<Tables["products"]["get"]
 const phase = "(?:(?:pre[ -]?)?seed|early|mid|later?|growth|series [a-z])(?:[ -]stages?)?";
 const phases = new RegExp("^" + phase + "(?:(?:, (?:and )?| and | or | to )" + phase + ")*$", "u");
 
+const rounds = new Map<string, [number, number]>([["pre seed", [0, 0]], ["preseed", [0, 0]], ["seed", [1, 1]], ["early", [0, 2]],
+  ["mid", [2, 4]], ["growth", [3, 27]], ["late", [4, 27]], ["later", [4, 27]]]);
+function span(stage: string): [number, number] {
+  const name = fold(stage).replace(/[ -]stages?$/u, "").replaceAll("-", " ");
+  const rank = /^series [a-z]$/u.test(name) ? name.charCodeAt(7) - 95 : NaN;
+  return rounds.get(name) ?? [rank, rank];
+}
+
 function statement(fact: string, m: typeof mandate.Type): { key: Field; agrees: boolean } | undefined {
   const line = fold(fact).replace(/\.$/u, "");
   function list(key: "sectors" | "geographies" | "stages", text: string) {
@@ -106,7 +114,13 @@ function statement(fact: string, m: typeof mandate.Type): { key: Field; agrees: 
   const places = /^(?:investment geograph(?:y|ies): |we invest in companies based in (?:the )?)(.+)$/u.exec(line);
   if (places) return list("geographies", places[1]);
   const companies = /^we invest in (.+) companies$/u.exec(line);
-  const sectors = /^investment sectors?: (.+)$/u.exec(line) ?? (companies && !phases.test(companies[1]) ? companies : null);
+  if (companies && phases.test(companies[1])) {
+    const stated = companies[1].split(/, (?:and )?| and | or /u).map(part => part.split(" to ").map(span));
+    const overlaps = !m.stages || m.stages.map(span).some(([low, high]) =>
+      stated.some(parts => low <= parts[parts.length - 1][1] && parts[0][0] <= high));
+    return overlaps ? undefined : { key: "stages", agrees: false };
+  }
+  const sectors = /^investment sectors?: (.+)$/u.exec(line) ?? companies;
   if (sectors) return list("sectors", sectors[1]);
   const stages = /^investment stages?: (.+)$/u.exec(line) ?? /^we invest at the (.+) stage$/u.exec(line);
   if (stages) return list("stages", stages[1]);
@@ -185,8 +199,11 @@ function build(w: Workspace, productId: string, input: unknown) {
   const opportunities = linkedFunds ? listOpportunities(tables, productId, now) : [];
   const words = (text: string) => fold(text).replace(/[^\p{L}\p{N}+#]+/gu, " ").trim();
   const negatives = (product.brief.exclusions ?? []).map(words).filter(Boolean);
-  const contains = (text: string, choices: string[]) =>
-    choices.some(item => (" " + words(inPlaceSense(text, item)) + " ").includes(" " + item + " "));
+  const contains = (text: string, choices: string[]) => {
+    const line = " " + words(text) + " ";
+    return choices.some(item => line.includes(" " + item + " "));
+  };
+  const states = (fact: string, choices: string[]) => choices.some(item => contains(inPlaceSense(fact, item, true), [item]));
 
   function assess(target: Fund) {
     const { name, domain, urls, mandate: m, contactId } = target;
@@ -218,9 +235,9 @@ function build(w: Workspace, productId: string, input: unknown) {
       if (identity) citations.identity ??= cite(identity);
       for (const fact of row.facts) {
         if (/^(?:Canonical URL declared|Robots directives|Declared JSON-LD types)/u.test(fact)) continue;
-        if (contains(fact, negatives)) blocked = true;
+        if (states(fact, negatives)) blocked = true;
         if (/\b(?:no|never|not|exclud\w*|except|stopped|paused|closed|cannot|only|exclusively|don['’]t|doesn['’]t|won['’]t)\b/iu.test(fact) &&
-          (/\b(?:invest\w*|checks?|funding|back\w*|funds?|sectors?|stages?)\b/iu.test(fact) || contains(fact, subjects))) {
+          (/\b(?:invest\w*|checks?|funding|back\w*|funds?|sectors?|stages?)\b/iu.test(fact) || states(fact, subjects))) {
           conflict = true;
           gaps.add("Review a restriction on " + location + ".");
         }
