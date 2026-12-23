@@ -117,7 +117,41 @@ module t {
     ]) expect(classifyReply({ channel: "email", text: quoted + "\n\n" + own })).toBe(expected);
   });
 
+  test.each([
+    "This message is confidential. If you are not the intended recipient, please delete this email.",
+    "If you have received this email in error, please notify\nthe sender and delete this email from your system.",
+    "If you do not wish to receive marketing emails from Acme Ltd, click here to unsubscribe.",
+    "To unsubscribe send a message to team-leave@lists.example",
+    "You received this message because you are subscribed to the \"Events\" group.\nTo unsubscribe from this group and stop receiving emails from it, send an email to events+unsubscribe@groups.example.",
+    "Unsubscribe | Manage preferences | Privacy policy",
+    "Don't want to receive these emails? Unsubscribe <https://acme.example/u/1>",
+    "WIRE FRAUD ALERT: We will never email you changes to our bank details.",
+    "This email was scanned for spam and viruses by Mimecast.",
+  ])("never takes the notice %j for the sender's opt-out", notice => {
+    const quoted = "On Mon, Dec 7, 2026 at 2:30 PM Desk <desk@notes.example> wrote:\n\n> Hello Dana.\n> Jo\n\n";
+    const own = "Yes, let's talk Thursday.\n\n";
+    expect(classifyReply({ channel: "email", text: own + quoted + notice })).toBe("positive");
+    for (const text of [quoted + own + notice, own + "Dana Reyes\n\n" + notice, quoted + notice])
+      expect(classifyReply({ channel: "email", text })).not.toBe("stop");
+    for (const stop of ["Please stop emailing me.", "STOP", "Take us off your list", "Please unsubscribe", "Remove"]) {
+      expect(classifyReply({ channel: "email", text: stop + "\n\n" + quoted + notice })).toBe("stop");
+      expect(classifyReply({ channel: "email", text: quoted + stop + "\n\n" + notice })).toBe("stop");
+      expect(classifyReply({ channel: "email", text: "Hi Jo, see below.\n\n" + quoted + stop + "\n\n" + notice })).toBe("stop");
+    }
+    expect(classifyReply({ channel: "email", text: "Hi Jo\n\n" + quoted + "I'm 15\n\n" + notice })).toBe("minor");
+  });
+
+  test.each([
+    "I'd like\nto unsubscribe from these emails", "I received this email in error, please unsubscribe me",
+    "If you don't want to get reported, unsubscribe this address now", "Unsubscribe - never agreed to your privacy policy",
+    "Use this as formal notice to unsubscribe", "Please delete this email address from your list",
+    "To unsubscribe click here never works so take me off",
+  ])("keeps an opt-out worded like a mailing notice in %j", text => {
+    expect(classifyReply({ channel: "email", text })).toBe("stop");
+  });
+
   test.each<[Kind, string]>([
+    ["positive", "Sounds great!\n\nOn Mon, Dec 7, Desk <desk@notes.example> wrote:\n\n> If you would rather not hear from me again, just let me know. Reply\nSTOP to opt out."],
     ["positive", "Sounds great!\n\nOn Mon, Dec 7, Desk <desk@notes.example> wrote:\n\n> If a customer asks you to pause, our tool makes every scheduled campaign\nstop sending messages within a minute.\n>\n> Studio"],
     ["positive", "Sounds great!\r\n\r\nOn Mon, Dec 7, Desk <desk@notes.example> wrote:\r\n\r\n> We run weekend programs for schools, clubs and studios. Coaching for\r\nunder 18 athletes."],
     ["neutral", "Who is this?\n\nOn Mon, Dec 7, Desk <desk@notes.example> wrote:\n\n> If you would like to see how it works in your own studio, we are\nhappy to walk through it."],
@@ -140,6 +174,14 @@ module t {
     "Take my address off your list", "Take my number off your list", "Please take off your list",
     "Take our company off your list", "remove our company from your list", "Kindly remove", "Please remove, thanks",
     "Please have me removed from your mailing list", "I want my name removed from your list",
+    "If you don't take me off this list I will contact my lawyer.", "If you do not take us off your list I will file a complaint",
+    "I asked twice and you still did not take me off your list", "You did not take me off your list. Third time asking.",
+    "Why do you not take me off your list?", "Your link did not take me off your list", "You did not remove me from your list.",
+    "If you do not remove me I will complain", "You still have not removed me", "If you don't stop emailing me I'll call my lawyer",
+    "You have not removed me after I asked you to stop emailing me", "You never removed me when I told you to stop emailing us",
+    "I was not removed when I asked to unsubscribe", "Why was I not removed when I clicked unsubscribe last week?",
+    "My name was not removed when I clicked unsubscribe", "I didn't get removed so please opt me out",
+    "I can't unsubscribe so please remove me", "Please don't delete my account just stop emailing me",
     "¡BAJA!", "Basta por favor", "No más mensajes", "Dame de baja", "Por favor no me escribas más.",
     "Dejen de enviarme mensajes", "Borra mi número", "Número equivocado", "No quiero recibir más textos.",
     "Désabonnez-moi, merci.", "Bitte abmelden", "Não me envie mais mensagens.",
@@ -190,6 +232,17 @@ module t {
     ["minor", "As someone born in " + (new Date().getUTCFullYear() - 15) + ", can I join?"],
     ["minor", "we were born in " + (new Date().getUTCFullYear() - 15)],
     ["minor", "Me and my twin were born in " + (new Date().getUTCFullYear() - 15)],
+    ["minor", "I'm a singer, is this open for a 16 year old female?"],
+    ["minor", "Is this okay for a 16 year old male?"],
+    ["minor", "Is there a spot for a 16 year old rapper?"],
+    ["minor", "Is it open for a 16-year-old beginner?"],
+    ["minor", "Is it ok for a 14 year old like myself"],
+    ["minor", "do you have a spot for a 16 year old please"],
+    ["minor", "is this allowed for a 15 yr old thanks"],
+    ["minor", "Is this open for a 16 year old app developer?"],
+    ["minor", "Is this open for a 16 year old in your program?"],
+    ["neutral", "Would this work for a 15 year old clinic?"],
+    ["neutral", "I work at a 9 year old software company."],
     ["neutral", "I'm a coach for kids born in " + (new Date().getUTCFullYear() - 15)],
     ["neutral", "I work at a studio born in " + (new Date().getUTCFullYear() - 15)],
     ["neutral", "Almost 10 people signed up"],
@@ -267,6 +320,14 @@ module t {
     ["neutral", "I asked not to be removed from your list"],
     ["neutral", "I don't want my name removed from your list"],
     ["neutral", "Does it remove from the database too?"],
+    ["neutral", "Please don't take me off your list"],
+    ["neutral", "I don't want you to take me off your list"],
+    ["neutral", "Glad you did not take me off the list"],
+    ["neutral", "I asked you not to remove me"],
+    ["neutral", "Please do not remove me from the list."],
+    ["neutral", "They have not removed me from the meeting invite yet"],
+    ["neutral", "Our current software does not stop sending reminders"],
+    ["neutral", "I would not delete my account"],
     ["decline", "No gracias."],
     ["decline", "No me interesa."],
     ["positive", "I'm not interested in events, but updates yes."],
