@@ -31,6 +31,18 @@ module t {
     markets: ["North"], audience: "Hiring teams", goals: ["Apply"], channels: ["newsletter"],
   };
 
+  async function localFeed() {
+    const server = await startOutreachEmulator();
+    const previous = process.env.OPENINGS_BASE_URL;
+    process.env.OPENINGS_BASE_URL = server.origin;
+    onTestFinished(async () => {
+      if (previous === undefined) delete process.env.OPENINGS_BASE_URL;
+      else process.env.OPENINGS_BASE_URL = previous;
+      await server.close();
+    });
+    return server;
+  }
+
   function setup(start?: number) {
     const w = new Workspace(":memory:");
     onTestFinished(() => w.close());
@@ -540,6 +552,10 @@ module t {
   // spec/engine/applications.md, "Story: Run on the owner's schedule"
   it("ticks only on the owner's days and hours, once per interval, queueing new board postings like any other", async () => {
     const { w, call, store, row, advance, reads, unreadable, submits } = setup(Date.UTC(2026, 11, 16, 10));
+    const server = await localFeed();
+    const stale = { company: "Example Labs", position: "UX Designer", epoch: Math.floor((w.now() - 46 * day) / 1000) };
+    await createEmulatorControlClient(server.origin).armFault({ path: "/remoteok/api", status: 200, remaining: 3,
+      body: ["1001", "1002"].map(id => ({ ...stale, id, url: "https://remoteok.com/remote-jobs/archived-" + id })) });
     const unchanged = () => ({ rows: store.rows.list(), schedule: store.schedule() });
     const before = unchanged();
     expect(await call({ op: "tick" })).toEqual({ op: "tick", ran: false, reason: "No day is scheduled" });
@@ -583,6 +599,13 @@ module t {
     advance(30 * 60000);
     expect(await call({ op: "tick" })).toMatchObject({ ran: true, added: [], known: 1, skipped: 3, failed: [], run: { worked: [] } });
     expect(store.rows.list()).toHaveLength(1);
+    advance(60 * 60000);
+    const current = await call({ op: "tick" });
+    expect(current).toMatchObject({ ran: true, known: 1, skipped: 2, failed: [], added: [expect.stringMatching(/^board-/u)] });
+    const [recent] = current.op === "tick" && current.ran ? current.added : [];
+    expect(row(recent ?? "")).toMatchObject({ employer: "Example Labs", source: "remoteok", role: "UX Designer",
+      postedAt: Date.UTC(2026, 11, 15, 12), state: { stage: "Ready" } });
+    expect(store.rows.list()).toHaveLength(2);
     await call({ op: "schedule", days: [4], sources: [{ source: "remotive" }] });
     expect(await call({ op: "tick" })).toEqual({ op: "tick", ran: false, reason: "Not a scheduled day in UTC" });
     expect(submits).toEqual([]);
@@ -855,14 +878,7 @@ module t {
     expect(await call({ op: "reopen", id: "dead" })).toMatchObject({ stage: "Queued" });
     expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "dead", stage: "Ready" }] });
     expect(row("dead").failures).toBe(0);
-    const server = await startOutreachEmulator();
-    const previous = process.env.OPENINGS_BASE_URL;
-    process.env.OPENINGS_BASE_URL = server.origin;
-    onTestFinished(async () => {
-      if (previous === undefined) delete process.env.OPENINGS_BASE_URL;
-      else process.env.OPENINGS_BASE_URL = previous;
-      await server.close();
-    });
+    const server = await localFeed();
     await call({ op: "schedule", days: [0, 1, 2, 3, 4, 5, 6], everyMinutes: 1, sources: [{ source: "remotive" }] });
     const first = await call({ op: "tick" });
     expect(first).toMatchObject({ ran: true, closed: [] });
@@ -885,14 +901,7 @@ module t {
   // spec/engine/index.md, "A board watch compares only complete readings"
   it("closes a withdrawn posting once the run holding it lets go, and never one a latest-postings feed pushed off", async () => {
     const { call, row, advance, goLive, gate, fills, prepares } = setup(Date.UTC(2026, 11, 16, 10));
-    const server = await startOutreachEmulator();
-    const previous = process.env.OPENINGS_BASE_URL;
-    process.env.OPENINGS_BASE_URL = server.origin;
-    onTestFinished(async () => {
-      if (previous === undefined) delete process.env.OPENINGS_BASE_URL;
-      else process.env.OPENINGS_BASE_URL = previous;
-      await server.close();
-    });
+    const server = await localFeed();
     await goLive();
     const days = [0, 1, 2, 3, 4, 5, 6];
     const posting = "https://remotive.com/remote-jobs/design/visual-designer-2002";
