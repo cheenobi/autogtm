@@ -287,6 +287,11 @@ module impl {
     ];
   }
 
+  function studioFolder(folder?: string) {
+    requireThat(folder, "Set studioDir to your copy of this studio, or use the export studio with exportPath and a finished video");
+    return resolve(expandHome(folder));
+  }
+
   function findColdOpenExport(studioDir: string, episode: string, variant: "A" | "B"): string {
     const exportsDir = join(studioDir, "exports");
     requireThat(existsSync(exportsDir), "Cold Open exports directory not found: " + exportsDir);
@@ -364,7 +369,7 @@ module impl {
         validateNoTraversal(input.exportPath, "Export path cannot contain parent traversal");
         sourceMp4 = resolve(expandHome(input.exportPath));
       } else if (input.studio === "cold-open") {
-        const studioDir = resolve(expandHome(input.studioDir ?? "~/Git/pulp-request"));
+        const studioDir = studioFolder(input.studioDir);
         validateNoTraversal(input.studioDir ?? "", "Studio directory cannot contain parent traversal");
         const episode = input.episode;
         const variant = input.variant ?? "A";
@@ -381,7 +386,7 @@ module impl {
         }
         sourceMp4 = findColdOpenExport(studioDir, episode, variant);
       } else if (input.studio === "hyperframes") {
-        const studioDir = resolve(expandHome(input.studioDir ?? "~/Git/hyperframes"));
+        const studioDir = studioFolder(input.studioDir);
         validateNoTraversal(input.studioDir ?? "", "Studio directory cannot contain parent traversal");
         requireThat(input.project, "Provide project path (or exportPath) for HyperFrames studio");
         validateNoTraversal(input.project, "HyperFrames project path cannot contain parent traversal");
@@ -403,7 +408,7 @@ module impl {
           sourceMp4 = projectDir;
         }
       } else if (input.studio === "launch-videos") {
-        const studioDir = resolve(expandHome(input.studioDir ?? "~/Git/launch-videos"));
+        const studioDir = studioFolder(input.studioDir);
         validateNoTraversal(input.studioDir ?? "", "Studio directory cannot contain parent traversal");
         requireThat(input.project, "Provide project path (or exportPath) for Launch Videos Remotion studio");
         validateNoTraversal(input.project, "Launch Videos project path cannot contain parent traversal");
