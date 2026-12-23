@@ -9,6 +9,7 @@ import {
   type GojiberrySnapshot,
   type HqPlaybooksSnapshot,
   type InboxTriageItem,
+  type LiveActivityItem,
   type ProductDetail,
   type SyncedFounderMeeting,
   type TriageStatus,
@@ -16,11 +17,13 @@ import {
 } from "./types.ts";
 import { HqAccountsView } from "./HqAccountsView.tsx";
 import { HqAgentSyncView } from "./HqAgentSyncView.tsx";
+import { HqBoardView } from "./HqBoardView.tsx";
 import { HqCampaignsView } from "./HqCampaignsView.tsx";
 import { HqInboxView } from "./HqInboxView.tsx";
 import { HqNavRail } from "./HqNavRail.tsx";
 import { HqPeopleView } from "./HqPeopleView.tsx";
 import { HqTriageView } from "./HqTriageView.tsx";
+import { buildBoardCards } from "./board-helpers.ts";
 import {
   DEFAULT_HQ_PLAYBOOKS,
   type ChannelKey,
@@ -30,6 +33,7 @@ import {
   buildInboxMessages,
   buildPipelineRows,
   nextTwoStateTheme,
+  normalizeChannelKey,
   readInitialTheme,
   resolveRenderedTheme,
   sortProductIds,
@@ -50,24 +54,31 @@ export interface CleanHqConsoleProps {
   onSkipGojiberryItem: (item: GojiberryApprovalItem) => void;
   onUpdateAccounts: (accounts: AccountRosterEntry[]) => void;
   onUpdateTriageItems?: (items: InboxTriageItem[]) => void;
+  onUpdateLiveActivity?: (items: LiveActivityItem[]) => void;
   onDismissNotice: () => void;
   onSetNotice: (notice: { tone: "ok" | "error"; text: string } | null) => void;
   onSetBusyKey: (value: string | null) => void;
   onOpenClassic: () => void;
 }
 
-function computeChannelCounts(messages: ReturnType<typeof buildInboxMessages>): Record<ChannelKey, number> {
+function computeChannelCounts(
+  messages: ReturnType<typeof buildInboxMessages>,
+  liveActivity: readonly LiveActivityItem[],
+  simulated: boolean,
+): Record<ChannelKey, number> {
   const activeItems = messages.filter((m) => m.bucket === "review" || m.bucket === "staged");
+  const countLive = (key: Exclude<ChannelKey, "all">) =>
+    simulated ? 0 : liveActivity.filter((item) => normalizeChannelKey(item.channel) === key).length;
   return {
-    all: activeItems.length,
-    email: activeItems.filter((m) => m.channelKey === "email").length,
-    x: activeItems.filter((m) => m.channelKey === "x").length,
-    linkedin: activeItems.filter((m) => m.channelKey === "linkedin").length,
-    messaging: activeItems.filter((m) => m.channelKey === "messaging").length,
-    social: activeItems.filter((m) => m.channelKey === "social").length,
-    reddit: activeItems.filter((m) => m.channelKey === "reddit").length,
-    luma: activeItems.filter((m) => m.channelKey === "luma").length,
-    github: activeItems.filter((m) => m.channelKey === "github").length,
+    all: activeItems.length + (simulated ? 0 : liveActivity.length),
+    email: activeItems.filter((m) => m.channelKey === "email").length + countLive("email"),
+    x: activeItems.filter((m) => m.channelKey === "x").length + countLive("x"),
+    linkedin: activeItems.filter((m) => m.channelKey === "linkedin").length + countLive("linkedin"),
+    messaging: activeItems.filter((m) => m.channelKey === "messaging").length + countLive("messaging"),
+    social: activeItems.filter((m) => m.channelKey === "social").length + countLive("social"),
+    reddit: activeItems.filter((m) => m.channelKey === "reddit").length + countLive("reddit"),
+    luma: activeItems.filter((m) => m.channelKey === "luma").length + countLive("luma"),
+    github: activeItems.filter((m) => m.channelKey === "github").length + countLive("github"),
   };
 }
 
@@ -75,7 +86,11 @@ function CleanHqMainContent({
   selection,
   projectId,
   dbPath,
+  simulated,
   messages,
+  liveActivity,
+  boardActivityItems,
+  liveActivityLoading,
   accounts,
   assets,
   snapshot,
@@ -91,6 +106,11 @@ function CleanHqMainContent({
   onApproveGojiberryItem,
   onSkipGojiberryItem,
   onOpenAccounts,
+  onNavigate,
+  onRefreshLiveActivity,
+  onMoveToNeedsReply,
+  onChangeBoardScope,
+  onRefreshBoard,
   onSaveAccount,
   onRefreshDomains,
   onCheckDomain,
@@ -104,7 +124,11 @@ function CleanHqMainContent({
   selection: NavSelection;
   projectId: string;
   dbPath: string;
+  simulated: boolean;
   messages: ReturnType<typeof buildInboxMessages>;
+  liveActivity: LiveActivityItem[];
+  boardActivityItems: LiveActivityItem[];
+  liveActivityLoading: boolean;
   accounts: AccountRosterEntry[];
   assets: readonly CreativeAsset[];
   snapshot: GojiberrySnapshot;
@@ -120,6 +144,11 @@ function CleanHqMainContent({
   onApproveGojiberryItem: (item: GojiberryApprovalItem) => void;
   onSkipGojiberryItem: (item: GojiberryApprovalItem) => void;
   onOpenAccounts: () => void;
+  onNavigate: (destination: NavSelection) => void;
+  onRefreshLiveActivity: () => void;
+  onMoveToNeedsReply: (item: LiveActivityItem) => Promise<boolean>;
+  onChangeBoardScope: (scope: "project" | "all") => void;
+  onRefreshBoard: () => void;
   onSaveAccount: (input: UpsertAccountRosterInput) => Promise<boolean>;
   onRefreshDomains: () => void;
   onCheckDomain: (domain: string) => Promise<DomainAuditItem | null>;
@@ -136,15 +165,20 @@ function CleanHqMainContent({
   if (selection.kind === "channel") {
     return (
       <HqInboxView
-        key={`${projectId}:${selection.channel}`}
+        key={`${projectId}:${selection.channel}:${simulated ? "sim" : "live"}`}
         channel={selection.channel}
+        simulated={simulated}
         messages={messages}
+        liveActivity={liveActivity}
+        liveActivityLoading={liveActivityLoading}
         accounts={accounts}
         variantMetrics={snapshot.variantMetrics}
         busyKey={busyKey}
         onApproveItem={onApproveGojiberryItem}
         onSkipItem={onSkipGojiberryItem}
         onOpenAccounts={onOpenAccounts}
+        onRefreshLiveActivity={onRefreshLiveActivity}
+        onMoveToNeedsReply={onMoveToNeedsReply}
       />
     );
   }
@@ -153,6 +187,7 @@ function CleanHqMainContent({
       <HqTriageView
         key={`${projectId}:${triageScope}`}
         projectId={projectId}
+        simulated={simulated}
         items={triageItems}
         loading={triageLoading}
         scope={triageScope}
@@ -166,6 +201,25 @@ function CleanHqMainContent({
   }
   if (selection.section === "people") {
     return <HqPeopleView key={projectId} snapshot={snapshot} />;
+  }
+  if (selection.section === "board") {
+    return (
+      <HqBoardView
+        key={`${projectId}:${triageScope}`}
+        projectId={projectId}
+        scope={triageScope}
+        triageItems={triageItems}
+        activityItems={boardActivityItems}
+        snapshot={snapshot}
+        assets={assets}
+        loading={triageLoading || liveActivityLoading}
+        busyKey={busyKey}
+        onChangeScope={onChangeBoardScope}
+        onRefresh={onRefreshBoard}
+        onNavigate={onNavigate}
+        onUpdateTriageItem={onUpdateTriageItem}
+      />
+    );
   }
   if (selection.section === "accounts") {
     return (
@@ -203,6 +257,7 @@ function CleanHqMainContent({
       key={projectId}
       dbPath={dbPath}
       projectId={projectId}
+      simulated={simulated}
       playbooks={resolvedPlaybooks}
       meetings={meetings}
       meetingsLoading={meetingsLoading}
@@ -211,6 +266,177 @@ function CleanHqMainContent({
       onImportJson={onImportJson}
     />
   );
+}
+
+function useHqLiveActivity({
+  client,
+  projectId,
+  projectLiveActivity,
+  onUpdateLiveActivity,
+  onUpdateTriageItems,
+  onSetNotice,
+  onSetBusyKey,
+}: {
+  client: ConsoleClient;
+  projectId: string;
+  projectLiveActivity: LiveActivityItem[];
+  onUpdateLiveActivity?: (items: LiveActivityItem[]) => void;
+  onUpdateTriageItems?: (items: InboxTriageItem[]) => void;
+  onSetNotice: (notice: { tone: "ok" | "error"; text: string } | null) => void;
+  onSetBusyKey: (value: string | null) => void;
+}) {
+  const [loading, setLoading] = useState(false);
+  const [allItems, setAllItems] = useState<LiveActivityItem[] | null>(null);
+
+  const refresh = async (targetScope: "project" | "all" = "project", targetProjectId = projectId): Promise<void> => {
+    if (!client.loadActivity) return;
+    setLoading(true);
+    try {
+      const res = await client.loadActivity(targetScope === "project" ? { projectId: targetProjectId } : undefined);
+      if (targetScope === "all") {
+        setAllItems(res.items);
+        onUpdateLiveActivity?.(res.items.filter((item) => item.projectId === targetProjectId));
+      } else {
+        onUpdateLiveActivity?.(res.items);
+      }
+    } catch (error) {
+      onSetNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to load live activity" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const itemsForScope = (scope: "project" | "all") =>
+    scope === "all" && allItems !== null ? allItems : projectLiveActivity;
+
+  const moveToNeedsReply = async (item: LiveActivityItem): Promise<boolean> => {
+    if (!client.mutateTriage) {
+      onSetNotice({ tone: "error", text: "Triage API is unavailable" });
+      return false;
+    }
+    onSetBusyKey(`activity-triage:${item.id}`);
+    onSetNotice(null);
+    try {
+      const senderHandle = item.fromAddr.trim() || item.accountLabel;
+      const senderName = senderHandle.includes("@") && !senderHandle.startsWith("@")
+        ? (senderHandle.split("@")[0] ?? senderHandle)
+        : senderHandle;
+      const firstLine = item.bodyPreview.split(/\r?\n/u).map((part) => part.trim()).find(Boolean) ?? item.bodyPreview;
+      const subject = (item.subject ?? firstLine).slice(0, 320);
+      const res = await client.mutateTriage({
+        op: "upsert",
+        projectId: item.projectId,
+        platform: item.channel,
+        threadKey: `activity:${item.channel}:${item.externalKey}`.slice(0, 320),
+        senderName: senderName.slice(0, 320),
+        senderHandle: senderHandle.slice(0, 320),
+        subject,
+        snippet: item.bodyPreview,
+        status: "needs_reply",
+        priority: "high",
+        lastMessageAt: item.occurredAt,
+        notes: `Moved from Live Feed (${item.accountLabel})`,
+      });
+      onUpdateTriageItems?.(res.items.filter((row) => row.projectId === projectId));
+      onSetNotice({
+        tone: "ok",
+        text: `Moved "${subject.slice(0, 60)}" to Replies & Triage (Needs Reply · 0 live sends)`,
+      });
+      return true;
+    } catch (error) {
+      onSetNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to move item to triage" });
+      return false;
+    } finally {
+      onSetBusyKey(null);
+    }
+  };
+
+  return { loading, itemsForScope, refresh, moveToNeedsReply };
+}
+
+function createHqAccountAndSyncActions({
+  client,
+  projectId,
+  onUpdateAccounts,
+  onRefresh,
+  onSetNotice,
+  onSetBusyKey,
+}: {
+  client: ConsoleClient;
+  projectId: string;
+  onUpdateAccounts: (accounts: AccountRosterEntry[]) => void;
+  onRefresh: () => Promise<boolean>;
+  onSetNotice: (notice: { tone: "ok" | "error"; text: string } | null) => void;
+  onSetBusyKey: (value: string | null) => void;
+}) {
+  const handleSaveAccount = async (input: UpsertAccountRosterInput): Promise<boolean> => {
+    if (!client.upsertAccount || input.projectId !== projectId) {
+      onSetNotice({ tone: "error", text: "Accounts API is unavailable" });
+      return false;
+    }
+    onSetBusyKey("account-save");
+    onSetNotice(null);
+    try {
+      const res = await client.upsertAccount(input);
+      onUpdateAccounts(res.accounts);
+      onSetNotice({ tone: "ok", text: `Saved ${res.entry.label} (${res.entry.chromeProfile})` });
+      return true;
+    } catch (error) {
+      onSetNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to save account" });
+      return false;
+    } finally {
+      onSetBusyKey(null);
+    }
+  };
+
+  const handleExportJson = async (): Promise<string | null> => {
+    if (!client.exportSharedState) {
+      onSetNotice({ tone: "error", text: "Export API is unavailable" });
+      return null;
+    }
+    onSetBusyKey("export-json");
+    onSetNotice(null);
+    try {
+      const data = await client.exportSharedState();
+      const text = JSON.stringify(data, null, 2);
+      onSetNotice({ tone: "ok", text: "Exported shared state JSON for Shaw" });
+      return text;
+    } catch (error) {
+      onSetNotice({ tone: "error", text: error instanceof Error ? error.message : "Export failed" });
+      return null;
+    } finally {
+      onSetBusyKey(null);
+    }
+  };
+
+  const handleImportJson = async (rawJson: string): Promise<boolean> => {
+    if (!client.importSharedState) {
+      onSetNotice({ tone: "error", text: "Import API is unavailable" });
+      return false;
+    }
+    onSetBusyKey("import-json");
+    onSetNotice(null);
+    try {
+      const parsed: unknown = JSON.parse(rawJson);
+      const res = await client.importSharedState(parsed);
+      const summary = res.projectsCreated === 0
+        ? "The snapshot matches this ledger. No projects changed."
+        : `Created ${res.projectsCreated} ${res.projectsCreated === 1 ? "project" : "projects"} from the snapshot.`;
+      if (await onRefresh()) {
+        onSetNotice({ tone: "ok", text: summary });
+      } else {
+        onSetNotice({ tone: "error", text: summary + " Reload the console to refresh the ledger." });
+      }
+      return true;
+    } catch (error) {
+      onSetNotice({ tone: "error", text: error instanceof Error ? error.message : "Invalid snapshot JSON" });
+      return false;
+    } finally {
+      onSetBusyKey(null);
+    }
+  };
+
+  return { handleSaveAccount, handleExportJson, handleImportJson };
 }
 
 function useHqTriage({
@@ -403,6 +629,7 @@ export function CleanHqConsole({
   onSkipGojiberryItem,
   onUpdateAccounts,
   onUpdateTriageItems,
+  onUpdateLiveActivity,
   onRefresh,
   onDismissNotice,
   onSetNotice,
@@ -412,6 +639,7 @@ export function CleanHqConsole({
   const [selection, setSelection] = useState<NavSelection>({ kind: "channel", channel: "all" });
   const [theme, setTheme] = useState<HqThemeSetting>(() => readInitialTheme());
 
+  const simulated = bootstrap.mode.simulated;
   const resolvedPlaybooks = playbooks ?? DEFAULT_HQ_PLAYBOOKS;
   const { productId: projectId, gojiberry: snapshot } = detail;
   const isArmed = detail.armed || snapshot.armed;
@@ -419,6 +647,7 @@ export function CleanHqConsole({
   const projectIds = sortProductIds(bootstrap.portfolio.rows.map((row) => row.product));
   const accounts = snapshot.accountRoster?.filter((account) => account.projectId === projectId) ?? [];
   const projectTriageItems = snapshot.triageItems?.filter((item) => item.projectId === projectId) ?? [];
+  const projectLiveActivity = snapshot.liveActivity?.filter((item) => item.projectId === projectId) ?? [];
   const aux = useHqDomainsAndMeetings({ client, onSetNotice, onSetBusyKey });
   const triage = useHqTriage({
     client,
@@ -428,13 +657,38 @@ export function CleanHqConsole({
     onSetNotice,
     onSetBusyKey,
   });
+  const liveActivityState = useHqLiveActivity({
+    client,
+    projectId,
+    projectLiveActivity,
+    onUpdateLiveActivity,
+    onUpdateTriageItems,
+    onSetNotice,
+    onSetBusyKey,
+  });
+  const syncActions = createHqAccountAndSyncActions({
+    client,
+    projectId,
+    onUpdateAccounts,
+    onRefresh,
+    onSetNotice,
+    onSetBusyKey,
+  });
   const triageNeedsReplyCount = projectTriageItems.filter((item) => item.status === "needs_reply").length;
   const messages = buildInboxMessages(snapshot, resolvedPlaybooks);
   const peopleCount = buildPipelineRows(snapshot).length;
+  const boardActivityItems = liveActivityState.itemsForScope(triage.scope);
+  const boardCount = buildBoardCards({
+    projectId,
+    triageItems: projectTriageItems,
+    activityItems: projectLiveActivity,
+    snapshot,
+    assets: detail.assets,
+  }).length;
   const campaignsCount = resolvedPlaybooks.projectPlaybooks[projectId]?.campaigns.length ?? 0;
   const renderedTheme = resolveRenderedTheme(theme);
 
-  const channelCounts = computeChannelCounts(messages);
+  const channelCounts = computeChannelCounts(messages, projectLiveActivity, simulated);
 
   const handleToggleTheme = () => {
     const next = nextTwoStateTheme(theme);
@@ -450,76 +704,22 @@ export function CleanHqConsole({
     if (next.kind === "workspace" && next.section === "agent" && aux.meetings === null && !aux.meetingsLoading) {
       void aux.loadMeetings();
     }
-    if (next.kind === "workspace" && next.section === "triage" && !triage.loading) {
+    if (next.kind === "workspace" && (next.section === "triage" || next.section === "board") && !triage.loading) {
       void triage.load(triage.scope, projectId);
     }
-  };
-
-  const handleSaveAccount = async (input: UpsertAccountRosterInput): Promise<boolean> => {
-    if (!client.upsertAccount || input.projectId !== projectId) {
-      onSetNotice({ tone: "error", text: "Accounts API is unavailable" });
-      return false;
-    }
-    onSetBusyKey("account-save");
-    onSetNotice(null);
-    try {
-      const res = await client.upsertAccount(input);
-      onUpdateAccounts(res.accounts);
-      onSetNotice({ tone: "ok", text: `Saved ${res.entry.label} (${res.entry.chromeProfile})` });
-      return true;
-    } catch (error) {
-      onSetNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to save account" });
-      return false;
-    } finally {
-      onSetBusyKey(null);
+    if (next.kind === "workspace" && next.section === "board" && !liveActivityState.loading) {
+      void liveActivityState.refresh(triage.scope, projectId);
     }
   };
 
-  const handleExportJson = async (): Promise<string | null> => {
-    if (!client.exportSharedState) {
-      onSetNotice({ tone: "error", text: "Export API is unavailable" });
-      return null;
-    }
-    onSetBusyKey("export-json");
-    onSetNotice(null);
-    try {
-      const data = await client.exportSharedState();
-      const text = JSON.stringify(data, null, 2);
-      onSetNotice({ tone: "ok", text: "Exported shared state JSON for Shaw" });
-      return text;
-    } catch (error) {
-      onSetNotice({ tone: "error", text: error instanceof Error ? error.message : "Export failed" });
-      return null;
-    } finally {
-      onSetBusyKey(null);
-    }
+  const handleChangeBoardScope = (nextScope: "project" | "all") => {
+    triage.changeScope(nextScope);
+    void liveActivityState.refresh(nextScope, projectId);
   };
 
-  const handleImportJson = async (rawJson: string): Promise<boolean> => {
-    if (!client.importSharedState) {
-      onSetNotice({ tone: "error", text: "Import API is unavailable" });
-      return false;
-    }
-    onSetBusyKey("import-json");
-    onSetNotice(null);
-    try {
-      const parsed: unknown = JSON.parse(rawJson);
-      const res = await client.importSharedState(parsed);
-      const summary = res.projectsCreated === 0
-        ? "The snapshot matches this ledger. No projects changed."
-        : `Created ${res.projectsCreated} ${res.projectsCreated === 1 ? "project" : "projects"} from the snapshot.`;
-      if (await onRefresh()) {
-        onSetNotice({ tone: "ok", text: summary });
-      } else {
-        onSetNotice({ tone: "error", text: summary + " Reload the console to refresh the ledger." });
-      }
-      return true;
-    } catch (error) {
-      onSetNotice({ tone: "error", text: error instanceof Error ? error.message : "Invalid snapshot JSON" });
-      return false;
-    } finally {
-      onSetBusyKey(null);
-    }
+  const handleRefreshBoard = () => {
+    void triage.load(triage.scope, projectId);
+    void liveActivityState.refresh(triage.scope, projectId);
   };
 
   return (
@@ -537,8 +737,10 @@ export function CleanHqConsole({
         channelCounts={channelCounts}
         triageNeedsReplyCount={triageNeedsReplyCount}
         peopleCount={peopleCount}
+        boardCount={boardCount}
         accountsCount={accounts.length}
         campaignsCount={campaignsCount}
+        simulated={simulated}
         isArmed={isArmed}
         liveSends={liveSends}
         renderedTheme={renderedTheme}
@@ -578,7 +780,11 @@ export function CleanHqConsole({
           selection={selection}
           projectId={projectId}
           dbPath={bootstrap.dbPath}
+          simulated={simulated}
           messages={messages}
+          liveActivity={projectLiveActivity}
+          boardActivityItems={boardActivityItems}
+          liveActivityLoading={liveActivityState.loading}
           accounts={accounts}
           assets={detail.assets}
           snapshot={snapshot}
@@ -594,15 +800,20 @@ export function CleanHqConsole({
           onApproveGojiberryItem={onApproveGojiberryItem}
           onSkipGojiberryItem={onSkipGojiberryItem}
           onOpenAccounts={() => handleSelectNav({ kind: "workspace", section: "accounts" })}
-          onSaveAccount={handleSaveAccount}
+          onNavigate={handleSelectNav}
+          onRefreshLiveActivity={() => void liveActivityState.refresh("project", projectId)}
+          onMoveToNeedsReply={liveActivityState.moveToNeedsReply}
+          onChangeBoardScope={handleChangeBoardScope}
+          onRefreshBoard={handleRefreshBoard}
+          onSaveAccount={syncActions.handleSaveAccount}
           onRefreshDomains={() => void aux.loadDomains(true)}
           onCheckDomain={aux.checkDomain}
           onChangeTriageScope={triage.changeScope}
           onRefreshTriage={() => void triage.load(triage.scope, projectId)}
           onSeedTriageDemo={() => void triage.seedDemo()}
           onUpdateTriageItem={triage.updateItem}
-          onExportJson={handleExportJson}
-          onImportJson={handleImportJson}
+          onExportJson={syncActions.handleExportJson}
+          onImportJson={syncActions.handleImportJson}
         />
       </main>
     </div>

@@ -14,8 +14,10 @@ export interface HqNavRailProps {
   channelCounts: Readonly<Record<ChannelKey, number>>;
   triageNeedsReplyCount: number;
   peopleCount: number;
+  boardCount?: number;
   accountsCount: number;
   campaignsCount: number;
+  simulated?: boolean;
   isArmed: boolean;
   liveSends: number;
   renderedTheme: "light" | "dark";
@@ -115,6 +117,15 @@ function NavIcon({ kind }: { kind: string }) {
       </svg>
     );
   }
+  if (kind === "board") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className={base}>
+        <rect x="2.2" y="2.5" width="3.1" height="10.5" rx="0.8" />
+        <rect x="6.45" y="2.5" width="3.1" height="7.2" rx="0.8" />
+        <rect x="10.7" y="2.5" width="3.1" height="9" rx="0.8" />
+      </svg>
+    );
+  }
   if (kind === "accounts") {
     return (
       <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className={base}>
@@ -145,8 +156,10 @@ export function HqNavRail({
   channelCounts,
   triageNeedsReplyCount,
   peopleCount,
+  boardCount,
   accountsCount,
   campaignsCount,
+  simulated = true,
   isArmed,
   liveSends,
   renderedTheme,
@@ -165,6 +178,7 @@ export function HqNavRail({
   const workspaceItems: ReadonlyArray<{ key: WorkspaceSection; label: string; count?: number }> = [
     { key: "triage", label: "Replies & Triage", count: triageNeedsReplyCount },
     { key: "people", label: "People", count: peopleCount },
+    { key: "board", label: "Board", ...(boardCount !== undefined ? { count: boardCount } : {}) },
     { key: "accounts", label: "Accounts", count: accountsCount },
     { key: "campaigns", label: "Campaigns", count: campaignsCount },
     { key: "agent", label: "Agent & Sync" },
@@ -172,7 +186,9 @@ export function HqNavRail({
 
   const safetyLabel =
     !isArmed && liveSends === 0
-      ? "Local sandbox"
+      ? simulated
+        ? "Local sandbox"
+        : "Live workspace"
       : isArmed
         ? `Armed · ${liveSends} sent`
         : `${liveSends} sent`;
