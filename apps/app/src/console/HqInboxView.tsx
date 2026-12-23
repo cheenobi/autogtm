@@ -63,7 +63,7 @@ function MessageReadingPane({
 
   const fromLabel = senderAccount
     ? `${senderAccount.handleOrEmail} · ${formatAccountLocation(senderAccount)}`
-    : "Assign an account in Accounts";
+    : `Assign a ${message.channelLabel} account in Accounts`;
 
   const channelMeta = [message.channelLabel, message.waveLabel, message.copyVariant]
     .filter(Boolean)
@@ -73,7 +73,7 @@ function MessageReadingPane({
   const approving = pendingApproval !== null && busyKey === `gojiberry-approve:${pendingApproval.id}`;
 
   return (
-    <section aria-label="Message detail" className="flex min-w-0 flex-1 flex-col bg-background lg:h-screen">
+    <section aria-label="Message detail" className="flex min-h-0 min-w-0 flex-1 flex-col bg-background lg:h-full">
       <div className="flex-1 overflow-y-auto px-8 py-7">
         <div className="max-w-2xl">
           {message.stopBeforeButton ? (
@@ -186,7 +186,7 @@ function MessageReadingPane({
         </div>
 
         <span className="hidden font-mono text-xs text-muted-foreground sm:inline">
-          j/k move · a approve · s skip
+          {pendingApproval ? "j/k move · a approve · s skip" : "j/k move"}
         </span>
       </div>
     </section>
@@ -283,9 +283,16 @@ export function HqInboxView({
   const selectedMessage = visible.find((m) => m.id === selectedId) ?? visible[0] ?? null;
   const channelLabel = HQ_CHANNELS.find((c) => c.key === channel)?.label ?? "All";
   const selectedPlatform = selectedMessage?.cuaAction?.platform ?? selectedMessage?.approvalItem?.channel;
-  const channelAccount = findChannelAccount(accounts, channel, selectedPlatform);
+  const selectedHint = selectedMessage
+    ? `${selectedMessage.approvalItem?.target ?? ""} ${selectedMessage.recipient} ${selectedMessage.subject}`
+    : "";
+  const channelBarPlatform =
+    channel === "messaging" && selectedPlatform && selectedPlatform !== "telegram" && selectedPlatform !== "imessage"
+      ? undefined
+      : selectedPlatform;
+  const channelAccount = findChannelAccount(accounts, channel, channelBarPlatform, selectedHint);
   const readingAccount = selectedMessage
-    ? findChannelAccount(accounts, selectedMessage.channelKey, selectedPlatform)
+    ? findChannelAccount(accounts, selectedMessage.channelKey, selectedPlatform, selectedHint)
     : channelAccount;
 
   const copySummary =
@@ -336,11 +343,11 @@ export function HqInboxView({
     <div
       tabIndex={-1}
       onKeyDown={handleKeyDown}
-      className="flex min-w-0 flex-1 flex-col outline-none lg:flex-row"
+      className="flex min-h-0 min-w-0 flex-1 flex-col outline-none lg:h-full lg:flex-row"
     >
       <section
         aria-label={`${channelLabel} messages`}
-        className="flex shrink-0 flex-col border-b border-border lg:h-screen lg:w-96 lg:border-r lg:border-b-0"
+        className="flex min-h-0 shrink-0 flex-col border-b border-border lg:h-full lg:w-96 lg:border-r lg:border-b-0"
       >
         <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
           <h2 className="font-medium text-foreground">{channelLabel}</h2>

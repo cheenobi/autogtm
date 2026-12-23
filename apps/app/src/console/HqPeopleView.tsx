@@ -36,7 +36,7 @@ function PersonDetailDrawer({
   return (
     <aside
       aria-label="Person detail"
-      className="flex w-full shrink-0 flex-col border-t border-border bg-card lg:h-full lg:w-96 lg:border-t-0 lg:border-l"
+      className="flex min-h-0 w-full shrink-0 flex-col border-t border-border bg-card lg:h-full lg:w-80 lg:border-t-0 lg:border-l 2xl:w-96"
     >
       <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border px-5">
         <span className="truncate text-xs text-muted-foreground">
@@ -149,7 +149,7 @@ export function HqPeopleView({ snapshot }: HqPeopleViewProps) {
   ];
 
   return (
-    <section aria-label="People directory" className="flex min-w-0 flex-1 flex-col lg:h-screen">
+    <section aria-label="People directory" className="flex min-h-0 min-w-0 flex-1 flex-col lg:h-full">
       <header className="flex h-12 shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border px-5">
         <div className="flex items-center gap-5">
           <h1 className="font-medium text-foreground">
@@ -201,17 +201,17 @@ export function HqPeopleView({ snapshot }: HqPeopleViewProps) {
           role="region"
           aria-label="People spreadsheet"
           data-hq-table-wrap=""
-          className="min-w-0 flex-1"
+          className="min-h-0 min-w-0 flex-1 overflow-auto"
         >
-          <table className="w-full table-fixed border-collapse text-left text-xs">
+          <table className="w-full min-w-[640px] table-fixed border-collapse text-left text-xs">
             <thead className="border-b border-border bg-muted text-muted-foreground">
               <tr>
-                <th scope="col" className="w-[22%] px-5 py-2 font-medium">Name</th>
-                <th scope="col" className="w-[25%] px-3 py-2 font-medium">Company</th>
-                <th scope="col" className="w-[21%] px-3 py-2 font-medium">Role</th>
+                <th scope="col" className="w-[21%] px-5 py-2 font-medium">Name</th>
+                <th scope="col" className="w-[24%] px-3 py-2 font-medium">Company</th>
+                <th scope="col" className="w-[20%] px-3 py-2 font-medium">Role</th>
                 <th scope="col" className="w-[10%] px-3 py-2 font-medium">Channel</th>
                 <th scope="col" className="w-[14%] px-3 py-2 font-medium">Stage</th>
-                <th scope="col" className="w-[8%] px-3 py-2 font-medium">Copy</th>
+                <th scope="col" className="w-[11%] px-3 py-2 font-medium">Copy</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">

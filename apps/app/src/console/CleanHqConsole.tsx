@@ -197,7 +197,7 @@ export function CleanHqConsole({
     <div
       data-hq-shell=""
       data-hq-theme={theme}
-      className="flex min-h-screen flex-col bg-background text-foreground lg:flex-row"
+      className="flex min-h-screen flex-col bg-background text-foreground lg:h-screen lg:flex-row lg:overflow-hidden"
     >
       <HqNavRail
         projectIds={projectIds}
@@ -220,7 +220,7 @@ export function CleanHqConsole({
         onOpenClassic={onOpenClassic}
       />
 
-      <main className="relative flex min-w-0 flex-1 flex-col">
+      <main className="relative flex min-h-0 min-w-0 flex-1 flex-col lg:h-full">
         {notice ? (
           <div
             role={notice.tone === "error" ? "alert" : "status"}

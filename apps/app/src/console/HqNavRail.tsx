@@ -170,7 +170,7 @@ export function HqNavRail({
     <aside
       data-hq-rail=""
       aria-label="Workspace navigation"
-      className="flex shrink-0 flex-col border-b border-border lg:sticky lg:top-0 lg:h-screen lg:w-56 lg:border-r lg:border-b-0"
+      className="flex min-h-0 shrink-0 flex-col border-b border-border lg:h-full lg:w-56 lg:border-r lg:border-b-0"
     >
       <div className="relative border-b border-border px-2.5 py-2">
         <button
