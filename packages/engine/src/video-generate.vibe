@@ -5,7 +5,7 @@ module impl {
   import { createHash } from "node:crypto";
   import {
     closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync,
-    openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync,
+    openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync,
   } from "node:fs";
   import { homedir } from "node:os";
   import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
@@ -313,12 +313,11 @@ module impl {
     return realpathSync(target);
   }
 
-  function copyRegularPrivateFile(sourceFile: string, mediaDir: string, assetId: string, outputSha256: string) {
+  function copyRegularPrivateFile(sourceFile: string, mediaDir: string, assetId: string, outputSha256: string): string {
     const { bytes, sha256 } = readRegularFile(sourceFile, MAX_VIDEO_BYTES);
     requireThat(sha256 === outputSha256, "Transcoded video digest changed before private copy");
     const dest = join(mediaDir, assetId + "-" + sha256.slice(0, 12) + ".mp4");
-    const created = !lstatSync(dest, { throwIfNoEntry: false });
-    if (created) {
+    if (!lstatSync(dest, { throwIfNoEntry: false })) {
       const staged = join(dirname(sourceFile), "private.mp4");
       writeFileSync(staged, bytes, { flag: "wx", mode: 0o600 });
       renameSync(staged, dest);
@@ -328,7 +327,7 @@ module impl {
       (copiedStat.mode & 0o077) === 0, "Private media copy failed owner-only regular-file verification");
     const verified = readRegularFile(dest, MAX_VIDEO_BYTES);
     requireThat(verified.sha256 === outputSha256, "Private media copy digest verification failed");
-    return { privatePath: dest, created };
+    return dest;
   }
 
   // spec/engine/index.md, "Story: Produce videos"
@@ -485,7 +484,6 @@ module impl {
       }
 
       const transcodedRead = readRegularFile(finalCandidate, MAX_VIDEO_BYTES);
-      const { privatePath, created } = copyRegularPrivateFile(finalCandidate, mediaDir, input.id, transcodedRead.sha256);
 
       const receiptPayload = {
         id: input.id,
@@ -493,7 +491,6 @@ module impl {
         aspect,
         sourceHash: sourceRead.sha256,
         outputHash: transcodedRead.sha256,
-        privatePath,
         bytes: transcodedRead.bytes.length,
         width: outInfo.width,
         height: outInfo.height,
@@ -512,25 +509,21 @@ module impl {
         createdAt: workspace.now(),
       };
 
-      let asset: ReturnType<typeof registerAsset>;
-      try {
-        asset = registerAsset(workspace, productId, {
-          id: input.id,
-          description: input.description,
-          path: privatePath,
-        }, registeredDigest => {
-          requireThat(registeredDigest === transcodedRead.sha256, "Registered asset digest mismatch");
-          workspace.store.collection(productId, "video-generation", generationReceiptSchema).put(
-            input.id,
-            receiptPayload,
-            workspace.now(),
-            "video generated and registered for 3-stage asset-review",
-          );
-        });
-      } catch (error) {
-        if (created) unlinkSync(privatePath);
-        throw error;
-      }
+      let privatePath = "";
+      const asset = registerAsset(workspace, productId, {
+        id: input.id,
+        description: input.description,
+        path: finalCandidate,
+      }, registeredDigest => {
+        requireThat(registeredDigest === transcodedRead.sha256, "Registered asset digest mismatch");
+        privatePath = copyRegularPrivateFile(finalCandidate, mediaDir, input.id, registeredDigest);
+        workspace.store.collection(productId, "video-generation", generationReceiptSchema).put(
+          input.id,
+          { ...receiptPayload, privatePath },
+          workspace.now(),
+          "video generated and registered for 3-stage asset-review",
+        );
+      });
 
       const creative = tables.creative.get(input.id);
       return {

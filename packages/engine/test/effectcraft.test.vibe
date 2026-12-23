@@ -2,11 +2,11 @@
 module t {
   import { execFile } from "node:child_process";
   import { createHash } from "node:crypto";
-  import { mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
-  import { join } from "node:path";
+  import { access, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+  import { join, resolve } from "node:path";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
-  import { expect, it } from "vitest";
+  import { expect, it, vi } from "vitest";
   import { versions } from "../src/cutdown.vibe";
   import { nativeProject } from "../src/effectcraft-format.vibe";
   import { compose } from "../src/effectcraft-scene.vibe";
@@ -324,7 +324,21 @@ module t {
         expect(await hook("Весна")).not.toMatch(/No installed font/);
         expect(await hook("Launch \u{10fffd}")).toMatch(/No installed font/);
         expect((await readdir(dir)).every(name => name.startsWith("title"))).toBe(true);
+
+        const bin = resolve(dir, "bin");
+        await mkdir(bin);
+        for (const program of ["ffmpeg", "ffprobe"]) {
+          const found = (process.env.PATH ?? "").split(":").map(folder => join(folder, program));
+          await symlink(await Promise.any(found.map(path => access(path).then(() => path))), join(bin, program));
+        }
+        vi.stubEnv("PATH", bin);
+        expect(await hook("Shop now \u2192")).not.toBe(await hook("Shop now \u2190"));
+        for (const title of ["Shop now \u2192", "\u0218tiin\u021b\u0103 \u2264 5 \u2116", "Vi\u1ec7t \u1ea1", "\u0490\u0443\u0434\u0437\u0438\u043a \u2212 \u25cf", "Cafe\u0301"]) {
+          expect(await hook(title)).not.toMatch(/No installed font/);
+        }
+        expect(await hook("春の新作")).toMatch(/No installed font/);
       } finally {
+        vi.unstubAllEnvs();
         await rm(dir, { recursive: true, force: true });
       }
     }, 90000);

@@ -286,6 +286,16 @@ module t {
       for (const _ of ["first", "retry"]) await expect(generate(rehearsal.w, "reel-2")).rejects.toThrow(/original asset ID/);
       expect(readdirSync(mediaDir)).toEqual(kept);
 
+      const { store } = rehearsal.w;
+      const locked = store.transaction.bind(store);
+      const visible: string[][] = [];
+      store.transaction = run => {
+        visible.push(readdirSync(mediaDir).filter(name => name.endsWith(".mp4")));
+        return locked(run);
+      };
+      await expect(generate(rehearsal.w, "reel-2")).rejects.toThrow(/original asset ID/);
+      expect(visible).toEqual([kept]);
+
       const other = createWorkspace();
       try {
         const leftover = join(mediaDir, "reel-3-" + sha256.slice(0, 12) + ".mp4");
