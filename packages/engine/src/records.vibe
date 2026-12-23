@@ -256,6 +256,14 @@ function placementActions(store: Ledger, scope: string) {
   };
 }
 
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+function networkPeople(store: Ledger, scope: string): { profiles: Record<string, string> }[] {
+  const rows = store.db.prepare("SELECT json_extract(data,'$.email') email, json_extract(data,'$.linkedinUrl') linkedin " +
+    "FROM documents WHERE scope=? AND collection='acquisition-contact' AND version=1").all(scope);
+  return decode(S.Array(S.Struct({ email: S.String, linkedin: S.String })), rows)
+    .map(({ email, linkedin }) => ({ profiles: { ...(email ? { email } : {}), ...(linkedin ? { linkedin } : {}) } }));
+}
+
 // spec/engine/index.md, "Import a reviewed list of professional contacts"
 function professionalContacts(store: Ledger, scope: string) {
   const rows = store.collection(scope, "contact", contact);
@@ -376,7 +384,7 @@ export function collections(store: Ledger, scope: string) {
       store.collection(brief.id, "account", account).list()),
     contacts: professionalContacts(store, scope),
     everyContact: () => store.collection("workspace", "product", product).list().flatMap(({ brief }) =>
-      professionalContacts(store, brief.id).list()),
+      [...professionalContacts(store, brief.id).list(), ...networkPeople(store, brief.id)]),
     actions: placementActions(store, scope),
     actionHistory: (key: string) => decode(actionHistorySchema, store.db.prepare(
       "SELECT at,reason,hash FROM events WHERE scope=? AND collection='action' AND key=? ORDER BY seq"
