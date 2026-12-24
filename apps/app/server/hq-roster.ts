@@ -32,15 +32,20 @@ const FORBIDDEN_SECRET_KEYS = new Set([
   "refreshtoken",
   "cookie",
   "cookies",
+  "setcookie",
   "authorization",
   "credentials",
   "credential",
   "privatekey",
   "sessiontoken",
   "bearer",
+  "csrftoken",
+  "authtoken",
+  "clientsecret",
 ]);
 
-const SECRET_VALUE_PATTERN = /\b(?:sk-[a-zA-Z0-9_-]{12,}|gh[pousr]_[a-zA-Z0-9]{12,}|github_pat_[a-zA-Z0-9_]{12,}|AKIA[A-Z0-9]{16}|xox[baprs]-[a-zA-Z0-9-]{10,}|Bearer\s+[a-zA-Z0-9._-]{16,}|(?:password|api[_-]?key|(?:access|refresh)[_-]?token|cookie|authorization)\s*[:=]\s*\S+)/iu;
+const SECRET_VALUE_PATTERN = /\b(?:sk-[a-zA-Z0-9_-]{12,}|gh[pousr]_[a-zA-Z0-9]{12,}|github_pat_[a-zA-Z0-9_]{12,}|AKIA[A-Z0-9]{16}|xox[baprs]-[a-zA-Z0-9-]{10,}|Bearer\s+[a-zA-Z0-9._-]{16,}|eyJ[a-zA-Z0-9_-]{10,}\.eyJ[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}|(?:password|passwd|passphrase|secret|api[_-]?key|(?:access|refresh|session|auth)[_-]?token|ct0|cookie|set-cookie|authorization)\s*[:=]\s*\S+)/iu;
+const PRIVATE_KEY_HEADER_PATTERN = /-----BEGIN\s+(?:RSA\s+|EC\s+|OPENSSH\s+)?PRIVATE\s+KEY-----/iu;
 
 const decodeRosterDoc = S.decodeUnknownOption(S.Struct({
   id: S.NonEmptyString,
@@ -48,6 +53,7 @@ const decodeRosterDoc = S.decodeUnknownOption(S.Struct({
   platform: S.NonEmptyString,
   label: S.NonEmptyString,
   handleOrEmail: S.NonEmptyString,
+  accountType: S.optionalKey(S.Literals(["personal_gmail", "proton_mail", "google_workspace", "domain_email", "social"])),
   chromeProfile: S.NonEmptyString,
   owner: S.Literals(["nubs", "shaw"]),
   loginStatus: S.Literals(["ready", "needs_login", "warm"]),
@@ -127,7 +133,7 @@ export function loadHqPlaybooksFixture(): HqPlaybooksSnapshot {
 
 export function assertNoApiSecrets(value: unknown, makeError: MetaBridgeErrorFactory): void {
   if (typeof value === "string") {
-    if (SECRET_VALUE_PATTERN.test(value)) {
+    if (SECRET_VALUE_PATTERN.test(value) || PRIVATE_KEY_HEADER_PATTERN.test(value)) {
       throw makeError(400, "Raw credentials or API tokens are forbidden; store only a 1Password/vault reference");
     }
     return;
@@ -190,6 +196,68 @@ interface VerifiedCuaScreenshot {
   format: string;
 }
 
+function resolveConfinedScreenshot(
+  dbPath: string,
+  productId: string,
+  screenshotPath: string | null,
+): { resolved: string; format: string } | null {
+  if (!screenshotPath || !ID_PATTERN.test(productId)) return null;
+  const ledgerDir = dirname(dbPath);
+  const resolved = resolve(ledgerDir, screenshotPath);
+  const folder = join(ledgerDir, "screenshots", productId);
+  if (dirname(resolved) !== folder) return null;
+  const format = IMAGE_MIME_BY_EXT.get(extname(resolved).toLowerCase());
+  if (!format) return null;
+  try {
+    if (realpathSync(folder) !== join(realpathSync(ledgerDir), "screenshots", productId)) return null;
+  } catch {
+    return null;
+  }
+  return { resolved, format };
+}
+
+function hasValidImageMagic(format: string, bytes: Buffer): boolean {
+  if (format === "image/png") return bytes.length >= 8 && bytes.toString("hex", 0, 8) === "89504e470d0a1a0a";
+  if (format === "image/jpeg") return bytes.length >= 3 && bytes.toString("hex", 0, 3) === "ffd8ff";
+  if (format === "image/webp") {
+    return bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP";
+  }
+  return false;
+}
+
+function loadVerifiedScreenshotFile(
+  dbPath: string,
+  productId: string,
+  screenshotPath: string | null,
+): VerifiedCuaScreenshot | null {
+  const target = resolveConfinedScreenshot(dbPath, productId, screenshotPath);
+  if (!target) return null;
+  let fd: number;
+  try {
+    fd = openSync(target.resolved, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  } catch {
+    return null;
+  }
+  try {
+    const info = fstatSync(fd);
+    if (!info.isFile() || info.nlink !== 1 || info.size <= 0 || info.size > MAX_SCREENSHOT_BYTES) return null;
+    const bytes = readFileSync(fd);
+    if (bytes.length !== info.size) return null;
+    if (!hasValidImageMagic(target.format, bytes)) return null;
+    return { bytes, format: target.format };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+export function hasVerifiedCuaScreenshot(
+  dbPath: string,
+  productId: string,
+  screenshotPath: string | null,
+): boolean {
+  return loadVerifiedScreenshotFile(dbPath, productId, screenshotPath) !== null;
+}
+
 export function readVerifiedCuaScreenshot(
   dbPath: string,
   productId: string,
@@ -213,30 +281,5 @@ export function readVerifiedCuaScreenshot(
   } finally {
     db.close();
   }
-  if (!screenshotPath) return null;
-  const ledgerDir = dirname(dbPath);
-  const resolved = resolve(ledgerDir, screenshotPath);
-  const folder = join(ledgerDir, "screenshots", productId);
-  if (dirname(resolved) !== folder) return null;
-  const format = IMAGE_MIME_BY_EXT.get(extname(resolved).toLowerCase());
-  if (!format) return null;
-  let fd: number;
-  try {
-    if (realpathSync(folder) !== join(realpathSync(ledgerDir), "screenshots", productId)) return null;
-    fd = openSync(resolved, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-  } catch {
-    return null;
-  }
-  try {
-    const info = fstatSync(fd);
-    if (!info.isFile() || info.nlink !== 1 || info.size <= 0 || info.size > MAX_SCREENSHOT_BYTES) return null;
-    const bytes = readFileSync(fd);
-    if (bytes.length !== info.size) return null;
-    if (format === "image/png" && bytes.toString("hex", 0, 8) !== "89504e470d0a1a0a") return null;
-    if (format === "image/jpeg" && bytes.toString("hex", 0, 3) !== "ffd8ff") return null;
-    if (format === "image/webp" && (bytes.toString("ascii", 0, 4) !== "RIFF" || bytes.toString("ascii", 8, 12) !== "WEBP")) return null;
-    return { bytes, format };
-  } finally {
-    closeSync(fd);
-  }
+  return loadVerifiedScreenshotFile(dbPath, productId, screenshotPath);
 }

@@ -12,9 +12,12 @@ export interface HqNavRailProps {
   selectedProjectId: string;
   selection: NavSelection;
   channelCounts: Readonly<Record<ChannelKey, number>>;
+  triageNeedsReplyCount: number;
   peopleCount: number;
+  boardCount?: number;
   accountsCount: number;
   campaignsCount: number;
+  simulated?: boolean;
   isArmed: boolean;
   liveSends: number;
   renderedTheme: "light" | "dark";
@@ -98,11 +101,28 @@ function NavIcon({ kind }: { kind: string }) {
       </svg>
     );
   }
+  if (kind === "triage") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className={base}>
+        <path d="M2.5 4.2A1.7 1.7 0 0 1 4.2 2.5h7.6a1.7 1.7 0 0 1 1.7 1.7v5.6a1.7 1.7 0 0 1-1.7 1.7H6.6L3.2 13.8v-2.3h-.7V4.2Z" />
+        <path d="M5.5 6.3h5M5.5 8.8h3.4" />
+      </svg>
+    );
+  }
   if (kind === "people") {
     return (
       <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className={base}>
         <circle cx="6" cy="5.5" r="2.3" />
         <path d="M2 13c.4-2.3 2-3.5 4-3.5s3.6 1.2 4 3.5M10.5 4a2 2 0 0 1 0 3.8M11.8 9.7c1.2.4 2 1.4 2.2 3.3" />
+      </svg>
+    );
+  }
+  if (kind === "board") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className={base}>
+        <rect x="2.2" y="2.5" width="3.1" height="10.5" rx="0.8" />
+        <rect x="6.45" y="2.5" width="3.1" height="7.2" rx="0.8" />
+        <rect x="10.7" y="2.5" width="3.1" height="9" rx="0.8" />
       </svg>
     );
   }
@@ -134,9 +154,12 @@ export function HqNavRail({
   selectedProjectId,
   selection,
   channelCounts,
+  triageNeedsReplyCount,
   peopleCount,
+  boardCount,
   accountsCount,
   campaignsCount,
+  simulated = true,
   isArmed,
   liveSends,
   renderedTheme,
@@ -153,7 +176,9 @@ export function HqNavRail({
   );
 
   const workspaceItems: ReadonlyArray<{ key: WorkspaceSection; label: string; count?: number }> = [
+    { key: "triage", label: "Replies & Triage", count: triageNeedsReplyCount },
     { key: "people", label: "People", count: peopleCount },
+    { key: "board", label: "Board", ...(boardCount !== undefined ? { count: boardCount } : {}) },
     { key: "accounts", label: "Accounts", count: accountsCount },
     { key: "campaigns", label: "Campaigns", count: campaignsCount },
     { key: "agent", label: "Agent & Sync" },
@@ -161,7 +186,9 @@ export function HqNavRail({
 
   const safetyLabel =
     !isArmed && liveSends === 0
-      ? "Local sandbox"
+      ? simulated
+        ? "Local sandbox"
+        : "Live workspace"
       : isArmed
         ? `Armed · ${liveSends} sent`
         : `${liveSends} sent`;
@@ -302,7 +329,7 @@ export function HqNavRail({
                 {item.count !== undefined ? (
                   <>
                     {" "}
-                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{item.count}</span>
+                    <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">{item.count}</span>
                   </>
                 ) : null}
               </button>

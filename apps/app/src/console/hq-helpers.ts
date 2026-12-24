@@ -1,15 +1,20 @@
 import {
   type AccountRosterEntry,
+  type ActivityAccountType,
+  type ActivityDirection,
+  type ActivityStatus,
   type GojiberryApprovalItem,
   type GojiberryCuaAction,
   type GojiberrySnapshot,
   type HqPlaybooksSnapshot,
+  type LiveActivityItem,
+  type LiveActivityMetrics,
 } from "./gojiberry-types.ts";
 
 export type HqThemeSetting = "system" | "light" | "dark";
 export type IrBadgeKind = "clear" | "review" | null;
 export type ChannelKey = "all" | "email" | "x" | "linkedin" | "messaging" | "social" | "reddit" | "luma" | "github";
-export type WorkspaceSection = "people" | "accounts" | "campaigns" | "agent";
+export type WorkspaceSection = "triage" | "people" | "board" | "accounts" | "campaigns" | "agent";
 export type NavSelection =
   | { kind: "channel"; channel: ChannelKey }
   | { kind: "workspace"; section: WorkspaceSection };
@@ -172,7 +177,17 @@ export function nextTwoStateTheme(current: HqThemeSetting): HqThemeSetting {
 
 export function normalizeChannelKey(raw: string): Exclude<ChannelKey, "all"> {
   const value = raw.trim().toLowerCase();
-  if (value === "email" || value === "gmail" || value === "apollo" || value === "instantly") return "email";
+  if (
+    value === "email" ||
+    value === "gmail" ||
+    value === "proton" ||
+    value === "protonmail" ||
+    value === "proton_mail" ||
+    value === "apollo" ||
+    value === "instantly"
+  ) {
+    return "email";
+  }
   if (value === "x" || value === "twitter" || value === "x-ads") return "x";
   if (value === "linkedin") return "linkedin";
   if (value === "telegram" || value === "imessage" || value === "sms" || value === "whatsapp" || value === "discord") {
@@ -191,6 +206,9 @@ export function formatChannelName(raw: string): string {
   const labels: Readonly<Record<string, string>> = {
     email: "Email",
     gmail: "Gmail",
+    proton: "Proton Mail",
+    protonmail: "Proton Mail",
+    proton_mail: "Proton Mail",
     x: "X",
     linkedin: "LinkedIn",
     instagram: "Instagram",
@@ -211,6 +229,184 @@ export function formatChannelName(raw: string): string {
     events: "Luma",
   };
   return labels[normalized] ?? raw;
+}
+
+export interface InferredAccountTypeInfo {
+  type: ActivityAccountType;
+  label: string;
+  shortLabel: string;
+}
+
+function formatSocialAccountLabel(platform: string, short: boolean): string {
+  const normalized = platform.trim().toLowerCase();
+  if (normalized === "x" || normalized === "twitter") return short ? "X" : "X / Twitter";
+  return formatChannelName(platform);
+}
+
+export type LiveDirectionFilter = "all" | "sent_published" | "received" | "needs_reply";
+export type LiveAccountTypeFilter = "all" | ActivityAccountType;
+
+export const LIVE_DIRECTION_FILTERS: ReadonlyArray<{ value: LiveDirectionFilter; label: string }> = [
+  { value: "all", label: "All" },
+  { value: "sent_published", label: "Sent / Published" },
+  { value: "received", label: "Received" },
+  { value: "needs_reply", label: "Needs Reply" },
+];
+
+export const LIVE_ACCOUNT_TYPE_FILTERS: ReadonlyArray<{ value: LiveAccountTypeFilter; label: string }> = [
+  { value: "all", label: "All Types" },
+  { value: "personal_gmail", label: "Personal Gmail" },
+  { value: "proton_mail", label: "Proton Mail" },
+  { value: "google_workspace", label: "Workspace" },
+  { value: "domain_email", label: "Domain Email" },
+  { value: "social", label: "Social" },
+];
+
+export function filterLiveActivityItems(
+  items: readonly LiveActivityItem[],
+  directionFilter: LiveDirectionFilter,
+  accountTypeFilter: LiveAccountTypeFilter,
+  rawQuery: string,
+): LiveActivityItem[] {
+  const q = rawQuery.trim().toLowerCase();
+  return items.filter((item) => {
+    if (directionFilter === "sent_published") {
+      if (
+        item.direction !== "outbound" &&
+        item.direction !== "published" &&
+        item.status !== "sent" &&
+        item.status !== "published"
+      ) {
+        return false;
+      }
+    } else if (directionFilter === "received") {
+      if (item.direction !== "inbound" && item.status !== "received" && item.status !== "replied") {
+        return false;
+      }
+    } else if (directionFilter === "needs_reply") {
+      if (item.status !== "needs_reply") return false;
+    }
+
+    if (accountTypeFilter !== "all" && item.accountType !== accountTypeFilter) {
+      return false;
+    }
+
+    if (q) {
+      const hay = `${item.accountLabel} ${item.accountType} ${item.channel} ${item.fromAddr} ${item.toAddr ?? ""} ${item.subject ?? ""} ${item.bodyPreview} ${item.externalKey}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+export function formatActivityAccountType(
+  accountType: ActivityAccountType,
+  channel?: string,
+  variant: "short" | "full" = "short",
+): string {
+  if (accountType === "personal_gmail") return "Personal Gmail";
+  if (accountType === "proton_mail") return "Proton Mail";
+  if (accountType === "google_workspace") return variant === "full" ? "Google Workspace" : "Workspace";
+  if (accountType === "domain_email") return "Domain Email";
+  if (channel) return formatSocialAccountLabel(channel, variant === "short");
+  return "Social";
+}
+
+export function inferAccountTypeInfo(
+  account: Pick<AccountRosterEntry, "platform" | "handleOrEmail" | "label" | "notes" | "accountType">,
+): InferredAccountTypeInfo {
+  if (account.accountType) {
+    const label = formatActivityAccountType(account.accountType, account.platform, "full");
+    const shortLabel = formatActivityAccountType(account.accountType, account.platform, "short");
+    return { type: account.accountType, label, shortLabel };
+  }
+
+  const platform = account.platform.trim().toLowerCase();
+  const handle = account.handleOrEmail.trim().toLowerCase();
+  const context = `${account.label} ${account.notes ?? ""}`.toLowerCase();
+
+  if (platform === "x" || platform === "twitter") {
+    return { type: "social", label: "X / Twitter", shortLabel: "X" };
+  }
+
+  const looksLikeEmail =
+    platform === "gmail" ||
+    platform === "email" ||
+    platform === "proton" ||
+    platform === "protonmail" ||
+    platform === "proton_mail" ||
+    (handle.includes("@") && !handle.startsWith("@"));
+
+  if (looksLikeEmail) {
+    const domain = handle.includes("@") && !handle.startsWith("@") ? (handle.split("@")[1] ?? "") : "";
+    if (
+      platform.includes("proton") ||
+      domain === "proton.me" ||
+      domain === "protonmail.com" ||
+      domain === "pm.me" ||
+      domain === "protonmail.ch" ||
+      context.includes("proton")
+    ) {
+      return { type: "proton_mail", label: "Proton Mail", shortLabel: "Proton Mail" };
+    }
+    if (
+      domain === "gmail.com" ||
+      domain === "googlemail.com" ||
+      context.includes("personal gmail")
+    ) {
+      return { type: "personal_gmail", label: "Personal Gmail", shortLabel: "Personal Gmail" };
+    }
+    if (
+      context.includes("domain email") ||
+      context.includes("website email") ||
+      context.includes("cloudflare") ||
+      context.includes("resend") ||
+      context.includes("custom domain") ||
+      (platform === "email" && !context.includes("workspace") && !context.includes("gsuite"))
+    ) {
+      return { type: "domain_email", label: "Domain Email", shortLabel: "Domain Email" };
+    }
+    if (
+      context.includes("workspace") ||
+      context.includes("gsuite") ||
+      (platform === "gmail" && domain.length > 0)
+    ) {
+      return { type: "google_workspace", label: "Google Workspace", shortLabel: "Workspace" };
+    }
+    return { type: "domain_email", label: "Domain Email", shortLabel: "Domain Email" };
+  }
+
+  return {
+    type: "social",
+    label: formatSocialAccountLabel(platform, false),
+    shortLabel: formatSocialAccountLabel(platform, true),
+  };
+}
+
+export function formatActivityDirection(direction: ActivityDirection): string {
+  if (direction === "inbound") return "Received";
+  if (direction === "outbound") return "Sent";
+  return "Published";
+}
+
+export function formatActivityStatus(status: ActivityStatus): string {
+  if (status === "needs_reply") return "Needs Reply";
+  if (status === "sent") return "Sent";
+  if (status === "received") return "Received";
+  if (status === "published") return "Published";
+  if (status === "replied") return "Replied";
+  return "Draft";
+}
+
+export function formatActivityMetrics(metrics: LiveActivityMetrics | null): string | null {
+  if (!metrics) return null;
+  const parts: string[] = [];
+  if (typeof metrics.views === "number") parts.push(`${metrics.views.toLocaleString("en-US")} views`);
+  if (typeof metrics.likes === "number") parts.push(`${metrics.likes.toLocaleString("en-US")} likes`);
+  if (typeof metrics.reposts === "number") parts.push(`${metrics.reposts.toLocaleString("en-US")} reposts`);
+  if (typeof metrics.replies === "number") parts.push(`${metrics.replies.toLocaleString("en-US")} replies`);
+  if (typeof metrics.bookmarks === "number") parts.push(`${metrics.bookmarks.toLocaleString("en-US")} bookmarks`);
+  return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 export function extractIrStatus(
@@ -774,144 +970,155 @@ export const DEFAULT_HQ_PLAYBOOKS: HqPlaybooksSnapshot = {
   },
   projectPlaybooks: {
     "alpha-phone": {
-      headline: "Alpha Phone · Simulated managed Android fleet research",
-      northStar: "Review interest in an Android phone pilot",
+      headline: "Alpha Phone · On-Device Agent OS & MIT Android Launcher",
+      northStar: "Signed MIT launcher APK installs, OSS demos & qualified enterprise pilots",
       campaigns: [
         {
           id: "ap-camp-enterprise-mdm",
-          name: "Enterprise MDM / Field-Service Pilot",
+          name: "Confidential Compute & Rugged Field-Service Pilots",
           status: "Active",
           channel: "Email · LinkedIn",
-          summary: "Practice 7-day company wave pacing, copy review and reply tracking with simulated buyers.",
+          summary: "Outbound to confidential-AI teams, bespoke enterprise app buyers, and field-service rugged Android leads using claims.md-verified copy.",
         },
         {
           id: "ap-camp-oss-launcher",
-          name: "OSS Launcher Launch",
+          name: "OSS Launcher & elizaOS Maintainer Launch",
           status: "Ready",
-          channel: "Show HN · GitHub · Press",
-          summary: "Rehearse a contributor walkthrough and review a draft documentation change with the elizaOS team.",
+          channel: "GitHub · Discord · X",
+          summary: "IR-clear developer outreach: elizaOS docs PR, Obtainium APK listing, AI Tinkerers SF 5-min demo, and security/permission-model critiques.",
         },
         {
           id: "ap-camp-official-cami-video",
-          name: "Official & Cami Launch Videos",
+          name: "9:16 Launch Cuts (Post Desk)",
           status: "Staged",
           channel: "X · YouTube · IG",
-          summary: "Pair an Alpha Phone concept video with a short clip that identifies Cami as its AI host.",
+          summary: "1080×1920 Cobalt CRT demo ('Your cloud AI freezes the second you lose signal') with link-free Main Post + signed APK First Reply.",
         },
       ],
       bullets: [
-        "Run IR-clear developer and open-source outreach first; hold press and public-company items for IR sign-off.",
+        "Follow brief/claims.md: say 'on-device agent' and 'offline chat' — never 'offline agent' or paused Pixel 10a installs.",
+        "Run IR-clear OSS outreach first; hold public-company/IR items for Shaw sign-off.",
         "Enforce 7-day company wave pacing and instant company-wide fence on STOP or human reply.",
       ],
     },
     "the-network-vip": {
-      headline: "The Network · SF & NYC AI-Agent Social Network",
-      northStar: "2nd real-world meetup · First 1,000 agents in SF (10% WoW)",
+      headline: "The Network · SF Quiet Launch (18+ · Double Opt-In)",
+      northStar: "2nd real-world meetup · Founding SF pool via curated dinners & venues",
       campaigns: [
         {
           id: "nw-camp-dinner",
           name: "SF Autonomous Dinner Party",
           status: "Active",
           channel: "Luma · X · Venues",
-          summary: "Secret 40-person dinner co-promoted with Corgi Cafe, Mr. Mahjong's, Cold Drinks Bar & Agent Builders Breakfast.",
+          summary: "Curated 16–35 seat founder dinners & coffee blocks with Cold Drinks Bar, Corgi Cafe, Mr. Mahjong's & Agent Builders Breakfast.",
         },
         {
           id: "nw-camp-reverse-luma",
-          name: "Reverse Networking Luma + Corgi Coffee + Wingman Coasters",
+          name: "Reverse Networking + Corgi Coffee + Wingman Coasters",
           status: "Ready",
           channel: "Luma · IRL · Print",
-          summary: "100 strangers / 100 AI agents bar night paired with $6/match Corgi Cafe coffees and 2,000 AI Wingman coasters.",
+          summary: "Pre-matched builder nights paired with prepaid Corgi Cafe coffee blocks and custom QR coasters.",
         },
         {
           id: "nw-camp-irl-clubs",
-          name: "Dense IRL Clubs + Friendship Cards + 60s Bounce Loop",
+          name: "Dense IRL Clubs + 60s Bounce Loop",
           status: "Active",
           channel: "IG · X · Clubs",
-          summary: "Cross-pollinate run clubs, climbing gyms, cornhole, biking & new-to-city transplants with 60s bounce interviews.",
-        },
-        {
-          id: "nw-camp-wow",
-          name: "10% WoW Compounding Growth Tracker",
-          status: "Tracking",
-          channel: "Weekly Cohort",
-          summary: "Compound active SF/NYC cohort 10% WoW (10 -> 300 -> 1,000 agents) anchored on 2nd real-world meetup retention.",
+          summary: "Cross-pollinate SF run clubs, climbing gyms & builder breakfasts with 60-second post-meetup bounce checks.",
         },
       ],
       bullets: [
-        "Every IRL play funnels into one north-star metric: 2nd real-world meetup on the path to the first 1,000 agents in SF.",
-        "Run 60-second bounce interviews immediately after events to fix pairing friction within 24 hours.",
+        "100% truthful quiet-launch framing: adults 18+ only (21+ bar venues), double opt-in, zero random pings, zero ALL-CAPS except STOP.",
+        "Optimize every event for the 2nd real-world meetup via 60-second bounce interviews.",
       ],
     },
     "meat-proxy": {
-      headline: "Meat Proxy · $5/mo Standalone Mac Mini Scale Wedge",
-      northStar: "Profitable $5/mo self-serve funnel before dedicated Mac Mini scale-out",
+      headline: "Meat Proxy · Let Me ChatGPT That For You (meatproxy.help · @MeatProxyHelp)",
+      northStar: "Organic shareable link loops across group chats, X, Reddit & Reels",
       campaigns: [
         {
           id: "mp-camp-social-replies",
-          name: "High-Intent Social Replies ($5/mo Funnel)",
+          name: "Viral Launch Video & Group-Chat Drop (@MeatProxyHelp)",
           status: "Active",
-          channel: "Reddit · X · Facebook",
-          summary: "Targeted supervised replies on r/LocalLLaMA, X, and self-hosted groups.",
+          channel: "X · Reddit · IG Reels",
+          summary: "1080×1920 cursor-typing demo ('Stop being your friends' free AI assistant') linking meatproxy.help (free, instant, no signup — ChatGPT, Claude, Perplexity & Grok).",
         },
         {
-          id: "mp-camp-paid-ads-ab",
-          name: "Micro-Budget Paid Ads ICP A/B Test",
+          id: "mp-camp-reddit-seeding",
+          name: "r/ChatGPT & r/SideProject Organic Launches",
           status: "Ready",
-          channel: "Meta Ads · X Ads",
-          summary: "Validate profitable $5/mo CAC before spinning up a dedicated Mac Mini.",
+          channel: "Reddit · X · TikTok",
+          summary: "Share funny real-world meatproxy.help links in tech threads with zero-signup instant replay.",
         },
       ],
       bullets: [
-        "Target Reddit r/LocalLLaMA and X threads asking for lightweight local proxies without $99/mo SaaS bloat.",
-        "Validate micro-budget paid ad CAC before committing dedicated Mac Mini hardware.",
+        "Canonical live domain is meatproxy.help (@MeatProxyHelp) — never link parked GoDaddy meatproxy.app.",
+        "Keep X Main Post link-free (zero outbound links) and drop https://meatproxy.help cleanly in First Reply.",
       ],
     },
     "slop-cash": {
-      headline: "Slop.cash · On-Chain AI-Agent PR Payouts & Smart-Contract Bug Bounties",
-      northStar: "Verified $2k/bug DeFi bounties & monthly funded OSS PR treasury pools",
+      headline: "Slop.cash · Pay-on-Merge AI & OSS Bounty Pools",
+      northStar: "Funded Rust/DeFi/OSS sponsor pools backed by 59 verified PRs (0 rejections)",
       campaigns: [
         {
           id: "sc-camp-defi-bounties",
-          name: "DeFi / Protocol Smart-Contract Agent Bug Bounties",
+          name: "Funded DeFi & Rust Protocol Sponsor Pools",
           status: "Active",
           channel: "Email · X · Discord",
-          summary: "Continuous AI-agent bug hunting for DeFi/crypto protocols paying $2k only on reproducible, verified findings.",
+          summary: "Lead with real hyperliquid-source proof: 59 verified Rust PRs across 22 crates (44 merged, 15/15 open green CI, 0 rejections) — pay strictly on merge.",
         },
         {
           id: "sc-camp-oss-pools",
-          name: "Funded OSS Maintainer PR Payout Pools",
+          name: "Funded OSS Maintainer Backlog Pools",
           status: "Ready",
           channel: "GitHub · Email · X",
-          summary: "Monthly on-chain USDC treasury pools rewarding external contributors and agents on CI-verified merged PRs.",
+          summary: "Monthly USDC outcome pools for active OSS repos (>=30 open issues) where low-effort AI PRs earn $0.",
         },
       ],
       bullets: [
-        "Lead with reproducible PoC quality: protocols pay only on verified critical/high bugs ($2k/bug).",
-        "Position monthly OSS treasury pools as turnkey contributor growth for well-funded open-source repos.",
+        "Anchor every message on the verified 59-PR / 22-crate / 0-rejection hyperliquid-source run.",
+        "Send from slop.cash (100/A+ Google Workspace) with human review before every Send.",
       ],
     },
     "slop-tech": {
-      headline: "Slop.tech · Hosted Vibestack Builder for Streamers & Dev Shops",
-      northStar: "Live co-built Vibestack apps & profitable US 5-20 person agency adoption",
+      headline: "Slop.tech · VibeStack Spec-to-Preview for Dev Shops",
+      northStar: "Live spec-to-preview runs & 5–20 person dev-shop adoption",
       campaigns: [
         {
-          id: "st-camp-streamers",
-          name: "Tech Streamer Live Co-Build Campaigns",
+          id: "st-camp-devshop-email",
+          name: "Before-Lunch MVP Outreach (5–20 Person Dev Shops)",
           status: "Active",
-          channel: "X · YouTube · HN",
-          summary: "Live 48-hour build sprints with tech streamers shipping verified Vibestack production apps on camera.",
+          channel: "Email · LinkedIn · X",
+          summary: "Show agencies using Claude Code or Codex how VibeStack runs spec → build → local emulators → live preview with real green tests.",
         },
         {
-          id: "st-camp-devshop-email",
-          name: "Low-Volume US 5-20 Employee Dev-Shop Cold Email",
+          id: "st-camp-streamers",
+          name: "Live Co-Build Demos & 9:16 Launch Video",
           status: "Ready",
-          channel: "Email · LinkedIn",
-          summary: "Targeted Copy A/B outreach to boutique US software agencies replacing brittle AI scaffolding.",
+          channel: "X · YouTube · Reddit",
+          summary: "Pair the 1080×1920 Post Desk cut ('Your agency quotes 6 weeks for a prototype we ship before lunch') with live spec-to-preview builds.",
         },
       ],
       bullets: [
-        "Activate live-coding streamers comparing brittle AI app generators against spec-verified builds.",
-        "Run low-volume Copy A/B cold email tests to US 5-20 person dev shops before scaling.",
+        "Emphasize keeping Claude Code / Codex locally with real green tests — zero toy browser-IDE lock-in.",
+        "Fix www.slop.tech redirect and configure Cloudflare Email Routing + Resend before emailing from founders@slop.tech.",
+      ],
+    },
+    "nubs-personal": {
+      headline: "Nubs Personal · Multi-Inbox & Org-Wide GitHub Command",
+      northStar: "Zero dropped threads across Personal Gmail, Proton, Workspace, Domain Email, X & 13 GitHub orgs",
+      campaigns: [
+        {
+          id: "np-camp-inbox-github",
+          name: "Daily Inbox, X & 13-Org GitHub Triage",
+          status: "Active",
+          channel: "Email · GitHub · X",
+          summary: "Track Personal Gmail, Proton Mail, Google Workspace, Cloudflare-routed domain email, @nubsvault X, and open PRs/mentions across all orgs.",
+        },
+      ],
+      bullets: [
+        "Run ~/.autogtm/private-hq/sync-all.sh to refresh live GitHub PRs, comments, and @NubsCarson mentions.",
+        "nubs.site is inbound-only Cloudflare Email Routing (DMARC p=reject) — connect Resend before sending outbound FROM nubs@nubs.site.",
       ],
     },
   },
