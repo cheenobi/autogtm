@@ -38,7 +38,7 @@
       ],
       "status": "verified",
       "contractHash": "48eb41f61a06de5a717f9f5ce72fc9bf6fb25b600322b083c2688b684d35407b",
-      "verifiedAt": "2026-12-23T10:25:41.109Z",
+      "verifiedAt": "2026-12-24T04:48:00.761Z",
       "verifiedEndpoints": [
         "GET /posting-api/job-board/example"
       ],
@@ -149,7 +149,7 @@
       ],
       "status": "verified",
       "contractHash": "19452a3d1864c76f26ad01c4fd65f5244899e77620752d807e11fd2b725b5e9e",
-      "verifiedAt": "2026-12-23T10:25:45.796Z",
+      "verifiedAt": "2026-12-24T04:48:03.180Z",
       "verifiedEndpoints": [
         "GET /xrpc/app.bsky.actor.getProfile",
         "GET /xrpc/app.bsky.feed.getPosts"
@@ -448,7 +448,7 @@
       ],
       "status": "verified",
       "contractHash": "48eb41f61a06de5a717f9f5ce72fc9bf6fb25b600322b083c2688b684d35407b",
-      "verifiedAt": "2026-12-23T10:25:39.918Z",
+      "verifiedAt": "2026-12-24T04:48:00.210Z",
       "verifiedEndpoints": [
         "GET /v1/boards/open/jobs"
       ],
@@ -468,8 +468,8 @@
         "packages/engine/src/applications.vibe"
       ],
       "status": "verified",
-      "contractHash": "9c67d0505a29cadfab1bc13f3dd78bde637398452e5cc68686514a5bc2c92dc9",
-      "verifiedAt": "2026-12-23T10:25:43.634Z",
+      "contractHash": "475f0d06a6b695fddbb39d5a7846b3a0b23e18e8308e4564a52e4765cf45ef27",
+      "verifiedAt": "2026-12-24T04:48:02.083Z",
       "verifiedEndpoints": [
         "GET /himalayas/jobs/api"
       ],
@@ -563,8 +563,8 @@
         "packages/engine/src/applications.vibe"
       ],
       "status": "verified",
-      "contractHash": "9c67d0505a29cadfab1bc13f3dd78bde637398452e5cc68686514a5bc2c92dc9",
-      "verifiedAt": "2026-12-23T10:25:44.134Z",
+      "contractHash": "475f0d06a6b695fddbb39d5a7846b3a0b23e18e8308e4564a52e4765cf45ef27",
+      "verifiedAt": "2026-12-24T04:48:02.371Z",
       "verifiedEndpoints": [
         "GET /jobicy/api/jobs"
       ],
@@ -702,7 +702,7 @@
       ],
       "status": "verified",
       "contractHash": "48eb41f61a06de5a717f9f5ce72fc9bf6fb25b600322b083c2688b684d35407b",
-      "verifiedAt": "2026-12-23T10:25:40.509Z",
+      "verifiedAt": "2026-12-24T04:48:00.489Z",
       "verifiedEndpoints": [
         "GET /v0/postings/example"
       ],
@@ -839,7 +839,7 @@
       ],
       "status": "verified",
       "contractHash": "7400b3a9dd46a58680a31fe313a9368b6ed6a408768b2b92185a5ecc2336e3dd",
-      "verifiedAt": "2026-12-23T10:25:46.952Z",
+      "verifiedAt": "2026-12-24T04:48:03.724Z",
       "verifiedEndpoints": [
         "GET /api/v1/accounts/104",
         "GET /api/v1/statuses/9000000000000001"
@@ -877,7 +877,7 @@
         "packages/engine/src/applications.vibe"
       ],
       "status": "unverified",
-      "contractHash": "9c67d0505a29cadfab1bc13f3dd78bde637398452e5cc68686514a5bc2c92dc9",
+      "contractHash": "475f0d06a6b695fddbb39d5a7846b3a0b23e18e8308e4564a52e4765cf45ef27",
       "notes": "Local feed router. See individual job providers for the observed routes."
     },
     {
@@ -895,7 +895,7 @@
         "packages/engine/src/community-channels.vibe"
       ],
       "status": "unverified",
-      "contractHash": "40999714e7f78dae82d92c0c8b7550ea1cce8762af650663de912b156465a723",
+      "contractHash": "5a75b6920284bf9bfec836424eb6ed3512fd61718f0e4d85335835450ea0e40a",
       "notes": "Job board and employer feeds, local application forms, Luma and Eventbrite discovery, Discord, Telegram and Slack receipts. Fictional job listings, events and channels. No real application, RSVP, authorization or publication. A receipt only describes the local request.",
       "startCommand": "node packages/emulators/service.mjs outreach",
       "port": 47845,
@@ -1049,8 +1049,8 @@
         "packages/engine/src/applications.vibe"
       ],
       "status": "verified",
-      "contractHash": "9c67d0505a29cadfab1bc13f3dd78bde637398452e5cc68686514a5bc2c92dc9",
-      "verifiedAt": "2026-12-23T10:25:42.649Z",
+      "contractHash": "475f0d06a6b695fddbb39d5a7846b3a0b23e18e8308e4564a52e4765cf45ef27",
+      "verifiedAt": "2026-12-24T04:48:01.560Z",
       "verifiedEndpoints": [
         "GET /remoteok/api"
       ],
@@ -1070,8 +1070,8 @@
         "packages/engine/src/applications.vibe"
       ],
       "status": "verified",
-      "contractHash": "9c67d0505a29cadfab1bc13f3dd78bde637398452e5cc68686514a5bc2c92dc9",
-      "verifiedAt": "2026-12-23T10:25:43.126Z",
+      "contractHash": "475f0d06a6b695fddbb39d5a7846b3a0b23e18e8308e4564a52e4765cf45ef27",
+      "verifiedAt": "2026-12-24T04:48:01.820Z",
       "verifiedEndpoints": [
         "GET /remotive/api/remote-jobs"
       ],
@@ -1108,8 +1108,8 @@
         "packages/engine/src/applications.vibe"
       ],
       "status": "verified",
-      "contractHash": "9c67d0505a29cadfab1bc13f3dd78bde637398452e5cc68686514a5bc2c92dc9",
-      "verifiedAt": "2026-12-23T10:25:41.701Z",
+      "contractHash": "475f0d06a6b695fddbb39d5a7846b3a0b23e18e8308e4564a52e4765cf45ef27",
+      "verifiedAt": "2026-12-24T04:48:01.027Z",
       "verifiedEndpoints": [
         "GET /smartrecruiters/v1/companies/examplestudio/postings"
       ],
@@ -1307,8 +1307,8 @@
         "packages/engine/src/applications.vibe"
       ],
       "status": "verified",
-      "contractHash": "9c67d0505a29cadfab1bc13f3dd78bde637398452e5cc68686514a5bc2c92dc9",
-      "verifiedAt": "2026-12-23T10:25:44.641Z",
+      "contractHash": "475f0d06a6b695fddbb39d5a7846b3a0b23e18e8308e4564a52e4765cf45ef27",
+      "verifiedAt": "2026-12-24T04:48:02.644Z",
       "verifiedEndpoints": [
         "GET /weworkremotely/categories/remote-design-jobs.rss"
       ],
@@ -1345,8 +1345,8 @@
         "packages/engine/src/applications.vibe"
       ],
       "status": "verified",
-      "contractHash": "9c67d0505a29cadfab1bc13f3dd78bde637398452e5cc68686514a5bc2c92dc9",
-      "verifiedAt": "2026-12-23T10:25:42.184Z",
+      "contractHash": "475f0d06a6b695fddbb39d5a7846b3a0b23e18e8308e4564a52e4765cf45ef27",
+      "verifiedAt": "2026-12-24T04:48:01.294Z",
       "verifiedEndpoints": [
         "GET /workable/api/v1/widget/accounts/exampleworks"
       ],
