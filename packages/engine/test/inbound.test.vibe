@@ -1101,6 +1101,16 @@ module t {
     expect(classifyReply({ channel: "email", text })).toBe(expected);
   });
 
+  test.each<[Kind, string]>([
+    ["stop", "Don't contact me again."], ["stop", "This is Bob. Please stop emailing me."], ["stop", "Who are you? Remove me from your list"],
+    ["stop", "Dana here, take me off your list"], ["stop", "Honestly, please unsubscribe me"], ["stop", "Lose my number."],
+    ["stop", "cease all contact"], ["decline", "Not interested."], ["minor", "For the record I'm 15"],
+  ])("reads the %s typed inside a wrapped quote in %j", (expected, own) => {
+    for (const above of ["", "Hi Jo,\n\n", "See below.\n\n"])
+      for (const [line, rest] of [["We run a weekly event in your city and would love to have you join us as a", "guest speaker."], ["Would you like to join us at the", "studio?"]])
+        expect(classifyReply({ channel: "email", text: `${above}On Mon, Dec 7, Desk <desk@notes.example> wrote:\n> ${line}\n${own}\n> ${rest}` })).toBe(expected);
+  });
+
   test("counts an abuse report before the delivery words it quotes", () => {
     const text = "On Mon, Desk <d@x.example> wrote:\n> hi\n\nMailbox full, sorry";
     expect(replySignals({ channel: "email", subject: "I'm 15", text, headers: { "feedback-type": "abuse" } })).toEqual({ type: "minor", minorOptOut: true });
@@ -1110,6 +1120,11 @@ module t {
     ["stop", "Please remove our account from your contact list"], ["stop", "Take my info off your list"],
     ["stop", "Remove my information from your contact list"], ["stop", "I no longer care to get calls"], ["stop", "We no longer care to receive emails"],
     ["minor", "I'll turn 15 tomorrow"], ["minor", "I'll turn 16 next week"], ["minor", "I will turn sixteen"], ["minor", "I'll soon turn 16\nDana"],
+    ...["I finally turn 15 next week", "I'm gonna turn 15", "I will turn 15 by then", "I soon turn 15", "I just turn 15 today",
+      "I'll turn 15, and I love music", "I only turn 15 in June", "I'll turn 9 tomorrow", "I will turn 15 when school ends"].map((text): [Kind, string] => ["minor", text]),
+    ...["Hi, revoke\nRegards, B", "Quit\nyour messages are annoying", "Remove from any mailing list you have", "Remove from email contact list please",
+      "remove from your e-mail distribution list", "What is this?\n\nquit"].map((text): [Kind, string] => ["stop", text]),
+    ["decline", "No.\nMe"], ["decline", "No\nWill"],
     ["minor", "ill be almost 17 people a day ask"], ["minor", "my sister nearly 16 people on the team love her"],
     ["minor", "we have almost 15 people, all under 16"], ["minor", "we have almost 17 people and everyone is 15"], ["minor", "i'm 1 of the owners, grade 9"],
     ["minor", "our company is 14 years old. All of us are"], ["minor", `our company was born in ${new Date().getUTCFullYear() - 15}, like the founder`],
@@ -1137,7 +1152,7 @@ module t {
     expect(classifyReply({ channel: "email", text: "Yes, let's talk.\n\n" + quoted + "STOP" })).toBe("stop");
   });
 
-  test.each(["*", " ", "only ", "a", "a\n", "\n", ">", "you ", "stop\n", "if you are not the intended recipient ", "said 'a ", "replied 'yes ", ".", "a.", "i'll pass this ", "our studio is 15 years old. ", "i run it. ", "texts ", "add\nstop\n", "> aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nb\n"])(
+  test.each(["*", " ", "only ", "a", "a\n", "\n", ">", "you ", "stop\n", "if you are not the intended recipient ", "said 'a ", "replied 'yes ", ".", "a.", "i'll pass this ", "our studio is 15 years old. ", "i run it. ", "texts ", "add\nstop\n", "> aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nb\n", "> ---", "> --- x\n", "No\n"])(
     "reads 60,000 characters of %j without slowing down", unit => {
       const text = "Hi " + unit.repeat(60_000 / unit.length) + " ok";
       const started = performance.now();

@@ -32,7 +32,7 @@ module impl {
   const object = "(?=\\s+(?:and\\s+\\p{L}+\\s+)?(?:the(?!\\s+(?:same|next|first|following|right|way|day|moment)(?!\\p{L}))\\s|" +
     "an?(?!\\s+(?:" + time + "|second|bit|little|few)(?!\\p{L}))\\s|(?:our|their|his|her|my|several|many|multiple|dozens|hundreds|(?:two|three|four|five|" +
     "six|seven|eight|nine|ten|twelve)(?!\\s+" + time + "(?!\\p{L})))\\s|(?:(?:over|about|nearly|almost|more\\sthan)\\s)?" + amount + "|\\p{L}+'s\\s))";
-  const opening = "(?<=^(?:[-•*]\\s|\\d+[.)]\\s)?)";
+  const opening = "(?<=^(?:[-•*]\\s|\\d+[.)]\\s)?(?:(?:also|then|and|even|just)\\s)?)";
   const bare = "(?=\\s+(?!(?:by|in|on|within|and|or|to|from|for|at|with|without|as|before|after|once|twice|per|every|each|your|you|if|when|using|until|" +
     "under|only|via|into|online|the)(?!\\p{L}))\\p{L}(?![^.!?]*\\s(?:is|are|comes?|included|includes?|available)(?!\\p{L})))";
   const passive = "(?<=(?<!\\p{L})(?:(?:was|were)(?:n't)?|(?:had|needed)\\sto\\sbe)\\s" + adverb + ")(?=[^?]*$)";
@@ -68,7 +68,9 @@ module impl {
       "(?=\\s[^.,;:!?]*\\s(?:(?:in|on|for|across)\\s+" + amount + "|from\\sthe\\s|(?:in|on)\\s\\p{L}+'s\\s))|" +
       "(?!\\s+" + few + term + "(?!\\s+" + defect + "))(?=:?\\s+(?:[^\\s.,;:!?]+\\s+){0,4}" + defect + "))",
     "(?<!(?<!\\p{L})(?:be|being|is|are|gets?)\\s" + adverb + ")(?:" + states + "|reviewed)(?=\\sby\\s(?:us|me|our|my)(?!\\p{L}))",
-    "(?<=^(?:(?:over|about|nearly|almost|more\\sthan)\\s\\d[\\d,]*|\\d[\\d,]*\\+)\\s(?:\\p{L}+\\s){1,2})" + trades + "(?=\\s*(?:[.!]|$|for\\s|in\\s|since\\s|last\\s))",
+    "(?<=^(?:(?:over|about|nearly|almost|more\\sthan)\\s\\d[\\d,]*|\\d[\\d,]*\\+|(?:hundreds|dozens|thousands|scores)\\sof)\\s(?:\\p{L}+\\s){1,2})(?:" + trades + "|fixed)" + "(?=\\s*(?:[.!]|$|for\\s|in\\s|since\\s|last\\s))",
+    "(?<=^\\p{L}+s\\s)" + trades + "(?=\\sfor\\s\\p{L})",
+    opening + "fixed(?=\\s(?:\\p{L}+\\s)?(?:apps|sites|websites|stores|storefronts|shops|themes|dashboards|pages|checkouts|servers|plugins|integrations|databases|workflows)(?!\\p{L}))",
     "(?<=(?<!\\p{L})last\\s(?:year|month|quarter|week|spring|summer|autumn|fall|winter),?\\s)(?:" + trades + "|" + looks + ")",
     passive + "(?:" + states + "|reviewed)", "(?<=^(?:the\\s)?" + defect + "\\s(?:is|are)(?:n't)?\\s" + adverb + ")(?:fixed|resolved|solved)",
     "released(?=\\s+on\\s+\\d[\\d,]*\\+?\\s+(?:site|store|shop|app|page|platform)s(?!\\p{L}))", review,

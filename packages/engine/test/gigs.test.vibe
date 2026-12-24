@@ -108,7 +108,8 @@ module t {
     "Fixed $40,000 in invoices for 12 clients.", "Fixed $400 for 40 clients with checkout bugs.", "Fixed payment for 40 shops.", "Fixed npm package for 40 teams.",
     "Fixed plans for 40 homes.", "Fixed calls from the start screen.", "Fixed weekly package errors for 40 shops.", "I've fixed the bug.",
     "Once I joined, we've fixed the checkout.", "The app has been repaired by us.", "Clients had their apps upgraded by us.",
-    "Over 40 apps restored.", "Last year negotiated dashboards for clients.",
+    "Over 40 apps restored.", "Sites repaired for fintech startups.", "Hundreds of sites restored.", "Also upgraded dashboards.",
+    "Fixed apps for startups.", "Over 40 apps fixed.", "Last year negotiated dashboards for clients.",
   ];
   const offers = [
     "Branding, marketing copy and video editing.", "I will be designing the logo first.",
