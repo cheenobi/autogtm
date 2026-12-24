@@ -238,8 +238,11 @@ export function recipientStopped(tables: Tables, profiles: Record<string, string
   if (isSuppressed(tables, profiles)) return true;
   const own = new Set(routes(profiles));
   const linked = new Set([...linkedKeys(tables, profiles)].filter(key => !own.has(key)));
-  return linked.size > 0 && digestLinkedKeys(tables, digest => digestStops(tables, [digest]).length > 0, suppressionHmacKeyFromEnv())
-    .some(key => linked.has(key));
+  if (!linked.size) return false;
+  const hmacKey = suppressionHmacKeyFromEnv();
+  const stopped = tables.linkedStops(fingerprint([hmacKey ?? ""]), () =>
+    new Set(digestLinkedKeys(tables, digest => digestStops(tables, [digest]).length > 0, hmacKey)));
+  return [...linked].some(key => stopped.has(key));
 }
 
 // spec/engine/index.md, "Suppression follows the recipient across products and channels"

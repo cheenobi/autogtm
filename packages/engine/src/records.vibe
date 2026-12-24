@@ -264,6 +264,23 @@ function networkPeople(store: Ledger, scope: string): { profiles: Record<string,
     .map(({ email, linkedin }) => ({ profiles: { ...(email ? { email } : {}), ...(linkedin ? { linkedin } : {}) } }));
 }
 
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+const recipientScans = new WeakMap<Ledger, { seq: number; hash: string; variant: string; keys: ReadonlySet<string> }>();
+function recipientScan(store: Ledger, variant: string, scan: () => ReadonlySet<string>) {
+  if (!store.db.prepare("SELECT 1 FROM documents WHERE scope='workspace' AND collection IN ('suppression','suppression-bridge') LIMIT 1").get()) {
+    return new Set<string>();
+  }
+  const prior = recipientScans.get(store);
+  if (prior?.variant === variant && store.db.prepare("SELECT hash FROM events WHERE seq=?").get(prior.seq)?.hash === prior.hash &&
+    !store.db.prepare("SELECT 1 FROM events WHERE seq>? AND collection IN " +
+      "('product','contact','acquisition-contact','alias','suppression','suppression-bridge') LIMIT 1").get(prior.seq)) return prior.keys;
+  const { seq, hash } = decode(S.Struct({ seq: S.Int, hash: S.String }),
+    store.db.prepare("SELECT seq,hash FROM events ORDER BY seq DESC LIMIT 1").get());
+  const keys = scan();
+  recipientScans.set(store, { seq, hash, variant, keys });
+  return keys;
+}
+
 // spec/engine/index.md, "Import a reviewed list of professional contacts"
 function professionalContacts(store: Ledger, scope: string) {
   const rows = store.collection(scope, "contact", contact);
@@ -385,6 +402,7 @@ export function collections(store: Ledger, scope: string) {
     contacts: professionalContacts(store, scope),
     everyContact: () => store.collection("workspace", "product", product).list().flatMap(({ brief }) =>
       [...professionalContacts(store, brief.id).list(), ...networkPeople(store, brief.id)]),
+    linkedStops: (variant: string, scan: () => ReadonlySet<string>) => recipientScan(store, variant, scan),
     actions: placementActions(store, scope),
     actionHistory: (key: string) => decode(actionHistorySchema, store.db.prepare(
       "SELECT at,reason,hash FROM events WHERE scope=? AND collection='action' AND key=? ORDER BY seq"
