@@ -529,7 +529,8 @@ Check lawNoAgentHandsAKindOver(handsOver of boolean) when mayChangeAccounts(fals
 
 Agents read and fill the forms of the kinds handed over in one browser profile that belongs to the
 workspace: a folder beside its ledger that only the owner's user account can open, never a browser the owner
-uses elsewhere. On such a site an agent follows only the posting's own Apply link, and until it submits
+uses elsewhere. On such a site an agent follows only the posting's own Apply link, never one to another host
+or one of several, and until it submits
 clicks nothing there, a cookie banner included. A page that shows a
 password field, or asks for nothing but an email or user name, and takes no resume is a sign-in page. Its opening goes to the owner with the site's name and
 the command to sign in, which opens that browser at the opening for the owner, at a terminal, and waits until
@@ -688,7 +689,8 @@ reached; an application counts here once it went out or may have. At a staffing 
 link of its own holds no other posting on the same site (see "Each posting at a staffing agency is its own opening, whatever
 its title"). The same role sent or possibly sent
 before is already the same opening at any age (see "The same listing from another source is the same
-opening"). The owner's clearing covers only applications recorded before it.
+opening"). The owner's clearing covers only applications recorded before it, and lifts a hold for a title only
+when the opening cleared had that title.
 
 ```rules
 Check priorHold(sentBefore of boolean, sameRole of boolean, recentWithoutRole of boolean, employerCount of integer,

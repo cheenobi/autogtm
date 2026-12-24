@@ -221,6 +221,8 @@ module impl {
     return [[one, other].includes(employerKey(a.employer)), one !== undefined && one === other] as const;
   };
   const linked = (row: { canonical: string }) => !row.canonical.startsWith("elsewhere:");
+  const titled = " / ";
+  const titleCleared = (row: OpeningRow) => (employerKey(row.employer) + titled + roleKey(row.role)).slice(0, 200);
   const apart = (canonical: string | undefined, row: { canonical: string }) =>
     canonical !== undefined && linked(row) && siteOf(canonical) === siteOf(row.canonical);
 
@@ -262,8 +264,11 @@ module impl {
     const withoutRole = recent.filter(row => roleKey(row.role) === "");
     const holding = [...repeated, ...withoutRole, ...(recent.length >= s.employerLimit ? recent : [])];
     const clearedAt = s.cleared[employer];
+    const titleClearedAt = Math.max(0, ...Object.entries(s.cleared).flatMap(([key, clearing]) =>
+      key.startsWith(employer + titled) && sameRole(key.slice((employer + titled).length), input.role) ? [clearing] : []));
+    const liftedAt = (row: OpeningRow) => repeated.includes(row) ? titleClearedAt : clearedAt ?? 0;
     return priorHold(sentBefore, repeated.length > 0, withoutRole.length > 0, recent.length, s.employerLimit,
-      holding.some(row => (row.recordedAt ?? when(row)) > (clearedAt ?? 0)), clearedAt !== undefined);
+      holding.some(row => (row.recordedAt ?? when(row)) > liftedAt(row)), clearedAt !== undefined);
   }
 
   // spec/engine/applications.md, "Only an application form is filled and clicked"
@@ -370,8 +375,8 @@ module impl {
 
   function suspectSamePosting(store: Store, sent: OpeningRow, at: number) {
     const employer = employerKey(sent.employer);
-    suspect(store, agencyPostings(store.rows.list()).filter(item => item.id !== sent.id && employerKey(item.employer) === employer &&
-      mayBeTheOpeningByTitle(sameRole(item.role, sent.role), ...atAgency(sent, item), apart(sent.canonical, item))), at);
+    suspect(store, store.rows.list().filter(item => item.id !== sent.id && linked(item) && employerKey(item.employer) === employer &&
+      (item.agency !== undefined || atAgency(sent, item).some(Boolean)) && mayBeTheOpeningByTitle(sameRole(item.role, sent.role), ...atAgency(sent, item), apart(sent.canonical, item))), at);
   }
 
   // spec/engine/applications.md, "Reporting an application puts it on record and ends an agent's work on it"
@@ -822,7 +827,7 @@ module impl {
   const declined = new RegExp("(?:" + [
     /(?:mov|proceed|go|continu)(?:e|ing)? (?:forward |ahead |on )?with (?:other|another|(?:a )?different|(?:a )?more [\w-]+|(?:a )?(?:better|stronger))(?: [\w-]+){0,2} (?:candidate|applicant)/,
     /(?:decided|chosen|chose|elected|opted) to (?:(?:move forward|proceed) with|pursue) (?:other|another|a different|candidates)/,
-    /(?:(?<!\bdo |\bdoes )\bnot|\bcannot|\bunable|\b(?:won|can|aren)'t)(?: be able| able| going)?(?: to)?(?: be)? (?:mov(?:e|ing) (?:you |your \w+ )?forward|(?:proceed|progress)(?:ing)?(?: with)?(?: you\b| your (?:application|candidacy)| any further| further| at this|$))(?! with (?:(?:every(?:one|body)?|each|all|most|many)\b|(?:any )?(?:candidates|applicants|applications|anyone|those) (?:who|that|whose|without|requiring|outside|submitted|received)\b)(?!.*\b(?:including|like) you(?:rs(?:elf)?)?\b))/,
+    /(?:(?<!\bdo |\bdoes )\bnot|\bcannot|\bunable|\b(?:won|can|aren)'t)(?: be able| able| going)?(?: to)?(?: be)? (?:mov(?:e|ing) (?:you |your \w+ )?forward|(?:proceed|progress)(?:ing)?(?: with)?(?: you\b| your (?:application|candidacy)| any further| further| at this|$))(?! with (?:(?:every(?:one|body)?|each|all|most|many)\b|(?:any )?(?:candidates|applicants|applications|anyone|those) (?:who|that|whose|without|requiring|outside|(?:submitted|received)(?! (?:today|this|last|so far|to date)\b))\b)(?!.*\b(?:including|like) you(?:rs(?:elf)?)?\b))/,
     /no longer (?:being |under )?consider(?:ed|ation)/,
     /(?:position|role|job|vacancy) has (?:now |already |since )?been filled/,
     /\b(?:you|application|candidacy) (?:was|were|are|is|has|have)(?: not|n't)(?: been)? selected/,
@@ -927,7 +932,9 @@ module impl {
     const action = replyAction(machineState(row, store.switches()), kind === "rejection");
     const sent: Change = isOnRecord(row.state.stage) ? {} : { sentAt: at, sentBy: "owner" };
     if (action === "keep") return store.rows.put(row.id, { ...row, outcome: kind, updated: at }, at, kind);
-    return move(store, row.id, { type: action === "employerConfirms" ? "employerConfirms" : "reportExternal" }, at, { ...sent, outcome: kind, reason: "A " + kind + " " + how });
+    const moved = move(store, row.id, { type: action === "employerConfirms" ? "employerConfirms" : "reportExternal" }, at, { ...sent, outcome: kind, reason: "A " + kind + " " + how });
+    if (!isOnRecord(row.state.stage)) suspectSamePosting(store, moved, at);
+    return moved;
   }
 
   // spec/engine/applications.md, "A reply in the inbox moves only the application it names"
@@ -1220,7 +1227,7 @@ module impl {
       case "requeue": return write(at => {
         const row = move(store, input.id, { type: "requeue" }, at, { reason: null });
         const s = store.switches();
-        store.setSwitches({ ...s, cleared: { ...s.cleared, [employerKey(row.employer)]: at } }, at, "cleared");
+        store.setSwitches({ ...s, cleared: { ...s.cleared, [employerKey(row.employer)]: at, [titleCleared(row)]: at } }, at, "cleared");
         return { op: "requeue" as const, id: row.id, stage: row.state.stage };
       });
       case "finish": return write(at => {

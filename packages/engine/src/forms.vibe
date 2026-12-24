@@ -313,10 +313,12 @@ module impl {
   }));
 
   // spec/engine/applications.md, "The owner signs in in the workspace's own browser, and no agent types a password or creates an account"
-  async function applyLinks(page: Page) {
-    if (await passwordShowing(page) || await page.locator('input[type="file"]').count()) return [];
-    return await page.locator("a[href]").evaluateAll(nodes => nodes.flatMap(n =>
+  async function ownApplyLink(page: Page, here: string) {
+    if (await passwordShowing(page) || await page.locator('input[type="file"]').count()) return undefined;
+    const links = await page.locator("a[href]").evaluateAll(nodes => nodes.flatMap(n =>
       n instanceof HTMLAnchorElement && /^apply( now| here| manually| for this (job|position|role))?$/i.test((n.textContent ?? "").replace(/\s+/g, " ").trim()) ? [n.href] : []));
+    const [only, ...others] = new Set(links.filter(link => link !== here));
+    return only && !others.length && URL.parse(only)?.host === new URL(here).host ? only : undefined;
   }
 
   // spec/engine/applications.md, "The owner signs in in the workspace's own browser, and no agent types a password or creates an account"
@@ -596,7 +598,7 @@ module impl {
         const here = page.url();
         const account = kindOf(here);
         const moved = signedInto(account) !== own;
-        const next = moved ? here : own && hops < 3 ? (await applyLinks(page)).find(link => link !== here && kindOf(link) === account) : undefined;
+        const next = moved ? here : own && hops < 3 ? await ownApplyLink(page, here) : undefined;
         if (!next) return { page, account, own };
         await page.close();
         if (hops >= 3) throw new Error("The form keeps moving between sites");

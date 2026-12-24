@@ -6,6 +6,7 @@ module t {
   import { createEmulatorControlClient } from "vibestack/emulate";
   import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
   import { startOutreachEmulator } from "../../emulators/.shared/emulators/gtm/api/outreach-emulator.vibe";
+  import { listenFixture } from "../../emulators/.shared/emulators/data/fixture-server.vibe";
   import { startOpeningsEmulator } from "../src/openings-emulator.vibe";
   import { parsePay } from "../src/answers.vibe";
   import { agenda } from "../src/agenda.vibe";
@@ -242,6 +243,20 @@ module t {
           { id: "50003", role: "Social Designer", location: "", payText: "$80,000 - $80,000 a year" },
         ] });
         expect(pauses).toEqual([1000, 1000]);
+      });
+
+      it("closes no Artisan Talent opening when the list changes size between two pages", async () => {
+        const order = (id: number) => ({ id, title: "Designer", isOpen: true });
+        const pages: Record<string, unknown> = { 0: { total: 3, data: [order(1), order(2)] }, 2: { total: 2, data: [] } };
+        const server = await listenFixture((req, res) => {
+          const url = new URL(req.url ?? "/", "http://127.0.0.1");
+          const body = url.pathname.endsWith("/app.json") ? { service: { swimlane: "32", port: 443, corpToken: "1abcd2" } } : pages[url.searchParams.get("start") ?? ""];
+          res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
+        });
+        onTestFinished(() => server.close());
+        const reading = await readOpenings({ source: "artisan", previous: ["1", "2", "3"] }, { origin: server.origin, pause: () => Promise.resolve() }, at);
+        expect(reading).toMatchObject({ complete: false, removed: [] });
+        expect(reading.errors).toHaveLength(1);
       });
 
       it("reads the newest fifteen Aquent pages ten seconds apart, then only the ones still unread", async () => {

@@ -646,6 +646,8 @@ module impl {
             take(rows, page, row => rowsOf.smartrecruiters(row, input.board ?? ""));
             exhausted = offset + rows.length === total;
           } else if (kind === "artisan") {
+            expected ??= total;
+            if (expected !== total) throw new Failure("page", "Inconsistent posting offsets or totals");
             take(rows, page, row => row.isOpen === false ? undefined : rowsOf.artisan(row));
             exhausted = offset + rows.length >= total;
           } else {

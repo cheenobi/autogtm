@@ -486,6 +486,7 @@ module t {
         "Without the right to work in the US we are unable to proceed with your application.",
         "As you applied without a work sample, we are unable to move forward with your application.",
         "We are not moving forward with candidates who require sponsorship, including you.",
+        "Given that, we will not be moving forward with any candidates submitted this week.",
         "There was no response to our last email, which means we have decided to move forward with other candidates."]) {
         expect(await call({ op: "mail", messages: [{ from, subject, body: thanks + body }] }))
           .toEqual({ op: "mail", messages: [{ kind: "rejection", matched: "a", score: 6, stage: "ByOwner" }] });
@@ -875,6 +876,20 @@ module t {
     await at("own-5", "Writer", { url: link(6) });
     expect(await call({ op: "report", id: "list-5" })).toMatchObject({ recorded: true });
     expect(duplicate("own-5")).toBe(true);
+
+    await at("list-6", "Producer", easy(6));
+    await at("own-6", "Producer", { url: link(7) });
+    expect(await call({ op: "confirm", id: "list-6", kind: "interview" })).toMatchObject({ stage: "Confirmed" });
+    expect(duplicate("own-6")).toBe(true);
+    await call({ op: "run" });
+    await own({ op: "requeue", id: "own-5" });
+    expect(await at("own-7", "Producer", { url: "https://boards.example/producer" })).toMatchObject({ added: true, possibleDuplicate: true });
+
+    await job("plain", "Aquent", "Copywriter", {});
+    await at("own-8", "Copywriter", { url: link(8) });
+    expect(["plain", "own-8"].map(duplicate)).toEqual([false, false]);
+    await call({ op: "report", id: "own-8" });
+    expect(duplicate("plain")).toBe(true);
   });
 
   // spec/engine/applications.md, "Each posting at a staffing agency is its own opening, whatever its title"
@@ -1181,7 +1196,8 @@ module t {
       if (path === "/listing" && moved) return void res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(signInPage);
       if (path === "/listing") return void res.writeHead(302, { location: "http://localhost:" + String(req.socket.localPort) + "/job/led" }).end();
       const inside = /\bsession=1\b/u.test(req.headers.cookie ?? "");
-      const body = path.startsWith("/job/") ? page("<h1>Writer</h1>" + decline + "<a href=\"/apply/" + path.slice(5) + "\">Apply</a>") : path.startsWith("/apply/") ? inside ? path.endsWith("/late") ? late : form : signInPage : undefined;
+      const body = path.startsWith("/job/") ? page("<h1>Writer</h1>" + decline +
+        (path.endsWith("/crowd") ? "<h2>Similar jobs</h2><a href=\"/apply/another\">Apply</a>" : "") + "<a href=\"/apply/" + path.slice(5) + "\">Apply</a>") : path.startsWith("/apply/") ? inside ? path.endsWith("/late") ? late : form : signInPage : undefined;
       res.writeHead(body ? 200 : 404, { "content-type": "text/html; charset=utf-8" }).end(body ?? "");
     });
     onTestFinished(async () => {
@@ -1252,6 +1268,8 @@ module t {
     await apply({ op: "switch", limit: 5 });
     await add("late", "Initech", "http://localhost:" + new URL(server.origin).port + "/job/late");
     expect(await apply({ op: "run" })).toMatchObject({ worked: [{ id: "late", stage: "ForOwner", reason: "The form now needs the owner: a password field" }] });
+    await add("crowd", "Hooli", "http://localhost:" + new URL(server.origin).port + "/job/crowd");
+    expect(await apply({ op: "run" })).toMatchObject({ worked: [{ id: "crowd", stage: "ForOwner" }] });
     expect(sent).toHaveLength(2);
     expect(declined.filter(host => host.startsWith("localhost"))).toEqual([]);
   }, 180_000);
