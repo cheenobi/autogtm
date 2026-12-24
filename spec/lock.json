@@ -133,7 +133,7 @@
         "0aec7694ca4a"
       ],
       "Story: Queue an opening once / Each posting at a staffing agency is its own opening, whatever its title": [
-        "ab2a6e942c2c",
+        "14fc19bc8611",
         "5586f49af10c",
         "f90619adf5bd"
       ],
@@ -184,7 +184,7 @@
         "051c99f6198d"
       ],
       "Story: Prepare an application / The owner signs in in the workspace's own browser, and no agent types a password or creates an account": [
-        "b2bdb043fe27",
+        "53e389775f7a",
         "15120eadffbe",
         "710b5fc04ff8"
       ],
@@ -222,7 +222,7 @@
         "710b5fc04ff8"
       ],
       "Story: Never apply twice / An earlier application to the same employer holds the opening": [
-        "1d32d2f4d225",
+        "5c82e56073d1",
         "a745bc8fc466"
       ],
       "Story: Never apply twice / A click with no answer from the site waits for the owner and is never retried": [
