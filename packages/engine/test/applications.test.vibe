@@ -487,6 +487,8 @@ module t {
         "As you applied without a work sample, we are unable to move forward with your application.",
         "We are not moving forward with candidates who require sponsorship, including you.",
         "Given that, we will not be moving forward with any candidates submitted this week.",
+        "Your application was not successful.", "Unfortunately, without a portfolio we cannot move forward with your application.",
+        "Unfortunately, we can't move forward with every applicant.", "We have decided to go in a different direction.",
         "We are not able to move forward with candidates who require sponsorship.", "We cannot move forward with applicants outside the US.",
         "Unfortunately, we are not able to move forward with candidates who require visa sponsorship at this time.",
         "Due to volume we are unable to move forward with every candidate, and your application was not chosen.",
@@ -530,10 +532,13 @@ module t {
         "Haven\u2019t heard from us in 30 days? That means we have decided to move forward with other candidates.",
         "Your data will be deleted 12 months after your application is no longer being considered.",
         "We will delete your data six months after you are no longer under consideration.",
+        "Your application was not successfully submitted. Please try again.", "Your application has not been successfully received.",
         "Applications received after the deadline are no longer considered."]) {
         expect(await call({ op: "mail", messages: [{ from, subject, body: thanks + body }] }))
           .toEqual({ op: "mail", messages: [{ kind: "confirmation", matched: "a", score: 6, stage: "Confirmed" }] });
       }
+      expect(await call({ op: "mail", messages: [{ from, subject, body: "Our brand team is moving in a different direction this year and we would like to schedule an interview for the Writer role at Acme." }] }))
+        .toMatchObject({ messages: [{ kind: "interview", matched: "a" }] });
       expect(await call({ op: "mail", messages: [{ from, subject, body: "Your Writer interview at Acme: we cannot proceed with the call on Monday. Is Tuesday free?" }] }))
         .toMatchObject({ messages: [{ kind: "interview", matched: "a" }] });
     });

@@ -828,11 +828,11 @@ module impl {
     /(?:mov|proceed|go|continu)(?:e|ing)? (?:forward |ahead |on )?with (?:other|another|(?:a )?different|(?:a )?more [\w-]+|(?:a )?(?:better|stronger))(?: [\w-]+){0,2} (?:candidate|applicant)/,
     /(?:decided|chosen|chose|elected|opted) to (?:(?:move forward|proceed) with|pursue) (?:other|another|a different|candidates)/,
     /(?:(?<!\bdo |\bdoes )\bnot|\bcannot|\bunable|\b(?:won|can|aren)'t)(?: be able| able| going)?(?: to)?(?: be)? (?:mov(?:e|ing) (?:you |your \w+ )?forward|(?:proceed|progress)(?:ing)?(?: with)?(?: you\b| your (?:application|candidacy)| any further| further| at this|$))(?! with (?:(?:every(?:one|body)?|each|most|many|all (?:of (?:the|our|these) |the |our |these )?(?:[\w-]+ )?(?:candidates|applicants|applications))\b)(?!.*\b(?:including|like) you(?:rs(?:elf)?)?\b))/,
-    /\bunfortunately\b[^;]*\b(?:not|unable|cannot|can't|won't)\b[^;]*\b(?:mov(?:e|ing) forward|proceed(?:ing)?) with (?:any )?(?:candidates|applicants)\b/,
-    /\b(?:gone|going|go|went|move|moving|moved) in (?:another|a different) direction\b/,
+    /\b(?:unfortunately|regrettably|sorry)\b[^;]*\b(?:not|unable|cannot|can't|won't)\b[^;]*\b(?:mov(?:e|ing) forward|proceed(?:ing)?) with (?:everyone|everybody|(?:any |all |every |each |most |many )?(?:of (?:the|our) |the |our )?(?:candidate|applicant|application)s?)\b/,
+    /\b(?:we(?:'ve|'re| have| are| will be| went| decided to| (?:have|'ve) decided to)?|(?:decided|chosen|chose|elected|opted) to) ?(?:gone|going|go|went|move|moving|moved)? ?in (?:another|a different) direction\b/,
     /no longer (?:being |under )?consider(?:ed|ation)/,
     /(?:position|role|job|vacancy) has (?:now |already |since )?been filled/,
-    /\b(?:you|application|candidacy) (?:was|were|are|is|has|have)(?: not|n't)(?: been)? (?:selected|chosen|shortlisted|successful)/,
+    /\b(?:you|application|candidacy) (?:was|were|are|is|has|have)(?: not|n't)(?: been)? (?:selected|chosen|shortlisted|successful)\b/,
   ].map(({ source }) => source).join("|") + ")(?!(?:(?![,;]| and | but ).)*(?:,? (?:until|unless)| (?:without|before|if|yet))\\b)", "iu");
   const supposed = new RegExp([
     /\b(?:if|in case|in the event|assuming|unless|until|should (?:you|we|your|the))\b/,
@@ -862,7 +862,7 @@ module impl {
     const turnedDown = text.replaceAll("\u2019", "'").replace(/\?(?=\s+(?:that|this) means\b)/giu, "").split(/[.!?]|\n\s*\n/u).map(sentence => sentence.replace(/\s+/gu, " ")).some(sentence => {
       const at = sentence.search(declined);
       const before = sentence.slice(0, at), refusal = sentence.slice(at);
-      return at >= 0 && !supposed.test(before) && !(inability.test(refusal) && lacking.test(before)) && !(/ has [\w ]*been filled/iu.test(refusal) && afterFilling.test(before));
+      return at >= 0 && !supposed.test(before) && !(inability.test(refusal) && lacking.test(before) && !/\b(?:unfortunately|regrettably|sorry)\b/iu.test(before)) && !(/ has [\w ]*been filled/iu.test(refusal) && afterFilling.test(before));
     });
     if (turnedDown) return "rejection";
     return receipt.test(text) ? "confirmation" : mailClasses.find(([, pattern]) => pattern.test(text))?.[0] ?? "other";
