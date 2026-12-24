@@ -17,7 +17,7 @@
         "packages/engine/src/prospecting-gates.vibe"
       ],
       "status": "unverified",
-      "contractHash": "d0428d3aab31529eab4446d418dbefffec85dbc6f7e9469291fb676828af73e7",
+      "contractHash": "91ce0348656117b4acbe3ea5ce62844eb780a8a27f7ad21d5653f068f5bf5064",
       "notes": "Bodyless POST. Search repeats person_titles[] in the query and returns masked profiles. Match sends the selected ID and four false reveal and waterfall parameters, then checks the returned identity. Organization search accepts repeated company filters and paginates employers by domain. Each accepted page costs one synthetic credit. The loopback service accepts its synthetic X-Api-Key only. Use non-personal business search criteria. Authentication errors, injected 429 recovery and credit receipts are local checks. Live provider authentication, billing and parity remain unverified.",
       "startCommand": "node packages/emulators/service.mjs apollo",
       "port": 47834,
@@ -37,8 +37,8 @@
         "packages/engine/src/fixtures.vibe"
       ],
       "status": "verified",
-      "contractHash": "48eb41f61a06de5a717f9f5ce72fc9bf6fb25b600322b083c2688b684d35407b",
-      "verifiedAt": "2026-12-23T10:25:41.109Z",
+      "contractHash": "0ca3f64dc203336c7cba63ad29d190eac81d9318bc69ddec29a7c5a75632cd1d",
+      "verifiedAt": "2026-12-24T04:37:05.408Z",
       "verifiedEndpoints": [
         "GET /posting-api/job-board/example"
       ],
@@ -60,7 +60,7 @@
         "packages/engine/src/community-channels.vibe"
       ],
       "status": "unverified",
-      "contractHash": "2220e206a5a3f2eae31ecc896ad74919592a02c49760cdee11b980a452ecda4d",
+      "contractHash": "b0f85a63979dfecc22f7f2249017e597a3861282e63edca6deb053d5646a2ce0",
       "notes": "Discord Bot API / webhook broadcast adapter. Simulation uses the shared loopback outreach service."
     },
     {
@@ -78,7 +78,7 @@
         "packages/engine/src/community-channels.vibe"
       ],
       "status": "unverified",
-      "contractHash": "2220e206a5a3f2eae31ecc896ad74919592a02c49760cdee11b980a452ecda4d",
+      "contractHash": "b0f85a63979dfecc22f7f2249017e597a3861282e63edca6deb053d5646a2ce0",
       "notes": "Slack Bot API broadcast adapter. Simulation uses the shared loopback outreach service."
     },
     {
@@ -96,8 +96,25 @@
         "packages/engine/src/community-channels.vibe"
       ],
       "status": "unverified",
-      "contractHash": "2220e206a5a3f2eae31ecc896ad74919592a02c49760cdee11b980a452ecda4d",
+      "contractHash": "b0f85a63979dfecc22f7f2249017e597a3861282e63edca6deb053d5646a2ce0",
       "notes": "Telegram Bot API sendMessage adapter. Simulation uses the shared loopback outreach service."
+    },
+    {
+      "service": "blooio",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "BLOOIO_API_ORIGIN",
+      "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json"
+      ],
+      "status": "unverified",
+      "contractHash": "433089654d386b9f21934180abf29c19a746d4707908a3fdc8efee2ed53e7a1f",
+      "notes": "Messaging v4 account, channels and one queued outbound message. Fictional lines. Its people and messages are its own fixtures, outside the shared market. AutoGTM has no Blooio client.",
+      "startCommand": "node packages/emulators/service.mjs blooio",
+      "port": 4372,
+      "healthPath": "/__control/state"
     },
     {
       "service": "boards",
@@ -113,10 +130,27 @@
         "packages/engine/src/fixtures.vibe"
       ],
       "status": "unverified",
-      "contractHash": "48eb41f61a06de5a717f9f5ce72fc9bf6fb25b600322b083c2688b684d35407b",
+      "contractHash": "0ca3f64dc203336c7cba63ad29d190eac81d9318bc69ddec29a7c5a75632cd1d",
       "notes": "Greenhouse, Lever and Ashby public job lists, nonempty titles, stored JSON shapes, Lever pagination. Read-only route refusal. Rows and additional pages are fictional. Run board-parity.mjs separately for normalization and empty-array checks.",
       "startCommand": "node packages/emulators/service.mjs boards",
       "port": 47836,
+      "healthPath": "/health"
+    },
+    {
+      "service": "booking",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "BOOKING_BASE_URL",
+      "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json"
+      ],
+      "status": "unverified",
+      "contractHash": "433089654d386b9f21934180abf29c19a746d4707908a3fdc8efee2ed53e7a1f",
+      "notes": "Calendly v2 user, event types, available times, invitee booking and the scheduled event. Bookings land in the shared market. Webhooks reach loopback URLs only. Shapes follow the public documentation and have not been compared with a live account. AutoGTM has no Calendly client.",
+      "startCommand": "node packages/emulators/service.mjs booking",
+      "port": 47851,
       "healthPath": "/health"
     },
     {
@@ -148,8 +182,8 @@
         "packages/engine/src/mp4.vibe"
       ],
       "status": "verified",
-      "contractHash": "19452a3d1864c76f26ad01c4fd65f5244899e77620752d807e11fd2b725b5e9e",
-      "verifiedAt": "2026-12-23T10:25:45.796Z",
+      "contractHash": "78009bcd481637ec12f722e1f9773a8953e2b8cf8a7e86c1716e2e452c1b195c",
+      "verifiedAt": "2026-12-24T04:37:09.171Z",
       "verifiedEndpoints": [
         "GET /xrpc/app.bsky.actor.getProfile",
         "GET /xrpc/app.bsky.feed.getPosts"
@@ -171,7 +205,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "b6590ffe3b29377e60290ff1fec96bb2c7cac754924e9e908cc6df225eb5f8e4",
+      "contractHash": "1a9afac9a149be57767b3901a0b025522d43c6f5d1724d34073dd4a52d01a6a3",
       "notes": "Rehearse video via marketing at /action/{channel}/{kind}."
     },
     {
@@ -188,7 +222,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "b6590ffe3b29377e60290ff1fec96bb2c7cac754924e9e908cc6df225eb5f8e4",
+      "contractHash": "1a9afac9a149be57767b3901a0b025522d43c6f5d1724d34073dd4a52d01a6a3",
       "notes": "Rehearse aeo, chatgpt, image via marketing at /action/{channel}/{kind}."
     },
     {
@@ -210,7 +244,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "a380e3e99e3db1af3c619265b2981d27bba704e55a14478f7212787407904491",
+      "contractHash": "6f4249c12c22bb33f23e48ab60d06362adf5c8ba479f4ffe1a616b98c94ca419",
       "notes": "YouTube commentThreads.list resource kind, etag, current-page counts, pageToken continuation and comments.insert reply linkage. The local page cursor binds the video, ordered comment IDs and limit. An unchanged page has a stable etag. The opt-out, duplicate refusal and canReply flags are fixture behaviors. No moderation or unsubscribe API claim.",
       "startCommand": "node packages/emulators/service.mjs community",
       "port": 47837,
@@ -230,25 +264,64 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "b6590ffe3b29377e60290ff1fec96bb2c7cac754924e9e908cc6df225eb5f8e4",
+      "contractHash": "1a9afac9a149be57767b3901a0b025522d43c6f5d1724d34073dd4a52d01a6a3",
       "notes": "Rehearse craigslist via marketing at /action/{channel}/{kind}."
     },
     {
       "service": "discord",
       "kind": "http",
       "provider": "vibestack-custom",
-      "baseUrlEnv": "MARKETING_BASE_URL",
+      "baseUrlEnv": "DISCORD_BASE_URL",
       "files": [
         "packages/emulators/service.mjs",
         "packages/emulators/shared.mjs",
         "packages/emulators/shared.lock.json",
+        "packages/engine/src/community-channels.vibe",
         "packages/engine/src/browser-creative.vibe",
         "packages/engine/src/browser-surfaces.vibe",
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "b6590ffe3b29377e60290ff1fec96bb2c7cac754924e9e908cc6df225eb5f8e4",
-      "notes": "Rehearse discord via marketing at /action/{channel}/{kind}."
+      "contractHash": "b0f85a63979dfecc22f7f2249017e597a3861282e63edca6deb053d5646a2ce0",
+      "notes": "REST v10 bot identity, guild channels, message create and readback. One fictional guild. Its people and messages are its own fixtures, outside the shared market. AutoGTM posts to Discord through community-channels.vibe, which rehearses against outreach. No AutoGTM journey reaches this service yet. Rehearse discord via marketing at /action/{channel}/{kind}.",
+      "startCommand": "node packages/emulators/service.mjs discord",
+      "port": 4390,
+      "healthPath": "/__control/state"
+    },
+    {
+      "service": "discovery",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "DISCOVERY_BASE_URL",
+      "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json",
+        "packages/engine/src/events-bridge.vibe"
+      ],
+      "status": "unverified",
+      "contractHash": "c907946c2f4d78b37011c2c711ec4db4ad7611a4eb599b49edd9d3fd24b368e9",
+      "notes": "Luma calendar events and an event guest behind the API key, and Hacker News search. Fictional events and jobs. Meetup, Eventbrite, Yelp and job feeds share the server. Its people and messages are its own fixtures, outside the shared market. AutoGTM reads Luma and Eventbrite through events-bridge.vibe, which rehearses against outreach. No AutoGTM journey reaches this service yet.",
+      "startCommand": "node packages/emulators/service.mjs discovery",
+      "port": 4341,
+      "healthPath": "/__control/state"
+    },
+    {
+      "service": "discovery-pages",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "DISCOVERY_PAGES_BASE_URL",
+      "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json"
+      ],
+      "status": "unverified",
+      "contractHash": "433089654d386b9f21934180abf29c19a746d4707908a3fdc8efee2ed53e7a1f",
+      "notes": "Searchable company, project and product pages. Read-only pages built from shared market companies. No claim about Crunchbase, Kickstarter or Product Hunt markup. AutoGTM has no Crunchbase, Kickstarter or Product Hunt reader.",
+      "startCommand": "node packages/emulators/service.mjs discovery-pages",
+      "port": 47852,
+      "healthPath": "/health"
     },
     {
       "service": "engagement",
@@ -263,10 +336,29 @@
         "packages/engine/src/prospect-social.vibe"
       ],
       "status": "unverified",
-      "contractHash": "b2b6bc660cefc0b9bfc1d49de918c82da9d52c4ab149feee464bfa14de2b651c",
-      "notes": "Synthetic social interaction and receipt protocol for X, Instagram, LinkedIn, Facebook and TikTok. Refuses duplicate touches. No claim of provider API parity, permissions, publication or visibility.",
+      "contractHash": "14366fdb840cf03af08058e662ee43d387621379c98539adc28ba04e9d0e19ce",
+      "notes": "Synthetic social interaction and receipt protocol for X, Instagram, LinkedIn, Facebook and TikTok. Refuses duplicate touches and a second pending invitation. No claim of provider API parity, permissions, publication or visibility.",
       "startCommand": "node packages/emulators/service.mjs engagement",
       "port": 47846,
+      "healthPath": "/health"
+    },
+    {
+      "service": "enrichment",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "ENRICHMENT_BASE_URL",
+      "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json",
+        "packages/engine/src/lookup-providers.vibe",
+        "packages/engine/src/enrich.vibe"
+      ],
+      "status": "unverified",
+      "contractHash": "eb0555550ca045ffd8facc777259df5330a087362ac249d29fc69e89dd7d2bc8",
+      "notes": "People Data Labs company enrich with a free 404, and a Clay table webhook. Enriched Clay rows go to a loopback callback after the control clock moves. Shapes follow the public documentation and have not been compared with a live account. AutoGTM finds people with People Data Labs through lookup-providers.vibe. Its practice mode reads LOOKUP_BASE_URL with its own key, so no AutoGTM journey reaches this service yet. No Clay client.",
+      "startCommand": "node packages/emulators/service.mjs enrichment",
+      "port": 47849,
       "healthPath": "/health"
     },
     {
@@ -283,7 +375,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "b6590ffe3b29377e60290ff1fec96bb2c7cac754924e9e908cc6df225eb5f8e4",
+      "contractHash": "1a9afac9a149be57767b3901a0b025522d43c6f5d1724d34073dd4a52d01a6a3",
       "notes": "Rehearse events via marketing at /action/{channel}/{kind}."
     },
     {
@@ -301,7 +393,7 @@
         "packages/engine/src/events-bridge.vibe"
       ],
       "status": "unverified",
-      "contractHash": "65c460696ec76f36bdcc51bbca458f7534af8daf699028d81933c1b8967d0298",
+      "contractHash": "f8713e6eb2360103eaa1e00c607d17675925df1fc5adb2da926c2abc75482ecd",
       "notes": "Eventbrite v3 discovery API adapter. Simulation uses snapshots or the shared loopback outreach service."
     },
     {
@@ -343,7 +435,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "8a07a208b3197dbee4bea94fa29e906ab848b32b7fb8bf17dc9d4ec09817f1c5",
+      "contractHash": "a6c1a5e17223279fb36b7d7bbed8e2f80aa976c6233d06190958d8ecb16fe824",
       "notes": "Rehearse facebook, meta-ads via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use page-reels for Page video uploads."
     },
     {
@@ -360,7 +452,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "b6590ffe3b29377e60290ff1fec96bb2c7cac754924e9e908cc6df225eb5f8e4",
+      "contractHash": "1a9afac9a149be57767b3901a0b025522d43c6f5d1724d34073dd4a52d01a6a3",
       "notes": "Rehearse github via marketing at /action/{channel}/{kind}."
     },
     {
@@ -384,18 +476,27 @@
         "packages/engine/src/gmail-web-emulator.vibe"
       ],
       "status": "unverified",
-      "contractHash": "c537e101fb5a34c1acbbf98a6d9776b858602f93b522d0ca63c808be044a6256",
+      "contractHash": "2dfaff7a8af7d12a5150087f0e2dcffc17e5367f1f9755be1a5de5b4b3eff353",
       "notes": "The shared Gmail website keeps accounts, drafts and Sent mail on loopback for browser mail. It does not establish that Gmail's live pages match."
     },
     {
       "service": "google",
       "kind": "http",
       "provider": "vibestack-custom",
-      "baseUrlEnv": "MARKETING_BASE_URL",
+      "baseUrlEnv": "GOOGLE_API_BASE_URL",
       "files": [
         "packages/emulators/service.mjs",
         "packages/emulators/shared.mjs",
         "packages/emulators/shared.lock.json",
+        "packages/engine/src/mail-browser.vibe",
+        "packages/engine/src/mail-mime.vibe",
+        "packages/engine/src/mail-replies.vibe",
+        "packages/engine/src/mail-send.vibe",
+        "packages/engine/src/mail.vibe",
+        "packages/engine/src/inbound.vibe",
+        "packages/engine/src/correspondence.vibe",
+        "packages/engine/src/inbox-import.vibe",
+        "packages/engine/src/native-mail-status.vibe",
         "packages/engine/src/browser-creative.vibe",
         "packages/engine/src/browser-surfaces.vibe",
         "packages/engine/src/browser.vibe",
@@ -418,20 +519,31 @@
         "packages/engine/src/community-input.vibe",
         "packages/engine/src/community-read.vibe",
         "packages/engine/src/community-types.vibe",
-        "packages/engine/src/community.vibe",
-        "packages/engine/src/inbound.vibe",
-        "packages/engine/src/mail-browser.vibe",
-        "packages/engine/src/mail-mime.vibe",
-        "packages/engine/src/mail-replies.vibe",
-        "packages/engine/src/mail-send.vibe",
-        "packages/engine/src/mail.vibe",
-        "packages/engine/src/correspondence.vibe",
-        "packages/engine/src/inbox-import.vibe",
-        "packages/engine/src/native-mail-status.vibe"
+        "packages/engine/src/community.vibe"
       ],
       "status": "unverified",
-      "contractHash": "7f156d23e2cdd8ed41b5571ed451865c65979fbfc6f619489c92ef6965e30eb9",
-      "notes": "Rehearse email, sms, podcast, press, partners, referral, creators, vc, sales, seo, google-ads, research via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use mail for Gmail draft and thread rehearsal."
+      "contractHash": "972a284d3ba7597c15336cc6ae013debc61db2ffab1535918db1044175c23e7b",
+      "notes": "Refresh-token grant and a Calendar v3 event with readback. Gmail, Drive, People and Meet share the server. Fictional accounts. Use mail for Gmail against the shared market. Its people and messages are its own fixtures, outside the shared market. AutoGTM's Gmail client rehearses against mail. It has no Calendar, Drive, People or Meet client, and no AutoGTM journey reaches this service yet. Rehearse email, sms, podcast, press, partners, referral, creators, vc, sales, seo, google-ads, research via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use mail for Gmail draft and thread rehearsal.",
+      "startCommand": "node packages/emulators/service.mjs google",
+      "port": 4320,
+      "healthPath": "/__control/state"
+    },
+    {
+      "service": "google-dns",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "GOOGLE_DNS_BASE_URL",
+      "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json"
+      ],
+      "status": "unverified",
+      "contractHash": "433089654d386b9f21934180abf29c19a746d4707908a3fdc8efee2ed53e7a1f",
+      "notes": "DNS JSON answers for MX and TXT, and NXDOMAIN. One fixture zone, example.test. POST /__control/records changes it. AutoGTM has no DNS over HTTPS client. Its deliverability check asks the system resolver.",
+      "startCommand": "node packages/emulators/service.mjs google-dns",
+      "port": 4408,
+      "healthPath": "/__control/state"
     },
     {
       "service": "greenhouse",
@@ -447,8 +559,8 @@
         "packages/engine/src/fixtures.vibe"
       ],
       "status": "verified",
-      "contractHash": "48eb41f61a06de5a717f9f5ce72fc9bf6fb25b600322b083c2688b684d35407b",
-      "verifiedAt": "2026-12-23T10:25:39.918Z",
+      "contractHash": "0ca3f64dc203336c7cba63ad29d190eac81d9318bc69ddec29a7c5a75632cd1d",
+      "verifiedAt": "2026-12-24T04:37:04.566Z",
       "verifiedEndpoints": [
         "GET /v1/boards/open/jobs"
       ],
@@ -468,8 +580,8 @@
         "packages/engine/src/applications.vibe"
       ],
       "status": "verified",
-      "contractHash": "9c67d0505a29cadfab1bc13f3dd78bde637398452e5cc68686514a5bc2c92dc9",
-      "verifiedAt": "2026-12-23T10:25:43.634Z",
+      "contractHash": "906fc1555494b32c4a09ed4cef5b42db05e2febf87bb01f798a3709895c01bdc",
+      "verifiedAt": "2026-12-24T04:37:07.366Z",
       "verifiedEndpoints": [
         "GET /himalayas/jobs/api"
       ],
@@ -490,7 +602,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "b6590ffe3b29377e60290ff1fec96bb2c7cac754924e9e908cc6df225eb5f8e4",
+      "contractHash": "1a9afac9a149be57767b3901a0b025522d43c6f5d1724d34073dd4a52d01a6a3",
       "notes": "Rehearse crm via marketing at /action/{channel}/{kind}."
     },
     {
@@ -528,7 +640,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "401c367f6779b75d4249edd495e0dc21defe9ece1b88f952a11a1705a5329782",
+      "contractHash": "319a61e97f3fdb7a6c02bb1eec270e300ecf2f130dbf5bc6daa5879a7b566e72",
       "notes": "Rehearse instagram via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
     },
     {
@@ -544,8 +656,8 @@
         "packages/engine/src/instantly.vibe"
       ],
       "status": "unverified",
-      "contractHash": "a4f890f923cb4017b4e7e7e89be66b4f4521e06b811bb12b544c98a0c427a641",
-      "notes": "Read received Instantly v2 emails by mailbox, campaign and thread. Follow next_starting_after with starting_after, keeping the message, workspace and sender identities. Two synthetic replies. Inject a one-shot throttle, incomplete body or malformed row on page two. No sending, enrollment, webhook delivery, account entitlement or live quota verification.",
+      "contractHash": "34b3d122a32570bf7a61c08ae2e7a272a4f7f4b4707d6e42ed639fd395cc3c8a",
+      "notes": "Instantly v2 campaigns, leads, activation, sent and received emails by mailbox, campaign and thread, and next_starting_after paging. Two replies from a finished earlier campaign, plus campaigns that send as the control clock moves. Webhooks reach loopback URLs only. Inject a one-shot throttle, incomplete body or malformed row on page two. No account entitlement or live quota verification.",
       "startCommand": "node packages/emulators/service.mjs instantly",
       "port": 47844,
       "healthPath": "/health"
@@ -563,8 +675,8 @@
         "packages/engine/src/applications.vibe"
       ],
       "status": "verified",
-      "contractHash": "9c67d0505a29cadfab1bc13f3dd78bde637398452e5cc68686514a5bc2c92dc9",
-      "verifiedAt": "2026-12-23T10:25:44.134Z",
+      "contractHash": "906fc1555494b32c4a09ed4cef5b42db05e2febf87bb01f798a3709895c01bdc",
+      "verifiedAt": "2026-12-24T04:37:07.804Z",
       "verifiedEndpoints": [
         "GET /jobicy/api/jobs"
       ],
@@ -585,7 +697,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "b6590ffe3b29377e60290ff1fec96bb2c7cac754924e9e908cc6df225eb5f8e4",
+      "contractHash": "1a9afac9a149be57767b3901a0b025522d43c6f5d1724d34073dd4a52d01a6a3",
       "notes": "Rehearse mastodon via marketing at /action/{channel}/{kind}."
     },
     {
@@ -681,7 +793,7 @@
         "packages/engine/fixtures/launch/apollo.json"
       ],
       "status": "unverified",
-      "contractHash": "bbfe1b2e89a41ad34c0738bc9714a138d316fe4da94ec101a8dd0d40ac224d03",
+      "contractHash": "5a3a05477e10bc04682dbcc75a50eb503da524cc1658dd7c596e31f5f4256285",
       "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
       "startCommand": "node packages/emulators/service.mjs lab",
       "port": 47850,
@@ -701,8 +813,8 @@
         "packages/engine/src/fixtures.vibe"
       ],
       "status": "verified",
-      "contractHash": "48eb41f61a06de5a717f9f5ce72fc9bf6fb25b600322b083c2688b684d35407b",
-      "verifiedAt": "2026-12-23T10:25:40.509Z",
+      "contractHash": "0ca3f64dc203336c7cba63ad29d190eac81d9318bc69ddec29a7c5a75632cd1d",
+      "verifiedAt": "2026-12-24T04:37:04.974Z",
       "verifiedEndpoints": [
         "GET /v0/postings/example"
       ],
@@ -725,7 +837,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "3b4aac835ddd12a0aee943a80275a9d9a77c23cb8c7aefb882d1f4aa4bda0d97",
+      "contractHash": "88c8850ecfcda009b79d2afeb3ce5c73849e408c0bb94022a989727f71099b22",
       "notes": "Rehearse linkedin, linkedin-ads via marketing at /action/{channel}/{kind}. Use professional for a local member-initiated text share."
     },
     {
@@ -744,7 +856,7 @@
         "packages/engine/src/cua-handoff.vibe"
       ],
       "status": "unverified",
-      "contractHash": "1f1c95720c43978dd3fd50d2c60073fcc9681c2a01ae54734e3c0b4a0cd0f6ee",
+      "contractHash": "d0dacd17e6cbe66e49e3b2a4469bd88a780989a8d6cd52b29421a3c566da2773",
       "notes": "Luma public calendar (lu.ma) discovery and CUA handoff URL validation. Simulation uses snapshots or the shared loopback outreach service."
     },
     {
@@ -763,7 +875,7 @@
         "packages/engine/src/cua-handoff.vibe"
       ],
       "status": "unverified",
-      "contractHash": "1f1c95720c43978dd3fd50d2c60073fcc9681c2a01ae54734e3c0b4a0cd0f6ee",
+      "contractHash": "d0dacd17e6cbe66e49e3b2a4469bd88a780989a8d6cd52b29421a3c566da2773",
       "notes": "Luma API (public-api.luma.com) IRL events discovery adapter. Simulation uses snapshots or the shared loopback outreach service."
     },
     {
@@ -786,11 +898,28 @@
         "packages/engine/src/native-mail-status.vibe"
       ],
       "status": "unverified",
-      "contractHash": "63e3b160c01420be0c3bd9f5f973f34601a07dceeb1193a387bfaa1bc09cc74e",
-      "notes": "Gmail full and projected profile, integer message and thread totals, history ID, Draft, separate Message, Sent thread and Message-ID via metadata. Mailbox history advances on observed changes to the local message index. The draft capability refuses submission. Google gmail.compose also permits sending. No OAuth, history feed or delivery evidence.",
+      "contractHash": "83e013a1f6453b73167342f5e02c0b223d8e7d53f5b67131ee36f5fb9b237fb1",
+      "notes": "Gmail profile, integer message and thread totals, Draft, Message, Sent thread, message search, thread and history lists. Replies, bounces and delay notices join the sent thread with In-Reply-To and References. Replies come from the shared market and arrive only after the control clock moves. A separate token sends; the draft token is refused. Google gmail.compose also permits sending. No OAuth, attachments or label changes.",
       "startCommand": "node packages/emulators/service.mjs mail",
       "port": 47838,
       "healthPath": "/health"
+    },
+    {
+      "service": "mail-server",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MAIL_SERVER_BASE_URL",
+      "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json"
+      ],
+      "status": "unverified",
+      "contractHash": "433089654d386b9f21934180abf29c19a746d4707908a3fdc8efee2ed53e7a1f",
+      "notes": "IMAP and SMTP listener addresses and the submission log. The check reads the control routes. Message transfer is covered by the repository's mail protocol tests. Its people and messages are its own fixtures, outside the shared market. AutoGTM has no IMAP or SMTP client.",
+      "startCommand": "node packages/emulators/service.mjs mail-server",
+      "port": 4440,
+      "healthPath": "/__control/state"
     },
     {
       "service": "marketing",
@@ -806,8 +935,8 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "b6590ffe3b29377e60290ff1fec96bb2c7cac754924e9e908cc6df225eb5f8e4",
-      "notes": "Local form protocol. Lost ad acknowledgement, identical replay, altered budget conflict, one synthetic charge, STOP suppression and Craigslist refusal. No third-party website behavior.",
+      "contractHash": "1a9afac9a149be57767b3901a0b025522d43c6f5d1724d34073dd4a52d01a6a3",
+      "notes": "Local form protocol. Lost ad acknowledgement, identical replay, altered budget conflict, one synthetic charge, a reply after the clock moves, STOP suppression and Craigslist refusal. No third-party website behavior.",
       "startCommand": "node packages/emulators/service.mjs marketing",
       "port": 47833,
       "healthPath": "/health"
@@ -838,8 +967,8 @@
         "packages/engine/src/mp4.vibe"
       ],
       "status": "verified",
-      "contractHash": "7400b3a9dd46a58680a31fe313a9368b6ed6a408768b2b92185a5ecc2336e3dd",
-      "verifiedAt": "2026-12-23T10:25:46.952Z",
+      "contractHash": "6d2b2a88351635d378a6b8368b4084762068e4bad4bae58a83d3e00f689b2af4",
+      "verifiedAt": "2026-12-24T04:37:10.242Z",
       "verifiedEndpoints": [
         "GET /api/v1/accounts/104",
         "GET /api/v1/statuses/9000000000000001"
@@ -861,8 +990,25 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "b6590ffe3b29377e60290ff1fec96bb2c7cac754924e9e908cc6df225eb5f8e4",
+      "contractHash": "1a9afac9a149be57767b3901a0b025522d43c6f5d1724d34073dd4a52d01a6a3",
       "notes": "Rehearse community via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "microsoft-graph",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MICROSOFT_GRAPH_BASE_URL",
+      "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json"
+      ],
+      "status": "unverified",
+      "contractHash": "433089654d386b9f21934180abf29c19a746d4707908a3fdc8efee2ed53e7a1f",
+      "notes": "Signed-in user and message list with an OData page size. One fictional tenant. Its people and messages are its own fixtures, outside the shared market. AutoGTM has no Outlook client.",
+      "startCommand": "node packages/emulators/service.mjs microsoft-graph",
+      "port": 4354,
+      "healthPath": "/__control/state"
     },
     {
       "service": "openings",
@@ -877,7 +1023,7 @@
         "packages/engine/src/applications.vibe"
       ],
       "status": "unverified",
-      "contractHash": "9c67d0505a29cadfab1bc13f3dd78bde637398452e5cc68686514a5bc2c92dc9",
+      "contractHash": "906fc1555494b32c4a09ed4cef5b42db05e2febf87bb01f798a3709895c01bdc",
       "notes": "Local feed router. See individual job providers for the observed routes."
     },
     {
@@ -895,7 +1041,7 @@
         "packages/engine/src/community-channels.vibe"
       ],
       "status": "unverified",
-      "contractHash": "40999714e7f78dae82d92c0c8b7550ea1cce8762af650663de912b156465a723",
+      "contractHash": "ba668068fde4b0dfb91de6a92d8725f06b9892309cda88d2be8c95c670d6c8dc",
       "notes": "Job board and employer feeds, local application forms, Luma and Eventbrite discovery, Discord, Telegram and Slack receipts. Fictional job listings, events and channels. No real application, RSVP, authorization or publication. A receipt only describes the local request.",
       "startCommand": "node packages/emulators/service.mjs outreach",
       "port": 47845,
@@ -919,7 +1065,7 @@
         "packages/engine/src/social-flight.vibe"
       ],
       "status": "unverified",
-      "contractHash": "394f022df49eef7b55d2028d76fcfea560b60f4a51073eaa543252f6ed367d9b",
+      "contractHash": "78085b60490ba6463d8ef01cb689842d6b6f7af4a44e98116b637cb96a4ecdfb",
       "notes": "Facebook Page identity, Graph start, exact upload address and binary headers, finish acknowledgement, matching video status and one lifetime blue_reels_play_count. Proposed v27.0 projection based on the listed Meta references. The 24-byte file marker, upload digest, pre-finish 404, bearer refusal and instance binding are synthetic. No playable media, transcoding, live authorization, insight timing, availability, schema or audience visibility qualified.",
       "startCommand": "node packages/emulators/service.mjs page-reels",
       "port": 47843,
@@ -941,7 +1087,7 @@
         "packages/engine/src/cua-handoff.vibe"
       ],
       "status": "unverified",
-      "contractHash": "1f1c95720c43978dd3fd50d2c60073fcc9681c2a01ae54734e3c0b4a0cd0f6ee",
+      "contractHash": "d0dacd17e6cbe66e49e3b2a4469bd88a780989a8d6cd52b29421a3c566da2773",
       "notes": "Partiful strict supervised handoff (no public write API). Read-only URL validation and human-in-the-loop checklist only."
     },
     {
@@ -960,8 +1106,8 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "cae73bbf9417212bddafd27837e13d8d6b40406cd0b2d265801b3e0b2cc84b9e",
-      "notes": "Account, public owned board, original image_base64 Pin ID, matching board owner, media type, title, alt text, description and link. The check uses a fictional board, sample PNG and reserved example link. Only the demo or constrained synthetic fields can be echoed. Newly provided copy is excluded from snapshots. No image processing or media retrieval qualified.",
+      "contractHash": "abb44e970b4391bc492e818e6531d8c395b90160675eeed6a747f0f817456f76",
+      "notes": "Account, public owned board, original image_base64 Pin ID, matching board owner, media type, title, alt text, description and link. The check uses a fictional board, sample PNG and reserved example link. Only the demo or constrained synthetic fields can be echoed. Newly provided copy is excluded from snapshots. No image processing or media retrieval qualified. Rehearse pinterest via marketing at /action/{channel}/{kind}.",
       "startCommand": "node packages/emulators/service.mjs pinterest",
       "port": 47842,
       "healthPath": "/health"
@@ -980,7 +1126,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "b6590ffe3b29377e60290ff1fec96bb2c7cac754924e9e908cc6df225eb5f8e4",
+      "contractHash": "1a9afac9a149be57767b3901a0b025522d43c6f5d1724d34073dd4a52d01a6a3",
       "notes": "Rehearse newswire via marketing at /action/{channel}/{kind}."
     },
     {
@@ -997,7 +1143,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "b6590ffe3b29377e60290ff1fec96bb2c7cac754924e9e908cc6df225eb5f8e4",
+      "contractHash": "1a9afac9a149be57767b3901a0b025522d43c6f5d1724d34073dd4a52d01a6a3",
       "notes": "Rehearse producthunt, directory via marketing at /action/{channel}/{kind}."
     },
     {
@@ -1013,8 +1159,8 @@
         "packages/engine/src/social-network.vibe"
       ],
       "status": "unverified",
-      "contractHash": "6cc5b1219aff7b00a60b66f155bacbd09fa94297fd0dabc860f5682877083c66",
-      "notes": "LinkedIn member ID, text post, one 201 x-restli-id and exact reader-visible author, copy and visibility. Protocol and marketing version pinned to the adapter. No member rights or access tier check.",
+      "contractHash": "9be2d7269155ca0109e3a296f77b9d82a80e2ce44db4c52e82bfba46520a71ac",
+      "notes": "LinkedIn member ID, text post, one 201 x-restli-id and exact reader-visible author, copy and visibility. Protocol and marketing version pinned to the adapter. Invitations and messages reach people in the shared market. No member rights or access tier check.",
       "startCommand": "node packages/emulators/service.mjs professional",
       "port": 47840,
       "healthPath": "/health"
@@ -1023,18 +1169,22 @@
       "service": "reddit",
       "kind": "http",
       "provider": "vibestack-custom",
-      "baseUrlEnv": "MARKETING_BASE_URL",
+      "baseUrlEnv": "REDDIT_OAUTH_URL",
       "files": [
         "packages/emulators/service.mjs",
         "packages/emulators/shared.mjs",
         "packages/emulators/shared.lock.json",
+        "packages/engine/src/reddit.vibe",
         "packages/engine/src/browser-creative.vibe",
         "packages/engine/src/browser-surfaces.vibe",
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "b6590ffe3b29377e60290ff1fec96bb2c7cac754924e9e908cc6df225eb5f8e4",
-      "notes": "Rehearse reddit via marketing at /action/{channel}/{kind}."
+      "contractHash": "c26375319eed6df47f0ea172cd6b42609d109f954f7be358d2a7d576feeaeb70",
+      "notes": "Subreddit listing with after paging and the generic user-agent refusal. One fictional subreddit. Its people and messages are its own fixtures, outside the shared market. AutoGTM reads and posts to Reddit through reddit.vibe with its own simulated answers. No AutoGTM journey reaches this service yet. Rehearse reddit via marketing at /action/{channel}/{kind}.",
+      "startCommand": "node packages/emulators/service.mjs reddit",
+      "port": 4392,
+      "healthPath": "/__control/state"
     },
     {
       "service": "remoteok",
@@ -1049,8 +1199,8 @@
         "packages/engine/src/applications.vibe"
       ],
       "status": "verified",
-      "contractHash": "9c67d0505a29cadfab1bc13f3dd78bde637398452e5cc68686514a5bc2c92dc9",
-      "verifiedAt": "2026-12-23T10:25:42.649Z",
+      "contractHash": "906fc1555494b32c4a09ed4cef5b42db05e2febf87bb01f798a3709895c01bdc",
+      "verifiedAt": "2026-12-24T04:37:06.577Z",
       "verifiedEndpoints": [
         "GET /remoteok/api"
       ],
@@ -1070,8 +1220,8 @@
         "packages/engine/src/applications.vibe"
       ],
       "status": "verified",
-      "contractHash": "9c67d0505a29cadfab1bc13f3dd78bde637398452e5cc68686514a5bc2c92dc9",
-      "verifiedAt": "2026-12-23T10:25:43.126Z",
+      "contractHash": "906fc1555494b32c4a09ed4cef5b42db05e2febf87bb01f798a3709895c01bdc",
+      "verifiedAt": "2026-12-24T04:37:06.968Z",
       "verifiedEndpoints": [
         "GET /remotive/api/remote-jobs"
       ],
@@ -1092,8 +1242,25 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "b6590ffe3b29377e60290ff1fec96bb2c7cac754924e9e908cc6df225eb5f8e4",
+      "contractHash": "1a9afac9a149be57767b3901a0b025522d43c6f5d1724d34073dd4a52d01a6a3",
       "notes": "Rehearse slack via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "smartlead",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "SMARTLEAD_BASE_URL",
+      "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json"
+      ],
+      "status": "unverified",
+      "contractHash": "433089654d386b9f21934180abf29c19a746d4707908a3fdc8efee2ed53e7a1f",
+      "notes": "Campaign create, sequence, schedule, sending account, lead upload, START and message history. Campaigns send on the shared market as the control clock moves. Webhooks reach loopback URLs only. Shapes follow the public documentation and have not been compared with a live account. AutoGTM has no Smartlead client.",
+      "startCommand": "node packages/emulators/service.mjs smartlead",
+      "port": 47847,
+      "healthPath": "/health"
     },
     {
       "service": "smartrecruiters",
@@ -1108,8 +1275,8 @@
         "packages/engine/src/applications.vibe"
       ],
       "status": "verified",
-      "contractHash": "9c67d0505a29cadfab1bc13f3dd78bde637398452e5cc68686514a5bc2c92dc9",
-      "verifiedAt": "2026-12-23T10:25:41.701Z",
+      "contractHash": "906fc1555494b32c4a09ed4cef5b42db05e2febf87bb01f798a3709895c01bdc",
+      "verifiedAt": "2026-12-24T04:37:05.801Z",
       "verifiedEndpoints": [
         "GET /smartrecruiters/v1/companies/examplestudio/postings"
       ],
@@ -1142,7 +1309,7 @@
         "packages/engine/src/mp4.vibe"
       ],
       "status": "unverified",
-      "contractHash": "7400b3a9dd46a58680a31fe313a9368b6ed6a408768b2b92185a5ecc2336e3dd",
+      "contractHash": "6d2b2a88351635d378a6b8368b4084762068e4bad4bae58a83d3e00f689b2af4",
       "notes": "X profile defaults, text receipt, exact default text and unedited history, author and four post counters. Instagram image container, publishing status, distinct media ID and owner. The caller can allow synthetic X text readback until shutdown. Other submitted text is omitted. Profiles, image address and counters are synthetic. No media fetch, real processing, video, visibility or other social providers qualified.",
       "startCommand": "node packages/emulators/service.mjs social",
       "port": 47835,
@@ -1162,7 +1329,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "b6590ffe3b29377e60290ff1fec96bb2c7cac754924e9e908cc6df225eb5f8e4",
+      "contractHash": "1a9afac9a149be57767b3901a0b025522d43c6f5d1724d34073dd4a52d01a6a3",
       "notes": "Rehearse newsletter via marketing at /action/{channel}/{kind}."
     },
     {
@@ -1191,25 +1358,29 @@
         "packages/engine/src/mp4.vibe"
       ],
       "status": "unverified",
-      "contractHash": "7400b3a9dd46a58680a31fe313a9368b6ed6a408768b2b92185a5ecc2336e3dd",
+      "contractHash": "6d2b2a88351635d378a6b8368b4084762068e4bad4bae58a83d3e00f689b2af4",
       "notes": "Use social for API simulations. The X emulator attaches a synthetic t.co media link to video post text. No link resolution or redirect is requested."
     },
     {
       "service": "telegram",
       "kind": "http",
       "provider": "vibestack-custom",
-      "baseUrlEnv": "MARKETING_BASE_URL",
+      "baseUrlEnv": "TELEGRAM_API_URL",
       "files": [
         "packages/emulators/service.mjs",
         "packages/emulators/shared.mjs",
         "packages/emulators/shared.lock.json",
+        "packages/engine/src/community-channels.vibe",
         "packages/engine/src/browser-creative.vibe",
         "packages/engine/src/browser-surfaces.vibe",
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "b6590ffe3b29377e60290ff1fec96bb2c7cac754924e9e908cc6df225eb5f8e4",
-      "notes": "Rehearse telegram via marketing at /action/{channel}/{kind}."
+      "contractHash": "b0f85a63979dfecc22f7f2249017e597a3861282e63edca6deb053d5646a2ce0",
+      "notes": "Bot API getMe, sendMessage and an unknown chat refusal. Fictional chats. Its people and messages are its own fixtures, outside the shared market. AutoGTM posts to Telegram through community-channels.vibe, which rehearses against outreach. No AutoGTM journey reaches this service yet. Rehearse telegram via marketing at /action/{channel}/{kind}.",
+      "startCommand": "node packages/emulators/service.mjs telegram",
+      "port": 4391,
+      "healthPath": "/__control/state"
     },
     {
       "service": "threads",
@@ -1227,8 +1398,8 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "e36120243f6a6eae5a0305bd6985fd439358144e40f5cf737b177a7db77b6b7c",
-      "notes": "Text container, FINISHED, creation_id, PUBLISHED and owned TEXT_POST readback. Immediate state changes and duplicate container refusal.",
+      "contractHash": "9652a2b9083d01f9d478ffbcb231c249f85959273149e0f782a59963564653f0",
+      "notes": "Text container, FINISHED, creation_id, PUBLISHED and owned TEXT_POST readback. Immediate state changes and duplicate container refusal. Rehearse threads via marketing at /action/{channel}/{kind}.",
       "startCommand": "node packages/emulators/service.mjs threads",
       "port": 47841,
       "healthPath": "/health"
@@ -1262,7 +1433,7 @@
         "packages/engine/src/mp4.vibe"
       ],
       "status": "unverified",
-      "contractHash": "19452a3d1864c76f26ad01c4fd65f5244899e77620752d807e11fd2b725b5e9e",
+      "contractHash": "78009bcd481637ec12f722e1f9773a8953e2b8cf8a7e86c1716e2e452c1b195c",
       "notes": "Rehearse tiktok, tiktok-ads via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -1291,8 +1462,27 @@
         "packages/engine/src/mp4.vibe"
       ],
       "status": "unverified",
-      "contractHash": "7400b3a9dd46a58680a31fe313a9368b6ed6a408768b2b92185a5ecc2336e3dd",
+      "contractHash": "6d2b2a88351635d378a6b8368b4084762068e4bad4bae58a83d3e00f689b2af4",
       "notes": "Use social for API simulations."
+    },
+    {
+      "service": "verifier",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "VERIFIER_BASE_URL",
+      "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json",
+        "packages/engine/src/lookup-providers.vibe",
+        "packages/engine/src/enrich.vibe"
+      ],
+      "status": "unverified",
+      "contractHash": "eb0555550ca045ffd8facc777259df5330a087362ac249d29fc69e89dd7d2bc8",
+      "notes": "ZeroBounce validate and Hunter account, domain search and email verifier, with credit refusal. A share of addresses reported valid really bounces. Shapes follow the public documentation and have not been compared with a live account. AutoGTM checks addresses with Hunter and ZeroBounce through lookup-providers.vibe. Its practice mode reads LOOKUP_BASE_URL with its own key, so no AutoGTM journey reaches this service yet.",
+      "startCommand": "node packages/emulators/service.mjs verifier",
+      "port": 47848,
+      "healthPath": "/health"
     },
     {
       "service": "weworkremotely",
@@ -1307,8 +1497,8 @@
         "packages/engine/src/applications.vibe"
       ],
       "status": "verified",
-      "contractHash": "9c67d0505a29cadfab1bc13f3dd78bde637398452e5cc68686514a5bc2c92dc9",
-      "verifiedAt": "2026-12-23T10:25:44.641Z",
+      "contractHash": "906fc1555494b32c4a09ed4cef5b42db05e2febf87bb01f798a3709895c01bdc",
+      "verifiedAt": "2026-12-24T04:37:08.224Z",
       "verifiedEndpoints": [
         "GET /weworkremotely/categories/remote-design-jobs.rss"
       ],
@@ -1329,7 +1519,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "b6590ffe3b29377e60290ff1fec96bb2c7cac754924e9e908cc6df225eb5f8e4",
+      "contractHash": "1a9afac9a149be57767b3901a0b025522d43c6f5d1724d34073dd4a52d01a6a3",
       "notes": "Rehearse whatsapp via marketing at /action/{channel}/{kind}."
     },
     {
@@ -1345,13 +1535,34 @@
         "packages/engine/src/applications.vibe"
       ],
       "status": "verified",
-      "contractHash": "9c67d0505a29cadfab1bc13f3dd78bde637398452e5cc68686514a5bc2c92dc9",
-      "verifiedAt": "2026-12-23T10:25:42.184Z",
+      "contractHash": "906fc1555494b32c4a09ed4cef5b42db05e2febf87bb01f798a3709895c01bdc",
+      "verifiedAt": "2026-12-24T04:37:06.191Z",
       "verifiedEndpoints": [
         "GET /workable/api/v1/widget/accounts/exampleworks"
       ],
       "capturesDir": "packages/emulators/.shared/emulators/gtm/fixtures/captures/workable",
       "notes": "One anonymous first-page GET only. See provider-review.json for source, fields and limits. No coverage of applications or further pages."
+    },
+    {
+      "service": "world",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "WORLD_BASE_URL",
+      "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json",
+        "packages/emulators/scenario.mjs",
+        "packages/engine/src/browser-creative.vibe",
+        "packages/engine/src/browser-surfaces.vibe",
+        "packages/engine/src/browser.vibe"
+      ],
+      "status": "unverified",
+      "contractHash": "3615cb78590a39cc2b32a5243180e129d653874a86cd153ef745840a96842262",
+      "notes": "Clock, faults, violations, hidden truth and reset for the shared market. Harness control only. It imitates no provider. The rehearsal browser and scenario.mjs move this market's clock. Never give its address to a product command, because it reveals hidden personas.",
+      "startCommand": "node packages/emulators/service.mjs world",
+      "port": 47853,
+      "healthPath": "/health"
     },
     {
       "service": "x",
@@ -1382,7 +1593,7 @@
         "packages/engine/src/mp4.vibe"
       ],
       "status": "unverified",
-      "contractHash": "19452a3d1864c76f26ad01c4fd65f5244899e77620752d807e11fd2b725b5e9e",
+      "contractHash": "78009bcd481637ec12f722e1f9773a8953e2b8cf8a7e86c1716e2e452c1b195c",
       "notes": "Rehearse x, x-ads via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -1399,7 +1610,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "b6590ffe3b29377e60290ff1fec96bb2c7cac754924e9e908cc6df225eb5f8e4",
+      "contractHash": "1a9afac9a149be57767b3901a0b025522d43c6f5d1724d34073dd4a52d01a6a3",
       "notes": "Rehearse hackernews via marketing at /action/{channel}/{kind}."
     },
     {
@@ -1437,7 +1648,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "401c367f6779b75d4249edd495e0dc21defe9ece1b88f952a11a1705a5329782",
+      "contractHash": "319a61e97f3fdb7a6c02bb1eec270e300ecf2f130dbf5bc6daa5879a7b566e72",
       "notes": "Rehearse youtube via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
     }
   ],
