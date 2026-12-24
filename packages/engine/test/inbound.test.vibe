@@ -992,10 +992,7 @@ module t {
     ["neutral", "What if patients do not wish to receive messages?"],
     ["stop", "Our staff do not wish to receive your emails."],
     ["stop", "My family do not wish to receive calls."],
-    ["neutral", "I do not wish to receive texts, email me please."],
-    ["neutral", "We no longer wish to receive texts, email is fine."],
     ["neutral", "I don't wish to receive calls, please email."],
-    ["neutral", "I don't care to receive any texts, email works best"],
     ["neutral", "I do not wish to receive calls on my cell, use the office line."],
     ["stop", "I do not wish to receive texts."],
     ["stop", "I do not wish to receive texts or email me either"],
@@ -1070,6 +1067,61 @@ module t {
     expect(classifyReply({ channel: "email", text, ...fields })).toBe(expected);
   });
 
+  test.each([
+    "I do not wish to receive texts, email me please.", "We no longer wish to receive texts, email is fine.",
+    "I don't care to receive any texts, email works best",
+  ])("stops texts and leaves email open for %j", text => {
+    expect(classifyReply({ channel: "sms", text })).toBe("stop");
+    for (const channel of ["email", "instagram"]) expect(classifyReply({ channel, text })).toBe("neutral");
+  });
+
+  test.each<[Kind, string]>([
+    ["stop", "No, please stop emailing me."], ["stop", "Actually no, take me off your list."], ["stop", "STOP"],
+    ["stop", "I would like to be removed from your mailing list"], ["stop", "Kindly remove our company from this mailing list\nDana"],
+    ["minor", "No, I'm 16."], ["minor", "I'll turn 16 next week"], ["report", "Reported as spam"],
+  ])("reads a %s typed below the quote when something else is above it in %j", (expected, own) => {
+    const quoted = "On Mon, Dec 7, 2026 at 2:30 PM Desk <desk@notes.example> wrote:\n> Can we email you?\n\n";
+    for (const above of ["Please see my replies below.", "Sure!", "See below", "Thanks Jo, sounds good.\n\nDana"])
+      expect(classifyReply({ channel: "email", text: above + "\n\n" + quoted + own })).toBe(expected);
+  });
+
+  test("keeps a friendly answer when only a notice or a wrapped line follows the quote", () => {
+    const quoted = "On Mon, Dec 7, 2026 at 2:30 PM Desk <desk@notes.example> wrote:\n> Pilot details.\n\n";
+    for (const below of ["If you are not the intended recipient please delete this email.", "Unsubscribe here", "You can opt out at any time."])
+      expect(classifyReply({ channel: "email", text: "Sounds good, let's talk Tuesday.\n\n" + quoted + below })).toBe("positive");
+    expect(classifyReply({ channel: "email", text: "Sounds great!\n\nOn Mon, Dec 7, Desk <desk@notes.example> wrote:\n\n> Our tool makes every scheduled campaign you run\nstop sending messages within a minute.\n>\n> Studio" })).toBe("positive");
+  });
+
+  test.each<[Kind, string]>([
+    ["stop", "On Mon, Dec 7, Desk <desk@notes.example> wrote:\n> We would love for you to join us as a\nPlease stop emailing me.\n> guest speaker."],
+    ["stop", "Hello again\n\n> Pilot details.\n> --- Reply STOP to opt out\n\nPlease remove me from your list"],
+    ["bounce", "Message not delivered. We don't have a mailbox by that name."], ["bounce", "No such user here. Our staff directory is at corp.example."],
+    ["neutral", "Delivery failed. Can we try Friday?"],
+  ])("reads the %s in %j", (expected, text) => {
+    expect(classifyReply({ channel: "email", text })).toBe(expected);
+  });
+
+  test("counts an abuse report before the delivery words it quotes", () => {
+    const text = "On Mon, Desk <d@x.example> wrote:\n> hi\n\nMailbox full, sorry";
+    expect(replySignals({ channel: "email", subject: "I'm 15", text, headers: { "feedback-type": "abuse" } })).toEqual({ type: "minor", minorOptOut: true });
+  });
+
+  test.each<[Kind, string]>([
+    ["stop", "Please remove our account from your contact list"], ["stop", "Take my info off your list"],
+    ["stop", "Remove my information from your contact list"], ["stop", "I no longer care to get calls"], ["stop", "We no longer care to receive emails"],
+    ["minor", "I'll turn 15 tomorrow"], ["minor", "I'll turn 16 next week"], ["minor", "I will turn sixteen"], ["minor", "I'll soon turn 16\nDana"],
+    ["minor", "ill be almost 17 people a day ask"], ["minor", "my sister nearly 16 people on the team love her"],
+    ["minor", "we have almost 15 people, all under 16"], ["minor", "we have almost 17 people and everyone is 15"], ["minor", "i'm 1 of the owners, grade 9"],
+    ["minor", "our company is 14 years old. All of us are"], ["minor", `our company was born in ${new Date().getUTCFullYear() - 15}, like the founder`],
+    ["neutral", "I'll turn 12 in by Friday and send the rest next week."], ["neutral", "I'll turn 15 next month's leads over to you"],
+    ["neutral", "I work nights so stop calling me before noon, afternoons are great"], ["neutral", "I don't like to get any calls on Fridays, Monday is good"],
+    ["neutral", "I hope we haven't been removed from your list, we enjoy the updates."], ["neutral", "Glad I wasn't removed from your list!"],
+    ["neutral", "Please tell me you haven't removed us from the list!"], ["positive", "Happy to talk, just stop calling me before 9"],
+    ["stop", "I hope you realize you still have not removed me from your list."], ["stop", "I'm not happy that I have not been removed from your list"],
+  ])("reads a %s in %j whatever the channel", (expected, text) => {
+    for (const channel of ["email", "sms", "instagram"]) expect(classifyReply({ channel, text })).toBe(expected);
+  });
+
   test("keeps the opt-out of a minor above a misdelivery notice", () => {
     const text = "I'm 15\n\nIf you are not the intended recipient, please delete this email.";
     expect(replySignals({ channel: "email", text })).toEqual({ type: "minor", minorOptOut: true });
@@ -1082,7 +1134,7 @@ module t {
       expect(["stop", "decline"]).toContain(classifyReply({ channel: "email", text: text + "\n\n" + notice }));
     expect(classifyReply({ channel: "email", text: "If you are not the intended recipient stop emailing me and delete this email.\n\nDana Reed" })).toBe("stop");
     expect(classifyReply({ channel: "email", text: "Hi not interested\n\n" + quoted + "but maybe yes" })).toBe("decline");
-    expect(classifyReply({ channel: "email", text: "Yes, let's talk.\n\n" + quoted + "STOP" })).toBe("positive");
+    expect(classifyReply({ channel: "email", text: "Yes, let's talk.\n\n" + quoted + "STOP" })).toBe("stop");
   });
 
   test.each(["*", " ", "only ", "a", "a\n", "\n", ">", "you ", "stop\n", "if you are not the intended recipient ", "said 'a ", "replied 'yes ", ".", "a.", "i'll pass this ", "our studio is 15 years old. ", "i run it. ", "texts ", "add\nstop\n", "> aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nb\n"])(
