@@ -123,8 +123,11 @@ Check lawASentRoleMatchesAtAnyAge(ageDays of integer) when sameOpening(false, fa
 
 One title at an agency covers many clients' roles. When the agency itself is the employer named, or both
 postings come from one agency, only the same link or job number makes them one opening. An application
-there with a link of its own never holds another posting for its title or counts toward the agency's limit
-for 30 days, and a report with a link marks no posting with another link and no record without one. Where a client is named, its own
+there with a link of its own never holds another posting on the same site for its title or counts toward the
+agency's limit for 30 days there, and a report with a link marks no posting with another link on that site
+and no record without one. Links on two sites, such as LinkedIn's and the agency's own, may be one posting:
+once either application goes out or may have, the other is held as a possible duplicate until the owner
+clears it. Where a client is named, its own
 limit still counts. An application on record with no link may be any posting of that title, so it holds
 them until the owner clears it: one reported once any such posting is known goes on record by itself,
 and each of them not yet on record is held as a possible duplicate, whatever its stage; one whose click got
@@ -682,7 +685,7 @@ Compute requeue(w of Opening) returning Opening using { copy of w, stage set to 
 An opening is skipped when it was sent or possibly sent before, when the same role was applied for, when
 an application to that employer names no role and is recent, or when the employer's limit for 30 days is
 reached; an application counts here once it went out or may have. At a staffing agency an application with a
-link of its own holds no other posting (see "Each posting at a staffing agency is its own opening, whatever
+link of its own holds no other posting on the same site (see "Each posting at a staffing agency is its own opening, whatever
 its title"). The same role sent or possibly sent
 before is already the same opening at any age (see "The same listing from another source is the same
 opening"). The owner's clearing covers only applications recorded before it.

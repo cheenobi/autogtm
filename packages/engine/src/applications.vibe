@@ -221,6 +221,8 @@ module impl {
     return [[one, other].includes(employerKey(a.employer)), one !== undefined && one === other] as const;
   };
   const linked = (row: { canonical: string }) => !row.canonical.startsWith("elsewhere:");
+  const apart = (canonical: string | undefined, row: { canonical: string }) =>
+    canonical !== undefined && linked(row) && siteOf(canonical) === siteOf(row.canonical);
 
   // spec/engine/applications.md, "The same listing from another source is the same opening"
   // spec/engine/applications.md, "Each posting at a staffing agency is its own opening, whatever its title"
@@ -250,11 +252,12 @@ module impl {
   // spec/engine/applications.md, "Each posting at a staffing agency is its own opening, whatever its title"
   function mayDuplicate(store: Store, s: Switches, input: AddInput, at: number) {
     const employer = employerKey(input.employer);
+    const canonical = canonicalUrl(input.url);
     const rows = store.rows.list().filter(row => employerKey(row.employer) === employer);
     const when = (row: OpeningRow) => row.sentAt ?? row.updated;
     const prior = rows.filter(row => mayHaveGoneOut(machineState(row, s)));
-    const recent = prior.filter(row => at - when(row) <= 30 * dayMs && countsAtTheEmployer(atAgency(input, row)[0], linked(row)));
-    const repeated = prior.filter(row => mayBeTheOpeningByTitle(sameRole(row.role, input.role), ...atAgency(input, row), linked(row)));
+    const recent = prior.filter(row => at - when(row) <= 30 * dayMs && countsAtTheEmployer(atAgency(input, row)[0], apart(canonical, row)));
+    const repeated = prior.filter(row => mayBeTheOpeningByTitle(sameRole(row.role, input.role), ...atAgency(input, row), apart(canonical, row)));
     const sentBefore = repeated.some(row => titleNamesTheOpening(true, ...atAgency(input, row)));
     const withoutRole = recent.filter(row => roleKey(row.role) === "");
     const holding = [...repeated, ...withoutRole, ...(recent.length >= s.employerLimit ? recent : [])];
@@ -365,6 +368,12 @@ module impl {
     }
   }
 
+  function suspectSamePosting(store: Store, sent: OpeningRow, at: number) {
+    const employer = employerKey(sent.employer);
+    suspect(store, agencyPostings(store.rows.list()).filter(item => item.id !== sent.id && employerKey(item.employer) === employer &&
+      mayBeTheOpeningByTitle(sameRole(item.role, sent.role), ...atAgency(sent, item), apart(sent.canonical, item))), at);
+  }
+
   // spec/engine/applications.md, "Reporting an application puts it on record and ends an agent's work on it"
   function record(store: Store, at: number, entry: Elsewhere, how: string) {
     const rows = store.rows.list();
@@ -378,7 +387,7 @@ module impl {
     const known = canonical && agencyOf(canonical);
     const named = { employer: entry.employer ?? "", ...(known ? { agency: known } : {}) };
     const titled = !row && entry.employer && entry.role ? rows.filter(item => employerKey(item.employer) === employer && (!known || linked(item)) &&
-      mayBeTheOpeningByTitle(sameRole(item.role, role), ...atAgency(named, item), canonical !== undefined && linked(item))) : [];
+      mayBeTheOpeningByTitle(sameRole(item.role, role), ...atAgency(named, item), apart(canonical, item))) : [];
     const mayBe = agencyPostings(titled);
     const agency = known ?? mayBe.find(item => !canonical || (siteOf(item.url) === siteOf(canonical) && !onSystem(siteOf(canonical))))?.agency;
     row ??= titled.filter(item => !mayBe.includes(item))
@@ -393,6 +402,7 @@ module impl {
         return { id: row.id, recorded: false, created: false, stage, reason: "An agent's click is under way or unsettled: settle it instead" };
       }
       const moved = move(store, row.id, { type: "reportExternal" }, at, { sentAt, sentBy: "owner", reason });
+      suspectSamePosting(store, moved, at);
       return { id: row.id, recorded: true, created: false, stage: moved.state.stage };
     }
     requireThat(entry.employer && entry.role, "Name the employer and the role of an application made elsewhere");
@@ -668,6 +678,7 @@ module impl {
         const rested = row.state.stage === "Preparing" ? resting(row, at) : row;
         if (rested) return { row: rested, clicked: false as const };
         const state = machineState(row, store.switches(), store.operational());
+        suspectSamePosting(store, row, at);
         return { row: move(store, row.id, { type: "clickSubmit" }, at, { ...pay, failures: 0, evidence: { answers }, reason: null }),
           clicked: true as const, rehearsal: !realSiteClickAllowed(w.simulated, state.live) };
       });
@@ -1214,6 +1225,7 @@ module impl {
       });
       case "finish": return write(at => {
         const row = move(store, input.id, { type: "finishByHand" }, at, { sentAt: at, sentBy: "owner", reason: "Finished by the owner" });
+        suspectSamePosting(store, row, at);
         return { op: "finish" as const, id: row.id, stage: row.state.stage };
       });
       // spec/engine/applications.md, "A posting taken off its board, or whose form cannot be read three runs in a row, is closed"

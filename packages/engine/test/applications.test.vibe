@@ -838,6 +838,44 @@ module t {
   });
 
   // spec/engine/applications.md, "Each posting at a staffing agency is its own opening, whatever its title"
+  it("holds an agency's posting once the same title there was sent through another site, whichever was found or sent first", async () => {
+    const { call, own, row, job, goLive, submits } = setup();
+    await goLive();
+    await call({ op: "switch", agencies: ["Aquent"], limit: 200 });
+    const link = (n: number) => "https://aquent.com/find-work/" + n;
+    const easy = (n: number) => ({ agency: "Aquent", url: "https://www.linkedin.com/jobs/view/" + n, ownerOnly: "it is an Easy Apply posting on LinkedIn" });
+    const at = (id: string, role: string, extra: Record<string, unknown>) => job(id, "Aquent", role, { agency: "Aquent", ...extra });
+    const duplicate = (id: string) => row(id).state.possibleDuplicate;
+
+    await at("list-1", "Designer", easy(1));
+    await at("own-1", "Designer", { url: link(1) });
+    await at("own-other", "Illustrator", { url: link(2) });
+    expect(["list-1", "own-1", "own-other"].map(duplicate)).toEqual([false, false, false]);
+    await own({ op: "finish", id: "list-1" });
+    expect(["own-1", "own-other"].map(duplicate)).toEqual([true, false]);
+    await call({ op: "run" });
+    expect(["own-1", "own-other"].map(id => row(id).state.stage)).toEqual(["Blocked", "Submitted"]);
+    expect(submits.map(item => item.url)).toEqual([link(2)]);
+    await own({ op: "requeue", id: "own-1" });
+    expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "own-1", stage: "Submitted" }] });
+
+    await at("own-2", "Editor", { url: link(3) });
+    await at("own-3", "Editor", { url: link(4) });
+    await at("list-2", "Editor", easy(2));
+    expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "own-2", stage: "Submitted" }, { id: "own-3", stage: "Submitted" }] });
+    expect(duplicate("list-2")).toBe(true);
+    expect(await at("list-3", "Editor", easy(3))).toMatchObject({ added: true, possibleDuplicate: true });
+
+    await at("own-4", "Animator", { url: link(5) });
+    expect(await call({ op: "report", employer: "Aquent", role: "Animator", url: easy(4).url })).toMatchObject({ recorded: true, created: true });
+    expect(duplicate("own-4")).toBe(true);
+    await at("list-5", "Writer", easy(5));
+    await at("own-5", "Writer", { url: link(6) });
+    expect(await call({ op: "report", id: "list-5" })).toMatchObject({ recorded: true });
+    expect(duplicate("own-5")).toBe(true);
+  });
+
+  // spec/engine/applications.md, "Each posting at a staffing agency is its own opening, whatever its title"
   it("holds every unsent posting of a title when an application there is reported with no link, and knows a posting by its job number whatever its link carries", async () => {
     const { call, own, store, row, job, goLive, missing, submits } = setup();
     await call({ op: "switch", agencies: ["Aquent"], limit: 200 });
@@ -1126,6 +1164,8 @@ module t {
       "const at = id => document.getElementById(id); document.querySelector('form').addEventListener('submit', async event => { event.preventDefault();" +
       "await fetch('/submit', { method: 'POST', body: JSON.stringify({ name: at('n').value, email: at('m').value, resume: at('r').files[0].name, account: at('a').checked }) });" +
       "document.querySelector('main').innerHTML = '<h1>Thank you for applying.</h1>'; });</script>");
+    const late = form.replace("<script>", "<label for=\"p\" hidden>Create a password</label><input id=\"p\" type=\"password\" hidden><script>" +
+      "document.getElementById('m').addEventListener('input', () => { for (const node of document.querySelectorAll('[hidden]')) node.hidden = false; });");
     const server = await listenFixture((req, res) => {
       const path = URL.parse(req.url ?? "/", "http://127.0.0.1")?.pathname ?? "/";
       if (path === "/session") return void res.writeHead(204, { "set-cookie": "session=1; Max-Age=3600; Path=/; HttpOnly" }).end();
@@ -1139,7 +1179,7 @@ module t {
       if (path === "/listing" && moved) return void res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(signInPage);
       if (path === "/listing") return void res.writeHead(302, { location: "http://localhost:" + String(req.socket.localPort) + "/job/led" }).end();
       const inside = /\bsession=1\b/u.test(req.headers.cookie ?? "");
-      const body = path.startsWith("/job/") ? page("<h1>Writer</h1>" + decline + "<a href=\"/apply/" + path.slice(5) + "\">Apply</a>") : path.startsWith("/apply/") ? inside ? form : signInPage : undefined;
+      const body = path.startsWith("/job/") ? page("<h1>Writer</h1>" + decline + "<a href=\"/apply/" + path.slice(5) + "\">Apply</a>") : path.startsWith("/apply/") ? inside ? path.endsWith("/late") ? late : form : signInPage : undefined;
       res.writeHead(body ? 200 : 404, { "content-type": "text/html; charset=utf-8" }).end(body ?? "");
     });
     onTestFinished(async () => {
@@ -1207,6 +1247,9 @@ module t {
     expect(await apply({ op: "run" })).toMatchObject({ worked: ids.map(id => ({ id, stage: "Submitted", rehearsal: true })) });
     const application = { name: "Sam Example", email: "sam@example.test", resume: "Sam_Example_Resume.pdf", account: false };
     expect(sent).toEqual([application, application]);
+    await add("late", "Initech", "http://localhost:" + new URL(server.origin).port + "/job/late");
+    expect(await apply({ op: "run" })).toMatchObject({ worked: [{ id: "late", stage: "ForOwner", reason: "The form now needs the owner: a password field" }] });
+    expect(sent).toHaveLength(2);
     expect(declined.filter(host => host.startsWith("localhost"))).toEqual([]);
   }, 180_000);
 

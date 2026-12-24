@@ -677,7 +677,8 @@ module impl {
           const untyped = !!before.signIn || (account !== undefined && !mayType(account));
           const { found, readBack, shown: view, unplaced } = untyped ? { found: undefined, readBack: false, shown: {}, unplaced: undefined } : await fillPage(page, values);
           const faced = found ? await facing(page, found, account) : before;
-          const seen: Seen = unplaced && !faced.ownerOnly && !faced.signIn ? { ...faced, ownerOnly: unplaced } : faced;
+          const late = account !== undefined && found !== undefined && await passwordShowing(page) ? "a password field" : unplaced;
+          const seen: Seen = late && !faced.ownerOnly && !faced.signIn ? { ...faced, ownerOnly: late } : faced;
           const problem = untyped ? "nothing was typed into this page" : unplaced ?? (!readBack ? "the fields did not keep their values" : await refusal(page));
           let clicked = false;
           return {
