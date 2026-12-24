@@ -284,7 +284,7 @@ module t {
       network.reply(403, "Withheld provider detail", pageHeaders);
       await browse("");
       expect(explain().rows).toMatchObject([{ step: "inspect-source" }]);
-      expect(JSON.stringify(explain())).not.toMatch(/Withheld provider|example\.org|403|public HTTPS/u);
+      expect(JSON.stringify({ ...explain(), asOf: null })).not.toMatch(/Withheld provider|example\.org|403|public HTTPS/u);
       network.reply(200, resource.offlineResearch.html, pageHeaders);
       await browse("");
       expect(explain().rows).toMatchObject([{ step: "review-shortlist" }]);
@@ -561,6 +561,7 @@ module t {
     await viewPage(html, async page => {
       const main = page.getByRole("main", { name: "Research", exact: true }).and(bound(page, "Research markets", "marketGapStep"));
       expect(await main.isVisible()).toBe(true);
+      expect(await main.locator(".top time").getAttribute("datetime")).toBe(report.asOf);
       const listed = main.getByRole("region", { name: "Shortlist", exact: true }).and(bound(page, "Research markets", "marketGapStep")).getByRole("listitem");
       expect(await listed.locator("b").allInnerTexts()).toEqual(report.rows.map(row => `Entry ${row.position}`));
       expect(await listed.locator(".state").allInnerTexts()).toEqual(report.rows.map(row => label(row.step)));

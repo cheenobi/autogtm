@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-ZPcbxAKznSyw8H8DG8fTawJX5BqprARpgwGWEdGJUQU=' 'sha256-goAMTQYN0oYqtQWgXC/vexlc9RRArFcwyVmSg8tnAKI='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-t1c4FRYy3tt961/3c9TjSjbsaZIXpMMFTMinQPsDdlw=' 'sha256-goAMTQYN0oYqtQWgXC/vexlc9RRArFcwyVmSg8tnAKI='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -159,6 +159,7 @@ header nav :is([aria-current], [aria-pressed="true"]) { color: var(--foreground)
   header .wrap > nav { order: 1; width: 100%; column-gap: 1rem }
   header nav :is(a, button) { font-size: .875rem }
 }
+@media (max-width: 24rem) { header .wrap > nav { column-gap: .5rem } }
 @media print { header nav { display: none } }
 h1 { font-size: clamp(1.75rem, 3.4vw, 2.25rem); letter-spacing: -.03em; line-height: 1.2; font-weight: 680 }
 h2 { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem; font-size: 1.125rem; line-height: 1.4; font-weight: 640; letter-spacing: -.015em }
@@ -298,7 +299,7 @@ dl.finance .track { margin-top: .375rem }
 <body>
 <header><div class="wrap"><a class="brand" href="index.html" data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="home"><svg aria-hidden="true" viewBox="0 0 36 32" width="36" height="32" fill="currentColor"><path d="M0 29 15 3h7L7 29zm11 0 13-22 4 7-9 15zm12 0 7-12 6 12z"/></svg>AutoGTM</a><nav class="sections" aria-label="Product pages"><a href="campaign.html" data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="open">Dashboard</a><a href="growth.html" data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="open">Growth</a><a href="research.html" aria-current="page" data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="open">Research</a><a href="buyers.html" data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="open">Buyers</a><a href="drafts.html" data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="open">Audience</a></nav></div></header>
 <main class="wrap" aria-labelledby="title" data-story='spec/engine/index.md, "Story: Research markets"' data-quint="marketGapStep">
-<div class="top"><h1 id="title">Research</h1><span>Simulation</span></div>
+<div class="top"><h1 id="title">Research</h1><time datetime="2026-12-13T16:24:00.000Z">Dec 13, 16:24 UTC</time><span>Simulation</span></div>
 <div><p class="lead">Next: verify the employer for entry 1.</p><p class="quiet">Names are in your shortlist, in the same order.</p></div>
 
 <section class="panel" id="shortlist" aria-label="Shortlist" data-story='spec/engine/index.md, "Story: Research markets"' data-quint="marketGapStep"><ul class="items lines">

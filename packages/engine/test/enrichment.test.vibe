@@ -42,6 +42,7 @@ module t {
       await viewPage(html, async page => {
         const main = page.getByRole("main", { name: "Buyers", exact: true }).and(bound(page, "Qualify contacts", "buyerQueueProgress"));
         expect(await main.isVisible()).toBe(true);
+        expect(await main.locator(".top time").getAttribute("datetime")).toBe(report.asOf);
         const groups = main.getByRole("region", { name: "Buyers by need", exact: true }).getByRole("listitem");
         expect(await groups.locator("> :first-child").allInnerTexts()).toEqual(needs.map(step => words[step]));
         expect(await groups.evaluateAll(items => items.map(item => [...item.querySelectorAll("p")].map(row => row.textContent.trim()))))
@@ -64,7 +65,7 @@ module t {
     // spec/engine/index.md, "Review progress across shortlisted employers"
     test("leads with counts and places, keeps the do-not-send warning without agenda work and never repeats a shortened ID", { timeout: 60_000 }, async () => {
       const queue = (groups: BuyerQueue["groups"], outreachPermission = false): BuyerQueue =>
-        ({ simulated: false, matchCredits: 0, outreachPermission, groups });
+        ({ simulated: false, asOf: "2026-12-13T16:24:00.000Z", matchCredits: 0, outreachPermission, groups });
       const at = (position: number, contactId: string, step: string, next: string) => ({ position, status: "review", buyers: [{ contactId, step, next }] });
       const ready = [at(1, "mira", "pilot-review", "launch-run"), at(2, "lena", "confirmed", "status")];
       for (const permitted of [false, true]) {

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-6Ujv4+Za3Oz+wrHfU1a+nwGJoPvy7T95biGZYkH9e1I='; style-src 'sha256-AflI4/+w4HUxhcBuQIF/YUBRkvbKK1mZVvDw5guGpck=' 'sha256-yMu+il170jdd2xTSZfHi4sJeKJM7N6xB8ktgKvLNk3A='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-q+zFpVl9eKdZAqrwqAi4ONudCvyNWZCuooHbkwWk4eg='; style-src 'sha256-i5nfyij3Zm7pk24H0hXOVnjovphxUrkxVi7BximXzIQ=' 'sha256-vyzvzpTDYFF+KELu09VGGN+xqESYyJFiPi/dfy7gRhk='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -159,6 +159,7 @@ header nav :is([aria-current], [aria-pressed="true"]) { color: var(--foreground)
   header .wrap > nav { order: 1; width: 100%; column-gap: 1rem }
   header nav :is(a, button) { font-size: .875rem }
 }
+@media (max-width: 24rem) { header .wrap > nav { column-gap: .5rem } }
 @media print { header nav { display: none } }
 h1 { font-size: clamp(1.75rem, 3.4vw, 2.25rem); letter-spacing: -.03em; line-height: 1.2; font-weight: 680 }
 h2 { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem; font-size: 1.125rem; line-height: 1.4; font-weight: 640; letter-spacing: -.015em }
@@ -260,6 +261,7 @@ input { margin-top: .275rem }
   .steps section > :not(h2) { margin-left: 0 }
   .head > button { flex: 1 1 100% }
 }
+@media (max-width: 24rem) { .message dl > div { grid-template-columns: minmax(0, 1fr) } }
 @media print { body { display: none } }
 </style>
 </head>
@@ -328,14 +330,14 @@ Reply STOP to opt out.</p></div>
 <section id="outcome" aria-labelledby="reconcile" hidden>
 <div><h2 id="reconcile">Record what happened</h2>
 <p>Action ID <code data-field="action">invite</code></p></div>
-<div data-outcome="match"><h3>Sent</h3><p>You found exactly one matching item.</p>
+<div data-outcome="match"><h3>Sent</h3><p>You found exactly one matching item in sent or published history.</p>
 <code class="command"><span data-field="record">pnpm -s gtm --live reconcile field-notes</span> '{"id":"<span data-field="action">invite</span>","outcome":"confirmed",<wbr>"reviewer":"<i data-fill="your name"></i>",<wbr>"evidence":"<i data-fill="link or ID of the sent item"></i>"}'</code></div>
 <div data-outcome="absent"><h3>Not sent</h3><p>You checked, and nothing was sent or is pending.</p>
 <code class="command"><span data-field="record">pnpm -s gtm --live reconcile field-notes</span> '{"id":"<span data-field="action">invite</span>","outcome":"cancelled",<wbr>"reviewer":"<i data-fill="your name"></i>",<wbr>"evidence":"<i data-fill="where you checked"></i>"}'</code></div>
-<div data-outcome="unclear"><h3>Not sure</h3><p>Hold. Do not retry.</p>
+<div data-outcome="unclear match"><h3>Not sure</h3><p>It is still a draft, queued or scheduled, or you cannot tell. Hold. Do not retry.</p>
 <code class="command"><span data-field="record">pnpm -s gtm --live reconcile field-notes</span> '{"id":"<span data-field="action">invite</span>","outcome":"uncertain",<wbr>"reviewer":"<i data-fill="your name"></i>",<wbr>"evidence":"<i data-fill="what you saw"></i>"}'</code></div>
 </section>
-<details class="fold"><summary>Details</summary><div class="inside"><dl>
+<details class="fold"><summary>Action ID and fingerprint</summary><div class="inside"><dl>
 <div><dt>Action ID</dt><dd><code data-field="action">invite</code></dd></div>
 <div><dt>Opens</dt><dd><code id="publisher">https://mail.google.com/mail/#drafts</code></dd></div>
 <div hidden><dt>Attachment hash</dt><dd><code id="digest"></code></dd></div>
@@ -394,7 +396,7 @@ Reply STOP to opt out.</p></div>
       for (const control of controls) control.disabled = !ready || (opened && control.id === "open");
       for (const step of document.querySelectorAll("[data-send]")) step.hidden = stopped();
       byId("outcome").hidden = !opened && !stopped();
-      for (const row of document.querySelectorAll("[data-outcome]")) row.hidden = !opened && row.dataset.outcome !== inspection;
+      for (const row of document.querySelectorAll("[data-outcome]")) row.hidden = !opened && !row.dataset.outcome.includes(inspection);
       const left = [inspection !== "absent" && "1", checked.size < boxes.length && "2"].filter(Boolean);
       byId("next").hidden = !left.length;
       byId("next").textContent = left.length ? "Finish step" + (left.length > 1 ? "s " : " ") + left.join(" and ") + "." : "";
@@ -407,6 +409,15 @@ Reply STOP to opt out.</p></div>
       invalidate();
       return false;
     };
+    const answers = inputs.filter(item => item.type === "radio");
+    for (const [index, answer] of answers.entries()) {
+      answer.addEventListener("keydown", event => {
+        const step = { ArrowDown:1, ArrowRight:1, ArrowUp:-1, ArrowLeft:-1 }[event.key];
+        if (!step) return;
+        event.preventDefault();
+        answers.at((index + step) % answers.length).focus();
+      });
+    }
     for (const box of inputs) {
       box.addEventListener("click", async event => {
         if (!event.isTrusted || !navigator.userActivation.isActive || pending || opened || stopped()) { event.preventDefault(); return }

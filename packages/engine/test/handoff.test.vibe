@@ -1,6 +1,6 @@
 // spec/engine/index.md, "Story: Review an action before release"
 module t {
-  import { mkdtempSync, rmSync } from "node:fs";
+  import { mkdtempSync, realpathSync, rmSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { Schema as S } from "effect";
@@ -27,7 +27,7 @@ module t {
 
     function setup(simulation = false) {
       vi.stubEnv("AUTOGTM_OPERATOR_KEY_FILE", undefined);
-      const folder = mkdtempSync(join(tmpdir(), "review-"));
+      const folder = mkdtempSync(join(realpathSync(tmpdir()), "review-"));
       const db = join(folder, "pilot.db");
       const workspace = new Workspace(db, simulation);
       onTestFinished(() => {
@@ -98,8 +98,8 @@ module t {
       return { main, match, unclear, absent, sender, rights, copy, subject, target, open, outcome };
     }
 
-    const lines = { confirmed:"You found exactly one matching item.", cancelled:"You checked, and nothing was sent or is pending.",
-      uncertain:"Hold. Do not retry." };
+    const lines = { confirmed:"You found exactly one matching item in sent or published history.", cancelled:"You checked, and nothing was sent or is pending.",
+      uncertain:"It is still a draft, queued or scheduled, or you cannot tell. Hold. Do not retry." };
     async function recorded(outcome:Locator, action:string, command:string, ...outcomes:(keyof typeof lines)[]) {
       expect(await outcome.isVisible()).toBe(true);
       const text = await outcome.innerText();
@@ -169,12 +169,25 @@ module t {
           expect(await open.isDisabled()).toBe(true);
           await page.reload();
           const hold = await checklist(page, "Gmail");
-          await (width === 360 ? hold.match : hold.unclear).check();
+          await hold.match.focus();
+          for (const [key, answer] of [["ArrowDown", hold.unclear], ["ArrowRight", hold.absent], ["ArrowDown", hold.match],
+            ["ArrowUp", hold.absent], ["ArrowLeft", hold.unclear]] as const) {
+            await page.keyboard.press(key);
+            expect(await answer.evaluate(item => item === document.activeElement)).toBe(true);
+            for (const item of [hold.match, hold.unclear, hold.absent]) {
+              expect(await item.isChecked()).toBe(false);
+              expect(await item.isEnabled()).toBe(true);
+            }
+          }
+          expect(await hold.outcome.isHidden()).toBe(true);
+          if (width === 360) await hold.match.check();
+          else await page.keyboard.press("Space");
           const alert = page.getByRole("alert");
           await alert.waitFor();
           expect(await alert.innerText()).toContain(width === 360 ? "Do not send it again" : "Do not retry");
           expect(await alert.getAttribute("class")).toBe("alert bad");
-          await recorded(hold.outcome, "invite", sample, width === 360 ? "confirmed" : "uncertain");
+          await recorded(hold.outcome, "invite", sample, ...(width === 360 ? ["confirmed", "uncertain"] as const : ["uncertain"] as const));
+          expect(await (width === 360 ? hold.match : hold.unclear).isChecked()).toBe(true);
           expect(await hold.absent.isDisabled()).toBe(true);
           expect(await hold.open.isDisabled()).toBe(true);
           expect(await hold.copy.isDisabled()).toBe(true);
@@ -379,12 +392,13 @@ module t {
         await expect(deliver(peer, product, { ...key, intent:"handoff" })).rejects.toThrow();
         const reopened = await previewHandoff(peer, product, key);
         try {
-          const { main, match, absent, open, copy, subject } = await checklist(reopened.page);
+          const { main, match, absent, open, copy, subject, outcome } = await checklist(reopened.page);
           expect(await main.locator("#reserved").textContent()).toBe(stamp.format(new Date(at)));
           expect(await main.locator("#fingerprint").textContent()).toBe(key.fingerprint);
           await match.check();
           await reopened.page.getByRole("alert").waitFor();
           expect(await reopened.page.getByRole("alert").innerText()).toContain("Do not send it again");
+          await recorded(outcome, key.id, "pnpm -s gtm --live --db '" + db + "' reconcile " + product, "confirmed", "uncertain");
           for (const field of [absent, open, copy, subject]) expect(await field.isDisabled()).toBe(true);
           expect(reopened.page.url()).toBe("https://handoff.invalid/review");
         } finally { await reopened.page.close(); }

@@ -30,10 +30,12 @@ module impl {
     const tables = w.tables(productId);
     const actions = tables.actions.list();
     let paid: ReturnType<typeof paidChecks> | undefined, closing: ReturnType<typeof closeoutChecks> | undefined;
+    let payments: ReturnType<ReturnType<typeof gigStore>["payments"]["list"]> | undefined;
     return ({ command, pointer }: Pick<Items[number]["next"], "command" | "pointer">) => {
       const [, list, key] = pointer.split("/");
       const index = Number(key);
       if (list === "actions") return command === "status" ? actions.at(index)?.packet.id : undefined;
+      if (list === "payments") return (payments ??= gigStore(w, productId).payments.list()).at(index)?.id;
       if (list !== "placements") return undefined;
       return command === "ad-results" ? (paid ??= paidChecks(w, productId, w.now(), actions)).at(index)?.id
         : (closing ??= closeoutChecks(tables, productId, actions)).find(row => row.index === index)?.id;

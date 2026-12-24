@@ -57,7 +57,7 @@ const limits = (credits: number, outreach: boolean, reads = 0) => {
 };
 
 export type MarketGaps = {
-  readonly simulated: boolean; readonly publicReads: number; readonly matchCredits: number; readonly outreachPermission: boolean;
+  readonly simulated: boolean; readonly asOf: string; readonly publicReads: number; readonly matchCredits: number; readonly outreachPermission: boolean;
   readonly rows: readonly { readonly position: number; readonly step: string; readonly next: string; readonly command?: string; readonly identity?: string;
     readonly missing?: { readonly companyName: boolean; readonly market: boolean; readonly terms: readonly number[] } }[];
 };
@@ -86,7 +86,7 @@ export function renderResearch(report: MarketGaps, nav: Frame = {}): string {
   const { rows } = report;
   const first = rows.find(row => row.step !== "withheld");
   return frame(pageStyle("research", css), "Research", masthead(nav), `<main class="wrap" aria-labelledby="title" ${bind("Research markets", "marketGapStep")}>
-${heading("Research", { simulated: report.simulated })}
+${heading("Research", { simulated: report.simulated, asOf: report.asOf })}
 ${first ? lead(`Next: ${gapSteps.get(first.step)?.[1] ?? label(first.step).toLowerCase()} for entry ${count(first.position)}.`, "Names are in your shortlist, in the same order.")
     : lead(rows.length ? "Every entry is withheld. Stop work on this shortlist." : "There are no companies to research.")}
 ${limits(report.matchCredits, report.outreachPermission, report.publicReads)}
@@ -96,7 +96,7 @@ ${lines("shortlist", bind("Research markets", "marketGapStep"), "Shortlist", row
 }
 
 export type BuyerQueue = {
-  readonly simulated: boolean; readonly matchCredits: number; readonly outreachPermission: boolean;
+  readonly simulated: boolean; readonly asOf: string; readonly matchCredits: number; readonly outreachPermission: boolean;
   readonly groups: readonly { readonly position: number; readonly status: string;
     readonly buyers?: readonly { readonly contactId: string; readonly step: string; readonly next: string }[] }[];
 };
@@ -141,7 +141,7 @@ export function renderBuyers(queue: BuyerQueue, nav: Frame = {}): string {
   const guidance = [...rows.some(row => row.next === "agenda") ? [`Run ${command("agenda")} first.`] : [],
     ...rows.length && !queue.outreachPermission ? ["Do not send or retry from this list."] : []].join(" ");
   return frame(pageStyle("buyers", css + buyersCss), "Buyers", masthead(nav), `<main class="wrap" aria-labelledby="title" ${bind("Qualify contacts", "buyerQueueProgress")}>
-${heading("Buyers", { simulated: queue.simulated })}
+${heading("Buyers", { simulated: queue.simulated, asOf: queue.asOf })}
 <div>${lead(rows.length ? task(steps[0][0], steps[0][1].map(row => row.position)) : "No employers are selected.")}${guidance ? `<p class="quiet">${guidance}</p>` : ""}</div>
 ${limits(queue.matchCredits, queue.outreachPermission)}
 ${lines("buyers", bind("Qualify contacts", "buyerQueueProgress"), "Buyers by need", steps.map(([step, group]) => [
@@ -153,6 +153,7 @@ ${lines("buyers", bind("Qualify contacts", "buyerQueueProgress"), "Buyers by nee
 
 export type CampaignPreview = {
   readonly simulated: boolean;
+  readonly asOf: string;
   readonly preview: string;
   readonly pacing: { readonly productUsed: number; readonly productCap: number; readonly accountUsed: number; readonly accountCap: number;
     readonly requested: number; readonly warmupDay: number };
@@ -218,7 +219,7 @@ export function renderDrafts(preview: CampaignPreview, nav: Frame = {}): string 
   const added = eligible.length;
   const left = Math.max(0, Math.min(pacing.accountCap - pacing.accountUsed, pacing.productCap - pacing.productUsed) - added);
   return frame(pageStyle("drafts", css + draftsCss), "Campaign audience", masthead(nav), `<main class="wrap" aria-labelledby="title" ${room}>
-${heading("Campaign audience", { simulated: preview.simulated })}
+${heading("Campaign audience", { simulated: preview.simulated, asOf: preview.asOf })}
 ${lead(reach(added, added + held.length), [...drafts.length ? [`${plural(drafts.length, "drafts")} to review.`] : [],
     `${left ? plural(left, "sends") : "No sends"} left today${added ? " after that" : ""}.`].join(" "))}
 ${eligible.length ? message(eligible[0]) : ""}
@@ -238,6 +239,7 @@ type Opening = {
 };
 export type RoleWatch = {
   readonly simulated: boolean;
+  readonly asOf: string;
   readonly summary: { readonly boards: number; readonly current: number; readonly openings: number; readonly held: number;
     readonly seen: number; readonly new: number; readonly changed: number; readonly closed: number; readonly removed: number };
   readonly employers: readonly { readonly employer: string; readonly sources: readonly {
@@ -283,7 +285,7 @@ export function renderRoles(report: RoleWatch, nav: Frame = {}): string {
   };
   const past = gone("closed", "Closed") + gone("removed", "No longer listed");
   return frame(pageStyle("roles", css + datedCss), "Roles", masthead(nav), `<main class="wrap" aria-labelledby="title" ${bind("Find openings", "watchChange")}>
-${heading("Roles", { simulated: report.simulated })}
+${heading("Roles", { simulated: report.simulated, asOf: report.asOf })}
 ${lead(openings.length ? `${fresh ? plural(fresh, "new openings") : "No new openings"}.${soonest
     ? ` ${soonest.title} at ${soonest.employer} closes first, on ${date(soonest.applicationDeadline ?? "")}.` : ""}` : noOpenings(sources.length, late.length))}
 ${late.length ? `<div class="notes">${late.map(({ name, source }) => stale(name, source)).join("")}</div>` : ""}

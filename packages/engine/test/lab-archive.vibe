@@ -148,7 +148,7 @@ ${field("page", "Captured page", labBinding("labKept"))}
 <p class="line"><b id="path"></b><span class="state" id="error" hidden><i class="dot bad" aria-hidden="true"></i><span id="code"></span></span></p>
 <div id="viewport"><iframe title="Read only page" sandbox="" referrerpolicy="no-referrer"></iframe></div>
 <pre hidden tabindex="0"></pre>
-<details class="fold"><summary ${shows}>Details</summary><div class="inside"><dl>
+<details class="fold"><summary ${shows}>Source, size and hash</summary><div class="inside"><dl>
 <div><dt>Source</dt><dd id="source"></dd></div>
 <div><dt>Size</dt><dd id="size"></dd></div>
 <div><dt>SHA-256</dt><dd><code id="hash"></code></dd></div>

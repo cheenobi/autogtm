@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-ZPcbxAKznSyw8H8DG8fTawJX5BqprARpgwGWEdGJUQU=' 'sha256-cGvWnXI3O6nkPKzpLA8F+2oM+5JK9bbCXYZWPXbTrIQ='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-t1c4FRYy3tt961/3c9TjSjbsaZIXpMMFTMinQPsDdlw=' 'sha256-cGvWnXI3O6nkPKzpLA8F+2oM+5JK9bbCXYZWPXbTrIQ='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -159,6 +159,7 @@ header nav :is([aria-current], [aria-pressed="true"]) { color: var(--foreground)
   header .wrap > nav { order: 1; width: 100%; column-gap: 1rem }
   header nav :is(a, button) { font-size: .875rem }
 }
+@media (max-width: 24rem) { header .wrap > nav { column-gap: .5rem } }
 @media print { header nav { display: none } }
 h1 { font-size: clamp(1.75rem, 3.4vw, 2.25rem); letter-spacing: -.03em; line-height: 1.2; font-weight: 680 }
 h2 { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem; font-size: 1.125rem; line-height: 1.4; font-weight: 640; letter-spacing: -.015em }
@@ -325,8 +326,8 @@ dl.finance .track { margin-top: .375rem }
 <section class="panel" aria-labelledby="now-title" data-story='spec/engine/index.md, "Story: Coordinate parallel agents"' data-quint="agendaPriority">
 <h2 id="now-title">Do now</h2>
 <ol class="items now"><li><h3><span class="state"><i class="dot bad" aria-hidden="true"></i>Stop the test on Independent markets.</span></h3><p>Too many opt-outs in the variant group.</p></li>
-<li><h3><span class="state"><i class="dot warn" aria-hidden="true"></i>Check whether boost-042 already ran before you retry it.</span></h3><p>Nothing has confirmed it yet.</p></li>
-<li><h3>A received payment has no platform payment ID or source link.</h3><p>Add the proof. Until then it counts apart as unverified revenue.</p></li>
+<li><h3><span class="state"><i class="dot warn" aria-hidden="true"></i>Check whether boost-042 already ran before you retry it.</span></h3><p>Nothing on Meta Ads has confirmed it yet.</p></li>
+<li><h3>A received payment has no platform payment ID or source link.</h3><p>Add the proof. Until then it counts apart as unverified revenue. Check payment-000002.</p></li>
 <li><h3>A reply is waiting.</h3><p>Read it before deciding the next step. On Email.</p></li>
 <li class="many"><details class="fold"><summary>4 applications wait for you</summary><div class="inside"><ol class="items now"><li class="step"><h3><span data-story='spec/engine/applications.md, "Story: Submit only when everything allows it"' data-quint="finishByHand">Finish by hand</span>: <a href="https://jobs.example/harbor-guide">Harbor Museum, Audio guide producer</a></h3><p>Only the owner can send this: LinkedIn Easy Apply</p><details class="fold"><summary>After you apply</summary><div class="inside"><p>Submit it on the employer&#39;s site first. This records it as sent.</p><code>pnpm -s gtm apply field-notes &#39;{&quot;op&quot;:&quot;finish&quot;,&quot;id&quot;:&quot;harbor-guide&quot;}&#39;</code></div></details></li>
 <li class="step"><h3><span data-story='spec/engine/applications.md, "Story: Prepare an application"' data-quint="answer">Answer the open question</span>: <a href="https://jobs.example/civic-sound">Civic Arts Trust, Sound designer</a></h3><p>Are you authorized to work in Canada?</p><details class="fold"><summary>After you answer</summary><div class="inside"><p>Save the answer with setup or answers first.</p><code>pnpm -s gtm apply field-notes &#39;{&quot;op&quot;:&quot;answered&quot;,&quot;id&quot;:&quot;civic-sound&quot;}&#39;</code></div></details></li>
@@ -340,14 +341,14 @@ dl.finance .track { margin-top: .375rem }
 <dl class="chart"><div><dt>Reached</dt><dd class="value">1,248</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="100%" height="100%" rx="4" fill="currentColor"/></svg></dd></div>
 <div><dt>Replied</dt><dd class="value">234</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="18.75%" height="100%" rx="4" fill="currentColor"/></svg></dd><dd class="share">18.75% of those reached</dd></div>
 <div><dt>Positive</dt><dd class="value">86</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="6.891025641025641%" height="100%" rx="4" fill="currentColor"/></svg></dd></div>
-<div><dt>Goal met</dt><dd class="value">45</dd><dd class="track"><svg class="bar ok" aria-hidden="true" width="100%" height="8"><rect width="3.6057692307692304%" height="100%" rx="4" fill="currentColor"/></svg></dd><dd class="share">Venue pilot 37, Meeting 8</dd></div></dl>
+<div><dt>Goal met</dt><dd class="value">45</dd><dd class="track"><svg class="bar ok" aria-hidden="true" width="100%" height="8"><rect width="3.6057692307692304%" height="100%" rx="4" fill="currentColor"/></svg></dd><dd class="share">Venue pilot 37, Trial request 8</dd></div></dl>
 <p class="quiet">12 people will not be contacted again.</p>
 <section id="audiences" aria-labelledby="audiences-title" data-story='spec/engine/index.md, "Story: Plan a launch"' data-quint="audienceMatch">
 <h3 id="audiences-title">Audiences</h3>
 <div class="scroll"><table class="wide" aria-labelledby="audiences-title">
 <thead><tr><th scope="col">Audience</th><th scope="col">Reached</th><th scope="col">Replied</th><th scope="col">Positive</th><th scope="col">Goal</th><th scope="col">Spent</th></tr></thead>
 <tbody><tr><td><span class="row"><b>Independent markets</b><span class="state" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="experimentDecision"><i class="dot bad" aria-hidden="true"></i>Stop</span></span></td><td data-label="Reached">848</td><td data-label="Replied"><div class="measure"><b>179</b><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="100%" height="100%" rx="4" fill="currentColor"/></svg><span class="quiet">21.1%</span></div></td><td data-label="Positive">68</td><td data-label="Goal">Venue pilot <b>37</b></td><td data-label="Spent">$512.50 of up to $640</td></tr>
-<tr><td><span class="row"><b>Cultural venues</b><span class="state" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="experimentDecision"><i class="dot muted" aria-hidden="true"></i>Wait</span></span><p class="quiet">Wait for the last UTC day to finish.</p></td><td data-label="Reached">400</td><td data-label="Replied"><div class="measure"><b>55</b><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="65.16587677725119%" height="100%" rx="4" fill="currentColor"/></svg><span class="quiet">13.75%</span></div></td><td data-label="Positive">18</td><td data-label="Goal">Meeting <b>8</b></td><td data-label="Spent">$330 of up to $380</td></tr></tbody>
+<tr><td><span class="row"><b>Cultural venues</b><span class="state" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="experimentDecision"><i class="dot muted" aria-hidden="true"></i>Wait</span></span><p class="quiet">Wait for the last UTC day to finish.</p></td><td data-label="Reached">400</td><td data-label="Replied"><div class="measure"><b>55</b><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="65.16587677725119%" height="100%" rx="4" fill="currentColor"/></svg><span class="quiet">13.75%</span></div></td><td data-label="Positive">18</td><td data-label="Goal">Trial request <b>8</b></td><td data-label="Spent">$330 of up to $380</td></tr></tbody>
 </table></div>
 </section>
 </section>
@@ -356,6 +357,7 @@ dl.finance .track { margin-top: .375rem }
 <dl class="finance">
 <div><dt>Spent</dt><dd>$842.50</dd><dd class="quiet">of up to $1,020, including $120 reserved</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="82.59803921568627%" height="100%" rx="4" fill="currentColor"/></svg></dd></div>
 <div><dt>Revenue</dt><dd>$14,600</dd></div>
+<div data-story='spec/engine/gigs.md, "Story: Count money received"' data-quint="revenueCents"><dt>Gig income</dt><dd>$1,450</dd><dd class="quiet">$250 not yet verified</dd></div>
 </dl>
 
 </section>
@@ -396,7 +398,7 @@ dl.finance .track { margin-top: .375rem }
 <section class="reference" id="applications" aria-labelledby="applications-title" data-story='spec/engine/applications.md, "Story: Submit only when everything allows it"' data-quint="reachOf">
 <h2 id="applications-title">Applications and gigs</h2>
 <p class="row" role="group" aria-label="Application switches"><span>Applications go to rehearsal forms only</span><span data-story='spec/engine/applications.md, "Story: Submit only when everything allows it"' data-quint="alwaysWithinTheDailyLimit">1 of 2 sends used today</span></p>
-<details class="fold"><summary>5 sent, 1 of them confirmed by the other side. 6 gigs open, $1,450 received, $250 of it not yet verified</summary><div class="inside"><dl class="chart" aria-label="Application reach"><div><dt>Discovered</dt><dd class="value">3</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="75%" height="100%" rx="4" fill="currentColor"/></svg></dd></div>
+<details class="fold"><summary>5 sent, 1 of them confirmed by the other side. 6 gigs open</summary><div class="inside"><dl class="chart" aria-label="Application reach"><div><dt>Discovered</dt><dd class="value">3</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="75%" height="100%" rx="4" fill="currentColor"/></svg></dd></div>
 <div><dt>Prepared</dt><dd class="value">1</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="25%" height="100%" rx="4" fill="currentColor"/></svg></dd></div>
 <div><dt>Attempted</dt><dd class="value">1</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="25%" height="100%" rx="4" fill="currentColor"/></svg></dd></div>
 <div><dt>Sent, not confirmed</dt><dd class="value">4</dd><dd class="track"><svg class="bar ok" aria-hidden="true" width="100%" height="8"><rect width="100%" height="100%" rx="4" fill="currentColor"/></svg></dd></div>

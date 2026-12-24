@@ -58,7 +58,7 @@ module impl {
           goal: "Venue pilot", successes: 37, delivered: 848, replies: 179, positive: 68, measuredResponseBps: 2110, spendCents: 51250,
           measuredSpendCents: 51250, budgetExposureCents: 64000 },
         { audience: "Cultural venues", campaign: "venue-walks", hypothesis: "A sample walk helps venue staff request a trial.",
-          goal: "Meeting", successes: 8, delivered: 400, replies: 55, positive: 18, measuredResponseBps: 1375, spendCents: 33000,
+          goal: "Trial request", successes: 8, delivered: 400, replies: 55, positive: 18, measuredResponseBps: 1375, spendCents: 33000,
           measuredSpendCents: 33000, budgetExposureCents: 38000 },
       ],
       analytics: { campaigns: [
@@ -89,12 +89,12 @@ module impl {
         { actionId: "intro-009", label: "Meet Field Notes", channel: "meta-ads", views: 1420, completionBps: null, watchSeconds: null },
       ],
       operations: { locked: false, paused: false, pending: 12, safety: 1, receipts: 2,
-        queue: [queueRow("payment-unverified"), queueRow("reply", "email"), queueRow("post-due", "linkedin")] },
+        queue: [{ ...queueRow("payment-unverified"), actions: ["payment-000002"] }, queueRow("reply", "email"), queueRow("post-due", "linkedin")] },
       experiments: [
         { decision: "stop", channel: "email", campaign: "spring-pilot", reason: "variant opt-out above ceiling" },
         { decision: "hold", channel: "email", campaign: "venue-walks", reason: "Wait for the last UTC day to finish" },
       ],
-      alerts: ["Check whether boost-042 already ran before you retry it. Nothing has confirmed it yet."],
+      alerts: ["Check whether boost-042 already ran before you retry it. Nothing on Meta Ads has confirmed it yet."],
       accounts: [
         { id: "notes-mail", channel: "email", status: "ready" }, { id: "notes-social", channel: "linkedin", status: "ready" },
         { id: "search", channel: "google-ads", status: "ready" }, { id: "paid-social", channel: "meta-ads", status: "ready" },
@@ -188,18 +188,18 @@ module impl {
     };
     const gap = (position: number, step: string, missing?: NonNullable<MarketGaps["rows"][number]["missing"]>) =>
       ({ position, step, ...direction(step), ...(missing ? { missing } : {}) });
-    const research: MarketGaps = { simulated: dashboard.simulated, publicReads: 0, matchCredits: 0, outreachPermission: false, rows: [
+    const research: MarketGaps = { simulated: dashboard.simulated, asOf: dashboard.asOf, publicReads: 0, matchCredits: 0, outreachPermission: false, rows: [
       gap(1, "verify-employer"), gap(2, "review-shortlist"), gap(3, "check-fit", { companyName: false, market: true, terms: [2] }),
       gap(4, "check-redirect"), gap(5, "withheld"),
     ] };
     const buyer = (contactId: string, step: string) => ({ contactId, step, next: buyerQueueCommand(step) });
-    const buyers: BuyerQueue = { simulated: dashboard.simulated, matchCredits: 0, outreachPermission: false, groups: [
-      { position: 1, status: "review", buyers: [buyer("apollo-3f9c1b7ae05d4826b1c7f2a96e8d0b4457ac13e9d2f6805b7c4e1a9d3b60f8c2", "response-review"), buyer("lena", "confirmed")] },
-      { position: 2, status: "review", buyers: [buyer("ravi", "draft-review"), buyer("jun", "fit-review")] },
+    const buyers: BuyerQueue = { simulated: dashboard.simulated, asOf: dashboard.asOf, matchCredits: 0, outreachPermission: false, groups: [
+      { position: 1, status: "review", buyers: [buyer("apollo-3f9c1b7ae05d4826b1c7f2a96e8d0b4457ac13e9d2f6805b7c4e1a9d3b60f8c2", "response-review"), buyer("noor", "confirmed")] },
+      { position: 2, status: "review", buyers: [buyer("omar", "draft-review"), buyer("jun", "fit-review")] },
       { position: 3, status: "held" },
     ] };
     const drafts: CampaignPreview = {
-      simulated: dashboard.simulated,
+      simulated: dashboard.simulated, asOf: dashboard.asOf,
       preview: "5d1b0c7e9a4f3b2c8e6d0a1f7c9b3e5d2a4c6e8f0b1d3f5a7c9e1b3d5f7a9c0e",
       pacing: { productUsed: 12, productCap: 50, accountUsed: 8, accountCap: 25, requested: 3, warmupDay: 9 },
       eligible: [{ contactId: "mira", name: "Mira Demo", company: "Fictional Market", score: 92, packet: {
@@ -218,7 +218,7 @@ module impl {
       ({ key, title, change, url: "https://jobs.example/" + key, applyUrl: "https://jobs.example/" + key + form, applicationDeadline, signals: { roles, skills } });
     const reading = (observedAt: string, complete: boolean, total: number) => ({ observedAt, complete, count: total, errors: [] });
     const roles: RoleWatch = {
-      simulated: dashboard.simulated,
+      simulated: dashboard.simulated, asOf: dashboard.asOf,
       summary: { boards: 3, current: 2, openings: 4, held: 1, seen: 2, new: 1, changed: 1, closed: 1, removed: 0 },
       employers: [
         { employer: "Northwind Press", sources: [{ provider: "greenhouse", board: "northwind", status: "current", lastMatched: 3, expired: 0,

@@ -54,7 +54,7 @@ module t {
     }));
     const count = S.Int;
     const previewed = S.decodeUnknownSync(S.Struct({
-      simulated: S.Boolean, preview: S.String, drafts: S.Array(S.Unknown), held: S.Array(S.Struct({ contactId: S.String, reason: S.String })),
+      simulated: S.Boolean, asOf: S.String, preview: S.String, drafts: S.Array(S.Unknown), held: S.Array(S.Struct({ contactId: S.String, reason: S.String })),
       pacing: S.Struct({ productUsed: count, productCap: count, accountUsed: count, accountCap: count, requested: count, warmupDay: count }),
       provenance: S.Array(S.Struct({ url: S.String, observedOn: S.String, claim: S.String, origin: S.String })),
       eligible: S.Array(S.Struct({ contactId: S.String, name: S.String, company: S.String, score: S.Number,
@@ -67,6 +67,7 @@ module t {
       await viewPage(html, async page => {
         const main = page.getByRole("main", { name: "Campaign audience", exact: true }).and(bound(page, "Prepare campaign drafts", "campaignRoom"));
         expect(await main.isVisible()).toBe(true);
+        expect(await main.locator(".top time").getAttribute("datetime")).toBe(report.asOf);
         expect(await main.getByText("Simulation", { exact: true }).count()).toBe(report.simulated ? 1 : 0);
         const total = eligible.length + held.length;
         const added = eligible.length;

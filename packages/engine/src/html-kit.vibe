@@ -67,6 +67,7 @@ header nav :is([aria-current], [aria-pressed="true"]) { color: var(--foreground)
   header .wrap > nav { order: 1; width: 100%; column-gap: 1rem }
   header nav :is(a, button) { font-size: .875rem }
 }
+@media (max-width: 24rem) { header .wrap > nav { column-gap: .5rem } }
 @media print { header nav { display: none } }
 h1 { font-size: clamp(1.75rem, 3.4vw, 2.25rem); letter-spacing: -.03em; line-height: 1.2; font-weight: 680 }
 h2 { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem; font-size: 1.125rem; line-height: 1.4; font-weight: 640; letter-spacing: -.015em }
@@ -376,7 +377,7 @@ ${fold(finding, body)}
 
   // spec/engine/index.md, "Story: Measure acquisition"
   // spec/engine/index.md, "Story: Buy and reconcile paid placements"
-  export function finance(fields: Finance) {
+  export function finance(fields: Finance, income = "") {
     const { measuredSpendCents: spent, budgetExposureCents: exposure, reservedCents: reserved } = fields;
     const limit = typeof exposure !== "number" ? "Limit not reported" : exposure
       ? `${typeof spent === "number" ? "of " : ""}up to ${money(exposure)}${reserved ? `, including ${money(reserved)} reserved` : ""}` : "";
@@ -384,7 +385,7 @@ ${fold(finding, body)}
     return `<dl class="finance">
 <div><dt>Spent</dt><dd>${reportedMoney(spent)}</dd><dd class="quiet">${limit}</dd>${
       spent && exposure ? `<dd class="track">${bar(spent, exposure)}</dd>` : ""}</div>
-<div><dt>Revenue</dt><dd>${reportedMoney(fields.revenueCents)}</dd></div>${optional.map(([name, cents]) => cents === 0 ? ""
+<div><dt>Revenue</dt><dd>${reportedMoney(fields.revenueCents)}</dd></div>${income}${optional.map(([name, cents]) => cents === 0 ? ""
       : `\n<div><dt>${name}</dt><dd>${reportedMoney(cents)}</dd></div>`).join("")}
 </dl>`;
   }

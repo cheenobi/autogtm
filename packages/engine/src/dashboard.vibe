@@ -319,12 +319,18 @@ ${audienceTable(snapshot)}
 </section>`;
 }
 
+// spec/engine/gigs.md, "Story: Count money received"
+// spec/engine/gigs.md, "Revenue is the payments received, and a payment without proof is shown as unverified"
+const gigIncome = (data: Dashboard["gigs"]) => data ? `
+<div ${bind("Count money received", "revenueCents", gigsFile)}><dt>Gig income</dt><dd>${money(data.revenueCents)}</dd>${
+  data.unverifiedCents ? `<dd class="quiet">${money(data.unverifiedCents)} not yet verified</dd>` : ""}</div>` : "";
+
 // spec/engine/index.md, "Story: Buy and reconcile paid placements"
-function funds(totals: Dashboard["totals"]) {
+function funds({ totals, gigs }: Dashboard) {
   const unmeasured = totals.unmeasuredPlacements ?? 0;
   return `<section class="panel finance" aria-labelledby="money-title" ${bind("Buy and reconcile paid placements", "capCharge")}>
 <h2 id="money-title">Money</h2>
-${finance(totals)}
+${finance(totals, gigIncome(gigs))}
 ${unmeasured ? status(plural(unmeasured, "paid placements") + (unmeasured === 1 ? " has" : " have") + " no spend report yet", "warn") : ""}
 </section>`;
 }
@@ -422,8 +428,7 @@ function gigWork(data: Dashboard["gigs"]) {
   const open = data.stages.reduce((sum, row) => sum + row.count, 0);
   const received = [["Received", data.revenueCents], ["Verified", data.verifiedCents], ["Unverified", data.unverifiedCents], ["Pending", data.pendingCents]] as const;
   return { binding: bind("Count money received", "revenueCents", gigsFile),
-    finding: [plural(open, "gigs") + " open", money(data.revenueCents) + " received",
-      data.unverifiedCents ? money(data.unverifiedCents) + " of it not yet verified" : ""].filter(Boolean).join(", "),
+    finding: plural(open, "gigs") + " open",
     body: funnel(data.stages.map(row => ({ name: mask(label(row.stage)), value: row.count })), `aria-label="Open gigs by stage" ${bind("Count money received", "gigStage", gigsFile)}`) +
       `<dl class="finance" ${bind("Count money received", "paymentVerified", gigsFile)}>${received.map(([name, cents]) =>
         `<div><dt>${name}</dt><dd>${money(cents)}</dd></div>`).join("")}</dl>` };
@@ -481,6 +486,6 @@ export function renderDashboard(snapshot: Dashboard, nav: Frame = {}): string {
   const result = outcome({ reached: totals.delivered, ...goals ? { goals } : { positive: totals.positive } }, totals);
   return frame(page, product, masthead(nav), [region("responseBps").open, held(operations),
     heading(product, { simulated, asOf }), result ? lead(result) : "",
-    doNow(snapshot), results(snapshot), funds(totals), channelList(snapshot), pipelineList(snapshot),
+    doNow(snapshot), results(snapshot), funds(snapshot), channelList(snapshot), pipelineList(snapshot),
     applicationList(snapshot.applications, gigWork(snapshot.gigs)), work(snapshot), "</main>"].filter(Boolean).join("\n"));
 }

@@ -72,7 +72,7 @@ module t {
       ] },
       experiments: [{ decision:"stop", channel:"email", campaign:"spring", reason:"variant opt-out above ceiling" },
         { decision:"hold", channel:"meta-ads", reason:"Verify assignment integrity and allocation balance" }, { decision:"review", channel:"email", campaign:"spring" }],
-      alerts: ["Check account status", "Check whether boost-042 already ran before you retry it. Nothing has confirmed it yet."],
+      alerts: ["Check account status", "Check whether boost-042 already ran before you retry it. Nothing on Meta Ads has confirmed it yet."],
       accounts: [{ id: "paid-social", channel: "meta-ads", status: "takeover" }],
     };
     // spec/engine/index.md, "Story: Measure acquisition"
@@ -253,7 +253,7 @@ module t {
     const channelMetrics = S.Struct({
       channel: S.String, sent: S.Int, delivered: S.Int, replies: S.Int, positive: S.Int, humanReplies: S.Int,
       directHumanReplies:S.Int, followUpHumanReplies:S.Int,
-      impressions: S.NullOr(S.Int), latestVideo: S.NullOr(S.Struct({ observed: S.Int, views: S.NullOr(S.Int),
+      impressions: S.NullOr(S.Int), latestVideo: S.NullOr(S.Struct({ actionId: S.String, observed: S.Int, views: S.NullOr(S.Int),
         likes: S.NullOr(S.Int), comments: S.NullOr(S.Int), shares: S.NullOr(S.Int) })),
       ambiguousReplies: S.Int, measuredResponseBps: S.NullOr(S.Int), measuredPositiveBps: S.NullOr(S.Int),
       measuredSpendCents: S.NullOr(S.Int), unmeasuredPlacements: S.Int, budgetExposureCents: S.Int, reservedCents: S.Int,
@@ -341,7 +341,7 @@ module t {
       expect(() => measure("premiere", 1, w.now() + 1)).toThrow(/measurement/u);
       measure("premiere", null);
       const first = view("unknown");
-      expect(first.channel("youtube")?.latestVideo).toEqual({ views: null, likes: 7, comments: 0, shares: null, observed: w.now() });
+      expect(first.channel("youtube")?.latestVideo).toEqual({ actionId: "premiere", views: null, likes: 7, comments: 0, shares: null, observed: w.now() });
       expect(first.html).toMatch(/data-quint="videoHighlight"><span class="quiet">Views not reported<\/span>/u);
       expect(first.html).toMatch(/<td data-label="Activity">1 confirmed, 4,876 impressions, 3 clicks<\/td>/u);
       post("youtube", "encore");
@@ -357,13 +357,13 @@ module t {
       measure("premiere", 500);
       run("advance", { milliseconds: 1000 });
       run("measure", { actionId: "encore", views: 500, likes: 9, comments: 4, shares: 2, observed: w.now(), evidence: "Private measurement notes" });
-      const tied = view("tied").html;
-      const rows = [...tied.slice(tied.indexOf('id="video"'), tied.indexOf('id="pipeline"')).matchAll(/<tr><td.*?<\/tr>/gsu)].map(([row]) => row);
+      const tied = view("tied");
+      const video = tied.html.slice(tied.html.indexOf('id="video"'));
+      const rows = [...video.slice(0, video.indexOf("</section>")).matchAll(/<tr><td.*?<\/tr>/gsu)].map(([row]) => row);
       expect(rows).toHaveLength(2);
-      expect(rows[0]).toContain("Engagement not reported");
       expect(rows[0]).not.toContain("videoHighlight");
       expect(rows[1]).toContain("videoHighlight");
-      expect(rows[1]).toContain('aria-label="9 Likes"');
+      expect(tied.channel("youtube")?.latestVideo).toMatchObject({ actionId: "encore", views: 500, likes: 9, comments: 4, shares: 2 });
     });
 
     // spec/engine/index.md, "Story: Buy and reconcile paid placements"
@@ -388,6 +388,7 @@ module t {
       expect(() => measure("first", 0)).toThrow(/confirmed/u);
       const pending = view("pending");
       expect(pending.html).toContain("Check whether first already ran before you retry it.");
+      expect(pending.html).toContain("Nothing on Meta Ads has confirmed it yet.");
       expect(pending.html).toContain("up to $5, including $5 reserved</dd>");
       expect(pending.channel("meta-ads")).toMatchObject({ sent: 0, reservedCents: 500, measuredSpendCents: null, budgetExposureCents: 500 });
       settle("first");
@@ -627,7 +628,7 @@ module t {
           const today = board.getByText("2 of 2 sends used today", { exact: true }).and(
             page.locator(`[data-story='spec/engine/applications.md, "Story: Submit only when everything allows it"'][data-quint="alwaysWithinTheDailyLimit"]`));
           expect(await today.isVisible()).toBe(true);
-          await board.getByText("4 sent, 1 of them confirmed by the other side. 3 gigs open, $150 received, $50 of it not yet verified", { exact: true }).click();
+          await board.getByText("4 sent, 1 of them confirmed by the other side. 3 gigs open", { exact: true }).click();
           const reach = board.getByLabel("Application reach", { exact: true });
           expect(await reach.locator("dt").allInnerTexts()).toEqual(["Discovered", "Prepared", "Attempted", "Sent, not confirmed", "Confirmed by the other side"]);
           expect(await reach.locator("dd.value").allInnerTexts()).toEqual(["3", "1", "1", "3", "1"]);
@@ -666,7 +667,12 @@ module t {
           const received = money.locator(`[data-story='spec/engine/gigs.md, "Story: Count money received"'][data-quint="paymentVerified"]`);
           expect(await received.locator("dt").allTextContents()).toEqual(["Received", "Verified", "Unverified", "Pending"]);
           expect(await received.locator("dd").allTextContents()).toEqual(["$150", "$100", "$50", "$350"]);
-          expect(await page.getByText("A received payment has no platform payment ID or source link.", { exact: true }).isVisible()).toBe(true);
+          const income = page.getByRole("region", { name: "Money", exact: true }).locator(`[data-story='spec/engine/gigs.md, "Story: Count money received"'][data-quint="revenueCents"]`);
+          expect(await income.isVisible()).toBe(true);
+          expect(await income.locator("dt, dd").allTextContents()).toEqual(["Gig income", "$150", "$50 not yet verified"]);
+          const unproved = waiting.getByRole("listitem").filter({ has: page.getByText("A received payment has no platform payment ID or source link.", { exact: true }) });
+          expect(await unproved.isVisible()).toBe(true);
+          expect(await unproved.locator("p").innerText()).toBe("Add the proof. Until then it counts apart as unverified revenue. Check payment-000003.");
           await page.close();
         }
 

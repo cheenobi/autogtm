@@ -76,6 +76,7 @@ module t {
       await viewPage(html, async page => {
         const main = page.getByRole("main", { name: "Roles", exact: true }).and(bound(page, "Find openings", "watchChange"));
         expect(await main.isVisible()).toBe(true);
+        expect(await main.locator(".top time").getAttribute("datetime")).toBe(report.asOf);
         const listed = await main.getByRole("region", { name: "Openings", exact: true }).and(bound(page, "Find openings", "watchMatch"))
           .getByRole("listitem").evaluateAll(items => items.map(item => ({ title: item.querySelector("b")?.textContent ?? "",
             change: item.querySelector(".state")?.textContent ?? "", detail: item.querySelector("p")?.textContent ?? "",
@@ -507,6 +508,7 @@ module t {
     it("stops between boards, Lever offsets and the final commit even when another operator resumes immediately", async () => {
       const job = { ...initial, boards: [greenhouse, { ...greenhouse, provider: "lever", board: "paged" },
         { ...greenhouse, provider: "ashby" }] };
+      w.run("job", "advance", { milliseconds: 0 });
       await view(job);
       const saved = await view(request);
       const peer = new Workspace(join(dir, "simulation.sqlite"));

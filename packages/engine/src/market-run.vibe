@@ -207,7 +207,7 @@ export function marketGaps(path: string, simulated: boolean, productId: string, 
     requireThat(data && data.id === key && data.productId === productId, "Choose an existing market run for this product");
     const current = snapshot({ store, tables: () => tables, now: () => at }, data);
     const rows = current.rows.map((_row, index) => diagnose(tables, at, data, current, index));
-    return { op: "market-gaps", simulated, rows, publicReads: 0, matchCredits: 0, outreachPermission: false };
+    return { op: "market-gaps", simulated, asOf: new Date(at).toISOString(), rows, publicReads: 0, matchCredits: 0, outreachPermission: false };
   });
 }
 

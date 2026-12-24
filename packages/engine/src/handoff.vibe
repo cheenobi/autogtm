@@ -2,7 +2,6 @@
 module impl {
   import { execFile } from "node:child_process";
   import { createHash, randomUUID } from "node:crypto";
-  import { resolve } from "node:path";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { chromium } from "playwright";
@@ -24,10 +23,10 @@ module impl {
   import { currentBrief } from "./revisions.vibe";
   import { requireList } from "./unsubscribe.vibe";
   import { reserved } from "./spending.vibe";
-  import { ledgerFile, quoted } from "./project.vibe";
+  import { gtm } from "./project.vibe";
 
   const reviewUrl = "https://handoff.invalid/review";
-  const templateHash = "431cb9d54d33c4c0984278e7ba5d238de38a079a509785cfd575344fd1108ac9";
+  const templateHash = "7089511b1c954a594aaaf2cdc9f08f205cf3f179dc23acc6a622c0633f1a0ba8";
   const request = S.Struct({ id, fingerprint:id });
   const client = promisify(execFile);
   const mail = "https://mail.google.com/mail/#drafts";
@@ -62,12 +61,6 @@ module impl {
     try { return run(); }
     catch { throw new Error(reason); }
   }
-
-  function usualLedger() {
-    try { return ledgerFile(undefined, true); }
-    catch { return undefined; }
-  }
-  const ledger = (file:string) => resolve(file) === usualLedger() ? "" : " --db " + quoted(resolve(file));
 
   export function handoffKinds(channel: string) {
     return [...(routes.get(channel)?.[1] ?? [])];
@@ -149,7 +142,7 @@ module impl {
         reviewer:row.reviewedBy, rights:packet.rights ?? "", review:packet.review ?? "",
         media:packet.asset && packet.assetHash ? packet.asset : "", digest:packet.asset && packet.assetHash ? packet.assetHash : "",
         service:service.name, guide:service.instructions, publisher:service.url, action:packet.id, fingerprint:row.fingerprint,
-        record:"pnpm -s gtm --live" + ledger(workspace.store.file) + " reconcile " + productId,
+        record:gtm(false, workspace.store.db.location()) + " reconcile " + productId,
       };
       requireThat(Object.values(fields).every(text => !privateFields.test(text)
         && !/[\p{Cc}\p{Cs}]/u.test(text.replaceAll(/[\r\n\t]/g, ""))), "Remove credentials or unsafe controls and review a new packet");

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'self'; style-src 'sha256-zbCQ3ny6tT8B0nGEhh46O4cSwEHIHQVaxnILBWPzDRs=' 'sha256-aq92umF8j6y7Iif9Zpa7bZjj2eTrnjZ61Jj1EmCJSVY=';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'self'; style-src 'sha256-318M4ytFHkW7XS0YO+aA87CW+KPestkqo32QG8DIdxc=' 'sha256-aq92umF8j6y7Iif9Zpa7bZjj2eTrnjZ61Jj1EmCJSVY=';">
 <title>Unsubscribe from Field Notes</title>
 <style>:root {
   color-scheme: light;
@@ -158,6 +158,7 @@ header nav :is([aria-current], [aria-pressed="true"]) { color: var(--foreground)
   header .wrap > nav { order: 1; width: 100%; column-gap: 1rem }
   header nav :is(a, button) { font-size: .875rem }
 }
+@media (max-width: 24rem) { header .wrap > nav { column-gap: .5rem } }
 @media print { header nav { display: none } }
 h1 { font-size: clamp(1.75rem, 3.4vw, 2.25rem); letter-spacing: -.03em; line-height: 1.2; font-weight: 680 }
 h2 { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem; font-size: 1.125rem; line-height: 1.4; font-weight: 640; letter-spacing: -.015em }

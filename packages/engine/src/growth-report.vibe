@@ -139,6 +139,6 @@ ${region("growthFocus").open}${check(focus, nav)}</p>
 </div>
 ${figures(rows, days !== undefined)}
 ${reference("measures", region("growthChange").binding, "Measures",
-    comparable.length ? `${count(comparable.filter(row => row.change).length)} of ${plural(comparable.length, "comparable measures")} changed` : "See every measure", all)}
+    comparable.length ? `${plural(comparable.filter(row => row.change).length, "comparable measures")} changed` : "See every measure", all)}
 </main>`);
 }

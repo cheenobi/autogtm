@@ -104,7 +104,7 @@ export function buyerQueue(path: string, simulated: boolean, productId: string, 
       const buyers = resolve({ ...scope, ...entry });
       return buyers ? { position, status: "review", buyers: buyers.map(review) } : { position, status: "held" };
     });
-    return { op: "buyer-queue", simulated, groups: rows, matchCredits: 0, outreachPermission: false,
+    return { op: "buyer-queue", simulated, asOf: new Date(at).toISOString(), groups: rows, matchCredits: 0, outreachPermission: false,
       guidance: buyerGuidance };
   });
 }
