@@ -42,6 +42,18 @@ function stripHistory(text: string): string {
     .replace(/\breply stop (?:(?:to|or) (?:opt[ -]?out|unsubscribe)|(?:at )?any ?time)(?: or unsubscribe: *\S+)?/g, "");
 }
 
+const legalNotice = /\b(?:(?:if you|you) (?:are|were) not (?:the|an) (?:intended|named)|not intended for you|if you (?:have )?(?:receive|received) this (?:e-?mail|message|communication|transmission)? ?in error|(?:e-?mail|message|communication)(?: \p{L}+){0,8} (?:is|are|may be|contain|contains)(?: \p{L}+){0,3} (?:confidential|privileged))\b/u;
+
+function withoutLegalNotice(text: string): string {
+  return text.split(/(\n\s*\n)/).map(paragraph => {
+    const lines = paragraph.split("\n");
+    const at = lines.findLastIndex((_, index) => legalNotice.test(lines.slice(index, index + 5).join(" ").replace(/ +/g, " ")));
+    return at < 0 ? paragraph : [...lines.slice(0, at), lines.slice(at).join(" ").replace(/ +/g, " ").split(/(?<=[.!?]) /).filter(sentence =>
+      !legalNotice.test(sentence) || /\bi(?:'m| am)?\b/.test(sentence) ||
+      requestsStop(sentence.replace(/\b(?:delete|destroy|erase|remove) (?:this|the|it|all)\b[^.;]*/g, " "))).join(" ")].join("\n");
+  }).join("");
+}
+
 function authoredText(text: string): string {
   return text
     .replace(/\bhttps?:\/\/\S+|(?<![^\s<>])[^\s<>@]+@[^\s<>@]+/g, " ")
@@ -71,7 +83,7 @@ const birthday = new RegExp(
 );
 const clauseStart = String.raw`(?:^|[^\p{L}\p{N}\s'] *|\b(?:and|but|so|because|cause|cuz|yes|yeah|yep|no|ok|okay|oh|hi|hey|hello|well|lol|haha|omg|sorry) )(?:(?:just|only|still|soon|now|also|will be|gonna be|going to be|[a-z]+ly) )*`;
 const ageAlone = new RegExp(clauseStart + nearAge, "u");
-const people = "(?:i|i'm|im|he|she|they|who|me|you|someone|somebody|anyone|everyone|one|name|age|answer|person|people|child|children|kids?|sons?|daughters?|brothers?|sisters?|siblings?|twins?|cousins?|niece|nephew|friends?|girls?|boys?|guys?|teens?|teenagers?|minors?|students?|pupils?|members?|athletes?|players?|artists?|singers?|musicians?|dancers?|creators?|developers?|users?|owners?|holders?|founders?|applicants?|candidates?|customers?|clients?|duo|pair|couple)";
+const people = "(?:i|i'm|im|he|she|they|who|me|you|someone|somebody|anyone|everyone|one|name|age|answer|person|people|child|children|kids?|sons?|daughters?|brothers?|sisters?|siblings?|twins?|cousins?|niece|nephew|friends?|girls?|boys?|guys?|teens?|teenagers?|minors?|students?|pupils?|members?|athletes?|players?|artists?|singers?|musicians?|dancers?|creators?|developers?|users?|owners?|holders?|founders?|applicants?|candidates?|customers?|clients?|duo|pair|couple|recipient|talent|rappers?|gamers?|streamers?|actors?|actress(?:es)?|performers?|beginners?|females?|males?|managers?|like (?:me|myself)|please|thanks|thx|pls)";
 const birthYear = new RegExp(
   String.raw`(?:(?:${clauseStart}(?:was )?|\b(?:i(?:'m|m| am| was| were)|we(?:'re| are| were)|me and my [a-z]+ were) (?:(?!(?:of|for|with|at|to|[a-z]+ing) )[a-z]+ ){0,4}|\bas (?:an? )?${people} )born (?:in |on )?|\b(?:dob: ?|birth year: ?|naci en ))(?:\d\d?[-/]\d\d?[-/])?(\d{4})\b`, "u",
 );
@@ -85,6 +97,10 @@ const ventureAge = new RegExp(
   String.raw`\b${venture},? (?:was )?born (?:in |on )?\d{4}\b`, "g",
 );
 const youthSignals = [
+  new RegExp(String.raw`\b${age.source}(?: years? old)?,? (?:and )?(?:almost|nearly|turning|about to (?:be|turn)|going on) (?:${age.source}|18|eighteen)\b(?!${measurement.source}|${countedNoun}|[.,]\d)`),
+  new RegExp(String.raw`\b(?:me and (?:my )?[a-z]+(?: are)?|my age is|both(?: of us)?(?: are)?|(?:recipient|talent|(?:owner|user|holder)(?: of this [a-z]+)?) is) ${nearAge}`),
+  new RegExp(String.raw`\b(?:we(?:'re| are)|(?:my|our) (?:band|crew|group|duo|trio) (?:is|are)) (?:(?:all|both) )?(?:aged?|ages) (?:from )?${age.source}\b`),
+  new RegExp(String.raw`\b(?:(?:i'll|i will|he'll|she'll|i can't [a-z]+ until i) (?:be|turn)|ill be|i'm|im|i am) (?:18|eighteen|legal|an adult) in (?:under |less than |about )?(?:\d\d?|a few|[a-z]+) (?:days|weeks|months)\b`),
   statedAge, ageWithUnit, birthday,
   /^(?:(?:i'm|im|i am) )?1[0-7]\/?[fm]\b/,
   /\b(?:(?:i'm|im|i am) (?:still |only |just )?a minor|not (?:yet )?(?:18|eighteen)|underage)\b/,
@@ -109,8 +125,12 @@ function ownAge(text: string): string {
     .replace(thingAge, "$1").replace(ventureAge, "");
 }
 
+const childsLine = /\b(?:this is|you(?:'re| are) (?:texting|calling|messaging|e-?mailing)|you (?:texted|called|messaged|e-?mailed)) (?:his|her|their|my (?:\w+ )?\w+'s) (?:cell|mobile|phone|number|e-?mail|account|inbox|page|profile)\b/;
+const childsAge = new RegExp(String.raw`${ageWithUnit.source}|\b(?:is|just turned) ${age.source}\b(?!${measurement.source})`);
+
 function disclosesMinor(text: string, lines: string[] = []): boolean {
   const own = ownAge(text);
+  if (childsLine.test(text) && (childsAge.test(text) || recentBirth(text.replace(/\b(?:he|she|they|\p{L}+) (?:was|were) born\b/gu, "i was born")))) return true;
   if (youthSignals.some(pattern => pattern.test(own))) return true;
   if ([own, ...lines.map(ownAge)].some(part => ageAlone.test(part) || recentBirth(part))) return true;
   const year = new Date().getUTCFullYear();
@@ -179,6 +199,14 @@ const clauses = /[.,;:!?]+|\b(?:but|however|and|pero)\b/;
 const courtesy = /\b(?:please|kindly|pls|plz|right now|now|just|already|thanks|thank you|thx|ty|rn|asap|immediately|for real|por ?favor|gracias|ahora|ya)\b/g;
 const listed = "(?:me|us|(?:my|our) (?:name|e-?mail(?: address)?|address|(?:phone )?number|company|business|team|account|details|info)|this (?:address|e-?mail|number))";
 const fromList = String.raw`(?:from|off)(?: of)?(?: (?:your|the|this|all|any))?(?: (?:mailing|e-?mail|contact|distribution))* (?:lists?|database)\b`;
+const refusedYet = String.raw`(?:\b(?:not|never|nobody|no one)|n't)\b`;
+const unmetRemoval = [
+  new RegExp(String.raw`${refusedYet}(?: \p{L}+){0,3} (?:take|taken|took|removed?|deleted?) ${listed} ${fromList}`, "u"),
+  new RegExp(String.raw`\b(?:you|why|if)\b(?: \p{L}+){0,3}(?: |(?=n't))${refusedYet} (?:take|taken|removed?|deleted?) (?:me|us)(?: off)?(?: yet)?(?=$| (?:i will|i'll|after|when|since|as|like|even though)\b)`, "u"),
+  new RegExp(String.raw`${refusedYet}(?: (?:been|get|got))? removed (?:when|after|although|even though) (?:i|we)\b.{0,20}\b(?:asked|told|clicked|requested|unsubscribed)`),
+  new RegExp(String.raw`\b(?:i|we|still)\b(?: \p{L}+){0,2}(?: |(?=n't))${refusedYet} (?:been |get |got )?(?:removed|deleted|taken) ${fromList}`, "u"),
+];
+const welcomed = /\b(?:glad|happy|hope|great|good news|love|keen|interested|make sure|i want (?:these|them|it)|count (?:me|us) in|want to come|stay|please (?:do not|don'?t|tell me)|(?:do not|don'?t) want you|keep (?:me|us))\b/;
 const stopPhrases = [
   /\b(?:unsubscribe|opt[ -]?(?:me |us )?out|leave me alone|remove (?:me|us)|take (?:me|us) off|wrong number|i want out)\b/,
   new RegExp(String.raw`(?:^(?:(?:please|pls|plz|kindly|just|can you|could you) )*(?:remove|take|delete)|\b(?:remove|take|delete) ${listed}) ${fromList}`),
@@ -217,6 +245,7 @@ function requestsStop(text: string): boolean {
   if (!text) return false;
   if (/^s+[. ]*t+[. ]*o+[. ]*p+[.!]*$/.test(text)) return true;
   if (command(clauseOf(text)) === "remove") return true;
+  if (!welcomed.test(text) && text.split(clauses).some(part => unmetRemoval.some(pattern => pattern.test(clauseOf(part))))) return true;
   return text.split(clauses).some(part => {
     const clause = clauseOf(part);
     if (commandsStop(clause)) return true;
@@ -290,8 +319,11 @@ export function replySignals(input: ReplyInput) {
   const daemon = mailSystem.test(input.from ?? "");
   const subject = addedSubject(authoredText(normalize(input.subject ?? "")), input.sentSubject ?? "");
   const raw = normalize(mail ? rejoinQuotes(input.text) : input.text);
-  const body = mail ? stripHistory(raw) : raw;
+  const body = mail ? withoutLegalNotice(stripHistory(raw)) : raw;
   const text = authoredText(body);
+  const quoted = mail && !daemon ? raw.split("\n").findLastIndex(line => /^ *>/.test(line)) : -1;
+  const below = quoted < 0 ? "" : withoutLegalNotice(stripHistory(raw.split("\n").slice(quoted + 1).join("\n")));
+  const belowLine = below.split("\n").map(line => line.trim()).find(line => line && !greeting.test(line)) ?? "";
   const lines = body.split("\n").map(authoredText).filter(line => line && !line.startsWith(">"));
   const names = new Set(input.text.split("\n").map(line => line.trim().replace(/,$/, "")).filter(line => signedName.test(line)).map(normalize));
   const [first = ""] = lines;
@@ -309,7 +341,7 @@ export function replySignals(input: ReplyInput) {
     if (automaticReply(subject, text, headers)) return "away";
     if (isReport(text) || isReport(subject)) return "report";
     if (requestsStop(text) || requestsStop(subject) ||
-      [first, opening[0] ?? ""].some(opensWithStop)) return "stop";
+      [first, opening[0] ?? ""].some(opensWithStop) || requestsStop(authoredText(below)) || opensWithStop(authoredText(belowLine))) return "stop";
     const linkedin = input.channel.trim().toLowerCase() === "linkedin";
     const own = linkedin ? authoredText(stripHistory(raw)).replace(
       /"[^"]*"|(?<!\p{L})'[^'\n]*'(?=\W|$)/gu, (quote:string, index:number, source:string) =>
