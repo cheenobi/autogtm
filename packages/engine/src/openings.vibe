@@ -416,7 +416,7 @@ module impl {
     if (!/^\d{1,4}$/u.test(lane) || !/^[a-zA-Z0-9]{1,64}$/u.test(token) || !["", "443"].includes(str(service, "port"))) {
       throw new Failure("service", "The agency's site names no job service");
     }
-    return (local ? local + "/artisan" : "https://public-rest" + lane + ".bullhornstaffing.com") + "/rest-services/" + token +
+    return (local ? local + "/artisan" : `https://public-rest${lane}.bullhornstaffing.com`) + "/rest-services/" + token +
       "/search/JobOrder?query=(isOpen:1)&fields=id,title,address(city,state,countryName),employmentType,dateLastPublished,publicDescription,isOpen,salary,salaryUnit" +
       "&count=200&sort=-dateLastPublished&start=";
   }

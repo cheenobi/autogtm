@@ -8,6 +8,7 @@ module t {
   import type { Page } from "playwright";
   import { createEmulatorControlClient } from "vibestack/emulate";
   import { describe, expect, it, onTestFinished } from "vitest";
+  import { listenFixture } from "../../emulators/.shared/emulators/data/fixture-server.vibe";
   import { startOutreachEmulator } from "../../emulators/.shared/emulators/gtm/api/outreach-emulator.vibe";
   import { agenda } from "../src/agenda.vibe";
   import { answersCommand, planner as recordsPlanner } from "../src/answers.vibe";

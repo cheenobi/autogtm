@@ -1908,7 +1908,7 @@ Run `node packages/emulators/contract-check.mjs` to exercise the [shared contrac
 
 ### What the provider checks establish
 
-The [provider review](packages/emulators/provider-review.json) accounts for each of the 61 [registry entries](packages/emulators/manifest.json) on December 23, 2026. Of the 58 previously unverified entries, nine supplied successful public responses that could be compared directly with the corresponding emulator. A verified entry covers only its named GET routes. The observation timestamp dates the upstream response. The registry timestamp dates a local replay. Neither one establishes an account grant, delivery, an application or permission to publish.
+The [provider review](packages/emulators/provider-review.json) accounts for each of the 66 [registry entries](packages/emulators/manifest.json) on December 23, 2026. Of the 58 previously unverified entries, nine supplied successful public responses that could be compared directly with the corresponding emulator. A verified entry covers only its named GET routes. The observation timestamp dates the upstream response. The registry timestamp dates a local replay. Neither one establishes an account grant, delivery, an application or permission to publish.
 
 | Primary evidence | Entries | What we checked |
 | --- | ---: | --- |
@@ -1917,7 +1917,7 @@ The [provider review](packages/emulators/provider-review.json) accounts for each
 | Rate limit | 1 | The public lu.ma calendar returned 429. No immediate retry. |
 | Browser entry point | 22 | Public HTML, redirects or blocks. A working landing page gives no evidence about a logged-in control. Related API metadata appears separately. |
 | Bot reference | 3 | Discord and Slack schemas and the Telegram Bot API documentation. No webhook, message or token-bearing route was contacted. |
-| Local protocol, router or link | 8 | Boards, openings, outreach, social, engagement, marketing, the lab and the t.co placeholder have no single matching upstream contract. See individual providers for constituent evidence. |
+| Local protocol, router or link | 13 | Boards, openings, outreach, social, engagement, marketing, the lab and the t.co placeholder have no single matching upstream contract. See individual providers for constituent evidence. The four staffing agencies and the service Artisan Talent names are read from fictional local pages, and their live sites were not observed. |
 
 Use `pnpm exec node packages/emulators/public-reads.mjs` for an offline replay. It starts fresh loopback servers, compares the public shapes and anonymous error signatures, then checks the review against every registered route, source hash and evidence directory. Error fixtures contain field types and selected codes. No personal messages, credentials, profile contents or raw feed bodies are needed. Use `pnpm exec node packages/emulators/register.mjs` after an adapter or shared pin change, followed by `pnpm exec node packages/emulators/public-reads.mjs --verify`. The latter builds a candidate manifest and replaces the original only after all 14 paths and all other entries pass. Repeating verification never refreshes an observation date.
 
