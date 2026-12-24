@@ -230,6 +230,7 @@ function CleanHqMainContent({
     return (
       <HqBoardView
         key={`${projectId}:${triageScope}`}
+        simulated={simulated}
         projectId={projectId}
         scope={triageScope}
         triageItems={triageItems}
@@ -249,6 +250,7 @@ function CleanHqMainContent({
     return (
       <HqAccountsView
         key={projectId}
+        simulated={simulated}
         projectId={projectId}
         accounts={accounts}
         domains={domains}
@@ -707,7 +709,7 @@ export function CleanHqConsole({
   const { productId: projectId, gojiberry: snapshot } = detail;
   const isArmed = detail.armed || snapshot.armed;
   const liveSends = snapshot.sends;
-  const projectIds = sortProductIds(bootstrap.portfolio.rows.map((row) => row.product));
+  const projectIds = sortProductIds(bootstrap.portfolio.rows.map((row) => row.product), simulated);
   const accounts = snapshot.accountRoster?.filter((account) => account.projectId === projectId) ?? [];
   const projectTriageItems = snapshot.triageItems?.filter((item) => item.projectId === projectId) ?? [];
   const projectLiveActivity = snapshot.liveActivity?.filter((item) => item.projectId === projectId) ?? [];
@@ -738,11 +740,12 @@ export function CleanHqConsole({
     onSetBusyKey,
   });
   const triageNeedsReplyCount = projectTriageItems.filter((item) => item.status === "needs_reply").length;
-  const messages = buildInboxMessages(snapshot, resolvedPlaybooks);
+  const messages = buildInboxMessages(snapshot, resolvedPlaybooks, simulated);
   const peopleCount = buildPipelineRows(snapshot).length;
   const boardActivityItems = liveActivityState.itemsForScope(triage.scope);
   const boardCount = buildBoardCards({
     projectId,
+    simulated,
     triageItems: projectTriageItems,
     activityItems: projectLiveActivity,
     snapshot,
@@ -797,6 +800,7 @@ export function CleanHqConsole({
       <HqNavRail
         projectIds={projectIds}
         selectedProjectId={projectId}
+        selectedProjectName={detail.name}
         selection={selection}
         channelCounts={channelCounts}
         triageNeedsReplyCount={triageNeedsReplyCount}

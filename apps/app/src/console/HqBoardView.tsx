@@ -20,6 +20,7 @@ import { extractFirstHttpUrl } from "./link-helpers.ts";
 
 export interface HqBoardViewProps {
   projectId: string;
+  simulated: boolean;
   scope: "project" | "all";
   triageItems: InboxTriageItem[];
   activityItems: LiveActivityItem[];
@@ -238,6 +239,7 @@ function BoardColumn({
 
 export function HqBoardView({
   projectId,
+  simulated,
   scope,
   triageItems,
   activityItems,
@@ -256,6 +258,7 @@ export function HqBoardView({
 
   const allCards = buildBoardCards({
     projectId,
+    simulated,
     triageItems,
     activityItems,
     snapshot,
@@ -338,7 +341,7 @@ export function HqBoardView({
             onClick={() => onChangeScope(scope === "project" ? "all" : "project")}
             className="rounded-md border border-border bg-background px-2.5 py-1 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-45"
           >
-            {scope === "project" ? formatProjectLabel(projectId) : "All Projects"}
+            {scope === "project" ? formatProjectLabel(projectId, simulated) : "All Projects"}
           </button>
 
           <button

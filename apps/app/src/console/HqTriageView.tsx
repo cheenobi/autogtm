@@ -111,12 +111,14 @@ function formatReadableTime(ms: number): string {
 
 function TriageReadingPane({
   item,
+  simulated,
   busyKey,
   onUpdateStatus,
   onSaveDraft,
   onClose,
 }: {
   item: InboxTriageItem;
+  simulated: boolean;
   busyKey: string | null;
   onUpdateStatus: (item: InboxTriageItem, status: TriageStatus) => void;
   onSaveDraft: (item: InboxTriageItem, suggestedReply: string | null) => void;
@@ -184,7 +186,7 @@ function TriageReadingPane({
 
             <dt className="text-muted-foreground">Channel</dt>
             <dd className="min-w-0 break-words text-foreground">
-              {formatChannelName(item.platform)} · {formatProjectLabel(item.projectId)}
+              {formatChannelName(item.platform)} · {formatProjectLabel(item.projectId, simulated)}
             </dd>
 
             <dt className="text-muted-foreground">Updated</dt>
@@ -434,7 +436,7 @@ function TriageListPane({
             onClick={() => onChangeScope(scope === "project" ? "all" : "project")}
             className="rounded-md border border-border bg-background px-2 py-1 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-45"
           >
-            {scope === "project" ? formatProjectLabel(projectId) : "All Projects"}
+            {scope === "project" ? formatProjectLabel(projectId, simulated) : "All Projects"}
           </button>
           <button
             type="button"
@@ -790,6 +792,7 @@ export function HqTriageView({
           <TriageReadingPane
             key={selectedItem.id}
             item={selectedItem}
+            simulated={simulated}
             busyKey={busyKey}
             onUpdateStatus={handleStatusChange}
             onSaveDraft={handleSaveDraft}

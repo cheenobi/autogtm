@@ -1058,12 +1058,16 @@ it("falls back to the classic operator console on a mismatched or empty ledger w
     <OperatorConsole
       key="live-ok"
       initialBootstrap={{ ...bootstrap, mode: live }}
-      initialProduct={{ ...alpha, mode: live }}
+      initialProduct={{ ...alpha, name: "Field Notes", mode: live }}
       client={client}
     />,
   );
   await expect.element(page.getByText("Live workspace")).toBeVisible();
   await expect.element(page.getByRole("tab", { name: /^Live Feed\b/u, selected: true })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Switch project" })).toHaveTextContent("Field Notes");
+  await page.getByRole("button", { name: /^Campaigns\b/u }).click();
+  await expect.element(page.getByText("No campaigns configured for this project.")).toBeVisible();
+  await expect.element(page.getByRole("region", { name: "Campaign list" }).getByRole("button")).not.toBeInTheDocument();
   await page.getByRole("button", { name: "Audit", exact: true }).click();
   await expect.element(page.getByRole("button", { name: "Global Lockdown" })).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Clean HQ" })).toBeVisible();
@@ -2036,6 +2040,7 @@ it("renders Clean HQ Live Feed in --live zero-mock mode across all email types a
   await expect.element(page.getByText("2 open · 0 won")).toBeVisible();
   await expect.element(page.getByText(/never pushed via sync\.sh/u)).toBeVisible();
   await expect.element(page.getByText(/live snapshot/u)).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Export workspace JSON" })).toBeVisible();
   await page.getByRole("button", { name: "Copy", exact: true }).first().click();
   expect(clipboard.mock.lastCall?.[0]).toBe("pnpm -s gtm --live --db '/Users/nubs/.autogtm/live.sqlite' mcp");
 });

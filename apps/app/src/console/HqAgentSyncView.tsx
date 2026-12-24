@@ -247,7 +247,7 @@ export function HqAgentSyncView({
             <p className="py-1 text-xs text-muted-foreground">
               {meetingsLoading
                 ? "Reading local founder call notes..."
-                : "No local founder calls found in ~/.autogtm/local-meetings/. Call transcripts stay strictly local on this machine (never pushed via sync.sh)."}
+                : "No founder calls available. Call transcripts stay strictly local on this machine (never pushed via sync.sh)."}
             </p>
           ) : (
             <div className="divide-y divide-border">
@@ -304,14 +304,16 @@ export function HqAgentSyncView({
 
         <div className="space-y-5">
           <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Share State with Shaw
+            {simulated ? "Share State with Shaw" : "Workspace snapshots"}
           </h2>
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-5">
             <div>
               <div className="text-xs font-medium text-foreground">Export JSON</div>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                Excludes nubs-personal by default; includes shared projects, signals, waves, suppressions, and vault references. Review the file before sharing.
+                {simulated
+                  ? "Shared projects exclude nubs-personal by default. Review the file before sharing."
+                  : "The snapshot can contain several projects, including signals, waves, suppressions and vault references. Review it before sharing."}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -321,7 +323,7 @@ export function HqAgentSyncView({
                 onClick={() => void handleExport()}
                 className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-45"
               >
-                {busyKey === "export-json" ? "Exporting..." : "Export JSON for Shaw"}
+                {busyKey === "export-json" ? "Exporting..." : simulated ? "Export JSON for Shaw" : "Export workspace JSON"}
               </button>
               {exportedText ? (
                 <CopyLinkButton

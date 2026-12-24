@@ -333,6 +333,8 @@ describe("Gojiberry v2 operator console bridge", () => {
       simulated: false,
       dbPath: "/Users/nubs/.autogtm/live.sqlite",
     });
+    expect(livePlaybooks.projectPlaybooks).toEqual({});
+    expect(livePlaybooks.networkGuerrilla).toMatchObject({ plays: [], venues: [], stickers: [] });
     expect(livePlaybooks.agentPrompts.length).toBeGreaterThanOrEqual(1);
     for (const item of livePlaybooks.agentPrompts) {
       expect(item.prompt).toContain("--live");
