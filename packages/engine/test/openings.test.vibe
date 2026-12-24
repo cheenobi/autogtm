@@ -6,7 +6,7 @@ module t {
   import { createEmulatorControlClient } from "vibestack/emulate";
   import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
   import { startOutreachEmulator } from "../../emulators/.shared/emulators/gtm/api/outreach-emulator.vibe";
-  import { startOpeningsEmulator } from "../../emulators/openings/emulator.vibe";
+  import { startOpeningsEmulator } from "../src/openings-emulator.vibe";
   import { parsePay } from "../src/answers.vibe";
   import { agenda } from "../src/agenda.vibe";
   import { accountBrowser, applications, applyCommand } from "../src/applications.vibe";

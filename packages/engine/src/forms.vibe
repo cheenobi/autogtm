@@ -415,6 +415,114 @@ module impl {
     }),
   });
 
+  const ownerOnly = async (page: Page, found: Extracted) => {
+    if (await captchaShowing(page)) return "a captcha";
+    const body = await page.locator("body").innerText().catch(() => "");
+    if (asksForCode(body)) return "an emailed code";
+    const password = await passwordShowing(page);
+    const application = found.fields.some(f => f.kind === "file" || /resume|cv/i.test(f.label));
+    if (password && WALL.test(body) && !application) return accountWall;
+    if (!found.hasSubmit || !found.fields.length) return noApplicationForm;
+    return undefined;
+  };
+
+  // spec/engine/applications.md, "An option is chosen only by a clear match"
+  async function choose(page: Page, raw: RawField, value: string): Promise<string | undefined> {
+    const field = page.locator(`[data-js-f="${raw.idx}"]`);
+    const pick = async (tries: number, wanted: (texts: string[]) => boolean) => {
+      let texts = await page.evaluate(listed, raw.idx);
+      for (let i = 0; i < tries && !wanted(texts); i++) {
+        await page.waitForTimeout(100);
+        texts = await page.evaluate(listed, raw.idx);
+      }
+      return texts.includes(value) ? { choice: value, best: 10000, texts } : { ...optionFor(raw.label, value, texts), texts };
+    };
+    await field.click();
+    let found = await pick(10, texts => texts.length > 0);
+    if (found.choice === undefined && found.best < 9000) {
+      await field.fill(value);
+      found = await pick(30, texts => texts.includes(value) || optionFor(raw.label, value, texts).best >= 9000);
+    }
+    if (found.choice === undefined) {
+      await field.fill("");
+      await field.blur();
+      return undefined;
+    }
+    await page.locator(`[data-js-c="${found.texts.indexOf(found.choice)}"]`).click();
+    return found.choice;
+  }
+
+  const typedInputs = ["number", "date", "month", "week", "time", "datetime-local", "range", "color"];
+
+  const otherPeriod = /\b(day|daily|week|weekly|month|monthly)\b/u;
+
+  // spec/engine/applications.md, "Pay is quoted from the posted range by the owner's strategy and never below the floor"
+  function plainFigure(value: string, label: string): string | undefined {
+    if (/^\d+$/u.test(value.trim())) return value.trim();
+    const hit = /^\$?\s?(\d[\d,]*(?:\.\d+)?)\s?(k)?\+?\s?(?:(\/|per |an? )?(year|yr|hour|hr)s?)?$/iu.exec(value.trim());
+    const asked = otherPeriod.test(norm(label)) ? "other" : payUnit(norm(label)).unit;
+    if (hit?.[3] && asked && asked !== (/^h/iu.test(hit[4]) ? "hour" : "year")) return undefined;
+    return hit ? String(Number(hit[1].replaceAll(",", "")) * (hit[2] ? 1000 : 1)) : undefined;
+  }
+
+  async function tick(box: Locator, on: boolean) {
+    if (await box.isVisible()) return box.setChecked(on);
+    await box.evaluate((el, wanted) => { if (el instanceof HTMLInputElement && el.checked !== wanted) el.click(); }, on);
+  }
+
+  async function place(page: Page, raw: RawField, value: FilledValue): Promise<FilledValue | undefined> {
+    const field = page.locator(`[data-js-f="${raw.idx}"]`);
+    const option = (text: string) => raw.options.indexOf(text);
+    if (raw.kind === "file" && typeof value === "string") await field.setInputFiles(value);
+    else if (raw.kind === "select" && typeof value === "string") await field.selectOption({ label: value });
+    else if (raw.kind === "combobox" && typeof value === "string") return choose(page, raw, value);
+    else if (raw.kind === "checkbox" && typeof value === "boolean") await tick(field, value);
+    else if (["radio", "checkbox_group", "buttons"].includes(raw.kind)) {
+      const wanted = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
+      for (const text of wanted) {
+        const j = option(text);
+        if (j < 0) throw new Error("Option is not on the form");
+        const target = page.locator(`[data-js-o="${raw.idx}:${j}"]`);
+        if (raw.kind === "buttons") await target.click();
+        else await tick(target, true);
+      }
+    } else if (typeof value === "string" && typedInputs.includes(raw.type ?? "")) {
+      const plain = raw.type === "number" || raw.type === "range" ? plainFigure(value, raw.label) : value;
+      if (plain === undefined) return undefined;
+      await field.fill(plain).catch(() => undefined);
+      return await field.inputValue() === plain ? plain : undefined;
+    } else if (typeof value === "string") {
+      const text = raw.kind === "textarea" ? value.replace(/\r\n?/gu, "\n") : value;
+      await field.fill(text);
+      return text;
+    }
+    return value;
+  }
+
+  async function fillPage(page: Page, values: Filled) {
+    const found = await page.evaluate(extract);
+    const fields = keyed(found.fields);
+    const unknown = Object.keys(values).filter(key => !fields.some(f => f.key === key));
+    if (unknown.length) throw new Error("The form no longer has " + unknown.join(", "));
+    const chosen = fields.filter(f => values[f.key] !== undefined && f.raw.kind !== "password");
+    const placed: Record<string, FilledValue | undefined> = {};
+    for (const { raw, key } of chosen) placed[key] = await place(page, raw, values[key]);
+    const kept = chosen.filter(f => placed[f.key] !== undefined || f.raw.required);
+    const unplaced = kept.filter(f => placed[f.key] === undefined).map(f => JSON.stringify(f.raw.label));
+    const got = await page.evaluate(shown, kept.map(f => f.raw.idx));
+    const view: Record<string, FilledValue | null> = {};
+    let readBack = true;
+    for (const { raw, key } of kept) {
+      const seen = got[raw.idx];
+      const texts = Array.isArray(seen) ? seen.map(code => raw.options[Number(code.split(":")[1])] ?? code) : seen;
+      view[key] = raw.kind === "checkbox" ? Array.isArray(seen) && seen.length > 0 :
+        ["radio", "buttons"].includes(raw.kind) && Array.isArray(texts) ? texts[0] ?? "" : texts;
+      const wanted = placed[key];
+      if (wanted === undefined || !matches(raw, wanted, seen)) readBack = false;
+    }
+    return { found, readBack, shown: view, ...(unplaced.length ? { unplaced: "no clear answer the form accepts for " + unplaced.join(", ") } : {}) };
+  }
+
   export function browserFormSite(options: {
     live: boolean; timeoutMs?: number; headless?: boolean; accounts?: AccountBrowser;
     kindOf?: (url: string) => SiteKind | undefined; attend?: (page: Page) => Promise<void>;
@@ -506,17 +614,6 @@ module impl {
       }
     };
 
-    const ownerOnly = async (page: Page, found: Extracted) => {
-      if (await captchaShowing(page)) return "a captcha";
-      const body = await page.locator("body").innerText().catch(() => "");
-      if (asksForCode(body)) return "an emailed code";
-      const password = await passwordShowing(page);
-      const application = found.fields.some(f => f.kind === "file" || /resume|cv/i.test(f.label));
-      if (password && WALL.test(body) && !application) return accountWall;
-      if (!found.hasSubmit || !found.fields.length) return noApplicationForm;
-      return undefined;
-    };
-
     // spec/engine/applications.md, "The owner signs in in the workspace's own browser, and no agent types a password or creates an account"
     const facing = async (page: Page, found: Extracted, account: SiteKind | undefined): Promise<Seen> => {
       const wall = await ownerOnly(page, found);
@@ -524,103 +621,6 @@ module impl {
         signInShows(await passwordShowing(page), onlyAsksWho(found), found.fields.some(raw => raw.kind === "file" && uploadOf(raw) === "resume"));
       return { ...(account ? { account } : {}), ...(signIn ? { signIn } : wall ? { ownerOnly: wall } : {}) };
     };
-
-    // spec/engine/applications.md, "An option is chosen only by a clear match"
-    async function choose(page: Page, raw: RawField, value: string): Promise<string | undefined> {
-      const field = page.locator(`[data-js-f="${raw.idx}"]`);
-      const pick = async (tries: number, wanted: (texts: string[]) => boolean) => {
-        let texts = await page.evaluate(listed, raw.idx);
-        for (let i = 0; i < tries && !wanted(texts); i++) {
-          await page.waitForTimeout(100);
-          texts = await page.evaluate(listed, raw.idx);
-        }
-        return texts.includes(value) ? { choice: value, best: 10000, texts } : { ...optionFor(raw.label, value, texts), texts };
-      };
-      await field.click();
-      let found = await pick(10, texts => texts.length > 0);
-      if (found.choice === undefined && found.best < 9000) {
-        await field.fill(value);
-        found = await pick(30, texts => texts.includes(value) || optionFor(raw.label, value, texts).best >= 9000);
-      }
-      if (found.choice === undefined) {
-        await field.fill("");
-        await field.blur();
-        return undefined;
-      }
-      await page.locator(`[data-js-c="${found.texts.indexOf(found.choice)}"]`).click();
-      return found.choice;
-    }
-
-    const typedInputs = ["number", "date", "month", "week", "time", "datetime-local", "range", "color"];
-
-    const otherPeriod = /\b(day|daily|week|weekly|month|monthly)\b/u;
-
-    // spec/engine/applications.md, "Pay is quoted from the posted range by the owner's strategy and never below the floor"
-    function plainFigure(value: string, label: string): string | undefined {
-      if (/^\d+$/u.test(value.trim())) return value.trim();
-      const hit = /^\$?\s?(\d[\d,]*(?:\.\d+)?)\s?(k)?\+?\s?(?:(\/|per |an? )?(year|yr|hour|hr)s?)?$/iu.exec(value.trim());
-      const asked = otherPeriod.test(norm(label)) ? "other" : payUnit(norm(label)).unit;
-      if (hit?.[3] && asked && asked !== (/^h/iu.test(hit[4]) ? "hour" : "year")) return undefined;
-      return hit ? String(Number(hit[1].replaceAll(",", "")) * (hit[2] ? 1000 : 1)) : undefined;
-    }
-
-    async function tick(box: Locator, on: boolean) {
-      if (await box.isVisible()) return box.setChecked(on);
-      await box.evaluate((el, wanted) => { if (el instanceof HTMLInputElement && el.checked !== wanted) el.click(); }, on);
-    }
-
-    async function place(page: Page, raw: RawField, value: FilledValue): Promise<FilledValue | undefined> {
-      const field = page.locator(`[data-js-f="${raw.idx}"]`);
-      const option = (text: string) => raw.options.indexOf(text);
-      if (raw.kind === "file" && typeof value === "string") await field.setInputFiles(value);
-      else if (raw.kind === "select" && typeof value === "string") await field.selectOption({ label: value });
-      else if (raw.kind === "combobox" && typeof value === "string") return choose(page, raw, value);
-      else if (raw.kind === "checkbox" && typeof value === "boolean") await tick(field, value);
-      else if (["radio", "checkbox_group", "buttons"].includes(raw.kind)) {
-        const wanted = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
-        for (const text of wanted) {
-          const j = option(text);
-          if (j < 0) throw new Error("Option is not on the form");
-          const target = page.locator(`[data-js-o="${raw.idx}:${j}"]`);
-          if (raw.kind === "buttons") await target.click();
-          else await tick(target, true);
-        }
-      } else if (typeof value === "string" && typedInputs.includes(raw.type ?? "")) {
-        const plain = raw.type === "number" || raw.type === "range" ? plainFigure(value, raw.label) : value;
-        if (plain === undefined) return undefined;
-        await field.fill(plain).catch(() => undefined);
-        return await field.inputValue() === plain ? plain : undefined;
-      } else if (typeof value === "string") {
-        const text = raw.kind === "textarea" ? value.replace(/\r\n?/gu, "\n") : value;
-        await field.fill(text);
-        return text;
-      }
-      return value;
-    }
-
-    async function fillPage(page: Page, values: Filled) {
-      const found = await page.evaluate(extract);
-      const fields = keyed(found.fields);
-      const unknown = Object.keys(values).filter(key => !fields.some(f => f.key === key));
-      if (unknown.length) throw new Error("The form no longer has " + unknown.join(", "));
-      const chosen = fields.filter(f => values[f.key] !== undefined && f.raw.kind !== "password");
-      const placed: Record<string, FilledValue | undefined> = {};
-      for (const { raw, key } of chosen) placed[key] = await place(page, raw, values[key]);
-      const kept = chosen.filter(f => placed[f.key] !== undefined || f.raw.required);
-      const unplaced = kept.filter(f => placed[f.key] === undefined).map(f => JSON.stringify(f.raw.label));
-      const got = await page.evaluate(shown, kept.map(f => f.raw.idx));
-      const view: Record<string, FilledValue | null> = {};
-      let readBack = true;
-      for (const { raw, key } of kept) {
-        const seen = got[raw.idx];
-        const texts = Array.isArray(seen) ? seen.map(code => raw.options[Number(code.split(":")[1])] ?? code) : seen;
-        view[key] = raw.kind === "checkbox" ? Array.isArray(seen) && seen.length > 0 :
-          ["radio", "buttons"].includes(raw.kind) && Array.isArray(texts) ? texts[0] ?? "" : texts;
-        const wanted = placed[key];
-        if (wanted === undefined || !matches(raw, wanted, seen)) readBack = false;
-      }
-      return { found, readBack, shown: view, ...(unplaced.length ? { unplaced: "no clear answer the form accepts for " + unplaced.join(", ") } : {}) };
-    }
 
     async function classify(page: Page): Promise<SubmitResult> {
       const none: SubmitResult = { confirmed: false, captcha: false, code: false, invalid: false };

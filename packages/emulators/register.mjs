@@ -28,8 +28,8 @@ const mail = [...filesFor("mail"), sources + "inbound.vibe", sources + "correspo
 const boards = [...filesFor("boards"), sources + "vertical.vibe", sources + "fixtures.vibe"];
 const openings = [sources + "openings.vibe", sources + "applications.vibe"];
 const outreach = [...openings, sources + "events-bridge.vibe", sources + "community-channels.vibe"];
-const feeds = "packages/emulators/openings/fixtures/";
-const agencies = [...openings, sources + "linkedin.vibe", "packages/emulators/openings/emulator.vibe",
+const feeds = "packages/engine/fixtures/openings/";
+const agencies = [...openings, sources + "linkedin.vibe", sources + "openings-emulator.vibe",
   ...readdirSync(resolve(root, feeds)).sort().map(name => feeds + name)];
 const groups = new Map();
 

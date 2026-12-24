@@ -6,7 +6,7 @@ module impl {
     agencyPageAllowed, agencyPauseSeconds, canFindEmployerForm, detailPageDue, employerFormMatches, employerLookupDue, linkedInLeadsTo,
     linkedInGivesWay, linkedInPauseSeconds, linkedInPostingDue, linkedInReadingDue, linkedInSearches, linkedInStopKept, linkedInWaitMinutes,
   } from "../gen/engine__applications.ts";
-  import { startOpeningsEmulator } from "../../emulators/openings/emulator.vibe";
+  import { startOpeningsEmulator } from "./openings-emulator.vibe";
   import { accountBrowser, takeEmployerForm } from "./applications.vibe";
   import { active } from "./authority.vibe";
   import { discoverJobs } from "./boards.vibe";

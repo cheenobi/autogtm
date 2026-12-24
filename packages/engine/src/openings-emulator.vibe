@@ -2,7 +2,7 @@
 module impl {
   import { readFileSync } from "node:fs";
   import { createEmulatorServer, sendBytes, sendHtml, sendJson, sendRedirect } from "vibestack/emulate";
-  import { openingRoutes } from "../.shared/emulators/gtm/api/openings-emulator.vibe";
+  import { openingRoutes } from "../../emulators/.shared/emulators/gtm/api/openings-emulator.vibe";
 
   const field = (value: unknown, key: string): unknown =>
     value && typeof value === "object" ? Object.entries(value).find(([k]) => k === key)?.[1] : undefined;
@@ -16,7 +16,7 @@ module impl {
     "</script></body></html>";
 
   export async function startOpenings(metaUrl: string) {
-    const json = (name: string): unknown => JSON.parse(readFileSync(new URL("./fixtures/" + name, metaUrl), "utf8"));
+    const json = (name: string): unknown => JSON.parse(readFileSync(new URL("../fixtures/openings/" + name, metaUrl), "utf8"));
     return await createEmulatorServer({
       options: { host: "127.0.0.1", port: 0, maxBodyBytes: 4096, maxRequestLog: 50 },
       createInitial: () => ({ reads: 0 }),
