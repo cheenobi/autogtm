@@ -18,165 +18,184 @@ function normalize(text: string): string {
     .replace(/\r\n?/g, "\n").replace(/[^\S\n]+/g, " ").trim();
 }
 
-function rejoinQuotes(text: string): string {
-  const joined = text.replace(/^( *>[^\r\n]*\breply)[^\S\n]*\r?\n(?=stop to (?:opt[ -]?out|unsubscribe)\b)/gim, "$1 ");
-  const [above, ...quoted] = joined.split(/^ *On (?:(?!\n *>)[^]){1,320}?\bwrote:\s*?$/m);
-  const end = quoted.length && above.trim() ? String.raw`(?:\r?\n *>|\s*$)` : String.raw`\r?\n *>`;
-  return joined.replace(new RegExp(String.raw`(^ *>[^\r\n]{40,}[^\s.!?:;>])[^\S\n]*\r?\n(?=[\p{Ll}\p{N}][^\r\n]*${end})`, "gmu"),
-    (whole, line: string, at: number) => /\bwrote:/.test(joined.slice(0, at)) ? line + " " : whole);
-}
-
-const until = String.raw`(?:(?!\n *(?:\n|please\b|stop\W*(?:\n|$))|[.!?](?:\s|$)|\b(?:me|my|i|i'm|(?:remove|take|unsubscribe|opt) us)\b)[^]){0,300}`;
-const sentenceEnd = String.raw`(?=[.!?](?:\s|$)|\n *(?:\n|please\b|stop\b)|\s*$)`;
-const sentenceStart = String.raw`(?:(?<=[.!?|;:)*•·] *)|(?<!\b(?:like|want|wish|need|asked|trying|tried|going|how|way|please|request\w*) *\n)^ *)(?:(?:please|or|just) )?`;
-const leaving = String.raw`(?:unsubscribe(?!\s+(?:me|us)\b)|opt[ -]?out|be (?:removed|unsubscribed|taken off)|stop\s+(?:receiving|getting))`;
-const listNotices = [
-  String.raw`(?:in order )?to\s+${leaving}\b${until}(?:\b(?:click|visit|send|reply|respond|go to|follow|log ?in|tap|press|text|e-?mail\s+(?:us|to|\S+@)|write to|contact\s+(?:us|\S+@)|use (?:the|this))\b|https?:)${until}`,
-  String.raw`if\s+you(?:'d| would)?\s+(?:(?:(?:no longer|do not|don't|prefer|rather|like|wish|want|care)\s+)+(?:not\s+)?(?:to\s+)?(?:not\s+)?|believe\b${until}\b)(?:receiv(?:ed?|ing)\s+(?!an?\b)|get(?:ting)?\s+(?:these|our|any|more|further|future)\b|hear(?:ing)?\s+from\b|${leaving}\b)${until}\b(?:click|visit|reply|unsubscribe(?!\s+(?:me|us)\b)|opt[ -]?out|follow|e-?mail us|contact us|let us know|use (?:the|this))\b${until}`,
-  String.raw`(?:do not|don't|no longer)\s+want\s+(?:to\s+(?:receive|get)\s+)?(?:these|our|any|more)\b${until}\?\s+(?:click|unsubscribe|opt[ -]?out)\b${until}`,
-  String.raw`(?:(?:click|tap|press)\s+(?:here|below|this|the|on)|(?:follow|use|visit)\s+(?:the|this|our)\s+(?:[a-z]+\s+)?(?:link|page|button|form))\b${until}\b${leaving}\b${until}`,
-  String.raw`you\s+(?:can|may)\s+(?:also |always )?(?:unsubscribe|opt[ -]?out)\s+(?:at any|any ?time|by|here|from|using|through|via|of)\b${until}`,
-  String.raw`(?:this (?:e-?mail|message) was sent (?:to \S+@|by|on behalf)|you(?:'re| are| have)?\s+(?:received|receiving|getting)\s+(?:this|these)\b${until}\bbecause you(?:r|'re| are| have| signed| subscribed| opted| asked| registered| were)\b)(?:(?!\n *\n)[^]){0,400}?(?<!please )\bunsubscribe\b(?!\s+(?:me|us)\b)${until}`,
-].map(notice => new RegExp(sentenceStart + notice + sentenceEnd, "gm"));
-
-const misdelivery = String.raw`\b(?:if|should|unless|anyone|any person)\b(?:(?!\b(?:i|me|my)\b)[^.!?]){0,120}\b(?:intended|addressee|named|in error|by mistake|mistakenly)\b`;
-const discardNotice = new RegExp(
-  String.raw`\b(?:(?:delete|destroy|erase) this (?:e-?mail|data)\b(?!\s+(?:address\b|and (?:all |any )?(?:of )?my\b|(?:from|off) (?:your|the|any) (?:[a-z]+ )?(?:lists?|database|records)\b))|remove this e-?mail(?=\s+from your (?:computer|system|device|inbox|mailbox)\b))` +
-  String.raw`(?:(?<=${misdelivery}(?:(?!\n *\n)[^]){0,400})|(?=(?:(?!\n *\n)[^.!?]){0,160}${misdelivery}))`, "g",
+const greeting = /^(?:(?:hi|hello|hey|dear|good (?:morning|afternoon|evening))(?: \.?[\p{L}'-]+(?:\.[\p{L}'-]+)*){0,3}|[\p{L}.'-]+,)?[ ,.!]*$/u;
+const quoteIntro = /\bon (?:(?!\bon |\n\n).){1,320}?\bwrote: *\n\s*(?=>)/s;
+const discard = /\b(?:delete|destroy|erase) this e-?mail(?=\s*(?:$|[.,;!])|\s+(?:if you|immediately|from your (?:system|computer|device|inbox|mailbox)|and (?:any|all) (?:attachments?|copies))\b)/g;
+const misdirected = String.raw`\bif you (?:(?:are not|aren't|believe you are not) (?:(?:the|an?|named|addressee|or|person|actual|correct) ){0,6}intended recipients?|(?:have |believe you (?:have )?|think you (?:have )?)?received this (?:(?:electronic )?(?:e-?mail|message|mail|communication|correspondence|transmission) )?(?:by mistake or )?in error)\b`.replaceAll(" ", String.raw`\s`);
+const misdelivery = new RegExp(
+  String.raw`${misdirected}[^.!?]{0,200}(?:[.!?]\s[^.!?]{0,200})?${discard.source}|${discard.source}[^.!?\n]{0,60}${misdirected}`, "g",
 );
+const unfinished = String.raw`\b(?:an?|and|are|be|can|can'?t|do|does|don'?t|for|from|if|just|never|nobody|not|of|or|our|reply|the|to|will|with|your)[ ,]*`;
+const wrappedQuote = new RegExp(String.raw`^( *>[^\n]*\b(?:${unfinished.slice(2)}|(?:replying|say|saying|text|texting|send|sending|type|typing)[ ,]*))\n(?! *>| *\n)[^\n]+(?=\n *>|\n *\n\s*\S)`, "gm");
+const wrappedFooter = /^( *>[^\n]*)\n(?! *>| *\n)(?:[^\n]*[.!?] )?reply (?:stop|no thanks|unsubscribe) (?:to|or|at)\b[^\n]*(?=\n *>|\n *\n\s*\S)/gm;
+const footerCut = /^ *-- *\n.*|(?:^| )-{3,} *(?:sent by|unsubscribe|reply stop|powered by)\b.*/ms;
+const listFooter = /^(?:unsubscribe *\||to unsubscribe from this group and stop receiving emails from it\b)[^\n]*$/gm;
+const mailingFooter = /^ *(?:manage (?:your )?(?:e-?mail )?preferences *\n\s*unsubscribe|(?:manage |e-?mail |your )*preferences *\| *unsubscribe|to unsubscribe,? send an? (?:e-?mail|message) to \S+|if you (?:no longer|do not|don't) (?:wish|want) to receive (?:these |our |any |marketing )*(?:e-?mails|messages)(?: from [^\n,]{1,60})?, unsubscribe(?: here)?|to stop receiving our (?:e-?mails|newsletters?), (?:click )?unsubscribe(?: here)?|click here to unsubscribe(?=[ .!]*(?:\n *\n|$(?![\s\S])))|we will never (?:call|e-?mail|text) you to ask for your (?:password|pin)|(?:caution: external e-?mail\. )?do not send us passwords|you can (?:opt out|unsubscribe) at any time)[ .!]*$/gm;
 
-function opensWithUnsubscribe(text: string): boolean {
-  const own = text.split("\n").map(line => line.trim()).find(line => line && !greeting.test(line) && !/^[\p{L}.'-]+(?: [\p{L}.'-]+)?,$/u.test(line));
-  return /^\W*unsubscribe\b/.test(own ?? "");
+const answersInline = /^ *(?:please|pls|plz|kindly|stop|unsubscribe|remove|take|delete|opt|cancel|quit|leave|enough|reported|blocked|i|i'm|im|i'll|we|we're|no|nope|nah|not|don'?t|do not|never|yes|yeah|sure|ok|okay)\b/;
+
+function withoutWrappedLines(text: string): string {
+  const lines = text.split("\n"), kept: string[] = [];
+  const quoted = (line = "") => /^ *>/.test(line);
+  for (let at = 0; at < lines.length; at++) {
+    const line = lines[at] ?? "";
+    let end = at;
+    while (end < lines.length && lines[end]?.trim() && !quoted(lines[end])) end++;
+    const before = lines[at - 1];
+    const wrapped = end > at && quoted(before) && (before?.length ?? 0) >= 60 && !/[.!?:;]["')]? *$/.test(before ?? "") && quoted(lines[end]) && !answersInline.test(line);
+    if (!wrapped) kept.push(...lines.slice(at, Math.max(end, at + 1)));
+    at = Math.max(end, at + 1) - 1;
+  }
+  return kept.join("\n");
 }
 
-function withoutNotices(text: string, opened: boolean): string {
-  const left = listNotices.reduce((rest, notice) => rest.replace(notice, ""), text)
-    .replace(/^(?=[^\n]*[|•·]|unsubscribe - unsubscribe preferences)(?=[^\n]*\b(?:preferences|privacy|browser|terms|settings|forward)\b)(?![^\n]*\b(?:me|my|i|please)\b)[^\n]*\bunsubscribe\b[^\n]*$/gm, "")
-    .replace(discardNotice, "");
-  return !opened && opensWithUnsubscribe(text) ? left :
-    left.replace(/\bunsubscribe(?: here| now)? *[:<([]+ *(?:https?:|mailto:)\S+|^\W*unsubscribe here\W*$/gm, "");
+function typedBelowQuote(text: string): string {
+  const intro = quoteIntro.exec(text);
+  const above = intro ? stripFooters(text.slice(0, intro.index)).trim() : text;
+  if (!intro || !greeting.test(above) || declines(above) || requestsStop(above) || isReport(above)) return text;
+  const typed = withoutWrappedLines(text.slice(intro.index + intro[0].length)).replace(wrappedQuote, "$1").replace(wrappedFooter, "$1").replace(/^ *>[^\n]*/gm, "")
+    .replace(listFooter, "").replace(misdelivery, notice => notice.replace(discard, " ")).trim();
+  const unlisted = typed.replace(mailingFooter, "").trim();
+  const below = unlisted.split("\n").some(line => voiced.test(line) && !greeting.test(line)) ? unlisted : typed;
+  return [above, below].filter(Boolean).join(".\n");
 }
 
-const historyStart = [
-  /\bon (?:(?!\bon |\n\n).){1,320}?\bwrote:.*/s,
-  /^ *begin forwarded message:.*/ms,
-  /^ *-{2,} *(?:original message|forwarded message) *-{2,}.*$/ms,
-  /^ *from: [^\n]+\n *(?:sent|date): [^\n]+\n *to: .*/ms,
-  /^ *_{8,} *\n *from: [^\n]+\n *(?:sent|date): .*/ms,
-];
+const answered = /^(?!.*\b(?:print(?:ing|ed)?|confidential|external|virus(?:es)?|registered)\b)(?:(?:yes|yeah|yep|yup|sure|ok|okay|absolutely|definitely|maybe|sounds|perfect|great|no problem)\b|(?:am|are|can|could|do|does|how|is|what|when|where|which|who|why|will|would)\b.*\?$|.*\b(?:i|i'm|i'd|i'll|we're|we've|we'd|we'll|let'?s|sounds (?:good|great|fine|interesting)|works|(?:send|call|text|tell) (?:me|us)|count me in|(?:is|see) attached|interested|tomorrow)\b(?! ltd\b))/;
 
-const ownRequest = /\b(?:i|me|my)\b|\b(?:remove|take|unsubscribe|opt|(?:contact|e-?mail|text|call|messag|send|bother|spamm)ing) us\b|^(?:(?:please|pls|plz|kindly|just|and) )*(?:stop|quit|cease|remove|take|no more)\b|^(?:please|pls|plz|kindly) unsubscribe\b/;
-
-function ownRequests(text: string): string[] {
-  return text.split(/\n *\n/).flatMap(part => [...part.split("\n"), ...authoredText(part).split(/(?<=[.!?]) /)])
-    .map(authoredText).map(part => command(clauseOf(part)) === "remove" ? "remove me" : part)
-    .filter(part => commandsStop(clauseOf(part)) || (requestsStop(part) && ownRequest.test(part)) ||
-      (/\b(?:i'm|im|i)\b/.test(part) && disclosesMinor(part)));
+function withoutMisdelivery(text: string): string {
+  const parts = text.split(/\n *\n/), others = parts.filter(part => part.search(misdelivery) < 0);
+  if (others.length === parts.length) return text;
+  const lines = others.join("\n").split("\n").map(authoredText).filter(line => line && !greeting.test(line));
+  const signature = lines.findIndex(signs), own = signature < 0 ? lines : lines.slice(0, signature);
+  if (!own.some(line => answered.test(line)) || signedNo(lines) ||
+    lines.some(line => isReport(line) || requestsStop(line) || declines(line) || disclosesMinor(line))) return text;
+  return parts.map(part => part.replace(misdelivery, notice => notice.replace(discard, " "))).join("\n\n");
 }
 
 // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
-function stripHistory(text: string): string {
-  const [above = "", ...quoted] = text.split(/\bon (?:(?!\bon |\n\n).){1,320}?\bwrote: *\n(?=\s*>)/s);
-  if (quoted.length && above.trim()) {
-    const below = historyStart.some(start => start.test(above)) ? "" : quoted.join("\n").replace(/^ *>[^\n]*/gm, "");
-    return [stripFooters(above).trim(), ...ownRequests(stripFooters(below, true))].join(".\n");
-  }
-  return stripFooters(historyStart.reduce((left, start) => left.replace(start, ""),
-    [above, ...quoted].join("\n").replace(/^ *>[^\n]*/gm, "")));
+function stripHistory(text: string, below = true): string {
+  return withoutMisdelivery(stripFooters((below ? typedBelowQuote(text) : text)
+    .replace(/\bon (?:(?!\bon |\n\n).){1,320}?\bwrote:.*/s, "")
+    .replace(/^ *begin forwarded message:.*/ms, "")
+    .replace(/^ *-{2,} *(?:original message|forwarded message) *-{2,}.*$/ms, "")
+    .replace(/^ *from: [^\n]+\n *(?:sent|date): [^\n]+\n *to: .*/ms, "")
+    .replace(/^ *_{8,} *\n *from: [^\n]+\n *(?:sent|date): .*/ms, "")
+    .replace(footerCut, "")
+    .replace(/^ *>[^\n]*/gm, "")));
 }
 
-function stripFooters(text: string, opened = false): string {
-  return withoutNotices(text, opened)
-    .replace(/^ *-- *\n.*|(?:^| )-{3,} *(?:sent by|unsubscribe|reply stop|powered by)\b.*/ms, "")
+function stripFooters(text: string): string {
+  return text
+    .replace(footerCut, "")
     .replace(/\bsent by [^.\n]{1,80}\bai assistant\b[^.\n]*\.?/g, "")
     .replace(/^ *unsubscribe: *\[link withheld\] *$/gm, "")
     .replace(/\bunsubscribe(?: instantly)?: *https?:\/\/\S+(?: or reply stop)?/g, "")
-    .replace(/\breply\s+stop\s+(?:(?:to|or)\s+(?:opt[ -]?out|unsubscribe)|(?:at )?any ?time)(?: or unsubscribe: *\S+)?/g, "");
+    .replace(/\breply stop (?:(?:to|or) (?:opt[ -]?out|unsubscribe)|(?:at )?any ?time)(?: or unsubscribe: *\S+)?/g, "");
+}
+
+const closer = /'(?=\W|$)|\n/g;
+
+function withoutSpeech(text: string): string {
+  let kept = "", at = 0, close = -1;
+  for (const opener of text.matchAll(/\b(?<!i )(?<!i already )(?:said|says|asked|wrote|replied|told me)[,:]? (["'])/g)) {
+    const from = opener.index + opener[0].length;
+    if (opener.index < at) continue;
+    if (opener[1] === "'" && close < from) {
+      closer.lastIndex = from;
+      close = closer.exec(text)?.index ?? text.length;
+    }
+    const end = opener[1] === '"' ? text.indexOf('"', from) : text[close] === "'" ? close : -1;
+    if (end < 0) continue;
+    kept += text.slice(at, opener.index);
+    at = end + 1;
+  }
+  return kept + text.slice(at);
+}
+
+function ownWords(text: string): string {
+  return withoutSpeech(text.replace(/\bhttps?:\/\/\S+|(?<![^\s<>])[^\s<>@]+@[^\s<>@]+/g, " ")).replace(/ {2,}/g, " ").trim();
 }
 
 function authoredText(text: string): string {
-  return text
-    .replace(/\bhttps?:\/\/\S+|(?<![^\s<>])[^\s<>@]+@[^\s<>@]+/g, " ")
-    .replace(/\b(?<!i )(?<!i already )(?:said|says|asked|wrote|replied|told me)[,:]? (?:"[^"]*"|'[^\n]*?'(?=\W|$))/g, "")
-    .replace(/\s+/g, " ").trim();
+  return ownWords(text).replace(/\s+/g, " ").trim();
 }
 
-function addedSubject(subject: string, sent: string): string {
-  const echo = authoredText(normalize(sent)).replace(/^(?:(?:re|fwd?|aw|wg|sv|antw|tr|rv)(?:\[\d+\])?: *)+/, "");
-  if (!echo || !subject.endsWith(echo)) return subject;
-  const added = subject.slice(0, -echo.length).trim();
-  return !added || /[:\]]$/.test(added) ? added : subject;
+function withoutEcho(subject: string, sent: string): string {
+  const prefixes = /^(?:(?:re|fwd?|aw|wg|sv|antw|tr|rv|automatic reply|out of office)(?:\[\d+\])?: *)+/;
+  const prefix = prefixes.exec(subject)?.[0];
+  const echo = authoredText(normalize(sent)).replace(prefixes, "");
+  return prefix && echo && subject.slice(prefix.length) === echo ? prefix.trim() : subject;
 }
 
 const age = /(?:[1-9]|1[0-7]|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen)/;
-const measurement = / *(?:%|[:/]\d|(?:mins?|minutes?|blocks?|miles?|ft|feet|km|hours?|hrs?|days?|weeks?|months?|pm|am|dollars?|bucks?|percent|years? (?:away|into|in(?! age))|people|employees|staff|leads|customers|clients|of (?:the|our|my|us|these|those|many|\d+)|to \d+)\b)/;
+const measurement = / *(?:%|[:/]\d|(?:mins?|minutes?|blocks?|miles?|ft|feet|km|hours?|hrs?|days?|weeks?|months?|pm|am|dollars?|bucks?|percent|years? (?:away|into))\b)/;
 const statedAge = new RegExp(
   String.raw`\b(?:i(?:'m|m| am)|aged? *[:=]?) *(?:(?:just|still|only|currently) )?${age.source}\b(?!${measurement.source})`,
 );
 const ageWithUnit = new RegExp(String.raw`\b${age.source}[ -]?(?:y[./]?o|(?:years?|yrs?)[ -]?old)\b`);
-const countedNoun = String.raw` (?:(?:new|active|paying|full[ -]time|part[ -]time|team|different|local|other) )?(?!(?:thanks|yes|does|lets|thats|always|sometimes|(?:years?|yrs?)[ -](?:old|of age|in age))\b)(?:[a-z]*[^aius\W]s|o'clock|hundred|thousand|million|billion|an? (?:day|week|month|year)|per)\b`;
-const nearAge = String.raw`(?:turning|almost|nearly|about to (?:be|turn)) (?:${age.source}|18|eighteen)\b(?!${measurement.source}|${countedNoun}|[.,]\d)`;
-const notOwn = "at|in|on|of|for|with|to|by|up|over|down|(?!going )[a-z]+ing";
 const birthday = new RegExp(
-  String.raw`\b(?:i(?: [a-z]+)? turn (?:${age.source}|18|eighteen)\b(?!${measurement.source}|${countedNoun})|` +
-  String.raw`(?:i(?:'m|m| am| are|'ll| will)|we(?:'re| are|'ll| will)|me and (?:[a-z]+ ){1,3}are|(?:both|all) of us are|my age is|my name(?:'s| is) [a-z]+) (?:going to be |(?!(?:${notOwn}) )[a-z]+ ){0,4}(?:${nearAge}|turn (?:${age.source}|18|eighteen)\b(?!${measurement.source}|${countedNoun})))`,
+  String.raw`\b(?:turning|almost|nearly|about to (?:be|turn)|i turn) (?:${age.source}|18|eighteen)\b(?!${measurement.source})`,
 );
-const clauseStart = String.raw`(?:^|[^\p{L}\p{N}\s'] *|\b(?:and|but|so|because|cause|cuz|yes|yeah|yep|no|ok|okay|oh|hi|hey|hello|well|lol|haha|omg|sorry) )(?:(?:just|only|still|soon|now|also|will be|gonna be|going to be|[a-z]+ly) )*`;
-const ageAlone = new RegExp(clauseStart + String.raw`(?:(?:me|is|would|can (?:someone|anyone)|is it (?:ok|okay|fine) to be) )?` + nearAge, "u");
-const people = "(?:i|i'm|im|he|she|they|who|me|you|someone|somebody|anyone|everyone|one|name|age|answer|person|people|child|children|kids?|sons?|daughters?|brothers?|sisters?|siblings?|twins?|cousins?|niece|nephew|friends?|girls?|boys?|guys?|teens?|teenagers?|minors?|students?|pupils?|members?|athletes?|players?|artists?|singers?|musicians?|dancers?|creators?|developers?|users?|owners?|holders?|founders?|applicants?|candidates?|customers?|clients?|duo|pair|couple)";
-const birthYear = new RegExp(
-  String.raw`(?:(?:${clauseStart}(?:was )?|\b(?:i(?:'m|m| am| was| were)|we(?:'re| are| were)|me and my [a-z]+ were|my name(?:'s| is)) (?:(?!(?:of|for|with|at|to|[a-z]+ing) )[a-z]+ ){0,4}|\bas (?:an? )?${people} )born (?:in |on )?|\b(?:dob: ?|birth year: ?|naci en ))(?:\d\d?[-/]\d\d?[-/])?(\d{4})\b`, "u",
+const amount = String.raw`(?:almost|nearly) (?:${age.source}|18|eighteen)`;
+const tenure = String.raw`years? (?:in at\b|in business(?= *(?:$|[\n.,;!?]|(?:here|now|already|this year|(?:and|so|but) (?:we|our|still|growing))\b))|at (?:the|our|this) company\b)`;
+const things = "employees|staff|customers|clients|leads|users|subscribers|locations|stores|venues|events|projects";
+const counted = `(?:people|${things})`;
+const venture = "(?:company|business|studio|agency|shop|firm|gallery)";
+const wrappable = [
+  String.raw`\b(?:i'm|im|i am) ${age.source} ${tenure}`,
+  String.raw`\b(?:i'm|im|i am) (?:[7-9]|1[0-2]) to [1-6]\b(?! *(?:y|month))`,
+  String.raw`\b(?:have|has|had|grew to|(?:team|staff|company|crew) (?:is|of)) ${amount} ${counted}\b`,
+  String.raw`\b${amount} ${tenure}`,
+].map(source => source.replaceAll(/ (?!\*)/g, String.raw`\s`));
+const businessNumber = new RegExp([
+  ...wrappable,
+  String.raw`(?<!\b(?:i'm|im|i am|he's|she's|is|aged?:?) (?:[a-z]+ )?)\b${amount} ${counted}(?= (?:signed up|an? (?:day|week|month|year)|on (?:the|our) team)\b)`,
+  String.raw`(?:^|\b(?:we're|we are|with) )${amount} ${counted}(?=[.!]?$)`,
+  String.raw`(?<!\b(?:i'm|im|i am|he's|she's|is|aged?:?) (?:[a-z]+ )?)\b${amount} of (?:the|our) ${counted}\b`,
+  String.raw`(?<!\d )\bturn(?:ing)? (?:${age.source}|18|eighteen) (?:${things}) into\b`,
+].join("|"), "g");
+const ventureAge = new RegExp([
+  String.raw`(?<=^|[.,;!?]\s*|\n|\b(?:and|but|so|because)\s)(?:our|the) ${venture} (?:was (?:born|founded) (?:in |on )?\d{4}|is (?:\d\d?|${age.source}) years old)(?=\s*(?:$|[.,;!?]|(?:and|so|but) (?:we|our|it|still|growing)\b))`,
+  String.raw`\b(?:we're|we are|it's|it is|${venture} is) (?:still |only |just )?under 18 months(?: old)?(?=\s*(?:$|[.,;!?])| (?:in business|into)\b)`,
+  String.raw`\bwe (?:closed|built|launched|opened|doubled|tripled|shipped|broke even)(?: [a-z]+){0,4} in under 18 months\b`,
+].join("|"), "g");
+const colleague = /\b(?:i'm|im|i am) (?:(?:just|still|only|currently) )?1 of (?:the|our) (?:co-?)?(?:founders|owners|partners|directors|managers|organi[sz]ers|coaches|producers|trustees|curators)(?= *(?:$|[\n.,;!?]|(?:of|here|at|behind)\b))/g;
+const personal = /\b(?:i|i'm|im|i've|ive|i'll|i'd|imma|me|my|mine|myself|he|he's|hes|him|his|himself|she|she's|shes|her|hers|herself)\b/;
+const businessTalk = /(?<=^|[.,;!?\n] ?|\b(?:and|so|but) )(?:i (?:run|own|manage|founded) it|i'm (?:in|interested|keen)|(?:please )?(?:call|e-?mail|text) me(?: (?:back|today|tomorrow|(?:on )?(?:mon|tues|wednes|thurs|fri)day))?|(?:please )?send me (?:the |a |your |more )?(?:link|details|invite|info|price|pricing|quote)|tell me more|count me in|sign me up|(?:that |this |thursday |tuesday )?works for me|i'd love to (?:talk|chat|join|hear more))(?= *(?:$|[.,;!?\n]))/g;
+const ownAge = new RegExp(
+  String.raw`\b(?:born|birth\w*|b-?day|pregnan\w+|newborns?|baby|babies|teens?|teenage\w*|minors?|same(?! (?:day|time|place)\b)|samesies|ditto|likewise|younger|older|old enough|too young|of age|aged|adult|twins?|0|(?:how|that|equally) old|old (?:i|he|she)|yours truly|so (?:am|is|are|was|were)|alive|came along|freshman|sophomore|(?:high|middle) school|\w{1,12} grade|my (?:\w{1,12} )?school|kids?|child(?:ren)?|sons?|daughters?|nephews?|nieces?|grand(?:sons?|daughters?|child(?:ren)?|kids?|ma|pa)|(?:lil|little) \w+|student|\d+th grader|mom|mum|mommy|mummy|dad|daddy|parents?|guardians?|in hs|(?:cant|can't|cannot) drive|like us|us too|so r|snap|we match|like (?!(?:that|this|it|them)\b)\w+(?= *(?:$|[\n.,;!?]))|(?<!\b(?:works?|good|great|fine|ok|okay) )(?:too|also|as well)(?= *(?:$|[\n.,;!?]))|expecting me|(?:a|little|just) (?:kid|child|girl|boy|brother|sister)|student at|that year|years? (?:behind|ahead|before|after) it|lived|(?:my|that|her|his|their|our|its|\w{1,20}'s) age|grew up|grown[ -]?up|(?:whole|all my|my) life|lifetime|had me|(?:in|at|after|finish(?:ed|ing)?|leave) school|graduat\w+|homework|for myself|both of us|(?:we|us) both|we're both|(?:exactly|just|much) like|(?:like|as|than) (?:me|myself|i am|i was|i'm|im|its|my|her|his|he|she)|as old|(?:half|twice|double) (?:my|as)|(?:so|as) (?:am|was|is|are|were) (?:i|we|he|she|the|my|our|its)|so's|(?:when|while|since|before|after|as) (?:i|he|she) (?:was|were)|(?:the|that|same) (?:year|month|week|day) (?:that )?(?:i|he|she|my|her)|my (?:mom|mum|mommy|mummy|dad|daddy|parents?|guardian|kid|child|toddler)|(?:me|i am|i'm|im|i was|we are|we're|we were|is|are|owners?|founders?|son|daughter|brother|sister|kid) (?:too|also|as well)|(?:be|become|becoming|turn|turns|turning|i'm|im|he's|she's|they're|am|is|till|til|until) (?:(?:only|just|still|legally|finally|an?) )*(?:18|adults?|legal|[1-9]))\b|\band (?:me|i am|i'm|im)(?= *(?:$|[.,;!?]))`,
 );
-const venture = "(?:company|business|firm|studio|startup|agency|team|product|app|shop|store|brand|site|website|organization|nonprofit|platform|project|venue|gallery|club|restaurant)";
-const thing = `(?:${venture}|bakery|practice|clinic|salon|spa|gym|school|academy|college|church|charity|foundation|program|league|festival|event|community|network|podcast|magazine|publication|label|brewery|winery|farm|ranch|hotel|cafe|bar|kitchen|dealership|brokerage|consultancy|cooperative|co-op|group|chain|partnership|family business|building|house|home|apartment|office|car|van|truck|boat|system|software|tool|laptop|computer|server|codebase|database|roof|contract|tradition|dog|cat|horse|whisky|whiskey|wine)`;
-const years = String.raw`(?:\d\d?|[a-z]+)[ -](?:years?|yrs?)[ -]old\b`;
-const thingAge = new RegExp(
-  String.raw`(${clauseStart}|\b(?:that|since) )(?:it(?:'s| is)|(?:my|our|the|this) (?:(?!${people} )[\p{L}\p{N}&'-]+ ){1,4}(?:is|was|turned)) (?:(?:just|only|about|almost|nearly|over|now|already) )?${years}(?! (?:[a-z]+ ){0,2}${people}\b)`, "gu",
-);
-const ventureAge = new RegExp(
-  String.raw`\b(?:it's|it is|at|for|with|have) an? ${years},? (?:(?!(?:${people}|at|in|on|of|from|with|for|to|and|or|but|who|that|which|is|are|so|if)\b)[\p{L}\p{N}&'-]+ ){0,4}${thing}\b(?= *(?:$|[^\p{L}\p{N}\s'-]|(?:and|or|but|so|that|which|with|in|at|on|of|for|from|near|based|serving|called|named|is|are|has|if|now|please|thanks|here|looking|trying|run|owned)\b))|` +
-  String.raw`\b(?:we're|we are|run|own|started|founded|bought) an? ${years} (?!(?:[a-z'-]+ ){0,2}${people}\b|(?:and|or|but|at|in|from|with|that|to|so|if|is|looking|trying|interested)\b)[a-z]+|` +
-  String.raw`\b${venture},? (?:was )?born (?:in |on )?\d{4}\b`, "gu",
-);
+const otherAge = /\b(?:1[0-7]|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen)\b/;
+const monthName = "(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)";
 const youthSignals = [
   statedAge, ageWithUnit, birthday,
+  new RegExp(String.raw`\bi(?:'ll|ll| will| don'?t| do not| won'?t) turn 1[0-8]\b(?= *(?:$|[.!?]|,(?! *(?:\d|and\b)))| (?:til|till|until|soon)\b| in (?:(?:early |late |mid[ -])?(?:${monthName}|spring|summer|fall|autumn|winter)|(?:\d\d?|an?|one|two|three|four|five|six|a few|a couple(?: of)?) (?:days?|weeks?|months?))\b| on (?:my birthday|(?:the )?\d\d?(?:st|nd|rd|th|\/\d+)|${monthName}|(?:mon|tues|wednes|thurs|fri|satur|sun)day\b))`),
   /^(?:(?:i'm|im|i am) )?1[0-7]\/?[fm]\b/,
-  /\b(?:(?:i'm|im|i am) (?:still |only |just )?a minor|not (?:yet )?(?:18|eighteen)|underage)\b/,
-  new RegExp(String.raw`\bunder[ -]?(?:18|eighteen)\b(?!${measurement.source}| *teams?\b)`),
+  /\b(?:(?:i'm|im|i am) (?:still |only |just )?a minor|under[ -]?(?:18|eighteen)|not (?:yet )?(?:18|eighteen)|underage)\b/,
   /\b(?:soy menor|tengo (?:[1-9]|1[0-7]) anos)\b/,
   /\b(?:(?:high school|hs) (?:freshman|sophomore|junior|senior|student)|middle school student|(?:high|middle) schooler)\b(?! (?:teacher|coach|counselor))/,
   /\b(?:still|currently|i'm|im|i am|freshman|sophomore|junior|senior) in (?:high|middle) school\b/,
   /\b(?:(?:9|10|11|12)th[ -]grader|in (?:the )?(?:9|10|11|12)th grade)\b/,
 ];
 
-function recentBirth(text: string): boolean {
-  const year = new Date().getUTCFullYear();
-  const birth = birthYear.exec(text);
-  return !!birth && Number(birth[1]) <= year && year - Number(birth[1]) <= 18;
-}
-
-function ownAge(text: string): string {
-  return text
+function disclosesMinor(text: string): boolean {
+  const counts = text.replace(businessNumber, ","), others = counts.replace(ventureAge, ","), rest = others.replace(colleague, ",");
+  const shared = otherAge.test(rest) || (others !== counts && personal.test(others.replace(businessTalk, ",")));
+  const own = (rest !== text && ownAge.test(rest) ? text : shared ? counts : rest).replace(/\s+/g, " ")
     .replace(/\b(?:my|our) (?:child|kid|son|daughter|brother|sister|friend|student) (?:is )?(?:a )?(?:(?:\d\d?|[a-z]+)[ -]?(?:years?[ -]old|y\/?o)|under 18|a minor)\b/g, "")
     .replace(/\b(?:my|our) (?:\d\d?|[a-z]+)[ -]year[ -]old\b/g, "")
-    .replace(/\b(?:not|never) (?:a minor|underage|under 18)\b/g, "")
-    .replace(thingAge, "$1").replace(ventureAge, "");
-}
-
-function disclosesMinor(text: string, lines: string[] = []): boolean {
-  const own = ownAge(text);
+    .replace(/\b(?:not|never) (?:a minor|underage|under 18)\b/g, "");
   if (youthSignals.some(pattern => pattern.test(own))) return true;
-  if ([own, ...lines.map(ownAge)].some(part => ageAlone.test(part) || recentBirth(part))) return true;
+  if (!/\b(?:born|dob|birth year|naci|class of|c\/o)\b/.test(own)) return false;
   const year = new Date().getUTCFullYear();
+  const birth = /\b(?:born (?:in |on )?|dob: ?|birth year: ?|naci en )(?:\d\d?[-/]\d\d?[-/])?(\d{4})\b/.exec(own);
+  if (birth && Number(birth[1]) <= year && year - Number(birth[1]) <= 18) return true;
   const graduation = /\b(?:class of|c\/o) '?(?:20)?(\d\d)\b/.exec(own);
   return !!graduation && 2000 + Number(graduation[1]) > year && !/\b(?:college|university|undergrad|mba|phd|grad)\b/.test(own);
 }
 
-const noticeStart = String.raw`(?<![^\n]{40}[\p{L}\p{N},']\n *)^[ *#]*(?:(?:(?:re|fwd?|error|reason):|<?[^\s:<>]+@[^\s:<>]+>?:?) *)*[\d. \-]*(?:(?:your|the|this) )?(?:(?:mail|message|e-?mail) (?:(?:to|for|from) <?[^\s@]+@\S+ )?)?(?:(?:was|is|has been) )?`;
-const noticeEnd = String.raw`(?: (?:mail|message|e-?mail))?(?= *(?:$|[:.;*()\u2013\u2014-])| (?:to|for) (?:<?[^\s@]+@|(?:the |these |this |following |intended )+(?:recipient|address))| (?:permanently|because|due to|after|returned|here|in (?:virtual|local|relay))\b| \d)`;
-
-function delivery(text: string, daemon: boolean, headers: ReadonlyMap<string, string>): "bounce" | "delay" | undefined {
+function delivery(subject: string, body: string, daemon: boolean, headers: ReadonlyMap<string, string>): "bounce" | "delay" | undefined {
+  const text = subject + "\n" + body;
   const status = headers.get("status") ?? /^status: *(\d\.\d+\.\d+)\b/m.exec(text)?.[1] ?? "";
   const action = headers.get("action") ?? /^action: *(failed|delayed)\b/m.exec(text)?.[1];
   if (/^5\.\d+\.\d+\b/.test(status)) return "bounce";
@@ -189,12 +208,13 @@ function delivery(text: string, daemon: boolean, headers: ReadonlyMap<string, st
   const scan = diagnostic ? diagnostic + "\n" + text : text;
   if (/\b5\d\d[ -]+5\.\d+\.\d+\b/.test(scan) || (framed && /\b(?:5\.\d+\.\d+|55[0-4])\b/.test(scan))) return "bounce";
   if (/\b4\d\d[ -]+4\.\d+\.\d+\b/.test(scan) || (framed && /\b(?:4\.\d+\.\d+|45[0-2])\b/.test(scan))) return "delay";
-  const notice = (phrases: string) => new RegExp(framed ? String.raw`\b(?:${phrases})\b` : noticeStart + `(?:${phrases})` + noticeEnd, "mu").test(text);
-  if (/\bdelivery status notification \(failure\)/.test(text) ||
-    notice("undeliverable|undelivered mail|delivery (?:has )?failed|message not delivered|permanent failure") ||
-    notice("address not found|user unknown|recipient(?: address)? rejected|mailbox unavailable|no such user|unrouteable address")) return "bounce";
-  if (/\bdelivery status notification \(delay\)/.test(text) ||
-    notice("delivery incomplete|delivery delayed|mailbox full|over mail(?:box)? quota|temporarily deferred|temporary (?:delivery )?failure|greylisted|transient bounce|soft bounce")) return "delay";
+  const reported = /\b(?:delivery has failed to these recipients|unable to deliver (?:to \S+@|the (?:following )?(?:message|e?-?mail))|the recipient's mailbox)/.test(text);
+  const spokenBody = body.replace(/\b(?:contact|call|e-?mail) (?:us|our (?:office|team|support))\b|\blet us know\b|\bin our directory\b|\bwe(?: (?:no longer accept (?:e-?mail|mail|messages)|tried|could not (?:find|deliver)|couldn't (?:find|deliver)|will keep trying)|'ll keep trying)\b/g, "");
+  const automatic = !/^(?:no\b|$)/.test(headers.get("auto-submitted") ?? "");
+  const notice = !framed && !reported && !automatic && /\b(?:i|i'm|me|my|we|us|our|let's|yes|sounds)\b/.test(spokenBody) && !/\byour (?:message|e?-?mail)\b/.test(body) ? subject : text;
+  if (/\b(?:undeliverable|undelivered mail|delivery (?:has )?failed|message not delivered|permanent failure)\b|delivery status notification \(failure\)/.test(notice)) return "bounce";
+  if (/\b(?:address not found|user unknown|recipient(?: address)? rejected|mailbox unavailable|no such user|unrouteable address)\b/.test(notice)) return "bounce";
+  if (/\b(?:delivery incomplete|delivery delayed|mailbox full|over mail(?:box)? quota|temporarily deferred|temporary (?:delivery )?failure|greylisted|transient bounce|soft bounce)\b|delivery status notification \(delay\)/.test(notice)) return "delay";
   if (framed && /\b(?:mailbox (?:is|temporarily) full|over quota|try again later|rate limit exceeded)\b/.test(text)) return "delay";
   if (daemon || (framed && /\bdoes not exist\b/.test(text))) return "bounce";
 }
@@ -230,18 +250,30 @@ function isReport(text: string): boolean {
 }
 
 const stopCommand = /^(?:s+ ?t+ ?o+ ?p+(?: ?all)?|unsubscribe|cancel|end|quit|revoke|opt ?out|para|parar|alto|baja|cancelar|detener|basta|no mas)$/;
-const clauses = /[.,;:!?]+|\b(?:but|however|and|pero)\b/;
 const courtesy = /\b(?:please|kindly|pls|plz|right now|now|just|already|thanks|thank you|thx|ty|rn|asap|immediately|for real|por ?favor|gracias|ahora|ya)\b/g;
-const listed = "(?:me|us|(?:my|our) (?:name|e-?mail(?: address)?|address|(?:phone )?number|company|business|team|account|details|info)|this (?:address|e-?mail|number))";
-const fromList = String.raw`(?:from|off)(?: of)?(?: (?:your|the|this|all|any))?(?: (?:mailing|e-?mail|contact|distribution))* (?:lists?(?! of\b)|database)\b`;
+const listed = "(?:me|us|(?:my|our) (?:name|e-?mail(?: address)?|address|(?:phone )?number|company|business|team|details)|this (?:address|e-?mail|number))";
+const fromList = "(?!(?:from|off) (?:the )?lists? (?:prices?|of (?!contacts|recipients|subscribers|people you))\\b)(?:from|off)(?: of)?(?: (?:your|the|this|these|any|all))?(?: (?:mailing|e-?mail|contact|marketing|distribution))? (?:lists?|database|e-?mails|records)";
+const unmetRemoval = String.raw`(?:(?:removed?|deleted?|unsubscribed?) ${listed}(?! (?:from|off|as)\b)|(?:removed?|deleted?|unsubscribed?|taken?|took) ${listed} ${fromList}|(?:taken?|took) ${listed} off(?= *$| (?:yet|still)\b))\b`;
+const insisted = /\b(?:so|just) (?:please )?(?:(?:remove|unsubscribe) (?:me|us)\b|take (?:me|us) off\b|opt (?:me|us) out\b|stop (?:texting|messaging|e-?mailing|contacting|calling) (?:me|us)\b)/;
+const unmetRequest = new RegExp(String.raw`(?<!\b(?:sure|hope|rather|glad) )\b(?:you|why|if|link|unsubscribing)(?: (?:guys|all|people|folks|you|still|have|has|had|did|do|does|will|would|could)){0,5}(?: ?(?:haven|hasn|hadn|didn|don|doesn|won|wouldn|ca|can)'?t| not| never)(?: (?:you|yet|still|even|ever|just)){0,3} (?:${unmetRemoval}|(?:stop|stopped|quit) (?:(?:texting|messaging|e-?mailing|contacting|calling|writing|bothering|spamming|sending)(?: (?:me|us|these|this)\b|$)(?<!\bsending (?:me|us)(?! *$| (?:any|all|more|so|too|your|the|these|this|those|e-?mails?|messages?|texts?|spam|junk|crap|stuff|things|after|even|despite|when|every|unwanted|i)\b))|(?:(?:it|this|now) ){0,2}(?:i|i'll|i'm)\b))`);
+const directRequests = [
+  new RegExp(String.raw`(?:^|\b(?:please|pls|plz|kindly|just|(?:can|could|would|will) you) )(?:remove|take|delete) ${fromList}\b(?= *$| (?:${listed}|mine|my|our (?:name|e-?mail|address|(?:phone )?number|company|business|team|details)|(?:the|all) (?:following|above|below|e-?mail|address|number|my|our)|i|we|asap|immediately|now|today|at once|right (?:away|now)|forever|permanently|completely|entirely|altogether|as soon as|before|or|please|pls|plz|thanks|thank you|thx)\b)`),
+  new RegExp(String.raw`(?<!\b(?:not|never|don'?t) )\b(?:remove|take|delete) ${listed} ${fromList}\b`),
+];
+const signedRequest = new RegExp(String.raw`\b(?:please|pls|plz|kindly) (?:remove|take|delete) (?=(?:from|off)(?: of)? your\b)${fromList} [\p{L}'-]+(?: [\p{L}'-]+){0,2}[ .!]*$`, "u");
+const others = "(?:clients|customers|members|guests|people|users|subscribers|fans|contacts|recipients|attendees|patients|students|pupils|tenants|residents|donors|visitors|buyers|shoppers|applicants|followers|colleagues?|they|who)";
+const removalRequests = [
+  new RegExp(String.raw`(?:(?<!\b${others} )(?<!\b(?:no|not|never|don'?t|didn'?t|wouldn'?t|you|they) )\b(?:like|want|wish|need|ask|asked|asking|request|requested|please)|\b(?:i|we|${listed}) (?:should|must|need)|\b(?:can|could|may) (?:i|we)) (?:(?:to|be|get|have|${listed}) ){0,4}(?:removed|taken|deleted) ${fromList}\b`),
+  new RegExp(String.raw`(?:^|\b(?:i|we|${listed}) )(?:(?:why|still|really|clearly|was|were|have|has|had|am|are|is|did|do) ){0,3}(?:i |we )?(?:(?:did|have|has|had|was|were|are|is|do)n'?t|not|never)(?: (?:yet|even|been|gotten|get)){0,3} (?:removed|taken|deleted) ${fromList}\b`),
+  new RegExp(String.raw`(?<!\bif you )(?<!\b${others} (?:(?:really|just|now|often|simply) )?)\b(?:(?:do not|don'?t|no longer) wish to (?:get|receive)(?: (?:these|your|any|more|all|the|those)){0,3}|(?:do not|don'?t|no longer) (?:care|like) to (?:get|receive)(?: (?:these|your|any|more|all|those)){1,3}) (?:texts?|messages?|e-?mails?|calls?|notifications?|spam|sms|msgs?)\b(?! (?:before|after|until|between) (?:\d\d?(?! ?\d)|noon|midnight))`),
+];
+const staying = /(?<!\b(?:not|don'?t|never) )(?:\bcount (?:me|us) in\b|\bstill (?:interested|love)\b)|\b(?:i'm|we're|i am|we are) (?:very |really )?keen\b(?! (?:to (?:be|get|leave|stop)|for you)\b)|\blove it\b(?! (?:if|when|that) )|\byes please\b(?! (?:remove|stop|take|delete|unsubscribe|opt|get)\b)|\b(?:make sure|check(?: that)?) (?:i|we) (?:don'?t|do not|haven'?t|have not|aren'?t|are not|am not|weren'?t|wasn'?t)\b|\b(?:want|like|love) to stay\b|(?<!(?:\b(?:not|never|longer)|n'?t) )\b(?:still want (?:these|them|this|in|to (?:come|join|attend|hear))|want in(?= *(?:$|[.,!]))|still like to (?:come|join|attend|hear)|want to hear more|love the updates)\b|\bstaying on\b|\bgive (?:me|us) a call\b|\b(?:calls?|texts?)\b.{0,60}\b(?:please e-?mail(?= *(?:$|[.!]))|use the (?:office|main|other|land) ?line\b|(?<!(?:not|don'?t|never) )(?:text|e-?mail|message) me\b(?! (?:again|any ?more|either)\b)|e-?mail (?:works|is (?:fine|ok|okay|best|better|great))\b|use this one\b)|\b(?:we|i) love (?:them|these|this)\b|\blovely\b|\bi'll be happy *(?:$|[.!])|\bi want to come\b|\bgood (?:news|thing)\b|\bi'd love to (?:join|come|take part|stay)\b/;
 const stopPhrases = [
   /\b(?:unsubscribe|opt[ -]?(?:me |us )?out|leave me alone|remove (?:me|us)|take (?:me|us) off|wrong number|i want out)\b/,
-  new RegExp(String.raw`(?:^(?:(?:please|pls|plz|kindly|just|can you|could you) )*(?:remove|take|delete)|\b(?:remove|take|delete) ${listed}) ${fromList}`),
-  new RegExp(String.raw`\b(?:like|want|wish|need|ask|asked|asking|request|requested|please|can|could|should|must) (?:i |we )?(?:to )?(?:(?:have|get) )?(?:${listed} )?(?:to )?(?:(?:be|get) )?(?:removed|taken|deleted) ${fromList}`),
   /\b(?:stop|quit|cease) (?:texting|messaging|e-?mailing|contacting|calling|writing|bothering|spamming|sending|getting|receiving|reaching out|following up|it|this|already)\b/,
   /\b(?:stop|cease|no more) (?:all |any |further )?(?:contact|communications?|outreach|follow[- ]?ups?)\b/,
-  /\b(?:do not|don'?t|never) (?:ever )?(?:send me\b|(?:contact|e-?mail|message|text|dm|sms|call|write to|reach out|send us)\b(?! (?:you|(?:any )?(?:(?:sensitive|confidential|personal|account|bank|card|payment|wire|financial) )+(?:details|information|info|data|documents?|instructions))\b))/,
-  /\b(?:stop|no more|enough|(?:do not|don'?t|no longer) (?:want(?: to (?:get|receive))?|(?:wish|care|like) to (?:get|receive)))(?: (?:these|your|any|more|all|the|those)){0,3} (?:texts?|messages?|e-?mails?|calls?|notifications?|spam|sms|msgs?)\b/,
+  /\b(?:do not|don'?t|never) (?:ever )?(?:contact|e-?mail|message|text|dm|sms|call|write to|reach out|send (?:me|us))\b/,
+  /\b(?:stop|no more|enough|(?:do not|don'?t|no longer) want(?: to (?:get|receive))?)(?: (?:these|your|any|more|all|the|those)){0,3} (?:texts?|messages?|e-?mails?|calls?|notifications?|spam|sms|msgs?)\b/,
   /\b(?:delete|remove|erase|lose|forget|wipe|cancel|close|deactivate) (?:my|this) (?:(?:phone )?number|e?mail|address|account|profile|data|details|info|subscription|contact)\b/,
   /\b(?:never (?:ever )?want to hear from you|(?:do not|don'?t) want to hear from you (?:again|anymore|ever))\b/,
   /\bno me (?:escribas?|escriban|mandes?|manden|envies?|envien|contactes?|contacten|textees?|texteen|llames?|llamen)\b/,
@@ -251,76 +283,75 @@ const stopPhrases = [
   /\b(?:desabonnez[ -]moi|ne me contactez plus|bitte abmelden|nicht mehr kontaktieren|nao me envie mais mensagens)\b/,
 ];
 
-const reach = "(?:texting|messaging|e-?mailing|contacting|calling|writing|bothering|spamming|sending)";
-const ourDetail = "(?:my|our) (?:name|e-?mail(?: address)?|address|(?:phone )?number)";
-const outreachList = String.raw`(?:from|off)(?: of)?(?: (?:your|the|this|these|all|any))*(?: (?:mailing|e-?mail|contact|distribution|marketing))* (?:lists?(?! of\b)|database|newsletters?|e-?mails?|mailings?|messages|records|system|contacts)\b`;
-const complete = String.raw`(?= *$| (?:yet|still|again|already|even|as (?:i|we|you|requested|asked|promised)|like|after|when|since|because|though|although|despite|while|until|so|or|please|last|this (?:time|week|month)|i|you)\b)`;
-const unmet = String.raw`\b(?<!\b(?:i|we)(?: (?:really|just|still|also|certainly))? )(?:(?:did|does|have|has|had|will|would|could|was)(?: still)? (?:not|never)|(?:did|does|have|has|had|wo|would|could)n'?t|` +
-  String.raw`(?:you|they|people|guys|folks|team|why|if)(?: (?:all|guys|people|still|just|clearly|also|really|even|again|simply|obviously|have|has))* (?:do not|don'?t|not|never(?! (?:stop|quit))|can'?t|cannot|refuse to|failed to)) ` +
-  String.raw`(?:(?:you|yet|still|even|ever|just|actually) )*(?:(?:remove|delete|unsubscribe)d? (?:(?:me|us)(?: ${outreachList}|(?! (?:from|off|as an?)\b))|${ourDetail}(?: ${outreachList}|${complete}))|(?:take|taken) ${listed} (?:${outreachList}|off${complete})|opt(?:ed)? (?:me|us) out|(?:stop(?:ped)?|quit) (?:${reach} (?:me|us|this|these|those)|${reach}$))\b`;
-const unmetRequest = new RegExp(
-  String.raw`${unmet}|\bif you (?:do not|don'?t|won'?t|will not|can'?t|cannot) (?:stop|quit)(?=(?: (?:it|this|now|immediately))*(?:$| (?:i|i'm|i'll)\b)| (?:we|we'll)\b)`,
-);
-const welcomedStay = new RegExp(
-  String.raw`\b(?:hope|hoping|make sure|ensure|appreciate|prefer|rather|long as|glad|relieved|thankful|grateful|thanks for|(?:great|good|nice|better|best) if)(?: (?:that|it|if|you|they|guys|all|your team|have|still))* ${unmet}`, "g",
-);
-const removal = "(?:stop|unsubscribe|opt|remove|delete|quit|take (?:me|us|my|our))";
-const wantsToStay = new RegExp(
-  String.raw`\b(?:(?:do not|don'?t|never|not|(?:can'?t|cannot)(?= (?:stop|quit)\b)) (?:to |(?:want|ask|asked|mean) (?:(?:you|them|anyone) )?to )?|did ?n'?t (?:want|ask|mean) (?:(?:you|them|anyone) )?to |(?<=\byou )(?:do not|don'?t) (?:need|have) to )${removal}\b` +
-  String.raw`(?:(?!\b(?:please|instead|(?:so|just|then) ${removal}|i (?:already )?(?:asked|told|said|want|clicked|need))\b).)*`, "g",
-);
-const notRemoved = new RegExp(
-  String.raw`\b(?:not|never|don'?t|didn'?t|wouldn'?t)(?: (?:want|ask|asked|like|wish|need|request|requested))?(?: to)?(?: (?:have|get))?(?: ${listed})?(?: to)?(?: (?:be|get))? (?:removed|taken|deleted)\b(?: ${fromList})?`, "g",
-);
-
 function clauseOf(part: string): string {
   return part.replace(/[^\p{L}\p{N}' -]/gu, " ").replace(/\s+/g, " ").trim();
 }
 
-function command(clause: string): string {
+function commandOf(clause: string): string {
   return clause.replace(courtesy, "").replace(/[ -]+/g, " ").trim();
-}
-
-function commandsStop(clause: string): boolean {
-  return stopCommand.test(command(clause));
-}
-
-function opensWithStop(line: string): boolean {
-  const own = line.replace(salutation, "");
-  return command(clauseOf(own)) === "remove" || own.split(clauses).some(part => commandsStop(clauseOf(part)));
 }
 
 function requestsStop(text: string): boolean {
   if (!text) return false;
   if (/^s+[. ]*t+[. ]*o+[. ]*p+[.!]*$/.test(text)) return true;
-  if (command(clauseOf(text)) === "remove") return true;
-  return text.split(clauses).some(part => {
+  if (signedRequest.test(text)) return true;
+  const stays = staying.test(text);
+  return text.split(/[.,;:!?]+|\b(?:but|however|and|pero)\b/).some(part => {
     const clause = clauseOf(part);
-    if (commandsStop(clause)) return true;
+    if (stopCommand.test(commandOf(clause)) || insisted.test(clause) || (!stays && unmetRequest.test(clause))) return true;
     if (/^stop (?:it|this)\b.{0,80}\b(?:love|lol|haha|lmao|amazing|cute|funny)\b/.test(clause)) return false;
-    const rest = clause.replace(welcomedStay, " ");
-    if (unmetRequest.test(rest)) return true;
-    const asked = rest.replace(notRemoved, " ").replace(wantsToStay, " ").replace(/\s+/g, " ").trim();
-    if (/\b(?:how (?:do|can) i|what does|if i|reply|text|say|type|she said|he said|they said) (?:stop|unsubscribe|opt[ -]?out)\b/.test(asked)) return false;
-    if (/\b(?:she|he|they|my \w+) (?:wants?|needs?|asked|told) (?:me |you )?to (?:stop|unsubscribe|opt out)\b/.test(asked)) return false;
-    if (/\b(?:unsubscribe|opt[ -]?out) (?:button|link|option)\b/.test(asked)) return false;
-    if (/\b(?:no|nunca) (?:quiero (?:darme de baja|dejar de)|dejes? de|me des de baja)\b/.test(asked)) return false;
-    if (/\b(?:text|call|message|contact|email|texting|calling|messaging|emailing|messages|texts)(?: me| us)? (?:before|after|until|between) (?:\d|noon|midnight|tomorrow)/.test(asked)) return false;
-    if (/\b(?:i (?:already )?(?:said|(?:want|need|told|asked) you to)|(?:can|could|would) you(?: please)?) '?stop'?$/.test(asked)) return true;
-    return stopPhrases.some(pattern => pattern.test(asked));
+    if (/\b(?:do not|don'?t|never|not|can'?t|cannot) (?:want (?:you )?to )?(?:stop|unsubscribe|opt|remove|delete|quit)\b/.test(clause)) return false;
+    if (/\b(?:how (?:do|can) i|what does|if i|reply|text|say|type|she said|he said|they said) (?:stop|unsubscribe|opt[ -]?out)\b/.test(clause)) return false;
+    if (/\b(?:she|he|they|my \w+) (?:wants?|needs?|asked|told) (?:me |you )?to (?:stop|unsubscribe|opt out)\b/.test(clause)) return false;
+    if (/\b(?:unsubscribe|opt[ -]?out) (?:button|link|option)\b/.test(clause)) return false;
+    if (/\b(?:no|nunca) (?:quiero (?:darme de baja|dejar de)|dejes? de|me des de baja)\b/.test(clause)) return false;
+    if (/\b(?:text|call|message|contact|email|texting|calling|messaging|emailing|messages|texts)(?: me| us)? (?:before|after|until|between) (?:\d|noon|midnight|tomorrow)/.test(clause)) return false;
+    if (/\b(?:i (?:already )?(?:said|(?:want|need|told|asked) you to)|(?:can|could|would) you(?: please)?) '?stop'?$/.test(clause)) return true;
+    return stopPhrases.some(pattern => pattern.test(clause)) || directRequests.some(pattern => pattern.test(clause) && !(stays && /^(?:why )?(?:did|do|does|have|has) /.test(clause))) ||
+      (!stays && removalRequests.some(pattern => pattern.test(clause)));
   });
 }
 
-const candor = "be (?:honest|fair|frank|blunt|clear)";
-const someone = String.raw`(?!(?:be|focus|keep|save|avoid)\b)`;
-const handover = String.raw` (?:along\b|(?:on )?to ${someone}|(?:you|them|him|her) (?:her|his|their|your|the|my|our|[a-z]+'s) |on (?:it|this|that|(?:this|that|your|the) (?:note|message|e-?mail|info|information|details?|link|word)) to ${someone}|(?:it|them|you|everything|(?:this|that|these|those|the|your)(?: (?!(?:time|round|week|month|quarter|year|opportunity|chance) )[a-z-]+){0,3}) (?:along\b|(?:on |over )?to ${someone}|on(?= *(?:$|[^a-z\s])| (?:and|internally|thanks|for you)\b)))`;
-const refusal = new RegExp(String.raw`\b(?:(?<!not )not interested|no thanks?(?! (?:needed|necessary))|no thank you|not a (?:good )?fit|wrong (?:person|contact)|hard pass|i'll pass(?!${handover})|count me out|not for me(?! to (?!${candor}))|i (?:must )?decline|absolutely not|no gracias|no me interesa|no puedo)\b`);
-const question = /^(?:am|is|are|was|were|do|does|did|can|could|will|would|shall|should|may|might|have|has|had|who|what|why|how|when|where|which|whose|whom)\b/;
+const plainCommand = /^(?:s+ ?t+ ?o+ ?p+(?: ?all)?|unsubscribe|opt ?out|remove)$/;
+const closingCommand = new RegExp(plainCommand.source + "|^(?:cancel|end|quit|revoke|basta|no mas)$");
+const dangling = new RegExp(String.raw`${unfinished}$|\b(?:reply|text|say|type|send|said)\W*$|\b(?:bus|tram|train|taxi|coach|metro|called|named|titled|entitled)$`);
+const menuItem = /^[-*•]? ?(?:add|edit|export|import|start|reset|play|resume|save|create|copy|rename|upload|download|print)$/;
+const salutation = /^(?:hi|hello|hey|dear|good (?:morning|afternoon|evening)) /;
+const closing = /^(?:(?:sent (?:from|via)|get outlook for) .*|(?:(?:many|kind|best|warm) )?(?:thanks|thank you|thx|regards|wishes|best|cheers|sincerely)[ ,.!]*)$/;
+const nameLine = /^[\p{L}.'-]+(?: [\p{L}.'-]+){0,2},?$/u;
+const voice = "yes|yeah|yep|yup|absolutely|definitely|agreed|maybe|perhaps|wait|later|actually|sure|ok|okay|but|i|i'm|i'd|i'll|me|you|we|he|she|they|it|this|that|is|are|do|don'?t|never|no|not|can|can'?t|will|won'?t|if|let'?s|send|tell|what|how|when|why|go|ahead|please|sounds?|works?|better|looking|looks|still|all|clear|today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|next|any|anytime|very|interested|call|continue|worries|problem|great|good|perfect|fine|happy|glad|love|keen|see|talk|meet|free|objections?|the|my|our";
+const spoken = new RegExp(String.raw`\b(?:${voice}|by|over|in|at)\b`), voiced = new RegExp(String.raw`\b(?:${voice})\b`);
+const afterNo = /\b(?:instead|questions?|curious|kidding|joking|haha|though|nothing|got|missing|arrived|came|yet|link|attachment|resend|morning|afternoon|evening|both)\b/;
+const featureList = new RegExp(String.raw`:(?: *(?!(?:${voice}|pls|plz|thanks|thank|enough|sorry|hi|hey|hello|nope|nah|stop|unsubscribe|cancel|quit|end)\b)\p{L}+,)+ *\p{L}+[ .!]*$`, "u");
 
+function signs(line = ""): boolean {
+  return closing.test(line) || (nameLine.test(line) && !spoken.test(line) && !/^(?:for|outside|near|here|there|around|off|with|to|from|behind)\b/.test(line) && !/'s\b|(?<!\b(?:ltd|inc|esq|jr|sr|\p{L}))\.$/u.test(line));
+}
+
+function stopsOnOwnLine(lines: string[]): boolean {
+  const first = greeting.test(lines[0] ?? "") ? 1 : 0;
+  return lines.some((line, at) => {
+    const after = lines[at + 1];
+    if (at && [lines[at - 1], after].some(item => menuItem.test(item ?? ""))) return false;
+    if (line.endsWith("?") || dangling.test(lines[at - 1] ?? "") || /^(?:by|of|over)\b/.test(after ?? "")) return false;
+    const whole = clauseOf(line), own = whole.replace(salutation, ""), ends = after === undefined || signs(after);
+    const commands = [own, own !== whole && !spoken.test(own.split(" ", 1)[0]) ? own.replace(/^\S+ /, "") : own].map(commandOf);
+    if (commands.some(command => plainCommand.test(command))) return true;
+    if (at <= first && ends && !line.endsWith(",") && commands.some(command => stopCommand.test(command))) return true;
+    const parts = line.split(/[.,;:!?]+|\bbut\b/).filter(part => part.trim());
+    if (ends && directRequests[0]?.test(clauseOf(parts.at(-1) ?? ""))) return true;
+    return ends && parts.length > 1 && !featureList.test(line) && !dangling.test(parts.at(-2) ?? "") && closingCommand.test(commandOf(clauseOf(parts.at(-1) ?? "")));
+  });
+}
+
+function signedNo(lines: string[]): boolean {
+  const [answer = "", ...rest] = lines.slice(greeting.test(lines[0] ?? "") ? 1 : 0);
+  return bareNo.test(answer) && (!rest.length || signs(rest[0])) && rest.every(line => closing.test(line) || !(spoken.test(line) || afterNo.test(line)));
+}
+
+const refusal = /\b(?:(?<!not )not interested|no thanks?(?! (?:needed|necessary))|no thank you|not a (?:good )?fit|wrong (?:person|contact)|hard pass|i'll pass(?! (?:this|it|that) (?:along|on) to (?:my|our|the|your|him|them|someone|whoever|marketing|hr|sales|management|colleagues|head office)\b)|count me out|not for me|i (?:must )?decline|absolutely not|no gracias|no me interesa|no puedo)\b/;
+const question = /^(?:am|is|are|was|were|do|does|did|can|could|will|would|shall|should|may|might|have|has|had|who|what|why|how|when|where|which|whose|whom)\b/;
 const bareNo = /^(?:no+|nope|nah)(?:[ ,.!-]+not (?:now|right now|today|yet))?[ .!]*$/;
-const signOff = /^(?:(?:sent (?:from|via)|get outlook for) .*|(?:(?:many |kind |best |warm )?(?:thanks|thank you|regards|wishes)|best|cheers|sincerely)[ ,.!]*)$/;
-const signedName = /^\p{Lu}[\p{L}.'’-]*(?: \p{Lu}[\p{L}.'’-]*){0,2}$/u;
-const answerWord = /^(?:yes|yeah|maybe|perhaps|wait|later|actually|sorry|interested|sure|ok|okay|but|not|soon|tomorrow|\p{L}+day)\b/u;
 
 function declines(text: string): boolean {
   if (bareNo.test(text)) return true;
@@ -358,43 +389,35 @@ const positive = [
 ];
 
 export const mailSystem = /\b(?:mailer-daemon|postmaster|mail delivery subsystem)\b/i;
-const salutation = /^(?:hi|hello|hey|dear|good (?:morning|afternoon|evening))\b[ ,.!]*(?:(?!(?:do|don'?t|does|did|never|not|non|no|can|can'?t|cannot|could|won'?t|will|we|i|you|to|it|a|the|this|let'?s|if|how|what|when|why|until|please|pls|plz|kindly|just|stop|unsubscribe|cancel|end|quit|remove|opt)\b)[\p{L}.'-]+[ ,.!]+)?/u;
-const greeting = /^(?:hi|hello|hey|dear|good (?:morning|afternoon|evening))(?: [\p{L}.'-]+){0,3}[ ,.!]*$/u;
 
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 export function replySignals(input: ReplyInput) {
   const headers = new Map(Object.entries(input.headers ?? {}).map(([key, value]) => [normalize(key), normalize(value)]));
   const mail = /^(?:email|work_email|gmail_local|gmail|mail|outlook)$/i.test(input.channel.trim());
   const daemon = mailSystem.test(input.from ?? "");
-  const subject = addedSubject(authoredText(normalize(input.subject ?? "")), input.sentSubject ?? "");
-  const raw = normalize(mail ? rejoinQuotes(input.text) : input.text);
+  const subject = withoutEcho(authoredText(normalize(input.subject ?? "")), input.sentSubject ?? "");
+  const raw = normalize(input.text);
   const body = mail ? stripHistory(raw) : raw;
   const text = authoredText(body);
-  const lines = body.replace(/\bstop *\n *(?=(?:by|over|in)\b)/g, "stop ").split("\n").map(authoredText).filter(line => line && !line.startsWith(">"));
-  const names = new Set(input.text.split("\n").map(line => line.trim().replace(/,$/, "")).filter(line => signedName.test(line)).map(normalize));
-  const [first = ""] = lines;
-  const addressed = /,$/.test(first) && names.has(first.slice(0, -1)) && !answerWord.test(first) && !bareNo.test(first.slice(0, -1));
-  const opening = lines.slice(greeting.test(first) || addressed ? 1 : 0);
-  const signedNo = bareNo.test(opening[0] ?? "") &&
-    opening.slice(1).every(line => signOff.test(line) || (names.has(line) && !answerWord.test(line)));
-  const minor = disclosesMinor(subject) || disclosesMinor(text, lines);
+  const lines = body.split("\n").map(authoredText).filter(line => line && !line.startsWith(">"));
+  const minor = disclosesMinor(subject) || disclosesMinor(ownWords(body));
+  const reported = mail && (isReport(subject) || requestsStop(subject)) ? stripHistory(raw, false) : body;
   function primary(): ReplyKind {
     if (mail || daemon) {
-      const result = delivery(subject + "\n\n" + (daemon ? raw : body), daemon, headers);
+      const result = delivery(subject, daemon ? raw : reported, daemon, headers);
       if (result) return result;
       if (headers.get("feedback-type") === "abuse" || /\bfeedback-report\b/.test(headers.get("content-type") ?? "")) return "report";
     }
-    if (automaticReply(subject, text, headers)) return "away";
+    if (automaticReply(subject, authoredText(reported), headers)) return "away";
     if (isReport(text) || isReport(subject)) return "report";
-    if (requestsStop(text) || requestsStop(subject) ||
-      [first, opening[0] ?? ""].some(opensWithStop)) return "stop";
+    if (requestsStop(text) || requestsStop(subject) || /^(?:stop|stop ?all)[.!]*\n/.test(body) || stopsOnOwnLine(lines)) return "stop";
     const linkedin = input.channel.trim().toLowerCase() === "linkedin";
     const own = linkedin ? authoredText(stripHistory(raw)).replace(
       /"[^"]*"|(?<!\p{L})'[^'\n]*'(?=\W|$)/gu, (quote:string, index:number, source:string) =>
         /\bi (?:already )?(?:said|wrote|replied)[,:]? $/u.test(source.slice(0,index)) ? quote.slice(1,-1) : " ").trim() : text;
     if (linkedin && declinesInvitation(own)) return "decline";
     if (isAway(subject, text)) return "away";
-    if (declines(own) || signedNo) return "decline";
+    if (declines(own) || signedNo(lines)) return "decline";
     if (objections.some(pattern => pattern.test(text))) return "objection";
     if (/\b(?:maybe|not sure|unsure|perhaps|depends|if|probably|idk|tal vez|quizas|not yet|don'?t|do not|can'?t|actually no|claro que no)\b/.test(text)) return "neutral";
     if (/\b(?:not (?:happy|ready|open|going) to|(?:yeah|yes|ok|sure)[ ,.!]+no)\b/.test(text)) return "neutral";
