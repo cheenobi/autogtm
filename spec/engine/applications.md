@@ -519,7 +519,7 @@ Check lawAnotherReasonIsNeverASignInHold(accountSite of boolean, linkedIn of boo
 Check lawASiteWithNoAccountIsNeverHeldForOne(linkedIn of boolean, handedOver of boolean, signInShowing of boolean) when
   accountHold(false, false, linkedIn, handedOver, signInShowing) is "".
 
-Check lawNoAgentHandsAKindOver(handsOver of boolean) when mayChangeAccounts(false, handsOver) is not(handsOver).
+Check lawNoAgentHandsAKindOver(handsOver of boolean) when mayChangeAccounts(false, handsOver) is equal to not(handsOver).
 ```
 
 ### The owner signs in in the workspace's own browser, and no agent types a password or creates an account
