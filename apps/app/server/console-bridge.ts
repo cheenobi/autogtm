@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { Schema as S } from "effect";
 import {
+  CHANGED_SINCE_READ,
   type AccountSummary,
   type AudienceSummary,
   type ConnectionsReport,
@@ -853,7 +854,7 @@ async function handleCorePostRoute(
       const currentFingerprint = readActionFingerprint(dbPath, productId, actionId);
       if (!currentFingerprint) throw new ConsoleBridgeError(404, `Unknown draft action: ${actionId}`);
       if (currentFingerprint !== expectedFingerprint) {
-        throw new ConsoleBridgeError(409, "Draft fingerprint changed; refresh before rejecting");
+        throw new ConsoleBridgeError(409, CHANGED_SINCE_READ);
       }
       const meta = readWorkspaceMeta(dbPath);
       await deps.runEngine([
@@ -956,6 +957,7 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
     simulated ? ["--db", dbPath] : ["--live", "--db", dbPath];
 
   const getPortfolio = async (simulated: boolean): Promise<PortfolioSummary> => {
+    if (readWorkspaceMeta(dbPath).productIds.length === 0) return parsePortfolio({ asOf: new Date().toISOString(), simulated }, new Map());
     const raw = await runEngine([...dbArgs(simulated), "portfolio"]);
     return parsePortfolio(raw, readWaitingCounts(dbPath, simulated));
   };

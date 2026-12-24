@@ -1,19 +1,14 @@
-export function formatBytes(bytes: number | null): string {
-  if (bytes === null) return "Not on disk";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
-}
-
-export function formatTimestamp(ms: number | null): string {
-  if (ms === null || ms <= 0) return "Not recorded";
-  return new Date(ms).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+export function when(moment: number | string | null, withTime = false): string {
+  const at = typeof moment === "string" ? Date.parse(moment) : moment ?? 0;
+  if (!Number.isFinite(at) || at <= 0) return typeof moment === "string" && moment ? moment : "Date not recorded";
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short", day: "numeric", year: "numeric",
+    ...(withTime ? { hour: "numeric", minute: "2-digit" } : {}),
+  }).format(at);
 }
 
 export function formatMoney(cents: number): string {
-  const sign = cents < 0 ? "-" : "";
-  const abs = Math.abs(cents);
-  return `${sign}$${(abs / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: cents % 100 ? 2 : 0 });
 }
 
 const PROJECT_LABELS: Readonly<Record<string, string>> = {

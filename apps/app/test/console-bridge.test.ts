@@ -313,6 +313,7 @@ describe("Local ledger API bridge", () => {
       body: JSON.stringify({ fingerprint: "f".repeat(64), reviewer: "nubs-operator", reason: "Hold copy" }),
     });
     expect(staleReject.status).toBe(409);
+    expect(await staleReject.json()).toMatchObject({ error: "This changed. Read it again before deciding." });
 
     const rejectedRes = await fetch(`${server.origin}/api/console/products/pilot-alpha/drafts/draft-reject-me/reject`, {
       method: "POST",

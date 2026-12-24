@@ -1,15 +1,21 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 // spec/engine/index.md, "Compare growth checkpoints within one product brief"
 import type { GrowthReport } from "./growth.vibe";
-import { beforeAfter, bind, count, escape, frame, heading, lead, masthead, missing, money, pageStyle, percent, plural, reference, region, status, type Frame, type Tone } from "./html-kit.vibe";
+import { bind, count, escape, frame, heading, lead, masthead, missing, money, pageStyle, percent, plural, reference, region, status, type Frame, type Tone } from "./html-kit.vibe";
 
 const page = pageStyle("growth", `
 .answer { display: grid; gap: .75rem }
 .focus { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem }
+.focus > span:last-child { flex: 1 1 14rem }
 .focus a { color: inherit; text-decoration-color: var(--input); text-underline-offset: .2em }
 .focus a:hover { color: var(--primary) }
-.trend { padding-top: var(--gutter) }
-.trend > .chart { row-gap: 1.75rem }
+.figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.5rem var(--space); padding: calc(var(--gutter) * 1.25) var(--gutter) }
+.figures > div { display: grid; align-content: start; gap: .25rem }
+.figures dt { font-size: .9375rem }
+.figures .value { min-height: 2.5rem; font-size: 2rem; line-height: 2.5rem; font-weight: 640; letter-spacing: -.03em }
+.figures .value > .quiet { font-size: 1rem }
+.figures .change { color: var(--muted-foreground); font-size: .9375rem }
+.figures .change .state { color: var(--foreground) }
 #measures { container-type: normal }
 .measures table { table-layout: fixed }
 .measures th:first-child { width: 46% }
@@ -21,12 +27,15 @@ const page = pageStyle("growth", `
 .measures .same { color: var(--muted-foreground) }
 .measures tr:not(.same) > td:nth-child(2) { font-weight: 640 }
 @media (max-width: 40rem) {
+  .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem 1.25rem }
+  .figures .value { min-height: 2rem; font-size: 1.5rem; line-height: 2rem }
   .measures :is(table, thead, tbody) { display: block }
-  .measures tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem .75rem; padding-block: .75rem; border-top: 1px solid var(--border) }
+  .measures tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.4fr); gap: .25rem .5rem; padding-block: .75rem; border-top: 1px solid var(--border) }
   .measures thead tr, .measures .group { border: 0 }
   .measures :is(th, td):nth-child(n) { width: auto; padding: 0; border: 0 }
   .measures :is(th, td):first-child { grid-column: 1 / -1 }
   .measures :is(th, td):nth-child(2) { text-align: left }
+  .measures td:nth-child(2):last-child { grid-column: 1 / -1 }
   .measures .group th { padding-top: 1rem }
 }
 @media (max-width: 24rem) {
@@ -35,17 +44,19 @@ const page = pageStyle("growth", `
 }
 `);
 const checks = new Map<string, readonly [word: string, tone: Tone]>([
-  ["freeze", ["Stopped", "bad"]], ["safety", ["Safety", "bad"]], ["receipts", ["Check a record", "warn"]], ["overdue", ["Overdue", "warn"]],
+  ["freeze", ["Stopped", "bad"]], ["safety", ["", "bad"]], ["receipts", ["Check a record", "warn"]], ["overdue", ["Overdue", "warn"]],
   ["attendance", ["Meetings", "warn"]], ["ambiguity", ["Unclear replies", "warn"]], ["cost", ["Missing cost", "warn"]],
   ["coverage", ["Press", "warn"]],
 ]);
-const charted = ["delivered", "replies", "responseRate", "positive", "completed", "netSales", "committed", "funded"];
+const key = ["delivered", "replies", "responseRate", "positive", "completed", "netSales"];
+const optional = ["committed", "funded"];
+const worse = new Set(["overdue", "withdrawn", "bounced", "stopped", "unverified"]);
 type Row = GrowthReport["rows"][number];
 
 function figure(value: number, unit: Row["unit"], change = false) {
   const amount = Math.abs(value);
   const sign = value < 0 ? "−" : change && value > 0 ? "+" : "";
-  return sign + (unit === "usd" ? money(amount) : unit === "count" ? count(amount) : change ? count(amount / 100) + " pts" : percent(amount));
+  return sign + (unit === "usd" ? money(amount) : unit === "count" ? count(amount) : change ? count(amount / 100) + (amount === 100 ? " pt" : " pts") : percent(amount));
 }
 
 const shown = (value: number | null, unit: Row["unit"]) => value === null ? missing("Not measured") : figure(value, unit);
@@ -54,12 +65,12 @@ function difference({ key, unit, change }: Row) {
   if (change === null) return missing("Not comparable");
   if (change === 0) return "No change";
   const text = figure(change, unit, true);
-  return unit === "bps" ? status(text, change > 0 ? "ok" : "bad") : key === "overdue" && change > 0 ? status(text, "warn") : text;
+  return (unit === "bps" ? change < 0 : change > 0 && worse.has(key)) ? status(text + ", worse", "warn") : text;
 }
 
 function measures(rows: GrowthReport["rows"], names: readonly string[]) {
   const groups = new Map<string, Row[]>();
-  for (const row of rows) groups.set(row.group, [...groups.get(row.group) ?? [], row]);
+  for (const row of rows) if (row.value !== 0 || row.change !== 0) groups.set(row.group, [...groups.get(row.group) ?? [], row]);
   const cells = (row: Row) => [escape(row.label), shown(row.value, row.unit),
     ...names.length > 1 ? [shown(row.before, row.unit), difference(row)] : []];
   return `<div class="measures"><table aria-labelledby="measures-title">
@@ -83,8 +94,16 @@ const moved = (change: number | null, some: string, none: string) => change === 
   : change === 0 ? none : `${count(Math.abs(change))} ${change > 0 ? "more" : "fewer"} ${some}`;
 
 function answer(rows: GrowthReport["rows"]) {
-  const change = (key: string) => rows.find(row => row.key === key)?.change ?? null;
-  if (rows.every(row => !row.change)) return "Nothing has changed.";
+  const find = (key: string) => rows.find(row => row.key === key);
+  const change = (key: string) => find(key)?.change ?? null;
+  const known = rows.filter(row => row.change !== null);
+  if (!known.length) return "There are no earlier figures to compare with.";
+  if (known.every(row => row.change === 0)) return known.length === rows.length ? "Nothing has changed." : "No change in the figures that can be compared.";
+  const revenue = change("netSales"), rate = find("responseRate");
+  const news = [revenue ? `Revenue is ${revenue > 0 ? "up" : "down"} ${money(Math.abs(revenue))}.` : "",
+    rate?.change && rate.change < 0 && rate.value !== null
+      ? `The response rate fell ${plural(-rate.change / 100, "points")} to ${percent(rate.value)}.` : ""].filter(Boolean).join(" ");
+  if (news) return news;
   const reached = change("delivered"), replied = change("replies");
   const sentence = [moved(reached, Math.abs(reached ?? 0) === 1 ? "person reached" : "people reached", "no one new reached"),
     moved(replied, "replied", "no new replies")].filter(Boolean).join(", ");
@@ -99,28 +118,27 @@ function check({ reason, summary }: GrowthReport["focus"], { tabs = [], current 
     : `<a href="${escape(dashboard)}" ${bind("Browse the workspace", "open", "spec/app/index.md")}>${text}</a>`}</span>`;
 }
 
-function chart(rows: GrowthReport["rows"], days: { now: string; before: string }) {
-  const units = new Map(rows.map(row => [row.label, row.unit]));
-  const key = charted.flatMap(name => rows.filter(row => row.key === name && (row.value || row.before)));
-  return key.length ? `<section class="panel trend" aria-label="Key figures">${beforeAfter(key.map(row => ({
-    name: row.label, before: row.before, now: row.value, ...row.unit === "bps" ? { max: 10000 } : {},
-    ...row.change === null ? {} : { change: row.change === 0 ? "No change" : figure(row.change, row.unit, true) },
-  })), { ...days, format: (value, name) => figure(value, units.get(name) ?? "count") })}</section>` : "";
+function figures(rows: GrowthReport["rows"], compared: boolean) {
+  const cells = [...key, ...optional].flatMap(name => rows.filter(row => row.key === name && (key.includes(name) || row.value !== 0 || row.before)));
+  return `<section class="panel" aria-label="Key figures"><dl class="figures">${cells.map(row => {
+    const change = !compared || row.value === null ? "" : row.before === null ? missing("No earlier figure") : difference(row);
+    return `<div><dt>${escape(row.label)}</dt><dd class="value">${shown(row.value, row.unit)}</dd>${change ? `<dd class="change">${change}</dd>` : ""}</div>`;
+  }).join("\n")}</dl></section>`;
 }
 
 export function renderGrowth(report: GrowthReport, nav: Frame = {}): string {
   const { simulated, asOf, baselineAt, focus, rows } = report;
   const days = baselineAt === null ? undefined : dates(asOf, baselineAt);
-  const changed = rows.filter(row => row.change).length;
+  const comparable = rows.filter(row => row.change !== null);
   const all = measures(rows, days ? [days.now, days.before, "Change"] : ["Now"]);
   return frame(page, "Growth", masthead(nav), `${region("growthComparison").open}
 ${heading(days ? "What changed since " + days.before : "Growth so far", { simulated, asOf: new Date(asOf).toISOString() })}
 <div class="answer">
-${lead(days ? answer(rows) : "There is no earlier checkpoint to compare with yet.")}
+${lead(days ? answer(rows) : "First reading. Changes appear after the next checkpoint.")}
 ${region("growthFocus").open}${check(focus, nav)}</p>
 </div>
-${days ? chart(rows, days) : ""}
-${reference("measures", region("growthChange").binding, "All measures",
-    days ? `${count(changed)} of ${plural(rows.length, "measures")} changed` : plural(rows.length, "measures"), all)}
+${figures(rows, days !== undefined)}
+${reference("measures", region("growthChange").binding, "Measures",
+    comparable.length ? `${count(comparable.filter(row => row.change).length)} of ${plural(comparable.length, "comparable measures")} changed` : "See every measure", all)}
 </main>`);
 }

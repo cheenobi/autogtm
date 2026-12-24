@@ -7,7 +7,7 @@ import { OperatorConsole } from "./OperatorConsole.tsx";
 import {
   type ConsoleBootstrap,
   type ConsoleClient,
-  type HqPlaybooksSnapshot,
+  type HqAgentPrompt,
   type ProductDetail,
 } from "./types.ts";
 import { Button } from "./ui.tsx";
@@ -17,20 +17,22 @@ export interface ConsoleRootProps {
   client: ConsoleClient;
   initialBootstrap: ConsoleBootstrap | null;
   initialProduct: ProductDetail | null;
-  initialPlaybooks?: HqPlaybooksSnapshot | null;
+  initialPrompts?: HqAgentPrompt[];
   initialProspects?: Prospects | null;
+  prospectError?: string;
   bootError: string | null;
 }
 
-export function ConsoleRoot({ runtime, client, initialBootstrap, initialProduct, initialPlaybooks, initialProspects, bootError }: ConsoleRootProps) {
+export function ConsoleRoot({ runtime, client, initialBootstrap, initialProduct, initialPrompts, initialProspects, prospectError, bootError }: ConsoleRootProps) {
   const [sample, setSample] = useState(false);
   if (initialBootstrap) {
     return (
       <OperatorConsole
         initialBootstrap={initialBootstrap}
         initialProduct={initialProduct}
-        initialPlaybooks={initialPlaybooks}
+        initialPrompts={initialPrompts}
         initialProspects={initialProspects}
+        initialProspectError={prospectError}
         initialError={bootError}
         client={client}
       />

@@ -1,5 +1,6 @@
-import { type ComponentProps, type ReactNode, useState } from "react";
+import { type ComponentProps, type ReactNode, type RefObject, useRef, useState } from "react";
 import { type Tone } from "./desk.ts";
+import { dismissable } from "./dialog.ts";
 
 const DOTS: Readonly<Record<Tone, string>> = {
   ok: "bg-ok",
@@ -10,7 +11,7 @@ const DOTS: Readonly<Record<Tone, string>> = {
 
 export function Status({ tone, children }: { tone: Tone; children: ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-2 whitespace-nowrap">
+    <span className="inline-flex max-w-full items-center gap-2 whitespace-nowrap">
       <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${DOTS[tone]}`} />
       {children}
     </span>
@@ -34,10 +35,39 @@ export function Button({ kind = "plain", ...props }: Omit<ComponentProps<"button
   );
 }
 
+export function Ask({ title, trigger, cancel = "Cancel", dialogRef, children }: {
+  title: string;
+  trigger?: (open: () => void) => ReactNode;
+  cancel?: string;
+  dialogRef?: RefObject<HTMLDialogElement | null>;
+  children: (close: () => void) => ReactNode;
+}) {
+  const ownRef = useRef<HTMLDialogElement>(null);
+  const shownRef = dialogRef ?? ownRef;
+  const close = () => shownRef.current?.close();
+  return (
+    <>
+      {trigger?.(() => shownRef.current?.showModal())}
+      <dialog
+        ref={shownRef}
+        aria-label={title}
+        {...dismissable}
+        className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-panel border border-border bg-popover p-6 text-popover-foreground shadow-lg backdrop:bg-background/80"
+      >
+        <div className="grid gap-2">
+          <h2 className="pb-3 text-lg font-semibold">{title}</h2>
+          {children(close)}
+          <Button kind="quiet" onClick={close}>{cancel}</Button>
+        </div>
+      </dialog>
+    </>
+  );
+}
+
 export function Page({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto w-full max-w-4xl space-y-10 px-5 py-8 lg:px-10 lg:py-10">
+      <div className="group/page mx-auto w-full max-w-4xl space-y-10 px-5 py-8 lg:px-10 lg:py-10">
         <header className="flex min-h-10 flex-wrap items-center justify-between gap-4">
           <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
           {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}

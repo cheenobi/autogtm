@@ -172,6 +172,7 @@ section { scroll-margin-top: 1rem }
 .top > h1 { flex: 1 1 100%; color: var(--foreground) }
 .lead { max-width: 44rem; font-size: 1.1875rem; line-height: 1.5; font-weight: 500; text-wrap: pretty }
 .lead + .quiet { margin-top: .375rem }
+.top + :has(.lead) { margin-top: calc(.75rem - var(--space)) }
 .quiet { color: var(--muted-foreground); font-size: .875rem }
 :is(td, dd, strong, b) > .quiet:only-child { font-size: inherit; font-weight: 400; letter-spacing: 0 }
 .dot { flex: none; display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: var(--primary) }
@@ -193,10 +194,9 @@ td b { font-weight: 600 }
 .scroll { overflow-x: auto; overscroll-behavior-x: contain }
 :where(.scroll) > table tr > :first-child { padding-left: var(--gutter) }
 :where(.scroll) > table tr > :last-child { padding-right: var(--gutter) }
-:is(.panel, .reference):has(table, .queue) { container-type: inline-size }
+:is(.panel, .reference):has(table) { container-type: inline-size }
 :is(td, th) code { overflow-wrap: anywhere }
 td[data-label]::before { content: attr(data-label); display: none; color: var(--muted-foreground); font-size: .8125rem; font-weight: 400; overflow-wrap: normal }
-.empty { padding: 0 var(--gutter) 1.25rem; color: var(--muted-foreground) }
 .measure { display: flex; align-items: center; gap: .75rem }
 .measure .bar { flex-shrink: 1; width: 100%; min-width: 2rem; max-width: 6rem }
 .measure b { flex: none; min-width: 3ch }
@@ -248,7 +248,6 @@ td[data-label]::before { content: attr(data-label); display: none; color: var(--
 button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; padding: .5rem 1rem; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); color: var(--foreground); font: inherit; font-size: .9375rem; font-weight: 600; text-decoration: none; cursor: pointer }
 button.primary { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground) }
 button svg { width: 1rem; height: 1rem }
-button.icon { padding: .45rem }
 button:disabled { opacity: .5; cursor: default }
 
 input, select, textarea { width: 100%; padding: .5rem .8rem; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); color: var(--foreground); font: inherit }

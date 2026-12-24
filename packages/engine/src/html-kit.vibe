@@ -81,6 +81,7 @@ section { scroll-margin-top: 1rem }
 .top > h1 { flex: 1 1 100%; color: var(--foreground) }
 .lead { max-width: 44rem; font-size: 1.1875rem; line-height: 1.5; font-weight: 500; text-wrap: pretty }
 .lead + .quiet { margin-top: .375rem }
+.top + :has(.lead) { margin-top: calc(.75rem - var(--space)) }
 .quiet { color: var(--muted-foreground); font-size: .875rem }
 :is(td, dd, strong, b) > .quiet:only-child { font-size: inherit; font-weight: 400; letter-spacing: 0 }
 .dot { flex: none; display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: var(--primary) }
@@ -103,10 +104,9 @@ td b { font-weight: 600 }
 .scroll { overflow-x: auto; overscroll-behavior-x: contain }
 :where(.scroll) > table tr > :first-child { padding-left: var(--gutter) }
 :where(.scroll) > table tr > :last-child { padding-right: var(--gutter) }
-:is(.panel, .reference):has(table, .queue) { container-type: inline-size }
+:is(.panel, .reference):has(table) { container-type: inline-size }
 :is(td, th) code { overflow-wrap: anywhere }
 td[data-label]::before { content: attr(data-label); display: none; color: var(--muted-foreground); font-size: .8125rem; font-weight: 400; overflow-wrap: normal }
-.empty { padding: 0 var(--gutter) 1.25rem; color: var(--muted-foreground) }
 .measure { display: flex; align-items: center; gap: .75rem }
 .measure .bar { flex-shrink: 1; width: 100%; min-width: 2rem; max-width: 6rem }
 .measure b { flex: none; min-width: 3ch }
@@ -132,7 +132,6 @@ svg.bar { display: block; width: 100%; height: .5rem; border-radius: 1rem; backg
 .bar :is(.warn), .bar.warn { color: var(--warn) }
 .bar :is(.bad), .bar.bad { color: var(--destructive) }
 .bar :is(.muted), .bar.muted { color: var(--muted-foreground) }
-.bar .room { color: var(--muted) }
 dl.finance { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); gap: 1.75rem var(--space); padding: 0 var(--gutter) var(--gutter) }
 dl.finance > div { display: grid; align-content: start; gap: .25rem }
 dl.finance dt { font-size: .9375rem }
@@ -149,12 +148,7 @@ dl.finance .track { margin-top: .375rem }
 .chart .value { grid-column: 3; font-weight: 640; text-align: right }
 .chart .share { grid-column: 4; color: var(--muted-foreground); font-size: .9375rem }
 .chart svg.bar { height: 1rem; border-radius: .25rem }
-.chart svg.bar.pair { height: 1.5rem; border-radius: 0; background: none }
-.bar.pair .was { color: var(--input) }
-.panel > .chart, .panel > .key { margin-inline: var(--gutter) }
-.panel > .chart { margin-bottom: var(--gutter) }
-.key { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-bottom: 1.25rem; color: var(--muted-foreground); font-size: .875rem }
-.key .was { background: var(--input) }
+.panel > .chart { margin: 0 var(--gutter) var(--gutter) }
 @media (max-width: 40rem) {
   .chart, .chart:not(:has(.share)) { grid-template-columns: minmax(0, 1fr); gap: 1.25rem }
   .chart > div { grid-template-columns: minmax(0, 1fr) fit-content(60%); gap: .375rem 1rem }
@@ -201,7 +195,6 @@ dl.finance .track { margin-top: .375rem }
 button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; padding: .5rem 1rem; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); color: var(--foreground); font: inherit; font-size: .9375rem; font-weight: 600; text-decoration: none; cursor: pointer }
 button.primary { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground) }
 button svg { width: 1rem; height: 1rem }
-button.icon { padding: .45rem }
 button:disabled { opacity: .5; cursor: default }
 `,
       fields: `
@@ -311,17 +304,13 @@ ${main}
   export const plural = (value: number, noun: string) => count(value) + " " + (value === 1 ? noun.replace(/ies$/u, "y").replace(/s$/u, "") : noun);
   export const percent = (bps: number) => count(bps / 100) + "%";
   export const reportedMoney = (cents: number | null | undefined) => typeof cents === "number" ? money(cents) : missing();
-  const risk = (measured: number | null | undefined, exposure: number | null | undefined) =>
-    typeof exposure !== "number" ? "Amount at risk not reported" : exposure ? (typeof measured === "number" ? "of " : "") + money(exposure) + " at risk" : "";
-  const budget = (measured: number | null | undefined, exposure: number | null | undefined) =>
-    typeof measured === "number" && exposure ? bar(measured, exposure) : "";
+  // spec/engine/index.md, "Story: Buy and reconcile paid placements"
+  export const spend = (measured: number | null | undefined, exposure: number | null | undefined) => typeof measured === "number"
+    ? money(measured) + (exposure ? " of up to " + money(exposure) : "") : "Not reported" + (exposure ? ", up to " + money(exposure) : "");
   export type Tone = "" | "ok" | "warn" | "bad" | "muted";
   const toned = (tone: string) => tone ? " " + tone : "";
   export const status = (text: string, tone: Tone = "muted", attributes = "") =>
     `<span class="state"${extra(attributes)}><i class="dot${toned(tone)}" aria-hidden="true"></i>${escape(text)}</span>`;
-  // spec/engine/index.md, "Story: Freeze and isolate products"
-  export const held = (frozen: boolean, paused: boolean, attributes = "") => frozen ? status("Frozen", "bad", attributes)
-    : paused ? status("Paused", "warn", attributes) : "";
   export const missing = (words = "Not reported") => `<span class="quiet">${escape(words)}</span>`;
 
   const states = {
@@ -355,28 +344,11 @@ ${main}
     `<div><p class="lead">${escape(sentence)}</p>${detail ? `<p class="quiet">${escape(detail)}</p>` : ""}</div>`;
 
   type Mark = { readonly name: string; readonly value: number | null; readonly text?: string; readonly share?: string; readonly tone?: Tone };
-  function bars(rows: readonly Mark[], attributes: string) {
+  export function funnel(rows: readonly Mark[], attributes = "") {
     const max = Math.max(0, ...rows.map(row => row.value ?? 0));
     return `<dl class="chart"${extra(attributes)}>${rows.map(({ name, value, text, share, tone = "" }) =>
       `<div><dt>${escape(name)}</dt><dd class="value">${value === null ? missing(text ?? "Not measured") : escape(text ?? count(value))}</dd>${
         value === null ? "" : `<dd class="track">${bar(value, max, tone)}</dd>`}${share ? `<dd class="share">${escape(share)}</dd>` : ""}</div>`).join("\n")}</dl>`;
-  }
-  export const funnel = (steps: readonly Mark[], attributes = "") => bars(steps, attributes);
-  export const ranked = (rows: readonly Mark[], attributes = "") =>
-    bars([...rows].sort((a, b) => (b.value ?? -1) - (a.value ?? -1)), attributes);
-
-  type Pair = { readonly name: string; readonly before: number | null; readonly now: number | null; readonly change?: string; readonly max?: number };
-  export function beforeAfter(rows: readonly Pair[], { before, now, format = count, attributes = "" }:
-    { before: string; now: string; format?: (value: number, name: string) => string; attributes?: string }) {
-    return `<p class="key"><span class="state"><i class="dot" aria-hidden="true"></i>${escape(now)}</span><span class="state"><i class="dot was" aria-hidden="true"></i>${escape(before)}</span></p>
-<dl class="chart"${extra(attributes)}>${rows.map(row => {
-      const max = row.max ?? Math.max(row.now ?? 0, row.before ?? 0);
-      const mark = (value: number | null, y: string, className: string) => value === null ? ""
-        : `<rect y="${y}" width="${share(value, max)}%" height="45%" rx="3"${className} fill="currentColor"/>`;
-      const was = row.before === null ? "No earlier figure" : "was " + format(row.before, row.name);
-      return `<div><dt>${escape(row.name)}</dt><dd class="value">${row.now === null ? missing("Not measured") : escape(format(row.now, row.name))}</dd><dd class="track"><svg class="bar pair" aria-hidden="true" width="100%" height="24">${
-        mark(row.now, row.before === null ? "27%" : "0", "")}${mark(row.before, "55%", ' class="was"')}</svg></dd><dd class="share">${escape(row.change ? row.change + ", " + was : was)}</dd></div>`;
-    }).join("\n")}</dl>`;
   }
 
   export const fold = (finding: string, body: string, attributes = "") =>
@@ -396,14 +368,22 @@ ${fold(finding, body)}
 
   type Finance = { readonly [Field in "measuredSpendCents" | "budgetExposureCents" | "reservedCents" | "revenueCents" | "committedCents" | "fundedCents"]?: number | null };
 
+  // spec/engine/index.md, "See which products need attention in a workspace"
+  export const outcome = ({ reached, positive, goals }: { reached?: number; positive?: number; goals?: number },
+    { revenueCents, committedCents, fundedCents }: Finance) => [reached ? count(reached) + " reached" : "", positive ? count(positive) + " positive" : "",
+    goals ? plural(goals, "goals") + " met" : "", ...([[revenueCents, "revenue"], [committedCents, "committed"], [fundedCents, "funded"]] as const)
+      .map(([cents, noun]) => cents ? money(cents) + " " + noun : "")].filter(Boolean).join(", ");
+
   // spec/engine/index.md, "Story: Measure acquisition"
   // spec/engine/index.md, "Story: Buy and reconcile paid placements"
-  export function finance(fields: Finance, attributes = "") {
-    const { measuredSpendCents: spent, budgetExposureCents: exposure } = fields;
-    const optional = [["Reserved", fields.reservedCents], ["Committed", fields.committedCents], ["Funded", fields.fundedCents]] as const;
-    return `<dl class="finance"${extra(attributes)}>
-<div><dt>Spent</dt><dd>${reportedMoney(spent)}</dd><dd class="quiet">${risk(spent, exposure)}</dd>${
-      spent && exposure ? `<dd class="track">${budget(spent, exposure)}</dd>` : ""}</div>
+  export function finance(fields: Finance) {
+    const { measuredSpendCents: spent, budgetExposureCents: exposure, reservedCents: reserved } = fields;
+    const limit = typeof exposure !== "number" ? "Limit not reported" : exposure
+      ? `${typeof spent === "number" ? "of " : ""}up to ${money(exposure)}${reserved ? `, including ${money(reserved)} reserved` : ""}` : "";
+    const optional = [["Committed", fields.committedCents], ["Funded", fields.fundedCents]] as const;
+    return `<dl class="finance">
+<div><dt>Spent</dt><dd>${reportedMoney(spent)}</dd><dd class="quiet">${limit}</dd>${
+      spent && exposure ? `<dd class="track">${bar(spent, exposure)}</dd>` : ""}</div>
 <div><dt>Revenue</dt><dd>${reportedMoney(fields.revenueCents)}</dd></div>${optional.map(([name, cents]) => cents === 0 ? ""
       : `\n<div><dt>${name}</dt><dd>${reportedMoney(cents)}</dd></div>`).join("")}
 </dl>`;
@@ -419,8 +399,8 @@ ${fold(finding, body)}
 }
 
 export {
-  bar, beforeAfter, bind, brand, channelName, contentHash, count, day, embed, embedded, escape, finance, fold, frame, funnel, heading, held,
-  inlinePolicy, label, lead, masthead, missing, mode, money, percent, plural, prototypes, ranked, reference, stamp, state, status, table,
+  bar, bind, brand, channelName, contentHash, count, day, embed, embedded, escape, finance, fold, frame, funnel, heading,
+  inlinePolicy, label, lead, masthead, missing, mode, money, outcome, percent, plural, prototypes, reference, spend, stamp, state, status, table,
   when, type Frame, type Tone,
 } from impl;
 import { init } from impl;

@@ -1,25 +1,25 @@
 // spec/engine/index.md, "Story: Run a local prospecting pipeline"
 import { useState } from "react";
 import { AUTHORITIES, binding, type BuyerRow, buyerRows, isLocked } from "./people-helpers.ts";
+import { CompanyForm } from "./PeopleCompanies.tsx";
 import { Area, Choice, Editor } from "./PeopleForm.tsx";
-import { PipelineLead, type PipelineTab } from "./PeopleLead.tsx";
-import { Button, Empty, Status } from "./ui.tsx";
+import { type PipelineTab } from "./PeopleLead.tsx";
+import { Empty, Status } from "./ui.tsx";
 
 function RoleForm({ desk, view, person, onDone }: Omit<PipelineTab, "query"> & { person: BuyerRow; onDone: () => void }) {
   const known = view.buyers.find((row) => row.contactId === person.contactId);
   return (
     <Editor
+      desk={desk}
       name={`Review ${person.name}`}
       title={person.name}
       intro={<p className="text-muted-foreground">{[person.title, person.company].filter(Boolean).join(", ")}</p>}
       submit="Save role"
-      onCancel={onDone}
-      onSave={(read) => {
+      onDone={onDone}
+      change={(read) => {
         const authority = AUTHORITIES.find((item) => item === read("authority"));
-        if (authority && person.domain) {
-          void desk.prospect({ op: "buyer", contactId: person.contactId, domain: person.domain, authority, evidence: read("evidence") })
-            .then((saved) => saved && onDone());
-        }
+        return authority && person.domain
+          ? { op: "buyer", contactId: person.contactId, domain: person.domain, authority, evidence: read("evidence") } : null;
       }}
     >
       <Choice label="Buying role" name="authority" items={AUTHORITIES} defaultValue={known?.authority ?? ""} />
@@ -28,13 +28,13 @@ function RoleForm({ desk, view, person, onDone }: Omit<PipelineTab, "query"> & {
   );
 }
 
-function Buyer({ row, onOpen }: { row: BuyerRow; onOpen: () => void }) {
+function Buyer({ row, ranked, onOpen }: { row: BuyerRow; ranked: boolean; onOpen: () => void }) {
   return (
     <li className="relative -mx-3 flex items-baseline gap-4 rounded-lg px-3 py-4 has-[button]:hover:bg-secondary">
-      <span className="w-5 shrink-0 text-right text-sm text-muted-foreground tabular-nums">{row.rank}</span>
-      <div className="flex min-w-0 flex-1 flex-col gap-x-8 gap-y-2 sm:flex-row sm:items-baseline sm:justify-between">
-        <div className="min-w-0">
-          {row.domain ? (
+      {ranked ? <span className="w-5 shrink-0 text-right text-sm text-muted-foreground tabular-nums">{row.rank}</span> : null}
+      <div className="flex min-w-0 flex-1 flex-col gap-x-8 gap-y-2 sm:flex-row sm:items-baseline">
+        <div className="min-w-0 flex-1">
+          {row.form ? (
             <button
               type="button"
               {...binding}
@@ -47,39 +47,26 @@ function Buyer({ row, onOpen }: { row: BuyerRow; onOpen: () => void }) {
           ) : <span className="font-medium">{row.name}</span>}
           <p className="text-sm text-muted-foreground">{[row.title, row.company].filter(Boolean).join(", ")}</p>
         </div>
-        {row.state ? <p className="text-sm sm:text-right"><Status tone={row.state.tone}>{row.state.word}</Status></p> : null}
+        <p className="shrink-0 text-sm sm:w-68"><Status tone={row.state.tone}>{row.state.word}</Status></p>
       </div>
     </li>
   );
 }
 
-export function PeopleBuyers({ desk, view, query, inProgress, onAudiences, onCompanies }: PipelineTab & {
-  inProgress: ReadonlySet<string>;
-  onAudiences: () => void;
-  onCompanies: () => void;
-}) {
+export function PeopleBuyers({ desk, view, query, inProgress }: PipelineTab & { inProgress: ReadonlySet<string> }) {
   const [selected, setSelected] = useState<BuyerRow | null>(null);
   const rows = buyerRows(view, inProgress);
   const shown = rows.filter((row) => `${row.name} ${row.title} ${row.company}`.toLowerCase().includes(query));
   if (selected) {
-    return (
-      <fieldset disabled={isLocked(desk)} className="min-w-0">
-        <RoleForm desk={desk} view={view} person={selected} onDone={() => setSelected(null)} />
-      </fieldset>
-    );
+    const done = () => setSelected(null);
+    return selected.form === "company" ? <CompanyForm desk={desk} view={view} row={selected.firm} buyer={selected} onDone={done} />
+      : <RoleForm desk={desk} view={view} person={selected} onDone={done} />;
   }
-  if (!view.segments.some((item) => item.active) && !view.wave.length) {
-    return <Empty action={<Button {...binding} onClick={onAudiences}>Open Audiences</Button>}>Approve an audience to rank its buyers.</Empty>;
-  }
-  if (!view.companies.length) {
-    return <Empty action={<Button {...binding} onClick={onCompanies}>Open Companies</Button>}>Add a company to rank its buyers.</Empty>;
-  }
-  if (!rows.length) return <Empty>No contacts yet.</Empty>;
+  if (!rows.length) return <Empty>{view.people.length ? "Everyone here is already in progress." : "No contacts yet."}</Empty>;
   return (
-    <fieldset disabled={isLocked(desk)} className="min-w-0 space-y-10">
-      <PipelineLead desk={desk} view={view} />
+    <fieldset disabled={isLocked(desk)} className="min-w-0">
       <ol aria-label="Outreach order" className="space-y-1">
-        {shown.map((row) => <Buyer key={row.contactId} row={row} onOpen={() => setSelected(row)} />)}
+        {shown.map((row) => <Buyer key={row.contactId} row={row} ranked={rows.some(({ rank }) => rank !== null)} onOpen={() => setSelected(row)} />)}
       </ol>
       {shown.length ? null : <p className="text-muted-foreground">No matches.</p>}
     </fieldset>

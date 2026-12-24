@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'self'; style-src 'sha256-+Kc8KtHfPZVIKiv6tvxX6DEWoYnfyPeS+B2wyb2HG70=' 'sha256-aq92umF8j6y7Iif9Zpa7bZjj2eTrnjZ61Jj1EmCJSVY=';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'self'; style-src 'sha256-zbCQ3ny6tT8B0nGEhh46O4cSwEHIHQVaxnILBWPzDRs=' 'sha256-aq92umF8j6y7Iif9Zpa7bZjj2eTrnjZ61Jj1EmCJSVY=';">
 <title>Unsubscribe from Field Notes</title>
 <style>:root {
   color-scheme: light;
@@ -172,6 +172,7 @@ section { scroll-margin-top: 1rem }
 .top > h1 { flex: 1 1 100%; color: var(--foreground) }
 .lead { max-width: 44rem; font-size: 1.1875rem; line-height: 1.5; font-weight: 500; text-wrap: pretty }
 .lead + .quiet { margin-top: .375rem }
+.top + :has(.lead) { margin-top: calc(.75rem - var(--space)) }
 .quiet { color: var(--muted-foreground); font-size: .875rem }
 :is(td, dd, strong, b) > .quiet:only-child { font-size: inherit; font-weight: 400; letter-spacing: 0 }
 .dot { flex: none; display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: var(--primary) }
@@ -189,7 +190,6 @@ section { scroll-margin-top: 1rem }
 button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; padding: .5rem 1rem; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); color: var(--foreground); font: inherit; font-size: .9375rem; font-weight: 600; text-decoration: none; cursor: pointer }
 button.primary { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground) }
 button svg { width: 1rem; height: 1rem }
-button.icon { padding: .45rem }
 button:disabled { opacity: .5; cursor: default }
 </style>
 <style>
@@ -207,6 +207,6 @@ main.wrap { min-height: 100svh; grid-template-columns: min(28rem, 100%); place-c
 <button type="submit" class="primary" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="unsubscribeAllowed">Unsubscribe</button></form>
 </section>
 <section class="panel card" id="unsubscribed" aria-labelledby="recorded"><h1 id="recorded">Unsubscribed</h1><p class="quiet"><span>Simulation</span></p>
-<p>Field Notes will not send any more marketing email to this address.</p></section></main>
+<p>Field Notes will not send any more marketing email to the address that received this email.</p></section></main>
 </body>
 </html>

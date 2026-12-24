@@ -110,9 +110,9 @@ function Today({ row }: { row: AccountRow }) {
   const used = row.skill.dailyUsed;
   return (
     <span className="flex items-center gap-3 text-muted-foreground tabular-nums">
-      <svg aria-hidden="true" className="hidden h-1.5 w-20 overflow-hidden rounded-full bg-secondary sm:block" preserveAspectRatio="none" viewBox="0 0 100 1">
+      {used > 0 ? <svg aria-hidden="true" className="hidden h-1.5 w-20 overflow-hidden rounded-full bg-secondary sm:block" preserveAspectRatio="none" viewBox="0 0 100 1">
         <rect className={used >= limit ? "fill-warn" : "fill-primary"} height="1" width={Math.min(100, (used / limit) * 100)} />
-      </svg>
+      </svg> : null}
       {used} of {limit} today
     </span>
   );
@@ -123,35 +123,36 @@ export function AccountsView({ desk }: { desk: Desk }) {
   const { waiting, missing } = accountDemand(desk, rows);
   const broken = rows.filter(isBroken);
   const working = rows.filter((row) => !isBroken(row));
-  const add = desk.snapshot && desk.client.upsertAccount ? <AccountsAdd desk={desk} /> : null;
-  const blocked = [...missing.values()].reduce((sum, count) => sum + count, 0);
+  const canAdd = desk.snapshot !== null && desk.client.upsertAccount !== undefined;
   return (
-    <Page title="Accounts" actions={add}>
-      {rows.length ? null : <Empty>No accounts yet.</Empty>}
+    <Page title="Accounts" actions={canAdd ? <AccountsAdd desk={desk} /> : null}>
+      {rows.length || missing.size ? null : <Empty>No accounts yet.</Empty>}
       {broken.length ? (
         <div className="space-y-4">
           {broken.map((row) => <Broken key={row.key} desk={desk} row={row} waiting={waiting.get(row.key) ?? 0} />)}
         </div>
       ) : null}
-      {working.length || missing.size ? (
-        <div className="space-y-4">
-          <ul aria-label="Working accounts">
-            {working.map((row) => (
-              <Row key={row.key} title={platformName(row.platform)} note={row.handle} aside={<Today row={row} />}>
-                <Facts>
-                  <Place row={row} />
-                  <More desk={desk} row={row} />
-                </Facts>
-              </Row>
-            ))}
-          </ul>
-          {missing.size ? (
-            <p className="text-muted-foreground">
-              Not set up: {[...missing.keys()].map(platformName).join(", ")}.
-              {blocked ? <strong className="font-medium text-foreground"> {waitingWords(blocked)} for them.</strong> : null}
-            </p>
-          ) : null}
-        </div>
+      {missing.size ? (
+        <ul aria-label="Missing accounts" className="space-y-4">
+          {[...missing].map(([platform, count]) => (
+            <li key={platform} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+              <p><span className="font-medium">{platformName(platform)} has no account.</span> {waitingWords(count)}.</p>
+              {canAdd ? <AccountsAdd desk={desk} platform={platform} /> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {working.length ? (
+        <ul aria-label="Working accounts">
+          {working.map((row) => (
+            <Row key={row.key} title={platformName(row.platform)} note={row.handle} aside={<Today row={row} />}>
+              <Facts>
+                <Place row={row} />
+                <More desk={desk} row={row} />
+              </Facts>
+            </Row>
+          ))}
+        </ul>
       ) : null}
       {desk.snapshot && desk.client.loadDomains ? <DomainList desk={desk} /> : null}
     </Page>

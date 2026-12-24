@@ -65,9 +65,9 @@ it("Open a product from the overview, reload, then return home", async () => {
   expect(document.querySelector('[data-quint="open"]')?.getAttribute("data-story")).toBe('spec/app/index.md, "Story: Browse the workspace"');
   expect(storedView()).toBeNull();
   expect([...document.querySelectorAll(".queue > li > b")].map((row) => row.textContent))
-    .toEqual(["field-notes", "summit-compute", "fieldwork-seed", "paper-trail", "civic-lab"]);
+    .toEqual(["Field Notes", "Summit Compute", "Fieldwork Seed", "Paper Trail", "Civic Lab"]);
 
-  await follow("field-notes", "field-notes.html");
+  await follow("Field Notes", "field-notes.html");
   await expect.poll(storedView).toEqual({ open: "field-notes" });
   await expect.poll(heading).toBe("Field Notes");
   expect([figure("Reached"), figure("Replied"), figure("Positive"), figure("Revenue")]).toEqual(["1,248", "234", "86", "$14,600"]);
@@ -90,7 +90,7 @@ it("Open a product from the overview, reload, then return home", async () => {
 // spec/app/index.md, "The app shows the overview or one of a product's pages"
 it("Move between a product's pages from its tabs, then open another product's only page", async () => {
   await open();
-  await follow("field-notes", "field-notes.html");
+  await follow("Field Notes", "field-notes.html");
   await expect.poll(heading).toBe("Field Notes");
   const tabs = page.getByRole("navigation", { name: "Product pages" });
   await expect.element(tabs.getByRole("link", { name: "Dashboard", exact: true })).toHaveAttribute("aria-current", "page");
@@ -122,7 +122,7 @@ it("Move between a product's pages from its tabs, then open another product's on
   await expect.poll(storedView).toEqual({ open: "field-notes" });
   await follow("AutoGTM", "index.html");
   await expect.poll(storedView).toEqual({ open: "" });
-  await follow("paper-trail", "paper-trail.html");
+  await follow("Paper Trail", "paper-trail.html");
   await expect.poll(storedView).toEqual({ open: "paper-trail" });
   await expect.poll(heading).toBe("Roles");
   await expect.poll(announced).toBe("Roles");
@@ -170,7 +170,7 @@ it("Model-based traversal covers pages opened, returned from and loaded again", 
     },
     teardown: cleanup,
     events: {
-      open: (event) => follow(event.product, event.product + ".html"),
+      open: (event) => follow("Field Notes", event.product + ".html"),
       home: () => follow("AutoGTM", "index.html"),
     },
     assertRefusal: async (event, state, { runtime }) => {

@@ -21,7 +21,7 @@ export interface PersonRow {
   next: string;
   tone: Tone | null;
   state: "active" | "replied" | "stopped";
-  waiting: boolean;
+  waiting: string | null;
   hold: string | null;
   why: string | null;
   facts: string[];
@@ -89,7 +89,7 @@ function slotProgress(wave: GojiberryCompanyWave, slot: GojiberryWaveSlot, snaps
   const stopped = wave.status === "fenced_stopped" || wave.status === "fenced_bounced";
   const hold = wave.status === "active" || !wave.fenceReason ? null
     : HOLD_REASONS.find(([pattern]) => pattern.test(wave.fenceReason ?? ""))?.[1] ?? wave.fenceReason;
-  const base = { tone: null, state: "active" as const, waiting: false, hold };
+  const base = { tone: null, state: "active" as const, waiting: null, hold };
 
   if (stopped || slot.status === "stopped" || slot.status === "bounced") {
     const next = slot.status === "bounced" ? "Email bounced" : slot.status === "stopped" ? "Asked to stop, do not contact" : "Do not contact";
@@ -104,13 +104,11 @@ function slotProgress(wave: GojiberryCompanyWave, slot: GojiberryWaveSlot, snaps
   const steps: Step[] = follows && slot.status !== "warm_completed" ? [at, "later", "later"] : [followed, at, "later"];
   if (wave.status === "paused_replied") return { ...base, steps, next: "On hold, a colleague replied" };
   if (slot.status === "skipped") return { ...base, steps: ["skipped", "skipped", "later"], next: "Skipped" };
-  if (pending.some((item) => item.kind === "outreach_draft" && (item.id === slot.actionId || item.target === slot.email))) {
-    return { ...base, steps, next: "Email 1 is waiting for approval", waiting: true };
-  }
   const site = slot.linkedin ? "LinkedIn" : "X";
-  if (pending.some((item) => item.id === slot.warmTouchId)) {
-    return { ...base, steps, next: `${site} follow is waiting for approval`, waiting: true };
-  }
+  const touch = pending.find((item) => item.id === slot.warmTouchId);
+  if (touch) return { ...base, steps, next: `${site} follow is waiting for approval`, waiting: touch.id };
+  const draft = pending.find((item) => item.kind === "outreach_draft" && (item.id === slot.actionId || item.target === slot.email));
+  if (draft) return { ...base, steps: [follows && followed === "skipped" ? "later" : followed, at, "later"], next: "Email 1 is waiting for approval", waiting: draft.id };
   const first = nextInWave(wave);
   if (first && first.id !== slot.id) {
     return { ...base, steps: steps.map((step) => step === "now" ? "later" : step), next: `After ${firstName(first.name)}` };
@@ -118,10 +116,12 @@ function slotProgress(wave: GojiberryCompanyWave, slot: GojiberryWaveSlot, snaps
   if (wave.nextWaveUnlockAt !== null && wave.nextWaveUnlockAt > now) {
     return { ...base, steps, next: `Wait until ${formatDay(wave.nextWaveUnlockAt)}` };
   }
-  if (follows && slot.status !== "warm_completed") return { ...base, steps, next: `Follow on ${site}` };
+  if (follows && slot.status !== "warm_completed") {
+    return { ...base, steps, next: slot.warmTouchId ? `Agent will follow on ${site}` : `Agent will draft ${slot.linkedin ? "a LinkedIn" : "an X"} follow` };
+  }
   const opens = follows ? (slot.warmCompletedAt ?? 0) + wave.warmDelayHours * 3_600_000 : 0;
-  if (!slot.email) return { ...base, steps, next: "Find an email address" };
-  return { ...base, steps, next: opens > now ? `Email 1 on ${formatDay(opens)}` : "Write email 1" };
+  if (!slot.email) return { ...base, steps, next: "Agent will find an email address" };
+  return { ...base, steps, next: opens > now ? `Email 1 on ${formatDay(opens)}` : "Agent will draft email 1" };
 }
 
 export function buildPipelineRows(snapshot: GojiberrySnapshot, now: number): PersonRow[] {
@@ -178,7 +178,7 @@ export function buildPipelineRows(snapshot: GojiberrySnapshot, now: number): Per
       next: signal.excluded ? "Excluded by the brief" : held(signal) ? "Needs sign-off" : "",
       tone: signal.excluded ? "neutral" : "warn",
       state: signal.excluded ? "stopped" : "active",
-      waiting: false,
+      waiting: null,
       hold: null,
       why: cleanHumanSummary(signal.summary),
       facts: cleanWhyList(signal.whySurfaced),

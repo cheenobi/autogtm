@@ -13,7 +13,8 @@ h2 { font-size: 1.375rem }
 main a { color: var(--primary); text-underline-offset: 3px }
 a.state { color: inherit }
 .note { max-width: 44rem }
-.product { display: grid; gap: .25rem; padding-block: 1.5rem .5rem }
+.product { display: grid; gap: .25rem; padding-block: 1.5rem }
+.product + .product { margin-top: 0 }
 .product > .quiet { max-width: 44rem; margin-bottom: .5rem }
 .finding { display: flex; flex-wrap: wrap; align-items: baseline; gap: .125rem .75rem }
 .fold > summary b { color: var(--foreground); font-weight: 600 }
@@ -89,12 +90,12 @@ filter()
       ]))}</article>`;
   }
 
-  function sampleCheck({ plan, capacity, illustration, retention, placements }: NonNullable<Coverage["exampleTargets"]>) {
+  function sampleCheck({ plan, capacity, illustration, retention, placements }: NonNullable<Coverage["exampleTargets"]>, name: string) {
     const { control, variant } = illustration;
     const { newswire, ad } = placements;
     const short = capacity.maximumEmails < capacity.minimumTotal;
     const arm = (name: string, value: number | null) => ({ name, value: value === null ? null : value * 10000, text: value === null ? "Not reported" : rate(value) });
-    return `<section id="targets" aria-labelledby="targets-title"><h2 id="targets-title">Sample check</h2>
+    return `<section id="targets" aria-labelledby="targets-title"><h2 id="targets-title">Example: an email test for ${escape(name)}</h2>
       <div class="note"><p class="lead">${short ? "This test cannot give an answer." : "This test can give an answer."}</p>
       <p>It can send at most ${count(capacity.maximumEmails)} emails in ${plural(capacity.days, "days")} and needs ${count(capacity.minimumTotal)}.${
         short && capacity.minimumDays ? ` At this pace it would take ${plural(capacity.minimumDays, "days")}.` : ""}</p></div>
@@ -182,11 +183,11 @@ ${served ? brand("/").replace(bind("Browse the workspace", "home", "spec/app/ind
 <div><h1>Launch coverage</h1>
 <p class="lead gap">${count(summary.assignedChannels)} of ${count(summary.channels)} channels are assigned to a launch.</p>
 ${gaps.join("\n")}</div>
-${exampleTargets ? sampleCheck(exampleTargets) : ""}
 <section id="audiences" aria-labelledby="audiences-title"><h2 id="audiences-title">Audiences</h2>
 <div>${plans.map(product).join("\n")}</div>
 ${separateDemo ? demo(separateDemo) : ""}</section>
 ${sites(data, served, titles)}
+${exampleTargets ? sampleCheck(exampleTargets, titles.get(exampleTargets.product) ?? exampleTargets.product) : ""}
 </main>
 <script>${script}</script>
 </body>
@@ -197,9 +198,9 @@ ${sites(data, served, titles)}
   export const reportPage = (served = false) => document(coverage(), served);
   export function coveragePrototype() {
     const data = coverage();
-    const [plan] = data.plans;
-    const [audience] = plan.audiences;
-    const sample = { ...data, plans: [{ ...plan, audiences: [{ ...audience, work: audience.work.slice(0, 2) }] }],
+    const plans = data.plans.slice(0, 2).map(plan => ({ ...plan,
+      audiences: plan.audiences.slice(0, 1).map(audience => ({ ...audience, work: audience.work.slice(0, 2) })) }));
+    const sample = { ...data, plans,
       contracts: data.contracts.filter(row => row.channel === "instagram" || row.channel === "discord") };
     return document(sample, true, embedded + "\n", data.plans);
   }

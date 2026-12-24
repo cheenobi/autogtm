@@ -66,9 +66,11 @@ it("reviews an audience, holds a company and assigns a next step in the standalo
     await press(page, "Focus on Fleet teams");
     await audience("Focused");
     await shows("Outside focus");
+    await shows("Check Rowan’s role and permission before drafting.");
     for (const [decision, warning] of [["relationship", "Existing relationship. Check with the account owner."],
       ["excluded", "Company excluded from research."]]) {
       await tab(page, "Companies");
+      expect(await page.locator("#next").isVisible()).toBe(false);
       await press(page, "Review Northfield Transit");
       await choose(page, "Decision", decision);
       await press(page, "Save company");
@@ -113,11 +115,16 @@ it("reviews an audience, holds a company and assigns a next step in the standalo
     await shows("Check the receipt. Do not send it again.");
     await inbox.getByRole("button", { name: "Back" }).click();
     await open(page, /^Sam Reed.*Overdue/u);
-    await press(page, "Edit");
+    await press(page, "Later");
+    await press(page, "In 3 days");
+    await inbox.getByRole("button", { name: "Back" }).click();
+    await open(page, /^Sam Reed.*Due Jun 21/u);
+    await press(page, "Later");
+    await press(page, "Pick a date");
     await fill(page, { Owner: "office", "Due date": "2027-06-25", "Next action": "Review notes" });
     await press(page, "Save follow-up");
     await shows("office, due Jun 25");
-    await press(page, "Mark done");
+    await press(page, "Answered");
     expect(await narrow(page)).toBe(true);
     await inbox.getByRole("button", { name: "Back" }).click();
     expect(await inbox.getByRole("button", { name: /^Sam Reed.*Done/u }).isVisible()).toBe(true);
@@ -170,12 +177,25 @@ function seedLedger(path: string, env: NodeJS.ProcessEnv) {
     pathToFileURL(defaultEngineMainPath()).href], { env });
 }
 
-async function withConsole(run: (url: string) => Promise<void>) {
+function seedWaves(path: string, env: NodeJS.ProcessEnv) {
+  const register = pathToFileURL(createRequire(import.meta.url).resolve("vibelang/register")).href;
+  const script = String.raw`
+    const [path, base] = process.argv.slice(1);
+    const { Workspace } = await import(new URL("engine.vibe", base));
+    const { runGojiberryE2E } = await import(new URL("simulate-e2e.vibe", base));
+    const w = new Workspace(path, true);
+    try { await runGojiberryE2E(w); } finally { w.close(); }
+  `;
+  execFileSync(process.execPath, ["--import", register, "--input-type=module", "-e", script, path,
+    pathToFileURL(defaultEngineMainPath()).href], { env });
+}
+
+async function withConsole(seed: typeof seedLedger, run: (url: string) => Promise<void>) {
   const directory = mkdtempSync(join(tmpdir(), "prospecting-ui-"));
   const path = join(directory, "simulation.sqlite");
   const env = { ...process.env, NODE_COMPILE_CACHE: join(directory, "cache") };
   try {
-    seedLedger(path, env);
+    seed(path, env);
     const entry = fileURLToPath(new URL("../server/console.ts", import.meta.url));
     const server = spawn(process.execPath, [entry, "--db", path, "--port", "0"], { env, stdio: ["ignore", "pipe", "inherit"] });
     const output = createInterface({ input: server.stdout });
@@ -230,7 +250,17 @@ async function reviewSocial(page: Page) {
 async function reviewCompanies(page: Page) {
   await tab(page, "Companies");
   await press(page, "Add company");
-  await fill(page, { "Company name": "Northfield Transit", Website: "northfield.example", Value: "90", Urgency: "72", Evidence: "Confirmed project." });
+  await fill(page, { "Company name": "Northfield Transit", Website: "northfield" });
+  await fill(page, { Evidence: "Confirmed project." });
+  await press(page, "Save company");
+  await page.getByRole("alert").waitFor();
+  await page.getByRole("navigation", { name: "People" }).getByRole("button", { name: "Audiences", exact: true }).click();
+  await page.getByRole("dialog", { name: "Discard your changes?" }).getByRole("button", { name: "Keep editing" }).click();
+  expect(await page.getByLabel("Company name", { exact: true }).inputValue()).toBe("Northfield Transit");
+  await press(page, "Cancel");
+  expect(await page.getByRole("alert").count()).toBe(0);
+  await press(page, "Add company");
+  await fill(page, { "Company name": "Northfield Transit", Website: "https://www.northfield.example/en/about", Value: "90", Urgency: "72", Evidence: "Confirmed project." });
   await choose(page, "Audience", "fleet-teams");
   await choose(page, "Decision", "prospect");
   await press(page, "Save company");
@@ -242,6 +272,9 @@ async function reviewCompanies(page: Page) {
   await press(page, "Save signal");
   await page.getByText("Hiring, Jun 14. Open depot roles.", { exact: true }).waitFor();
   await tab(page, "Buyers");
+  await press(page, "Review Sam Reed");
+  expect(await page.getByRole("form", { name: "New company" }).getByLabel("Company name", { exact: true }).inputValue()).toBe("Hill Works");
+  await press(page, "Cancel");
   await press(page, "Review Rowan Day");
   await choose(page, "Buying role", "buyer");
   await fill(page, { Evidence: "The team page lists Rowan as operations director." });
@@ -253,11 +286,12 @@ async function reviewCompanies(page: Page) {
   await press(page, "Review Northfield Transit");
   await choose(page, "Decision", "relationship");
   await press(page, "Save company");
+  await page.getByRole("button", { name: "Review Northfield Transit", exact: true }).waitFor();
   await page.getByText("Existing relationship. Check with the account owner.", { exact: true }).waitFor();
 }
 
 it("persists console decisions and refuses an operator who submits a stale revision", async () => {
-  await withConsole(async origin => {
+  await withConsole(seedLedger, async origin => {
     const browser = await chromium.launch();
     const page = await browser.newPage();
     const errors: string[] = [];
@@ -269,7 +303,9 @@ it("persists console decisions and refuses an operator who submits a stale revis
       if (!client.loadProspecting || !client.updateProspecting) throw new Error("Missing prospect bridge");
       const baseline = await client.loadProduct(product);
       const people = await visit(page, "People");
-      await tab(page, "Audiences");
+      await people.waitFor();
+      expect(await page.getByRole("navigation", { name: "People" }).count()).toBe(0);
+      expect(await people.getByText("No audiences yet.", { exact: true }).isVisible()).toBe(true);
       await press(page, "New audience");
       await fill(page, { Who: "Fleet teams", "Their problem": "Missing vehicle inspections.", Roles: "Operations director, Fleet manager",
         "Your pitch": "Shared vehicle inspection log.", "Your ask": "Show us a shift handover?", Evidence: "Dispatch workshop notes." });
@@ -281,7 +317,7 @@ it("persists console decisions and refuses an operator who submits a stale revis
       expect(snapshot.segments).toMatchObject([{ id: "fleet-teams", status: "approved", active: true }]);
       await client.updateProspecting(product, { op: "decide", revision: snapshot.revision, reviewer: "another-operator", id: "fleet-teams", status: "focused" });
       await press(page, "Turn off Fleet teams");
-      await people.getByRole("alert").waitFor();
+      await people.getByRole("alert").getByText("This changed. Read it again before deciding.", { exact: true }).waitFor();
       expect((await client.loadProspecting(product)).segments[0].status).toBe("focused");
       await page.reload();
       await visit(page, "People");
@@ -301,12 +337,15 @@ it("persists console decisions and refuses an operator who submits a stale revis
       const inbox = await visit(page, "Inbox");
       expect(await inbox.getByRole("button", { name: /^Drew Lane.*May have sent/u }).isVisible()).toBe(true);
       await open(page, /^Sam Reed/u);
-      await press(page, "Schedule follow-up");
+      await press(page, "Later");
+      await press(page, "Pick a date");
       await fill(page, { Owner: "office", "Due date": "2026-06-17", "Next action": "Review notes" });
       await press(page, "Save follow-up");
       await inbox.getByRole("button", { name: /^Sam Reed.*Review notes.*Overdue/u }).waitFor();
       expect(await inbox.getByText("office, due Jun 17", { exact: true }).isVisible()).toBe(true);
-      await press(page, "Mark done");
+      await press(page, "Answered");
+      await inbox.getByRole("button", { name: "Done", exact: true }).click();
+      await open(page, /^Sam Reed.*Review notes/u);
       await page.getByRole("button", { name: "Reopen", exact: true }).waitFor();
       await page.setViewportSize({ width: 390, height: 840 });
       for (const view of ["Inbox", "People"] as const) {
@@ -325,6 +364,30 @@ it("persists console decisions and refuses an operator who submits a stale revis
       const alerts = await page.getByRole("alert").allTextContents();
       if (alerts.length || errors.length) throw new Error([...alerts, ...errors].join("\n"), { cause });
       throw cause;
+    } finally {
+      await browser.close();
+    }
+  });
+}, 180_000);
+
+it("opens the waiting message of the person being read", async () => {
+  await withConsole(seedWaves, async origin => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      page.setDefaultTimeout(30_000);
+      await page.goto(origin);
+      await page.getByRole("navigation", { name: "Views" }).getByRole("button", { name: "People" }).click();
+      const people = page.getByRole("list", { name: "In progress" });
+      expect(await people.getByRole("listitem").filter({ hasText: "David Chen" }).getByText("CTO, Otis Worldwide").isVisible()).toBe(true);
+      await people.getByRole("button", { name: "Tomas Lindqvist" }).click();
+      const message = page.getByRole("button", { name: "Review message" });
+      expect(await page.getByRole("dialog", { name: "Tomas Lindqvist" }).getByText("After Priya", { exact: true }).isVisible()).toBe(true);
+      expect(await message.count()).toBe(0);
+      await page.keyboard.press("Escape");
+      await people.getByRole("button", { name: "Priya Nair" }).click();
+      await message.click();
+      await page.getByRole("article", { name: "Priya Nair, LinkedIn" }).waitFor();
     } finally {
       await browser.close();
     }

@@ -1,5 +1,6 @@
 import type { ServerResponse } from "node:http";
 import {
+  CHANGED_SINCE_READ,
   type ConsoleMutationResponse,
   type MetaCity,
   type MetaCuaSnapshot,
@@ -185,7 +186,7 @@ async function handleTriageApprove(
       throw ctx.makeError(409, `Triage item ${triageId} is not pending approval`);
     }
     if (stored.draftFingerprint !== draftFingerprint) {
-      throw ctx.makeError(409, "Triage draft fingerprint changed; refresh before approving");
+      throw ctx.makeError(409, CHANGED_SINCE_READ);
     }
     const meta = readWorkspaceMeta(ctx.dbPath);
     const payload: Record<string, unknown> = {
@@ -237,7 +238,7 @@ async function handleTriageDismiss(
       throw ctx.makeError(409, `Triage item ${triageId} is not pending approval`);
     }
     if (stored.draftFingerprint !== expectedFingerprint) {
-      throw ctx.makeError(409, "Triage draft fingerprint changed; refresh before dismissing");
+      throw ctx.makeError(409, CHANGED_SINCE_READ);
     }
     const meta = readWorkspaceMeta(ctx.dbPath);
     const payload: Record<string, unknown> = {

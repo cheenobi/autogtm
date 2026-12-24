@@ -1,34 +1,48 @@
-import { type SyntheticEvent, type ReactNode, useState } from "react";
+import { type SyntheticEvent, type ReactNode, useRef, useState } from "react";
 import { type Desk } from "./desk.ts";
-import { channelWord, dayOf, freeContacts, socialAccounts } from "./inbox-items.ts";
+import { channelWord, dayOf, freeContacts, planFollowup, socialAccounts } from "./inbox-items.ts";
 import { Area, Choice, Field } from "./PeopleForm.tsx";
 import { type ProspectFollowup, type ProspectSocialItem } from "./types.ts";
 import { Button } from "./ui.tsx";
 
 type Read = (field: string) => string;
 
-function Sheet({ title, desk, onSave, children, actions }: {
+function focusFirst(form: HTMLFormElement | null): void {
+  form?.querySelector<HTMLElement>("input, select, textarea")?.focus();
+}
+
+function Sheet({ title, desk, onSave, onClose, children, actions }: {
   title: string;
   desk: Desk;
-  onSave: (read: Read) => Promise<void>;
+  onSave: (read: Read) => Promise<boolean>;
+  onClose: () => void;
   children: ReactNode;
-  actions: ReactNode;
+  actions: (locked: boolean, cancel: () => void) => ReactNode;
 }) {
+  const cancelledRef = useRef(false);
+  const locked = desk.busy !== null || desk.hold !== null;
+  const close = () => {
+    desk.unsaved.clear();
+    desk.clearProspectError();
+    onClose();
+  };
+  const cancel = () => {
+    cancelledRef.current = true;
+    close();
+  };
   const submit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
     void onSave((field) => {
       const value = values.get(field);
       return typeof value === "string" ? value.replace(/\s+/gu, " ").trim() : "";
-    });
+    }).then((saved) => saved && !cancelledRef.current ? close() : undefined);
   };
   return (
-    <form aria-label={title} autoComplete="off" onSubmit={submit} className="max-w-xl">
-      <fieldset disabled={desk.busy !== null || desk.hold !== null} className="min-w-0 space-y-6">
-        <h2 className="text-xl font-semibold">{title}</h2>
-        {children}
-        <div className="flex flex-wrap gap-2 pt-2">{actions}</div>
-      </fieldset>
+    <form ref={focusFirst} aria-label={title} autoComplete="off" onInput={desk.unsaved.mark} onSubmit={submit} className="max-w-xl space-y-6">
+      <h2 className="text-xl font-semibold lg:text-2xl">{title}</h2>
+      <fieldset disabled={locked} className="min-w-0 space-y-6">{children}</fieldset>
+      <div className="flex flex-wrap gap-2 pt-2">{actions(locked, cancel)}</div>
     </form>
   );
 }
@@ -38,34 +52,29 @@ export function FollowupForm({ desk, followup, contactId, next, onClose }: {
   followup: ProspectFollowup | null;
   contactId: string | null;
   next: string;
-  onClose: (contactId: string | null) => void;
+  onClose: () => void;
 }) {
   const view = desk.prospects?.view;
   if (!view) return null;
   const title = !followup ? "New follow-up" : followup.status === "done" ? "Reopen follow-up" : "Edit follow-up";
-  const save = async (read: Read) => {
-    const contact = contactId ?? read("contactId");
-    const saved = await desk.prospect({
-      op: "followup", contactId: contact, owner: read("owner"), due: read("due"), next: read("next"), status: "open",
-    });
-    if (saved) onClose(contact);
-  };
+  const save = (read: Read) => planFollowup(desk,
+    { contactId: contactId ?? read("contactId"), owner: read("owner"), due: read("due"), next: read("next") });
   return (
-    <Sheet title={title} desk={desk} onSave={save} actions={
+    <Sheet title={title} desk={desk} onSave={save} onClose={onClose} actions={(locked, cancel) => (
       <>
-        <Button type="submit" kind="primary"
+        <Button type="submit" kind="primary" disabled={locked}
           data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectDecision">Save follow-up</Button>
-        <Button kind="quiet" onClick={() => onClose(null)}
+        <Button kind="quiet" onClick={cancel}
           data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectDecision">Cancel</Button>
       </>
-    }>
+    )}>
       {contactId ? null : (
         <Choice label="Contact" name="contactId" defaultValue=""
           items={freeContacts(view).map((person) => ({ id: person.contactId, name: `${person.name}, ${person.company}` }))} />
       )}
       <Field label="Next action" name="next" defaultValue={followup?.next ?? next} />
       <div className="grid gap-6 sm:grid-cols-2">
-        <Field label="Due date" name="due" type="date" defaultValue={followup?.status === "open" ? followup.due : dayOf(view.asOf)} />
+        <Field label="Due date" name="due" type="date" defaultValue={followup?.status === "open" ? followup.due : dayOf(view.asOf, 1)} />
         <Field label="Owner" name="owner" defaultValue={followup?.owner ?? desk.reviewer} />
       </div>
     </Sheet>
@@ -85,26 +94,25 @@ export function SuggestionForm({ desk, item, onClose }: { desk: Desk; item: Pros
   const kinds: Kind[] = channel === "linkedin" || channel === "facebook" ? ["follow", "like", "comment", "connect"] : ["follow", "like", "comment"];
   const campaigns = [...new Map(desk.detail.audiences.filter((row) => channel && row.channels.includes(channel))
     .map(({ campaign, audience }) => [campaign, { id: campaign, name: audience }])).values()];
-  const save = async (read: Read) => {
+  const save = (read: Read) => {
     const copy = {
       reason: read("reason"), observedAt: Date.parse(`${read("observedAt")}Z`), ...(kind === "comment" ? { body: read("body") } : {}),
     };
-    const saved = await desk.suggest(item ? { op: "edit", key: item.key, digest: item.digest, ...copy } : {
+    return desk.suggest(item ? { op: "edit", key: item.key, digest: item.digest, ...copy } : {
       op: "propose", accountId, kind, contactId: read("contactId"), campaign: read("campaign"), ...copy,
       ...(kind === "comment" || kind === "like" ? { post: read("post") } : {}),
     });
-    if (saved) onClose();
   };
   return (
-    <Sheet title={item ? "Edit suggestion" : "New suggestion"} desk={desk} onSave={save} actions={
+    <Sheet title={item ? "Edit suggestion" : "New suggestion"} desk={desk} onSave={save} onClose={onClose} actions={(locked, cancel) => (
       <>
-        <Button type="submit" kind="primary" data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectSocialReady">
+        <Button type="submit" kind="primary" disabled={locked} data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectSocialReady">
           {item ? "Save changes" : "Save suggestion"}
         </Button>
-        <Button kind="quiet" onClick={onClose}
+        <Button kind="quiet" onClick={cancel}
           data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectSocialReady">Cancel</Button>
       </>
-    }>
+    )}>
       {item ? null : (
         <>
           <Choice label="Contact" name="contactId" defaultValue=""

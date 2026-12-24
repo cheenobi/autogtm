@@ -12,9 +12,10 @@ export interface PipelineTab {
 
 export function PipelineLead({ desk, view, children }: { desk: Desk; view: ProspectingView; children?: ReactNode }) {
   const quiet = desk.hold !== null || view.observer;
+  const next = quiet ? null : nextStep(view);
   return (
     <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
-      {quiet ? null : <p className="max-w-prose flex-1 basis-72 text-lg text-pretty">{nextStep(view)}</p>}
+      {next ? <p className="max-w-prose flex-1 basis-72 text-lg text-pretty">{next}</p> : null}
       <div className="flex flex-wrap gap-2">
         {!quiet && waitsInInbox(view) ? <Button kind="primary" onClick={() => desk.go("inbox")}>Open Inbox</Button> : null}
         {children}

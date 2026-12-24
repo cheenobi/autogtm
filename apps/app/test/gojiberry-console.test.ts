@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import {
   defaultEngineMainPath,
   sharedNodeCompileCacheDir,
@@ -13,6 +13,7 @@ import {
   type ConsoleHttpServer,
 } from "../server/console-bridge.ts";
 import { readSyncedFounderMeetings } from "../server/hq-domains-meetings.ts";
+import { createHttpConsoleClient } from "../src/console/client.ts";
 import {
   type ConsoleBootstrap,
   type ConsoleMutationResponse,
@@ -22,8 +23,16 @@ import {
   type SyncedMeetingsResponse,
 } from "../src/console/types.ts";
 
-function seedGojiberryConsoleLedger(dbPath: string, cacheDir: string): void {
+function runEngineScript(script: string, dbPath: string, cacheDir: string): void {
   const registerUrl = pathToFileURL(createRequire(import.meta.url).resolve("vibelang/register")).href;
+  execFileSync(process.execPath, ["--import", registerUrl, "--input-type=module", "-e", script, dbPath], {
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    env: { ...process.env, NODE_COMPILE_CACHE: cacheDir },
+  });
+}
+
+function seedGojiberryConsoleLedger(dbPath: string, cacheDir: string): void {
   const engineSrcDir = dirname(defaultEngineMainPath());
   const engineUrl = pathToFileURL(join(engineSrcDir, "engine.vibe")).href;
   const simUrl = pathToFileURL(join(engineSrcDir, "simulate-e2e.vibe")).href;
@@ -49,11 +58,7 @@ function seedGojiberryConsoleLedger(dbPath: string, cacheDir: string): void {
       workspace.close();
     }
   `;
-  execFileSync(process.execPath, ["--import", registerUrl, "--input-type=module", "-e", script, dbPath], {
-    encoding: "utf8",
-    maxBuffer: 16 * 1024 * 1024,
-    env: { ...process.env, NODE_COMPILE_CACHE: cacheDir },
-  });
+  runEngineScript(script, dbPath, cacheDir);
 }
 
 describe("Gojiberry v2 operator console bridge", () => {
@@ -338,6 +343,21 @@ describe("Gojiberry v2 operator console bridge", () => {
     expect(imported.armed).toBe(false);
     expect(imported.liveSends).toBe(0);
     expect(imported.projectsTotal).toBe(5);
+
+    const emptyPath = join(dir, "empty.sqlite");
+    const engineUrl = pathToFileURL(defaultEngineMainPath().replace(/main\.vibe$/u, "engine.vibe")).href;
+    runEngineScript(`
+      const { Workspace } = await import(${JSON.stringify(engineUrl)});
+      new Workspace(process.argv[1], true).close();
+    `, emptyPath, sharedNodeCompileCacheDir());
+    const empty = await startConsoleBridgeServer({ dbPath: emptyPath, port: 0, privateHqDir });
+    onTestFinished(() => empty.close());
+    const client = createHttpConsoleClient(empty.origin);
+    expect(await client.loadBootstrap()).toMatchObject({ mode: { simulated: true }, portfolio: { rows: [] }, defaultProductId: null });
+    expect(await client.importSharedState?.(exportPayload)).toMatchObject({ projectsCreated: 5 });
+    const restored = await client.loadBootstrap();
+    expect(restored.portfolio.rows.map((row) => row.paused)).toEqual([true, true, true, true, true]);
+    expect(restored.defaultProductId).toBe(restored.portfolio.rows[0]?.product);
   }, 120_000);
 
   it("enforces exact SHA-256 fingerprint on 1-click approve and skip endpoints", async () => {

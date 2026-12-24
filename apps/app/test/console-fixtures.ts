@@ -15,7 +15,7 @@ import {
   type GojiberrySignalItem,
   type GojiberrySnapshot,
   type GojiberryWaveSlot,
-  type HqPlaybooksSnapshot,
+  type HqAgentPrompt,
   type MetaCuaSnapshot,
   type MetaTriageItem,
   type PortfolioRow,
@@ -272,18 +272,9 @@ export function rehearsal() {
   };
 }
 
-const campaign = (id: string, name: string, status: string) => ({ id, name, status, channel: "X", summary: `${name} summary` });
-export const playbooks: HqPlaybooksSnapshot = {
-  agentPrompts: ["Skydive", "Codex"].map((client) => ({ id: client.toLowerCase(), client, command: "", prompt: `${client}, review {{project}}.` })),
-  networkGuerrilla: {
-    northStar: "", venues: [], stickers: [], irlClubs: { title: "", communities: [], feedbackLoop: "" },
-    plays: [{ id: "dinner", title: "Autonomous Dinner Party", cadence: "", summary: "Only an agent can reply." }],
-  },
-  projectPlaybooks: {
-    "alpha-phone": { headline: "", northStar: "A pilot with one fleet", campaigns: [campaign("fleet", "Fleet pilot", "Active")], bullets: [] },
-    "the-network-vip": { headline: "", northStar: "A second meetup", campaigns: [campaign("dinner", "Dinner in San Francisco", "Ready")], bullets: ["Ask after every event."] },
-  },
-};
+export const prompts: HqAgentPrompt[] = ["Skydive", "Codex"].map((client) => (
+  { id: client.toLowerCase(), client, command: "", prompt: `${client}, review {{project}}.` }
+));
 
 export function domainOf(domain: string, projectId: string | null, ready = true): DomainAuditItem {
   const record = (type: "MX" | "TXT", host: string, value: string, purpose: string) => ({ type, host, value, purpose, ttl: 3600, ...(type === "MX" ? { priority: 10 } : {}) });
@@ -335,7 +326,7 @@ export function ledgerClient(state: { bootstrap: ConsoleBootstrap; details: Reco
     calls.push(call);
     const detail = edit(detailFor(productId));
     state.details = { ...state.details, [productId]: detail };
-    state.bootstrap = { ...state.bootstrap, portfolio: {
+    state.bootstrap = { ...state.bootstrap, suppressions: detail.suppressions, portfolio: {
       ...state.bootstrap.portfolio, rows: state.bootstrap.portfolio.rows.map((row) => row.product === productId ? { ...row, paused: detail.paused } : row),
     } };
     return Promise.resolve({ ok: true, action: call, productId, detail, portfolio: state.bootstrap.portfolio, lockdown: state.bootstrap.lockdown });
@@ -378,8 +369,8 @@ export function ledgerClient(state: { bootstrap: ConsoleBootstrap; details: Reco
       ...await change(productId, ["triage", productId, id, draftFingerprint, reviewer, accountId].join(":"), triage(id, { status: "approved", approvedBy: reviewer })),
       triageId: id, autoSend: false,
     }),
-    dismissMetaTriage: async (productId, id, { draftFingerprint, reviewer, suppressAuthor }) => ({
-      ...await change(productId, ["dismiss", productId, id, draftFingerprint, reviewer, String(suppressAuthor)].join(":"), (detail) => ({
+    dismissMetaTriage: async (productId, id, { draftFingerprint, reviewer, reason, suppressAuthor }) => ({
+      ...await change(productId, ["dismiss", productId, id, draftFingerprint, reviewer, String(suppressAuthor), reason].join(":"), (detail) => ({
         ...triage(id, { status: "dismissed", dismissedBy: reviewer })(detail),
         suppressions: suppressAuthor ? [...detail.suppressions, { key: hash("0"), at: NOW, reason: "stop", personalOnly: false }] : detail.suppressions,
       })),
@@ -394,7 +385,7 @@ export function ledgerClient(state: { bootstrap: ConsoleBootstrap; details: Reco
       } });
     },
     approveGojiberryItem: (productId, kind, id, fingerprint, reviewer) => change(productId, ["approve", productId, kind, id, fingerprint, reviewer].join(":"), queue(id, "approved")),
-    skipGojiberryItem: (productId, kind, id, fingerprint, reviewer) => change(productId, ["skip", productId, kind, id, fingerprint, reviewer].join(":"), queue(id, "skipped")),
+    skipGojiberryItem: (productId, kind, id, fingerprint, reviewer, reason) => change(productId, ["skip", productId, kind, id, fingerprint, reviewer, reason].join(":"), queue(id, "skipped")),
     upsertAccount: (input) => {
       calls.push(["account", input.projectId, input.platform, input.handleOrEmail, input.loginStatus].join(":"));
       const entry = loginOf(input.id ?? "new-account", input.platform, input.handleOrEmail, input.chromeProfile, { ...input, id: input.id ?? "new-account", status: input.loginStatus });

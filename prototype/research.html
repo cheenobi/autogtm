@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-hqjmHqBFOzE0zwYMN7tKmFVlc/CrEwbXAoAn0D54jx0=' 'sha256-Htc2jBKYFsgVWtEj3Apwda0Z5Dzu/js6At04HP67INA='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-ZPcbxAKznSyw8H8DG8fTawJX5BqprARpgwGWEdGJUQU=' 'sha256-goAMTQYN0oYqtQWgXC/vexlc9RRArFcwyVmSg8tnAKI='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -173,6 +173,7 @@ section { scroll-margin-top: 1rem }
 .top > h1 { flex: 1 1 100%; color: var(--foreground) }
 .lead { max-width: 44rem; font-size: 1.1875rem; line-height: 1.5; font-weight: 500; text-wrap: pretty }
 .lead + .quiet { margin-top: .375rem }
+.top + :has(.lead) { margin-top: calc(.75rem - var(--space)) }
 .quiet { color: var(--muted-foreground); font-size: .875rem }
 :is(td, dd, strong, b) > .quiet:only-child { font-size: inherit; font-weight: 400; letter-spacing: 0 }
 .dot { flex: none; display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: var(--primary) }
@@ -194,10 +195,9 @@ td b { font-weight: 600 }
 .scroll { overflow-x: auto; overscroll-behavior-x: contain }
 :where(.scroll) > table tr > :first-child { padding-left: var(--gutter) }
 :where(.scroll) > table tr > :last-child { padding-right: var(--gutter) }
-:is(.panel, .reference):has(table, .queue) { container-type: inline-size }
+:is(.panel, .reference):has(table) { container-type: inline-size }
 :is(td, th) code { overflow-wrap: anywhere }
 td[data-label]::before { content: attr(data-label); display: none; color: var(--muted-foreground); font-size: .8125rem; font-weight: 400; overflow-wrap: normal }
-.empty { padding: 0 var(--gutter) 1.25rem; color: var(--muted-foreground) }
 .measure { display: flex; align-items: center; gap: .75rem }
 .measure .bar { flex-shrink: 1; width: 100%; min-width: 2rem; max-width: 6rem }
 .measure b { flex: none; min-width: 3ch }
@@ -230,7 +230,6 @@ svg.bar { display: block; width: 100%; height: .5rem; border-radius: 1rem; backg
 .bar :is(.warn), .bar.warn { color: var(--warn) }
 .bar :is(.bad), .bar.bad { color: var(--destructive) }
 .bar :is(.muted), .bar.muted { color: var(--muted-foreground) }
-.bar .room { color: var(--muted) }
 dl.finance { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); gap: 1.75rem var(--space); padding: 0 var(--gutter) var(--gutter) }
 dl.finance > div { display: grid; align-content: start; gap: .25rem }
 dl.finance dt { font-size: .9375rem }
@@ -246,12 +245,7 @@ dl.finance .track { margin-top: .375rem }
 .chart .value { grid-column: 3; font-weight: 640; text-align: right }
 .chart .share { grid-column: 4; color: var(--muted-foreground); font-size: .9375rem }
 .chart svg.bar { height: 1rem; border-radius: .25rem }
-.chart svg.bar.pair { height: 1.5rem; border-radius: 0; background: none }
-.bar.pair .was { color: var(--input) }
-.panel > .chart, .panel > .key { margin-inline: var(--gutter) }
-.panel > .chart { margin-bottom: var(--gutter) }
-.key { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-bottom: 1.25rem; color: var(--muted-foreground); font-size: .875rem }
-.key .was { background: var(--input) }
+.panel > .chart { margin: 0 var(--gutter) var(--gutter) }
 @media (max-width: 40rem) {
   .chart, .chart:not(:has(.share)) { grid-template-columns: minmax(0, 1fr); gap: 1.25rem }
   .chart > div { grid-template-columns: minmax(0, 1fr) fit-content(60%); gap: .375rem 1rem }
@@ -294,9 +288,9 @@ dl.finance .track { margin-top: .375rem }
 </style>
 <style>
 .items > li:first-child { border-top: 0 }
-main > .fold { --gutter: 0rem }
 .lines > li { gap: .25rem 2rem; align-items: baseline }
 .lines p + p { margin-top: .25rem }
+.lines code { white-space: nowrap }
 :is(.lines, .notes) .state { min-width: 0; overflow-wrap: anywhere }
 @media (min-width: 48rem) { .lines > li { grid-template-columns: 14rem minmax(0, 1fr) } }
 </style>
@@ -308,9 +302,9 @@ main > .fold { --gutter: 0rem }
 <div><p class="lead">Next: verify the employer for entry 1.</p><p class="quiet">Names are in your shortlist, in the same order.</p></div>
 
 <section class="panel" id="shortlist" aria-label="Shortlist" data-story='spec/engine/index.md, "Story: Research markets"' data-quint="marketGapStep"><ul class="items lines">
-<li><div><b>Entry 1</b><p><span class="state"><i class="dot" aria-hidden="true"></i>Verify employer</span></p></div><div><p>Confirm the exact employer from an independent source with employer-evidence. Do this before looking for contacts.</p></div></li>
+<li><div><b>Entry 1</b><p><span class="state"><i class="dot" aria-hidden="true"></i>Verify employer</span></p></div><div><p>Confirm the employer from a second source before you look for contacts. <code>employer-evidence</code></p></div></li>
 <li><div><b>Entry 2</b><p><span class="state"><i class="dot" aria-hidden="true"></i>Review shortlist</span></p></div><div><p>Review the evidence and the proposed shortlist before saving it.</p></div></li>
-<li><div><b>Entry 3</b><p><span class="state"><i class="dot warn" aria-hidden="true"></i>Check fit</span></p></div><div><p>Not on the page: market and term 2.</p><p>Look for the missing details on the chosen page. If they are not there, pick a better source in a new run.</p></div></li>
+<li><div><b>Entry 3</b><p><span class="state"><i class="dot warn" aria-hidden="true"></i>Check fit</span></p></div><div><p>Not on the page: market and your second search term.</p><p>Look for the missing details on the chosen page, or pick a better page in a new run.</p></div></li>
 <li><div><b>Entry 4</b><p><span class="state"><i class="dot warn" aria-hidden="true"></i>Check redirect</span></p></div><div><p>The address led to another site. Review that site on its own.</p></div></li>
 <li><div><b>Entry 5</b><p><span class="state"><i class="dot bad" aria-hidden="true"></i>Withheld</span></p></div><div><p>Stop work on this entry. Respect the restriction.</p></div></li>
 </ul></section>

@@ -1,41 +1,28 @@
 // spec/engine/index.md, "Story: Run a local prospecting pipeline"
 import { useState } from "react";
 import { type Desk } from "./desk.ts";
-import { audienceId, audienceState, binding, isLocked, nextStep } from "./people-helpers.ts";
+import { formatProjectLabel } from "./format.ts";
+import { audienceId, audienceState, binding, isLocked } from "./people-helpers.ts";
 import { Area, Choice, Editor, Field } from "./PeopleForm.tsx";
 import { type PipelineTab, PipelineLead } from "./PeopleLead.tsx";
 import { type ProspectingView, type ProspectSegment } from "./types.ts";
-import { Button, Empty, Status } from "./ui.tsx";
+import { Button, CopyButton, Empty, Status } from "./ui.tsx";
+
+const unusedAudiences = (desk: Desk, view: ProspectingView) =>
+  desk.detail.audiences.filter((area) => !view.segments.some((item) => item.id === area.id));
 
 function AudienceForm({ desk, view, row, onDone }: { desk: Desk; view: ProspectingView; row: ProspectSegment | null; onDone: () => void }) {
-  const brief = desk.detail.audiences;
-  const unused = brief.filter((area) => !view.segments.some((item) => item.id === area.id));
+  const unused = unusedAudiences(desk, view);
   const [areaId, setAreaId] = useState(unused.length === 1 ? unused[0].id : "");
   const [name, setName] = useState(row?.name ?? (unused.length === 1 ? unused[0].audience : ""));
-  const who = <Field label="Who" name="name" value={name} onChange={(event) => setName(event.target.value)} />;
-  if (!row && brief.length > 0 && !unused.length) {
-    const line = `Add “${name.trim() || "the new audience"}” to the ${desk.detail.name} brief first, then describe it here.`;
-    return (
-      <div className="max-w-xl space-y-6">
-        <h2 className="text-lg font-semibold">New audience</h2>
-        {who}
-        <p>{line}</p>
-        <div className="flex flex-wrap gap-2">
-          <Button {...binding} kind="primary" disabled={!name.trim()} onClick={() => void desk.run("copy", () => navigator.clipboard.writeText(
-            `Add the audience “${name.trim()}” (id ${audienceId(name, brief.map((area) => area.id))}) to the ${desk.detail.name} brief.`,
-          ), "Copied")}>Copy request</Button>
-          <Button {...binding} kind="quiet" onClick={onDone}>Cancel</Button>
-        </div>
-      </div>
-    );
-  }
   return (
     <Editor
+      desk={desk}
       name={row ? `Edit ${row.name}` : "New audience"}
       title={row ? `Edit ${row.name}` : "New audience"}
       submit="Save for review"
-      onCancel={onDone}
-      onSave={(read) => void desk.prospect({
+      onDone={onDone}
+      change={(read) => ({
         op: "segment",
         id: row?.id ?? (areaId || audienceId(read("name"), view.segments.map((item) => item.id))),
         name: read("name"),
@@ -44,7 +31,7 @@ function AudienceForm({ desk, view, row, onDone }: { desk: Desk; view: Prospecti
         pitch: read("pitch"),
         ask: read("ask"),
         evidence: read("evidence"),
-      }).then((saved) => saved && onDone())}
+      })}
     >
       {!row && unused.length > 1 ? (
         <Choice
@@ -57,7 +44,7 @@ function AudienceForm({ desk, view, row, onDone }: { desk: Desk; view: Prospecti
           items={unused.map((area) => ({ id: area.id, name: area.audience }))}
         />
       ) : null}
-      {who}
+      <Field label="Who" name="name" value={name} onChange={(event) => setName(event.target.value)} />
       <Area label="Their problem" name="problem" defaultValue={row?.problem} />
       <Area label="Your pitch" name="pitch" defaultValue={row?.pitch} />
       <Area label="Your ask" name="ask" defaultValue={row?.ask} />
@@ -117,22 +104,26 @@ function Audience({ desk, view, row, onEdit }: { desk: Desk; view: ProspectingVi
 
 const ORDER = { proposed: 0, focused: 1, approved: 2, disabled: 3 };
 
-export function PeopleAudiences({ desk, view }: PipelineTab) {
+export function PeopleAudiences({ desk, view }: Omit<PipelineTab, "query">) {
   const [editing, setEditing] = useState<ProspectSegment | "new" | null>(null);
   if (editing) {
-    return (
-      <fieldset disabled={isLocked(desk)}>
-        <AudienceForm desk={desk} view={view} row={editing === "new" ? null : editing} onDone={() => setEditing(null)} />
-      </fieldset>
-    );
+    return <AudienceForm desk={desk} view={view} row={editing === "new" ? null : editing} onDone={() => setEditing(null)} />;
   }
+  const spent = desk.detail.audiences.length > 0 && !unusedAudiences(desk, view).length;
   const add = (kind: "plain" | "primary") => <Button {...binding} kind={kind} onClick={() => setEditing("new")}>New audience</Button>;
   if (!view.segments.length) {
-    return <fieldset disabled={isLocked(desk)}><Empty action={add("primary")}>{nextStep(view)}</Empty></fieldset>;
+    return <fieldset disabled={isLocked(desk)}><Empty action={add("primary")}>No audiences yet.</Empty></fieldset>;
   }
   return (
     <fieldset disabled={isLocked(desk)} className="min-w-0 space-y-10">
-      <PipelineLead desk={desk} view={view}>{add("plain")}</PipelineLead>
+      <PipelineLead desk={desk} view={view}>
+        {spent ? (
+          <CopyButton
+            label="Ask agent for an audience"
+            value={`Add one more audience to the ${formatProjectLabel(desk.detail.productId)} brief, then propose it for review.`}
+          />
+        ) : add("plain")}
+      </PipelineLead>
       <div className="space-y-10">
         {view.segments.toSorted((a, b) => ORDER[a.status] - ORDER[b.status]).map((row) => (
           <Audience key={row.id} desk={desk} view={view} row={row} onEdit={() => setEditing(row)} />

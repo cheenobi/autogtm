@@ -6,10 +6,12 @@ import {
   type DomainsAuditResponse,
   type GojiberryApprovalKind,
   type GojiberrySnapshot,
-  type HqPlaybooksSnapshot,
+  type HqAgentPrompt,
   type SyncedMeetingsResponse,
   type UpsertAccountRosterInput,
 } from "./gojiberry-types.ts";
+
+export const CHANGED_SINCE_READ = "This changed. Read it again before deciding.";
 
 export * from "./gojiberry-types.ts";
 
@@ -550,9 +552,10 @@ const signal = {
   kind: S.Literals(["hiring", "funding", "competitor", "inbound", "engagement", "event", "change", "referral", "visit"]),
 };
 const prospectSignal = S.Struct({ ...signal, current: S.Boolean });
-const prospectFollowup = S.Struct({
+const followup = {
   contactId: S.String, owner: S.String, due: S.String, next: S.String, status: S.Literals(["open", "done"]),
-});
+};
+const prospectFollowup = S.Struct({ ...followup, at: S.optionalKey(S.Int) });
 const prospectSocial = S.Struct({
   proposed: S.Int, reviewed: S.Int, skipped: S.Int, pending: S.Int, rehearsed: S.Int, recorded: S.Int, held: S.Int,
 });
@@ -591,7 +594,7 @@ export const prospectingInput = S.Union([
   S.Struct({ op: S.Literal("company"), ...review, ...prospectCompany.fields }),
   S.Struct({ op: S.Literal("buyer"), ...review, ...prospectBuyer.fields }),
   S.Struct({ op: S.Literal("signal"), ...review, ...signal }),
-  S.Struct({ op: S.Literal("followup"), ...review, ...prospectFollowup.fields }),
+  S.Struct({ op: S.Literal("followup"), ...review, ...followup }),
 ]);
 const socialKey = { key: S.String, digest: S.String };
 const socialTarget = { profile: S.String, target: S.String };
@@ -663,7 +666,7 @@ export interface ConsoleClient {
   loadDomains?(options?: { refresh?: boolean }): Promise<DomainsAuditResponse>;
   checkDomain?(domain: string): Promise<DomainCheckResponse>;
   loadMeetings?(): Promise<SyncedMeetingsResponse>;
-  loadPlaybooks?(): Promise<HqPlaybooksSnapshot>;
+  loadAgentPrompts?(): Promise<HqAgentPrompt[]>;
   exportSharedState?(): Promise<Record<string, unknown>>;
   importSharedState?(snapshot: unknown): Promise<{
     ok: true;

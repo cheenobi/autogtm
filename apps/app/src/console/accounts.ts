@@ -39,6 +39,12 @@ export function platformName(raw: string): string {
   return formatChannelName(raw);
 }
 
+const LOGINS: Readonly<Record<string, string>> = { email: "gmail", hackernews: "github" };
+
+export function loginPlatform(raw: string): string {
+  return LOGINS[raw] ?? raw;
+}
+
 export function platformFamily(raw: string): string {
   const platform = raw.trim().toLowerCase();
   return FAMILIES[platform] ?? platform;
@@ -134,11 +140,6 @@ export function accountDemand(desk: Desk, rows: readonly AccountRow[]) {
       if (row) add(waiting, row.key);
       else add(missing, platformFamily(platform));
     }
-  }
-  const held = new Set(rows.map((row) => platformFamily(row.platform)));
-  for (const channel of desk.detail.channels) {
-    const family = platformFamily(channel);
-    if (!held.has(family) && !missing.has(family) && formatChannelName(channel) !== channel) missing.set(family, 0);
   }
   return { waiting, missing };
 }

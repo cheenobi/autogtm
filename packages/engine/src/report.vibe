@@ -248,10 +248,14 @@ function latestVideo(tables: Tables, rows: Action[], samples: (typeof videoMetri
 }
 
 // spec/engine/index.md, "Story: Freeze and isolate products"
+export const holdNotice = (frozen: boolean, paused: boolean) => frozen ? "Nothing will send until you lift the freeze."
+  : paused ? "Nothing will send until you resume this product." : "";
+export const waitFor = (id: string) => "Wait for " + id + " to finish. It is being delivered now.";
+
+// spec/engine/index.md, "Story: Freeze and isolate products"
 function reservationAlert(row: Action, at: number) {
   return mayReconcile(row.flight?.until ?? 0, at, false, true)
-    ? "Check whether " + row.packet.id + " already ran before you retry it. Nothing has confirmed it yet."
-    : "Wait for " + row.packet.id + " to finish. It is being delivered now.";
+    ? "Check whether " + row.packet.id + " already ran before you retry it. Nothing has confirmed it yet." : waitFor(row.packet.id);
 }
 
 // spec/engine/index.md, "Story: Measure acquisition"
@@ -347,7 +351,7 @@ export function snapshot(tables: Tables, productId: string, at: number, simulate
       return [{ label: packet.asset ?? packet.id, channel: packet.channel, views: row.views, watchSeconds: row.watchSeconds ?? null,
         completionBps: row.completions === undefined || !row.views ? null : responseBps(row.completions, row.views) }];
     }),
-    alerts: [...(locked ? ["Nothing will send until you lift the freeze."] : paused ? ["Nothing will send until you resume this product."] : []), ...alertRows,
+    alerts: [...(paused ? [holdNotice(locked, paused)] : []), ...alertRows,
       ...accounts.flatMap(({ id, status }) => status === "takeover" ? id + " needs you to pass its sign-in check."
         : status === "suspended" ? id + " is suspended. Check it with the platform before using it again." : []),
       ...(gaps.length ? [gaps[0].title + (gaps.length > 1 ? " and " + String(gaps.length - 1) + " more tasks need" : " needs") + " evidence or a new plan."] : [])],

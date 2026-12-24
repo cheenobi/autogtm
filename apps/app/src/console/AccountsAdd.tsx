@@ -1,24 +1,32 @@
 import { Input } from "@autogtm/design-system";
 import { type FormEvent, useRef, useState } from "react";
-import { platformName, PLATFORMS } from "./accounts.ts";
+import { loginPlatform, platformName, PLATFORMS } from "./accounts.ts";
 import { type Desk } from "./desk.ts";
-import { type AccountRosterStatus } from "./types.ts";
 import { Button } from "./ui.tsx";
 
 const FIELD = "block min-h-10 w-full rounded-md border border-input bg-background px-3 text-foreground";
-const TEXT_FIELDS = [
-  { name: "label", label: "Account Label", placeholder: "Official X", required: true, initial: "" },
-  { name: "handleOrEmail", label: "Handle or Email", placeholder: "@handle or ops@example.com", required: true, initial: "" },
-  { name: "chromeProfile", label: "Chrome Profile", placeholder: "Project, purpose", required: true, initial: "" },
-  { name: "vaultRef", label: "1Password Reference", placeholder: "Vault / Item, never the password", required: true, initial: "1Password · GTM Vault / " },
-  { name: "notes", label: "Notes", placeholder: "Optional", required: false, initial: "" },
-] as const;
+const VAULT = "GTM Vault / ";
 
-export function AccountsAdd({ desk }: { desk: Desk }) {
+function TextField({ name, label, before }: { name: string; label: string; before?: string }) {
+  return (
+    <label className="block space-y-2">
+      <span className="block">{label}</span>
+      <span className="flex items-center gap-3">
+        {before ? <span className="shrink-0 text-muted-foreground">{before}</span> : null}
+        <Input aria-label={label} name={name} required autoCorrect="off" autoCapitalize="none" spellCheck={false} className={`${FIELD} min-w-0`} />
+      </span>
+    </label>
+  );
+}
+
+export function AccountsAdd({ desk, platform }: { desk: Desk; platform?: string }) {
   const [open, setOpen] = useState(false);
   const [problem, setProblem] = useState("");
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const { client, detail } = desk;
+  const { client, detail, unsaved } = desk;
+  const start = loginPlatform(platform ?? "gmail");
+  const platforms = PLATFORMS.includes(start) ? PLATFORMS : [start, ...PLATFORMS];
+  const leave = () => unsaved.leave(() => dialogRef.current?.close());
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -27,36 +35,37 @@ export function AccountsAdd({ desk }: { desk: Desk }) {
       const value = form.get(name);
       return typeof value === "string" ? value.trim() : "";
     };
-    const status = read("loginStatus");
-    const loginStatus: AccountRosterStatus = status === "ready" || status === "warm" ? status : "needs_login";
-    const input = {
-      projectId: detail.productId,
-      platform: read("platform"),
-      label: read("label"),
-      handleOrEmail: read("handleOrEmail"),
-      chromeProfile: read("chromeProfile"),
-      owner: read("owner") === "shaw" ? "shaw" as const : "nubs" as const,
-      loginStatus,
-      vaultRef: read("vaultRef"),
-      notes: read("notes") || null,
-    };
-    if (!input.label || !input.handleOrEmail || !input.chromeProfile || !input.vaultRef) {
-      setProblem("Fill in every field except notes.");
+    const handleOrEmail = read("handleOrEmail");
+    const chromeProfile = read("chromeProfile");
+    const item = read("item");
+    if (!handleOrEmail || !chromeProfile || !item) {
+      setProblem("Fill in every field.");
       return;
     }
     setProblem("");
     const saved = await desk.run("account-save", async () => {
       if (!client.upsertAccount) throw new Error("Accounts cannot be changed here.");
       try {
-        return await client.upsertAccount(input);
+        return await client.upsertAccount({
+          projectId: detail.productId,
+          platform: read("platform"),
+          label: `${platformName(read("platform"))} ${handleOrEmail}`,
+          handleOrEmail,
+          chromeProfile,
+          owner: read("owner") === "shaw" ? "shaw" : "nubs",
+          loginStatus: "needs_login",
+          vaultRef: `1Password · ${VAULT}${item}`,
+          notes: null,
+        });
       } catch (cause) {
         setProblem(cause instanceof Error ? cause.message : "The account was not saved.");
         return null;
       }
     });
     if (!saved) return;
-    desk.setRoster(saved.accounts);
+    unsaved.clear();
     dialogRef.current?.close();
+    desk.setRoster(saved.accounts);
     desk.say({ tone: "ok", text: "Saved" });
   };
 
@@ -66,57 +75,42 @@ export function AccountsAdd({ desk }: { desk: Desk }) {
         setProblem("");
         setOpen(true);
         dialogRef.current?.showModal();
-      }}>Add account</Button>
+      }}>Add account{platform ? <span className="sr-only"> for {platformName(platform)}</span> : null}</Button>
       <dialog
         ref={dialogRef}
         aria-label="Add account"
-        onClose={() => setOpen(false)}
-        className="m-auto w-full max-w-lg rounded-panel border border-border bg-popover p-6 text-popover-foreground shadow-lg backdrop:bg-background/80"
+        onCancel={(event) => {
+          event.preventDefault();
+          leave();
+        }}
+        onClose={() => {
+          unsaved.clear();
+          setOpen(false);
+        }}
+        className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-panel border border-border bg-popover p-6 text-popover-foreground shadow-lg backdrop:bg-background/80"
       >
         {open ? (
-          <form onSubmit={(event) => void save(event)} className="space-y-5 text-sm">
+          <form onInput={unsaved.mark} onSubmit={(event) => void save(event)} className="space-y-5 text-sm">
             <h2 className="text-lg font-semibold">Add account</h2>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block space-y-2 sm:col-span-2">
-                <span className="block">Platform</span>
-                <select name="platform" defaultValue="gmail" className={FIELD}>
-                  {PLATFORMS.map((platform) => <option key={platform} value={platform}>{platformName(platform)}</option>)}
-                </select>
-              </label>
-              {TEXT_FIELDS.map((field) => (
-                <label key={field.name} className="block space-y-2 sm:col-span-2">
-                  <span className="block">{field.label}</span>
-                  <Input
-                    name={field.name}
-                    required={field.required}
-                    defaultValue={field.initial}
-                    placeholder={field.placeholder}
-                    autoCorrect="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    className={`${FIELD} placeholder:text-muted-foreground`}
-                  />
-                </label>
-              ))}
-              <label className="block space-y-2">
-                <span className="block">Owner</span>
-                <select name="owner" defaultValue="nubs" className={FIELD}>
-                  <option value="nubs">Nubs</option>
-                  <option value="shaw">Shaw</option>
-                </select>
-              </label>
-              <label className="block space-y-2">
-                <span className="block">Status</span>
-                <select name="loginStatus" defaultValue="ready" className={FIELD}>
-                  <option value="ready">Ready</option>
-                  <option value="warm">Warming up</option>
-                  <option value="needs_login">Signed out</option>
-                </select>
-              </label>
-            </div>
+            <label className="block space-y-2">
+              <span className="block">Platform</span>
+              <select name="platform" defaultValue={start} className={FIELD}>
+                {platforms.map((id) => <option key={id} value={id}>{platformName(id)}</option>)}
+              </select>
+            </label>
+            <TextField name="handleOrEmail" label="Handle or email" />
+            <TextField name="chromeProfile" label="Chrome profile" />
+            <TextField name="item" label="1Password item" before={VAULT.trim()} />
+            <label className="block space-y-2">
+              <span className="block">Owner</span>
+              <select name="owner" defaultValue="nubs" className={FIELD}>
+                <option value="nubs">Nubs</option>
+                <option value="shaw">Shaw</option>
+              </select>
+            </label>
             {problem ? <p role="alert" className="text-destructive wrap-anywhere">{problem}</p> : null}
             <div className="flex justify-end gap-2">
-              <Button kind="quiet" onClick={() => dialogRef.current?.close()}>Cancel</Button>
+              <Button kind="quiet" onClick={leave}>Cancel</Button>
               <Button kind="primary" type="submit" disabled={desk.busy !== null}>Save account</Button>
             </div>
           </form>

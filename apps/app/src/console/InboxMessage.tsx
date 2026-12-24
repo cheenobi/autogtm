@@ -1,35 +1,18 @@
 import { Input } from "@autogtm/design-system";
-import { type ReactNode, type Ref, useRef, useState } from "react";
+import { type MouseEvent, type ReactNode, type Ref, useRef, useState } from "react";
 import { type Desk } from "./desk.ts";
-import { formatDay } from "./format.ts";
+import { dismissable } from "./dialog.ts";
+import { formatDay, formatMoney } from "./format.ts";
 import {
-  approveItem, canApprove, canFollowUp, canReject, channelWord, type InboxAct, type InboxItem, REJECT_REASONS, rejectItem,
+  approveItem, canApprove, canFollowUp, canReject, channelWord, dayOf, finishFollowup, type InboxAct, type InboxItem, markNotSent, planFollowup,
+  REJECT_REASONS, rejectItem,
 } from "./inbox-items.ts";
 import { FollowupForm, SuggestionForm } from "./InboxForms.tsx";
-import { Button, CopyButton, Details, Fact, Facts, Status } from "./ui.tsx";
+import { Ask, Button, CopyButton, Details, Fact, Facts, Status } from "./ui.tsx";
 
-const dialogClass = "m-auto w-full max-w-sm rounded-panel border border-border bg-popover p-6 text-popover-foreground shadow-lg backdrop:bg-background/80";
-
-function Ask({ title, trigger, children }: {
-  title: string;
-  trigger: (open: () => void) => ReactNode;
-  children: (close: () => void) => ReactNode;
-}) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const close = () => dialogRef.current?.close();
-  return (
-    <>
-      {trigger(() => dialogRef.current?.showModal())}
-      <dialog ref={dialogRef} aria-label={title} {...{ closedby: "any" }} className={dialogClass}>
-        <div className="grid gap-2">
-          <h2 className="pb-3 text-lg font-semibold">{title}</h2>
-          {children(close)}
-          <Button kind="quiet" onClick={close}>Cancel</Button>
-        </div>
-      </dialog>
-    </>
-  );
-}
+const once = (act: () => Promise<unknown>) => (event: MouseEvent) => {
+  if (event.detail < 2) void act();
+};
 
 function RejectMenu({ desk, item, label, title }: { desk: Desk; item: InboxItem; label: string; title: string }) {
   return (
@@ -45,9 +28,10 @@ function RejectMenu({ desk, item, label, title }: { desk: Desk; item: InboxItem;
 }
 
 function Approve({ desk, item, account }: { desk: Desk; item: InboxItem; account: string }) {
+  const cents = item.act.kind === "draft" ? item.act.draft.packet.amountCents : null;
   return (
-    <Button kind="primary" disabled={!canApprove(desk, item)} onClick={() => void approveItem(desk, item, account)}
-      data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="approve">Approve</Button>
+    <Button kind="primary" disabled={!canApprove(desk, item)} onClick={once(() => approveItem(desk, item, account))}
+      data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="approve">{cents ? `Approve and spend ${formatMoney(cents)}` : "Approve"}</Button>
   );
 }
 
@@ -61,10 +45,6 @@ function Held({ item: { hold } }: { item: InboxItem }) {
   );
 }
 
-function As({ desk }: { desk: Desk }) {
-  return <span className="ml-auto text-sm text-muted-foreground">as {desk.reviewer}</span>;
-}
-
 type Social = Extract<InboxAct, { kind: "social" }>["social"];
 function SocialActions({ desk, item, social, onEdit }: { desk: Desk; item: InboxItem; social: Social; onEdit: () => void }) {
   const { key, digest, profile, target } = social;
@@ -75,7 +55,7 @@ function SocialActions({ desk, item, social, onEdit }: { desk: Desk; item: Inbox
       event.preventDefault();
       if (!reviewing) return;
       void desk.suggest({ op: "review", key, digest, profile, target, reviewer: desk.reviewer, sourceCurrent: true })
-        .then((saved) => saved && desk.say({ tone: "ok", text: "Reviewed" }));
+        .then((saved) => saved && desk.say({ tone: "ok", text: `Reviewed: ${item.who}` }));
     }}>
       {reviewing ? (
         <>
@@ -90,28 +70,49 @@ function SocialActions({ desk, item, social, onEdit }: { desk: Desk; item: Inbox
       ) : null}
       <Button disabled={locked} onClick={onEdit}
         data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectSocialReady">Edit</Button>
-      <Button disabled={locked} onClick={() => void rejectItem(desk, item)}
+      <Button disabled={locked} onClick={once(() => rejectItem(desk, item))}
         data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectSocialReady">Skip</Button>
-      <As desk={desk} />
     </form>
   );
 }
 
+const DELAYS = [{ label: "Tomorrow", days: 1 }, { label: "In 3 days", days: 3 }, { label: "Next week", days: 7 }];
+function Later({ desk, contactId, next, label, onEdit }: { desk: Desk; contactId: string; next: string; label: string; onEdit: () => void }) {
+  const today = desk.prospects?.view.asOf ?? 0;
+  return (
+    <Ask title="When should it come back?" trigger={(open) => (
+      <Button disabled={desk.busy !== null || desk.hold !== null} onClick={open}
+        data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectDecision">{label}</Button>
+    )}>
+      {(close) => (
+        <>
+          {DELAYS.map(({ label: words, days }) => (
+            <Button key={days} onClick={() => {
+              close();
+              void planFollowup(desk, { contactId, owner: desk.reviewer, due: dayOf(today, days), next });
+            }} data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectDecision">{words}</Button>
+          ))}
+          <Button onClick={() => {
+            close();
+            onEdit();
+          }} data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectDecision">Pick a date</Button>
+        </>
+      )}
+    </Ask>
+  );
+}
+
 type PersonAct = Extract<InboxAct, { kind: "person" }>;
-function PersonActions({ desk, act: { followup }, onEdit }: { desk: Desk; act: PersonAct; onEdit: () => void }) {
-  const locked = desk.busy !== null || desk.hold !== null;
-  const open = followup?.status === "open";
+function PersonActions({ desk, item, act: { contactId, followup, next, finish }, onEdit }: { desk: Desk; item: InboxItem; act: PersonAct; onEdit: () => void }) {
+  if (!contactId) return null;
+  const done = followup?.status === "done";
   return (
     <>
-      {open ? (
-        <Button kind="primary" disabled={locked} onClick={() => {
-          void desk.prospect({ op: "followup", ...followup, status: "done" }).then((saved) => saved && desk.say({ tone: "ok", text: "Done" }));
-        }} data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectDecision">Mark done</Button>
-      ) : null}
-      <Button kind={open ? "plain" : "primary"} disabled={locked} onClick={onEdit}
-        data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectDecision">
-        {open ? "Edit" : followup ? "Reopen" : "Schedule follow-up"}
-      </Button>
+      {done ? null : (
+        <Button kind="primary" disabled={desk.busy !== null || desk.hold !== null} onClick={once(() => finishFollowup(desk, item))}
+          data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectDecision">{finish}</Button>
+      )}
+      <Later desk={desk} contactId={contactId} next={next} label={done ? "Reopen" : "Later"} onEdit={onEdit} />
     </>
   );
 }
@@ -130,14 +131,24 @@ function Actions({ desk, item, account, setAccount, onEdit }: {
       <>
         {item.hold ? <Held item={item} /> : <Approve desk={desk} item={item} account={account} />}
         <RejectMenu desk={desk} item={item} label="Reject" title="Why reject it?" />
-        <As desk={desk} />
+      </>
+    ) : act.draft.phase === "Uncertain" ? (
+      <>
+        <Held item={item} />
+        <Ask title="Close it as not sent?" trigger={(open) => <Button disabled={!canReject(desk, item)} onClick={open}>It was not sent</Button>}>
+          {(close) => (
+            <Button kind="primary" onClick={() => {
+              close();
+              void markNotSent(desk, item);
+            }}>Close it</Button>
+          )}
+        </Ask>
       </>
     ) : <RejectMenu desk={desk} item={item} label="Withdraw" title="Why withdraw it?" />;
     case "queue": return (
       <>
         {item.hold ? <Held item={item} /> : <Approve desk={desk} item={item} account={account} />}
-        <Button disabled={!canReject(desk, item)} onClick={() => void rejectItem(desk, item)}>Reject</Button>
-        <As desk={desk} />
+        <RejectMenu desk={desk} item={item} label="Reject" title="Why reject it?" />
       </>
     );
     case "triage": return (
@@ -152,7 +163,7 @@ function Actions({ desk, item, account, setAccount, onEdit }: {
           </label>
         ) : null}
         <Approve desk={desk} item={item} account={account} />
-        <Button disabled={!canReject(desk, item)} onClick={() => void rejectItem(desk, item)}>Reject</Button>
+        <RejectMenu desk={desk} item={item} label="Reject" title="Why reject it?" />
         <Ask title="Never contact them again?" trigger={(open) => (
           <Button kind="quiet" disabled={!canReject(desk, item)} onClick={open}
             data-story='spec/engine/index.md, "Story: Attribute replies and honor opt-outs"' data-quint="suppress">Never contact again</Button>
@@ -167,7 +178,6 @@ function Actions({ desk, item, account, setAccount, onEdit }: {
             </>
           )}
         </Ask>
-        <As desk={desk} />
       </>
     );
     case "social": return (
@@ -176,7 +186,7 @@ function Actions({ desk, item, account, setAccount, onEdit }: {
         <SocialActions key={act.social.digest} desk={desk} item={item} social={act.social} onEdit={onEdit} />
       </>
     );
-    case "person": return canFollowUp(desk) && act.contactId ? <PersonActions desk={desk} act={act} onEdit={onEdit} /> : null;
+    case "person": return canFollowUp(desk) && act.contactId ? <PersonActions desk={desk} item={item} act={act} onEdit={onEdit} /> : null;
   }
 }
 
@@ -188,13 +198,15 @@ function hasActions(desk: Desk, { act }: InboxItem): boolean {
 
 function Screenshot({ src }: { src: string }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const [missing, setMissing] = useState(false);
+  if (missing) return null;
   return (
     <>
       <button type="button" aria-label="Enlarge screenshot" onClick={() => dialogRef.current?.showModal()}
         className="block w-full overflow-hidden rounded-panel border border-border">
-        <img src={src} alt="" className="max-h-96 w-full object-cover object-top" />
+        <img src={src} alt="" onError={() => setMissing(true)} className="max-h-[60vh] w-full object-contain" />
       </button>
-      <dialog ref={dialogRef} aria-label="Screenshot" {...{ closedby: "any" }} className="m-auto max-w-[95vw] rounded-panel bg-popover p-4 backdrop:bg-background/80">
+      <dialog ref={dialogRef} aria-label="Screenshot" {...dismissable} className="m-auto max-w-[95vw] rounded-panel bg-popover p-4 backdrop:bg-background/80">
         <img src={src} alt="What the agent prepared in Chrome" className="max-h-[80vh] max-w-full object-contain" />
         <div className="pt-3"><Button onClick={() => dialogRef.current?.close()}>Close</Button></div>
       </dialog>
@@ -203,11 +215,11 @@ function Screenshot({ src }: { src: string }) {
 }
 
 function Media({ asset, screenshot }: Pick<InboxItem, "asset" | "screenshot">) {
-  if (screenshot) return <Screenshot src={screenshot} />;
+  if (screenshot) return <Screenshot key={screenshot} src={screenshot} />;
   if (!asset?.streamAvailable || !asset.format.startsWith("video/")) return null;
   return (
     <video controls playsInline preload="metadata" aria-label="Video" src={asset.streamUrl}
-      className="max-h-[60vh] max-w-full rounded-panel bg-secondary">
+      className="max-h-[40dvh] max-w-full rounded-panel bg-secondary lg:max-h-[60vh]">
       <track kind="captions" />
     </video>
   );
@@ -223,7 +235,6 @@ function Words({ children }: { children: string }) {
 
 function Content({ desk, item, headingRef }: { desk: Desk; item: InboxItem; headingRef: Ref<HTMLHeadingElement> | undefined }) {
   const { act, title, meta, signedOut, outcome, why, incoming, body, firstReply, links, copies, notes, details } = item;
-  const followup = act.kind === "person" && (act.followup?.status === "open" || item.group === "done") ? act.followup : null;
   return (
     <div className="max-w-2xl space-y-8">
       <header className="space-y-2">
@@ -246,16 +257,16 @@ function Content({ desk, item, headingRef }: { desk: Desk; item: InboxItem; head
           <blockquote className="rounded-panel bg-secondary px-5 py-4"><Words>{incoming}</Words></blockquote>
         </div>
       ) : null}
-      <Media asset={item.asset} screenshot={item.screenshot} />
-      {followup ? (
+      {act.kind === "person" ? (
         <div className="space-y-1">
-          <p className="text-base/7 wrap-anywhere">{followup.next}</p>
-          <Quiet>{followup.status === "done" ? `Done by ${followup.owner}` : `${followup.owner}, due ${formatDay(followup.due)}`}</Quiet>
+          {act.followup?.status === "done" ? null : <Quiet>Next step</Quiet>}
+          <p className="text-base/7 wrap-anywhere">{act.next}</p>
+          {act.followup ? <Quiet>{act.followup.status === "done" ? `Done by ${act.followup.owner}` : `${act.followup.owner}, due ${formatDay(act.followup.due)}`}</Quiet> : null}
         </div>
       ) : null}
       {body ? <div className="space-y-2">{act.kind === "triage" ? <Quiet>Your reply</Quiet> : null}<Words>{body}</Words></div> : null}
       {firstReply ? <div className="space-y-2"><Quiet>First reply</Quiet><Words>{firstReply}</Words></div> : null}
-      {notes.map((note) => <p key={note} className="text-sm font-medium text-warn">{note}</p>)}
+      <Media asset={item.asset} screenshot={item.screenshot} />
       {copies.length || links.length ? (
         <div className="flex flex-wrap items-center gap-3">
           {copies.map(({ label, value }) => <CopyButton key={label} label={label} value={value} />)}
@@ -265,6 +276,7 @@ function Content({ desk, item, headingRef }: { desk: Desk; item: InboxItem; head
           ))}
         </div>
       ) : null}
+      {notes.map((note) => <p key={note} className="text-sm font-medium text-warn">{note}</p>)}
       {details.length ? (
         <Details label="Details">
           <Facts>{details.map(([label, value]) => <Fact key={label} label={label}><span className="whitespace-pre-wrap">{value}</span></Fact>)}</Facts>
@@ -274,14 +286,15 @@ function Content({ desk, item, headingRef }: { desk: Desk; item: InboxItem; head
   );
 }
 
-export function InboxMessage({ desk, item, headingRef, account, setAccount }: {
+export function InboxMessage({ desk, item, headingRef, account, setAccount, editing, setEditing }: {
   desk: Desk;
   item: InboxItem;
   headingRef: Ref<HTMLHeadingElement> | undefined;
   account: string;
   setAccount: (id: string) => void;
+  editing: boolean;
+  setEditing: (on: boolean) => void;
 }) {
-  const [editing, setEditing] = useState(false);
   const { act } = item;
   const close = () => setEditing(false);
   if (editing && (act.kind === "person" || act.kind === "social")) {

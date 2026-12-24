@@ -1,5 +1,5 @@
 import { type ReactNode } from "react";
-import { type Growth, type PlanGroup, type PlanState, count } from "./results-helpers.ts";
+import { count, type Growth } from "./results-helpers.ts";
 
 const FILLS = { primary: "fill-primary", muted: "fill-muted-foreground" };
 const LAYOUTS = {
@@ -59,33 +59,5 @@ export function GrowthChart({ growth: { target, now, start, sentence } }: { grow
         <text key={week} x={x(week)} y="99%" textAnchor={week === 0 ? "start" : week === weeks ? "end" : "middle"} className="fill-muted-foreground">Week {week}</text>
       ))}
     </svg>
-  );
-}
-
-const BLOCKS: Readonly<Record<PlanState, string>> = {
-  done: "bg-primary",
-  doing: "bg-primary/70",
-  next: "bg-primary/40",
-  blocked: "bg-destructive",
-  stale: "bg-warn",
-  paused: "bg-warn",
-  waiting: "bg-border",
-};
-
-export function PlanBar({ groups }: { groups: readonly PlanGroup[] }) {
-  return (
-    <div className="space-y-3">
-      <div aria-hidden="true" className="flex h-4 gap-0.5 overflow-hidden rounded-sm">
-        {groups.flatMap(({ state, tasks }) => tasks.map((task) => <span key={task.id} className={`min-w-0 flex-1 ${BLOCKS[state]}`} />))}
-      </div>
-      <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-        {groups.map(({ state, word, tasks }) => (
-          <li key={state} className="flex items-center gap-2">
-            <span aria-hidden="true" className={`size-2.5 rounded-sm ${BLOCKS[state]}`} />
-            {word} <span className="text-muted-foreground tabular-nums">{tasks.length}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }

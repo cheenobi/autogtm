@@ -22,7 +22,7 @@ import {
   type GojiberryWarmTouch,
   type GojiberryWaveSlot,
   type GojiberryWowTracker,
-  type HqPlaybooksSnapshot,
+  type HqAgentPrompt,
   type ProviderDnsRecordBlueprint,
   type ProviderSetupBlueprint,
   type SyncedFounderMeeting,
@@ -368,65 +368,14 @@ export function decodeAccountRosterResponse(raw: unknown): AccountRosterResponse
   };
 }
 
-export function decodeHqPlaybooksSnapshot(raw: unknown): HqPlaybooksSnapshot {
-  const doc = isRec(raw) ? raw : {};
-  const agentPrompts = Array.isArray(doc.agentPrompts)
-    ? doc.agentPrompts.filter(isRec).map((item) => ({
-        id: str(item.id),
-        client: str(item.client),
-        command: str(item.command, "pnpm gtm mcp"),
-        prompt: str(item.prompt),
-      }))
-    : [];
-  const ng = isRec(doc.networkGuerrilla) ? doc.networkGuerrilla : {};
-  const clubs = isRec(ng.irlClubs) ? ng.irlClubs : {};
-  const rawProjects = isRec(doc.projectPlaybooks) ? doc.projectPlaybooks : {};
-  const projectPlaybooks: HqPlaybooksSnapshot["projectPlaybooks"] = {};
-  for (const [key, value] of Object.entries(rawProjects)) {
-    if (!isRec(value)) continue;
-    projectPlaybooks[key] = {
-      headline: str(value.headline),
-      northStar: str(value.northStar),
-      campaigns: Array.isArray(value.campaigns)
-        ? value.campaigns.filter(isRec).map((c) => ({
-            id: str(c.id),
-            name: str(c.name),
-            status: str(c.status, "Ready"),
-            channel: str(c.channel),
-            summary: str(c.summary),
-          }))
-        : [],
-      bullets: strList(value.bullets),
-    };
-  }
-  return {
-    agentPrompts,
-    networkGuerrilla: {
-      northStar: str(ng.northStar),
-      venues: Array.isArray(ng.venues)
-        ? ng.venues.filter(isRec).map((v) => ({
-            name: str(v.name),
-            location: str(v.location),
-            angle: str(v.angle),
-          }))
-        : [],
-      plays: Array.isArray(ng.plays)
-        ? ng.plays.filter(isRec).map((p) => ({
-            id: str(p.id),
-            title: str(p.title),
-            cadence: str(p.cadence),
-            summary: str(p.summary),
-          }))
-        : [],
-      irlClubs: {
-        title: str(clubs.title),
-        communities: strList(clubs.communities),
-        feedbackLoop: str(clubs.feedbackLoop),
-      },
-      stickers: strList(ng.stickers),
-    },
-    projectPlaybooks,
-  };
+export function decodeAgentPrompts(raw: unknown): HqAgentPrompt[] {
+  const prompts = isRec(raw) && Array.isArray(raw.agentPrompts) ? raw.agentPrompts : [];
+  return prompts.filter(isRec).map((item) => ({
+    id: str(item.id),
+    client: str(item.client),
+    command: str(item.command, "pnpm gtm mcp"),
+    prompt: str(item.prompt),
+  }));
 }
 
 export function decodeGojiberrySnapshot(raw: unknown): GojiberrySnapshot | undefined {

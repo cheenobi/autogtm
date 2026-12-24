@@ -1,7 +1,8 @@
 // spec/engine/index.md, "Story: Run a local prospecting pipeline"
 import { Input, Textarea } from "@autogtm/design-system";
 import { type ComponentProps, type ReactNode, useId, useState } from "react";
-import { binding, capital } from "./people-helpers.ts";
+import { type Desk, type ProspectChange } from "./desk.ts";
+import { binding, capital, isLocked } from "./people-helpers.ts";
 import { Button } from "./ui.tsx";
 
 const control = "block min-h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-base text-foreground sm:text-sm";
@@ -70,27 +71,42 @@ export function Scale({ label, name, value }: { label: string; name: string; val
   );
 }
 
-export function Editor({ name, title, intro, submit, children, onSave, onCancel }: {
+export function Editor({ desk, name, title, intro, submit, children, change, onDone }: {
+  desk: Desk;
   name: string;
   title: string;
   intro?: ReactNode;
   submit: string;
   children: ReactNode;
-  onSave: (read: (field: string) => string) => void;
-  onCancel: () => void;
+  change: (read: (field: string) => string) => ProspectChange | null;
+  onDone: () => void;
 }) {
+  const leave = () => {
+    desk.unsaved.clear();
+    desk.clearProspectError();
+    onDone();
+  };
   return (
     <form
       {...binding}
       aria-label={name}
       autoComplete="off"
+      onInput={desk.unsaved.mark}
       className="max-w-xl space-y-6"
       onSubmit={(event) => {
         event.preventDefault();
-        const values = new FormData(event.currentTarget);
-        onSave((field) => {
+        const form = event.currentTarget;
+        const values = new FormData(form);
+        const next = change((field) => {
           const value = values.get(field);
           return typeof value === "string" ? value.replace(/\s+/gu, " ").trim() : "";
+        });
+        if (!next) return;
+        desk.unsaved.clear();
+        void desk.prospect(next).then((saved) => {
+          if (!form.isConnected) return;
+          if (saved) leave();
+          else desk.unsaved.mark();
         });
       }}
     >
@@ -98,10 +114,10 @@ export function Editor({ name, title, intro, submit, children, onSave, onCancel 
         <h2 className="text-lg font-semibold">{title}</h2>
         {intro}
       </div>
-      {children}
+      <fieldset disabled={isLocked(desk)} className="min-w-0 space-y-6">{children}</fieldset>
       <div className="flex flex-wrap gap-2 pt-2">
-        <Button {...binding} type="submit" kind="primary">{submit}</Button>
-        <Button {...binding} kind="quiet" onClick={onCancel}>Cancel</Button>
+        <Button {...binding} type="submit" kind="primary" disabled={isLocked(desk)}>{submit}</Button>
+        <Button {...binding} kind="quiet" onClick={leave}>Cancel</Button>
       </div>
     </form>
   );

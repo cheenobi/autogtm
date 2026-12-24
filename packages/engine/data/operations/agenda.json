@@ -1,7 +1,7 @@
 {
   "lockdown": {"group":"safety","blocked":true,"summary":"This workspace is frozen. Find out why and keep all outreach paused."},
   "paused": {"group":"safety","blocked":true,"summary":"This product is paused. Find out why before assigning or releasing work."},
-  "experiment-stop": {"group":"safety","blocked":true,"summary":"A test went past its safety limit. Keep it stopped and check what happened in the experiment report."},
+  "experiment-stop": {"group":"safety","blocked":true,"summary":"A test went past its safety limit. Stop it and check the experiment report."},
   "creative-review-archive": {"group":"safety","blocked":true,"summary":"This published copy lacks current creative approval. Inspect it on the original account now and review archiving that exact post."},
   "creative-stop-at-provider": {"group":"safety","blocked":true,"summary":"The published ad lacks current creative approval. Stop delivery at the provider now. Check rights-audit for the placement and any paid-close record."},
   "ad-stop-over-cap": {"group":"safety","blocked":true,"summary":"Measured ad spend exceeds the placement cap. Confirm a stop with the provider immediately. Preserve the billing receipt and review the excess."},
@@ -46,7 +46,7 @@
   "thread-review": {"group":"contacts","blocked":false,"summary":"No response is recorded here after two weeks. Inspect the original thread and other replies privately. Silence grants no permission to contact anyone."},
   "contact-busy": {"group":"contacts","blocked":true,"summary":"Check the outstanding action before considering another contact."},
   "invalid-date": {"group":"contacts","blocked":true,"summary":"Review the saved contact date. Use a real calendar date in YYYY-MM-DD form."},
-  "reply": {"group":"contacts","blocked":false,"summary":"Read the latest reply before deciding the next step."},
+  "reply": {"group":"contacts","blocked":false,"summary":"A reply is waiting. Read it before deciding the next step."},
   "reply-changed": {"group":"publishing","blocked":true,"summary":"Check the latest human response and any other answer to it. Resolve outstanding receipts first. Cancel only a verified unsent answer. Never answer the same response twice."},
   "brief-changed": {"group":"publishing","blocked":true,"summary":"The draft predates the current brief. Prepare a new version against the revised facts."},
   "context-changed": {"group":"publishing","blocked":true,"summary":"Recheck the account identity, qualification or sourced template before preparing a new version."},

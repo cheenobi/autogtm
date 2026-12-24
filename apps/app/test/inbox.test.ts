@@ -2,8 +2,8 @@
 import { expect, it } from "vitest";
 import { inboxItems, isWaiting } from "../src/console/inbox-items.ts";
 import { splitPostAndFirstReply } from "../src/console/posts.ts";
-import { type CreativeAsset, type GojiberrySnapshot } from "../src/console/types.ts";
-import { approvalOf, assetOf, contentOf, detailOf, hash, runOf, snapshotOf } from "./console-fixtures.ts";
+import { type CreativeAsset, type GojiberrySnapshot, type ProspectFollowup } from "../src/console/types.ts";
+import { approvalOf, assetOf, contentOf, detailOf, hash, NOW, prospectingOf, runOf, snapshotOf } from "./console-fixtures.ts";
 
 const film = assetOf("alpha-phone", "launch-cut", { description: "Launch film", digest: hash("a"), firstReplyText: "A signed app for stock Android" });
 const approval = approvalOf("viral-cut", "b", {
@@ -49,4 +49,31 @@ it("holds a message that matches more than one video", () => {
   const waiting = all.filter(isWaiting);
   expect(waiting).toHaveLength(1);
   expect(waiting[0]?.hold?.text).toBe("This matches more than one message.");
+});
+
+it("closes a stop for a known company and keeps an unknown one waiting", () => {
+  const stop = runOf("stop", { status: "stopped", target: "a@otis.com", subject: "One" });
+  const bounce = runOf("bounce", { status: "bounced", target: "b@otis.com", subject: "Two" });
+  const loose = runOf("loose", { status: "stopped", target: "c@example.test", subject: "Three", companyDomain: null });
+  const { at } = read([], { contentQueue: [], approvalQueue: [], cuaActions: [stop, bounce, loose] });
+  expect(["run:stop", "run:bounce", "run:loose"].map((id) => at(id)?.group)).toEqual(["done", "done", "check"]);
+});
+
+it("moves an answered or delayed reply out of the way until they write again", () => {
+  const place = (given: Partial<ProspectFollowup> | null, at = NOW - 10) => {
+    const view = prospectingOf("alpha-phone", {
+      people: [{ contactId: "ana", name: "Ana Ruiz", company: "Fleet One", segment: "fleet", role: "buyer", title: "COO" }],
+      followups: given ? [{ contactId: "ana", owner: "ops", due: "2027-01-04", next: "Call", status: "open", at: NOW - 5, ...given }] : [],
+      inbox: { unanswered: 1, uncertain: 0, review: 0, receipts: [], threads: [{ actionId: "a", contactId: "ana", type: "positive", at, next: "Reply" }] },
+    });
+    const items = inboxItems({ detail: detailOf("alpha-phone"), snapshot: null, prospects: { view, social: [] } });
+    expect(items).toHaveLength(1);
+    return items[0]?.group;
+  };
+  expect(place(null)).toBe("reply");
+  expect(place({})).toBe("later");
+  expect(place({ due: "2027-01-01" })).toBe("reply");
+  expect(place({ status: "done" })).toBe("done");
+  expect(place({ status: "done" }, NOW)).toBe("reply");
+  expect(place({}, NOW)).toBe("reply");
 });

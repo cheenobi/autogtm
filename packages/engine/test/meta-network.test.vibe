@@ -97,13 +97,15 @@ module t {
             expect(await said.textContent()).toBe("");
             await stop.click();
             await ask.getByRole("button", { name: "Never contact again" }).click();
-            expect(await said.textContent()).toBe("Contact stopped");
+            expect(await said.textContent()).toBe("Contact stopped: Mention from New York");
             await page.reload();
             await button("Approve").click();
-            expect(await said.textContent()).toBe("Approved");
+            expect(await said.textContent()).toBe("Approved: Mention from New York");
             expect(await page.getByText("Needs sign-off: confirm the park permit.").isVisible()).toBe(true);
             expect(await button("Approve").count()).toBe(0);
             await button("Reject").click();
+            await button("Wrong time or audience").click();
+            expect(await said.textContent()).toBe("Rejected: Saturday in the park");
             expect(await page.getByText("Nothing to review.").isVisible()).toBe(true);
             const results = page.getByRole("link", { name: "Results", exact: true });
             expect(await results.getAttribute("data-story")).toBe('spec/app/index.md, "Story: Browse the workspace"');

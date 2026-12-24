@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-vJzgVCtJSMvHH1aopU5/QMZa+WYXEsbSm+vPapZoVeA='; style-src 'sha256-S0b0qmoBNli/T9JeobJVeI0uMeqYC6PNpyjMMCWzu74=' 'sha256-ybO/jvsU4Yu55A4e0mxTk/LUMTXZbIxPyAvTL+utXPg='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-GCTg5JmrkZfWZS4Hus2l6II3n8/g+m3D3AbItv5opaY='; style-src 'sha256-IiR3XVQuJ/Hnuz1VL7HIgp4sJvFISkA63C31uQFxRGA=' 'sha256-DieNE5pfnPgG7gIsXvUbay1eW94TP8Qo4gsvmRmbPDg='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -173,6 +173,7 @@ section { scroll-margin-top: 1rem }
 .top > h1 { flex: 1 1 100%; color: var(--foreground) }
 .lead { max-width: 44rem; font-size: 1.1875rem; line-height: 1.5; font-weight: 500; text-wrap: pretty }
 .lead + .quiet { margin-top: .375rem }
+.top + :has(.lead) { margin-top: calc(.75rem - var(--space)) }
 .quiet { color: var(--muted-foreground); font-size: .875rem }
 :is(td, dd, strong, b) > .quiet:only-child { font-size: inherit; font-weight: 400; letter-spacing: 0 }
 .dot { flex: none; display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: var(--primary) }
@@ -190,7 +191,6 @@ section { scroll-margin-top: 1rem }
 button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; padding: .5rem 1rem; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); color: var(--foreground); font: inherit; font-size: .9375rem; font-weight: 600; text-decoration: none; cursor: pointer }
 button.primary { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground) }
 button svg { width: 1rem; height: 1rem }
-button.icon { padding: .45rem }
 button:disabled { opacity: .5; cursor: default }
 
 input, select, textarea { width: 100%; padding: .5rem .8rem; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); color: var(--foreground); font: inherit }
@@ -240,6 +240,9 @@ button.open:hover { color: var(--primary) }
 .message h2 { font-size: 1.375rem }
 .said { padding: 1rem 1.25rem; border-radius: var(--radius-panel); background: var(--secondary) }
 .back { justify-self: start; display: none }
+dialog { margin: auto; width: min(24rem, 100% - 2rem); padding: 1.5rem; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--popover); color: var(--popover-foreground) }
+dialog[open] { display: grid; gap: .5rem }
+dialog h2 { margin-bottom: .75rem }
 @media (max-width: 48rem) {
   .inbox { grid-template-columns: 1fr }
   .inbox:not(.reading) .message, .inbox.reading .list { display: none }
@@ -329,7 +332,7 @@ button.open:hover { color: var(--primary) }
           <div><h2>Sam Reed replied</h2><p class="quiet">Fleet manager, Hill Works</p></div>
           <p class="said">Could you email a sample inspection checklist?</p>
           <div id="open"><p id="step">Review the checklist with the product lead</p><p class="quiet" id="due">sales-lead, due Jun 17</p></div>
-          <div class="row" id="sam-actions"><button data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectDecision" type="button" class="primary" id="done">Mark done</button><button data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectDecision" type="button" id="plan">Edit</button></div>
+          <div class="row" id="sam-actions"><button data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectDecision" type="button" class="primary" id="done">Answered</button><button data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectDecision" type="button" id="plan">Later</button></div>
           <form data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectDecision" hidden id="followup" aria-label="Edit follow-up" autocomplete="off">
             <label>Next action<input data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectDecision" name="next" required maxlength="320" value="Review the checklist with the product lead"></label>
             <div class="pair"><label>Due date<input data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectDecision" type="date" name="due" required value="2026-06-17"></label><label>Owner<input data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectDecision" name="owner" required maxlength="63" value="sales-lead"></label></div>
@@ -359,6 +362,14 @@ button.open:hover { color: var(--primary) }
     </div>
   </section>
 </main>
+<dialog id="later" aria-label="When should it come back?">
+  <h2>When should it come back?</h2>
+  <button data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectDecision" type="button" value="1">Tomorrow</button>
+  <button data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectDecision" type="button" value="3">In 3 days</button>
+  <button data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectDecision" type="button" value="7">Next week</button>
+  <button data-story='spec/engine/index.md, "Story: Run a local prospecting pipeline"' data-quint="prospectDecision" type="button" value="pick">Pick a date</button>
+  <button type="button" class="plain" value="">Cancel</button>
+</dialog>
 <script>
 const byId = id => document.getElementById(id);
 const all = (root, query) => [...byId(root).querySelectorAll(query)];
@@ -402,6 +413,7 @@ function show(next) {
     if (button.value === tab) button.setAttribute("aria-current", "page"); else button.removeAttribute("aria-current");
     byId(button.value).hidden = button.value !== tab;
   }
+  byId("next").hidden = tab !== "audiences" || !byId("editor").hidden;
 }
 function swap(form, hidden, open) {
   byId(form).hidden = !open;
@@ -414,7 +426,7 @@ function editing(form, hidden) {
   return open => swap(form, hidden, open);
 }
 const edit = editing("editor", ["audience", "workshop", "next"]);
-const review = editing("company", ["northfield", "next"]);
+const review = editing("company", ["northfield"]);
 const plan = editing("followup", ["sam-actions", "open"]);
 const rewrite = editing("suggestion", ["social", "comment"]);
 function filled(form, event) {
@@ -476,18 +488,29 @@ for (const button of all("list", "button")) button.addEventListener("click", () 
 });
 byId("back").addEventListener("click", () => byId("desk").classList.remove("reading"));
 const samWord = byId("list").querySelector("[value=sam] [data-word]");
-byId("plan").addEventListener("click", () => plan(true));
+function book(next, owner, due) {
+  const day = new Date(due).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  byId("step").textContent = next;
+  byId("list").querySelector("[value=sam] .quiet").textContent = next;
+  byId("due").textContent = owner + ", due " + day;
+  byId("open").hidden = byId("done").hidden = false;
+  byId("plan").textContent = "Later";
+  mark(samWord, due < today ? "bad" : due === today ? "warn" : "muted", due < today ? "Overdue" : due === today ? "Due today" : "Due " + day);
+}
+byId("plan").addEventListener("click", () => byId("later").showModal());
+for (const button of all("later", "button")) button.addEventListener("click", () => {
+  byId("later").close();
+  if (button.value === "pick") return plan(true);
+  if (!button.value) return;
+  const { next, owner, due } = byId("followup").elements;
+  due.value = new Date(Date.parse(today) + Number(button.value) * 864e5).toISOString().slice(0, 10);
+  book(next.value, owner.value, due.value);
+});
 byId("followup").addEventListener("submit", event => {
   if (!filled(event.currentTarget, event)) return;
-  const data = new FormData(event.currentTarget), due = data.get("due");
-  const day = new Date(due).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const data = new FormData(event.currentTarget);
   plan(false);
-  byId("step").textContent = data.get("next");
-  byId("list").querySelector("[value=sam] .quiet").textContent = data.get("next");
-  byId("due").textContent = data.get("owner") + ", due " + day;
-  byId("done").hidden = false;
-  byId("plan").textContent = "Edit";
-  mark(samWord, due < today ? "bad" : due === today ? "warn" : "muted", due < today ? "Overdue" : due === today ? "Due today" : "Due " + day);
+  book(data.get("next"), data.get("owner"), data.get("due"));
 });
 byId("done").addEventListener("click", () => {
   mark(samWord, "ok", "Done");

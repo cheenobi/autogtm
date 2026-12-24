@@ -275,7 +275,7 @@ module t {
       const resume = start.next.resume.input;
       const explain = () => marketGaps(db, true, id, resume);
       const browse = (path: string) => disk.research(id, { intent: "public-read", urls: [url + path] });
-      expect(explain().rows).toMatchObject([{ position: 1, step: "review-read" }]);
+      expect(explain().rows).toMatchObject([{ position: 1, step: "review-read", command: "market-run" }]);
       expect(network.lookup).not.toHaveBeenCalled();
       network.lookup.mockResolvedValue([{ address }]);
       network.reply(503, "Unavailable", pageHeaders);
@@ -564,11 +564,13 @@ module t {
       const listed = main.getByRole("region", { name: "Shortlist", exact: true }).and(bound(page, "Research markets", "marketGapStep")).getByRole("listitem");
       expect(await listed.locator("b").allInnerTexts()).toEqual(report.rows.map(row => `Entry ${row.position}`));
       expect(await listed.locator(".state").allInnerTexts()).toEqual(report.rows.map(row => label(row.step)));
-      expect(await listed.locator("> :last-child > p:last-child").allInnerTexts()).toEqual(report.rows.map(row => row.next));
+      expect(await listed.locator("> :last-child > p:last-child").allInnerTexts())
+        .toEqual(report.rows.map(row => row.command ? row.next + " " + row.command : row.next));
+      expect(await listed.locator("code").allTextContents()).toEqual(report.rows.flatMap(row => row.command ?? []));
       const first = report.rows.find(row => row.step !== "withheld");
       if (first) expect(await main.getByText(new RegExp(`^Next: .* for entry ${first.position}\\.$`, "u")).isVisible()).toBe(true);
       const fit = report.rows.findIndex(row => row.missing?.market);
-      if (fit >= 0) expect(await listed.nth(fit).getByText("Not on the page: market and term 2.", { exact: true }).isVisible()).toBe(true);
+      if (fit >= 0) expect(await listed.nth(fit).getByText("Not on the page: market and your second search term.", { exact: true }).isVisible()).toBe(true);
     });
   }
 
@@ -602,7 +604,7 @@ module t {
         { encoding: "utf8", input: JSON.stringify(value) });
       const empty = disk.store.verify();
       expect(gaps()).toMatchObject({ op: "market-gaps", publicReads: 0, matchCredits: 0, outreachPermission: false,
-        rows: [{ position: 1, step: "supply-document" }] });
+        rows: [{ position: 1, step: "supply-document", command: "research" }] });
       expect(() => marketGaps(db, true, id, { ...resume, reviewer: "operator" })).toThrow(/exact/);
       expect(() => marketGaps(db, true, id, { ...resume, productId: "other" })).toThrow(/exact/);
       expect(() => marketGaps(db, true, id, { ...resume, id: "other" })).toThrow(/existing market/);

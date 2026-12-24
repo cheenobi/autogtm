@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-hqjmHqBFOzE0zwYMN7tKmFVlc/CrEwbXAoAn0D54jx0=' 'sha256-GVqdGki+q+5HJETq1450bs3PdQuFfRFZhSaZ6x9BgNI='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-ZPcbxAKznSyw8H8DG8fTawJX5BqprARpgwGWEdGJUQU=' 'sha256-KPGEUA5d1kWuzt3bMPeSiVuK720JsIuBT6CCnF1PiRc='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -173,6 +173,7 @@ section { scroll-margin-top: 1rem }
 .top > h1 { flex: 1 1 100%; color: var(--foreground) }
 .lead { max-width: 44rem; font-size: 1.1875rem; line-height: 1.5; font-weight: 500; text-wrap: pretty }
 .lead + .quiet { margin-top: .375rem }
+.top + :has(.lead) { margin-top: calc(.75rem - var(--space)) }
 .quiet { color: var(--muted-foreground); font-size: .875rem }
 :is(td, dd, strong, b) > .quiet:only-child { font-size: inherit; font-weight: 400; letter-spacing: 0 }
 .dot { flex: none; display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: var(--primary) }
@@ -194,10 +195,9 @@ td b { font-weight: 600 }
 .scroll { overflow-x: auto; overscroll-behavior-x: contain }
 :where(.scroll) > table tr > :first-child { padding-left: var(--gutter) }
 :where(.scroll) > table tr > :last-child { padding-right: var(--gutter) }
-:is(.panel, .reference):has(table, .queue) { container-type: inline-size }
+:is(.panel, .reference):has(table) { container-type: inline-size }
 :is(td, th) code { overflow-wrap: anywhere }
 td[data-label]::before { content: attr(data-label); display: none; color: var(--muted-foreground); font-size: .8125rem; font-weight: 400; overflow-wrap: normal }
-.empty { padding: 0 var(--gutter) 1.25rem; color: var(--muted-foreground) }
 .measure { display: flex; align-items: center; gap: .75rem }
 .measure .bar { flex-shrink: 1; width: 100%; min-width: 2rem; max-width: 6rem }
 .measure b { flex: none; min-width: 3ch }
@@ -230,7 +230,6 @@ svg.bar { display: block; width: 100%; height: .5rem; border-radius: 1rem; backg
 .bar :is(.warn), .bar.warn { color: var(--warn) }
 .bar :is(.bad), .bar.bad { color: var(--destructive) }
 .bar :is(.muted), .bar.muted { color: var(--muted-foreground) }
-.bar .room { color: var(--muted) }
 dl.finance { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); gap: 1.75rem var(--space); padding: 0 var(--gutter) var(--gutter) }
 dl.finance > div { display: grid; align-content: start; gap: .25rem }
 dl.finance dt { font-size: .9375rem }
@@ -246,12 +245,7 @@ dl.finance .track { margin-top: .375rem }
 .chart .value { grid-column: 3; font-weight: 640; text-align: right }
 .chart .share { grid-column: 4; color: var(--muted-foreground); font-size: .9375rem }
 .chart svg.bar { height: 1rem; border-radius: .25rem }
-.chart svg.bar.pair { height: 1.5rem; border-radius: 0; background: none }
-.bar.pair .was { color: var(--input) }
-.panel > .chart, .panel > .key { margin-inline: var(--gutter) }
-.panel > .chart { margin-bottom: var(--gutter) }
-.key { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-bottom: 1.25rem; color: var(--muted-foreground); font-size: .875rem }
-.key .was { background: var(--input) }
+.panel > .chart { margin: 0 var(--gutter) var(--gutter) }
 @media (max-width: 40rem) {
   .chart, .chart:not(:has(.share)) { grid-template-columns: minmax(0, 1fr); gap: 1.25rem }
   .chart > div { grid-template-columns: minmax(0, 1fr) fit-content(60%); gap: .375rem 1rem }
@@ -295,10 +289,16 @@ dl.finance .track { margin-top: .375rem }
 <style>
 .answer { display: grid; gap: .75rem }
 .focus { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem }
+.focus > span:last-child { flex: 1 1 14rem }
 .focus a { color: inherit; text-decoration-color: var(--input); text-underline-offset: .2em }
 .focus a:hover { color: var(--primary) }
-.trend { padding-top: var(--gutter) }
-.trend > .chart { row-gap: 1.75rem }
+.figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.5rem var(--space); padding: calc(var(--gutter) * 1.25) var(--gutter) }
+.figures > div { display: grid; align-content: start; gap: .25rem }
+.figures dt { font-size: .9375rem }
+.figures .value { min-height: 2.5rem; font-size: 2rem; line-height: 2.5rem; font-weight: 640; letter-spacing: -.03em }
+.figures .value > .quiet { font-size: 1rem }
+.figures .change { color: var(--muted-foreground); font-size: .9375rem }
+.figures .change .state { color: var(--foreground) }
 #measures { container-type: normal }
 .measures table { table-layout: fixed }
 .measures th:first-child { width: 46% }
@@ -310,12 +310,15 @@ dl.finance .track { margin-top: .375rem }
 .measures .same { color: var(--muted-foreground) }
 .measures tr:not(.same) > td:nth-child(2) { font-weight: 640 }
 @media (max-width: 40rem) {
+  .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem 1.25rem }
+  .figures .value { min-height: 2rem; font-size: 1.5rem; line-height: 2rem }
   .measures :is(table, thead, tbody) { display: block }
-  .measures tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem .75rem; padding-block: .75rem; border-top: 1px solid var(--border) }
+  .measures tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.4fr); gap: .25rem .5rem; padding-block: .75rem; border-top: 1px solid var(--border) }
   .measures thead tr, .measures .group { border: 0 }
   .measures :is(th, td):nth-child(n) { width: auto; padding: 0; border: 0 }
   .measures :is(th, td):first-child { grid-column: 1 / -1 }
   .measures :is(th, td):nth-child(2) { text-align: left }
+  .measures td:nth-child(2):last-child { grid-column: 1 / -1 }
   .measures .group th { padding-top: 1rem }
 }
 @media (max-width: 24rem) {
@@ -329,56 +332,49 @@ dl.finance .track { margin-top: .375rem }
 <main class="wrap" aria-labelledby="title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthComparison">
 <div class="top"><h1 id="title">What changed since Dec 6</h1><time datetime="2026-12-13T16:24:00.000Z">Dec 13, 16:24 UTC</time><span>Simulation</span></div>
 <div class="answer">
-<div><p class="lead">248 more people reached, 34 more replied.</p></div>
-<p class="focus" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthFocus"><span class="state"><i class="dot bad" aria-hidden="true"></i>Safety</span>
+<div><p class="lead">Revenue is up $4,800. The response rate fell 1.25 points to 18.75%.</p></div>
+<p class="focus" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthFocus"><span class="state"><i class="dot bad" aria-hidden="true"></i></span>
 <span><a href="campaign.html" data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="open">Review safety holds before considering any new outreach.</a></span></p>
 </div>
-<section class="panel trend" aria-label="Key figures"><p class="key"><span class="state"><i class="dot" aria-hidden="true"></i>Dec 13</span><span class="state"><i class="dot was" aria-hidden="true"></i>Dec 6</span></p>
-<dl class="chart"><div><dt>Reached</dt><dd class="value">1,248</dd><dd class="track"><svg class="bar pair" aria-hidden="true" width="100%" height="24"><rect y="0" width="100%" height="45%" rx="3" fill="currentColor"/><rect y="55%" width="80.12820512820514%" height="45%" rx="3" class="was" fill="currentColor"/></svg></dd><dd class="share">+248, was 1,000</dd></div>
-<div><dt>Replied</dt><dd class="value">234</dd><dd class="track"><svg class="bar pair" aria-hidden="true" width="100%" height="24"><rect y="0" width="100%" height="45%" rx="3" fill="currentColor"/><rect y="55%" width="85.47008547008546%" height="45%" rx="3" class="was" fill="currentColor"/></svg></dd><dd class="share">+34, was 200</dd></div>
-<div><dt>Response rate</dt><dd class="value">18.75%</dd><dd class="track"><svg class="bar pair" aria-hidden="true" width="100%" height="24"><rect y="0" width="18.75%" height="45%" rx="3" fill="currentColor"/><rect y="55%" width="20%" height="45%" rx="3" class="was" fill="currentColor"/></svg></dd><dd class="share">−1.25 pts, was 20%</dd></div>
-<div><dt>Positive</dt><dd class="value">86</dd><dd class="track"><svg class="bar pair" aria-hidden="true" width="100%" height="24"><rect y="0" width="100%" height="45%" rx="3" fill="currentColor"/><rect y="55%" width="81.3953488372093%" height="45%" rx="3" class="was" fill="currentColor"/></svg></dd><dd class="share">+16, was 70</dd></div>
-<div><dt>Meetings held</dt><dd class="value">2</dd><dd class="track"><svg class="bar pair" aria-hidden="true" width="100%" height="24"><rect y="0" width="100%" height="45%" rx="3" fill="currentColor"/><rect y="55%" width="50%" height="45%" rx="3" class="was" fill="currentColor"/></svg></dd><dd class="share">+1, was 1</dd></div>
-<div><dt>Revenue</dt><dd class="value">$14,600</dd><dd class="track"><svg class="bar pair" aria-hidden="true" width="100%" height="24"><rect y="0" width="100%" height="45%" rx="3" fill="currentColor"/><rect y="55%" width="67.12328767123287%" height="45%" rx="3" class="was" fill="currentColor"/></svg></dd><dd class="share">+$4,800, was $9,800</dd></div></dl></section>
+<section class="panel" aria-label="Key figures"><dl class="figures"><div><dt>Reached</dt><dd class="value">1,248</dd><dd class="change">+248</dd></div>
+<div><dt>Replied</dt><dd class="value">234</dd><dd class="change">+34</dd></div>
+<div><dt>Response rate</dt><dd class="value">18.75%</dd><dd class="change"><span class="state"><i class="dot warn" aria-hidden="true"></i>−1.25 pts, worse</span></dd></div>
+<div><dt>Positive</dt><dd class="value">86</dd><dd class="change">+16</dd></div>
+<div><dt>Meetings held</dt><dd class="value">2</dd><dd class="change">+1</dd></div>
+<div><dt>Revenue</dt><dd class="value">$14,600</dd><dd class="change">+$4,800</dd></div></dl></section>
 <section class="reference" id="measures" aria-labelledby="measures-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthChange">
-<h2 id="measures-title">All measures</h2>
-<details class="fold"><summary>22 of 30 measures changed</summary><div class="inside"><div class="measures"><table aria-labelledby="measures-title">
+<h2 id="measures-title">Measures</h2>
+<details class="fold"><summary>22 of 29 comparable measures changed</summary><div class="inside"><div class="measures"><table aria-labelledby="measures-title">
 <thead><tr><th scope="col">Measure</th><th scope="col">Dec 13</th><th scope="col">Dec 6</th><th scope="col">Change</th></tr></thead>
 <tbody><tr class="group"><th scope="rowgroup" colspan="4">Prospects</th></tr>
 <tr><td>Inquiries</td><td>17</td><td>11</td><td>+6</td></tr>
 <tr><td>Awaiting review</td><td>3</td><td>2</td><td>+1</td></tr>
-<tr class="same"><td>Past the review deadline</td><td>0</td><td>0</td><td>No change</td></tr>
 <tr><td>Inquiries answered</td><td>12</td><td>8</td><td>+4</td></tr>
-<tr><td>Withdrawals</td><td>2</td><td>1</td><td>+1</td></tr></tbody>
+<tr><td>Withdrawals</td><td>2</td><td>1</td><td><span class="state"><i class="dot warn" aria-hidden="true"></i>+1, worse</span></td></tr></tbody>
 <tbody><tr class="group"><th scope="rowgroup" colspan="4">Outreach</th></tr>
 <tr><td>Reached</td><td>1,248</td><td>1,000</td><td>+248</td></tr>
 <tr><td>Replied</td><td>234</td><td>200</td><td>+34</td></tr>
-<tr><td>Response rate</td><td>18.75%</td><td>20%</td><td><span class="state"><i class="dot bad" aria-hidden="true"></i>−1.25 pts</span></td></tr>
+<tr><td>Response rate</td><td>18.75%</td><td>20%</td><td><span class="state"><i class="dot warn" aria-hidden="true"></i>−1.25 pts, worse</span></td></tr>
 <tr><td>Positive</td><td>86</td><td>70</td><td>+16</td></tr>
-<tr><td>Positive rate</td><td>6.89%</td><td>7%</td><td><span class="state"><i class="dot bad" aria-hidden="true"></i>−0.11 pts</span></td></tr>
-<tr><td>Bounced</td><td>7</td><td>5</td><td>+2</td></tr>
-<tr><td>Will not be contacted again</td><td>12</td><td>8</td><td>+4</td></tr></tbody>
+<tr><td>Positive rate</td><td>6.89%</td><td>7%</td><td><span class="state"><i class="dot warn" aria-hidden="true"></i>−0.11 pts, worse</span></td></tr>
+<tr><td>Bounced</td><td>7</td><td>5</td><td><span class="state"><i class="dot warn" aria-hidden="true"></i>+2, worse</span></td></tr>
+<tr><td>Will not be contacted again</td><td>12</td><td>8</td><td><span class="state"><i class="dot warn" aria-hidden="true"></i>+4, worse</span></td></tr></tbody>
 <tbody><tr class="group"><th scope="rowgroup" colspan="4">Pipeline</th></tr>
 <tr><td>Open opportunities</td><td>3</td><td>4</td><td>−1</td></tr>
 <tr class="same"><td>Qualified and open</td><td>2</td><td>2</td><td>No change</td></tr>
 <tr><td>Meetings booked</td><td>3</td><td>2</td><td>+1</td></tr>
 <tr><td>Meetings held</td><td>2</td><td>1</td><td>+1</td></tr>
 <tr><td>Qualified meetings</td><td>2</td><td>1</td><td>+1</td></tr>
-<tr class="same"><td>Interviews completed</td><td>0</td><td>0</td><td>No change</td></tr>
-<tr><td>Attendance rate</td><td>66.67%</td><td>50%</td><td><span class="state"><i class="dot ok" aria-hidden="true"></i>+16.67 pts</span></td></tr>
-<tr class="same"><td>Opportunities reaching the goal</td><td>0</td><td>0</td><td>No change</td></tr></tbody>
+<tr><td>Attendance rate</td><td>66.67%</td><td>50%</td><td>+16.67 pts</td></tr></tbody>
 <tbody><tr class="group"><th scope="rowgroup" colspan="4">Media</th></tr>
 <tr><td>Videos with measured views</td><td>3</td><td>0</td><td>+3</td></tr>
 <tr><td>Reported video views</td><td>10,840</td><td><span class="quiet">Not measured</span></td><td><span class="quiet">Not comparable</span></td></tr>
 <tr><td>Independent stories</td><td>1</td><td>0</td><td>+1</td></tr>
-<tr><td>Syndicated copies</td><td>2</td><td>0</td><td>+2</td></tr>
-<tr class="same"><td>Unverified press reports</td><td>0</td><td>0</td><td>No change</td></tr></tbody>
+<tr><td>Syndicated copies</td><td>2</td><td>0</td><td>+2</td></tr></tbody>
 <tbody><tr class="group"><th scope="rowgroup" colspan="4">Finance</th></tr>
 <tr><td>Spent</td><td>$842.50</td><td>$512.50</td><td>+$330</td></tr>
-<tr><td>At risk</td><td>$1,020</td><td>$640</td><td>+$380</td></tr>
-<tr><td>Revenue</td><td>$14,600</td><td>$9,800</td><td>+$4,800</td></tr>
-<tr class="same"><td>Committed</td><td>$0</td><td>$0</td><td>No change</td></tr>
-<tr class="same"><td>Funded</td><td>$0</td><td>$0</td><td>No change</td></tr></tbody>
+<tr><td>Spent at most</td><td>$1,020</td><td>$640</td><td>+$380</td></tr>
+<tr><td>Revenue</td><td>$14,600</td><td>$9,800</td><td>+$4,800</td></tr></tbody>
 </table></div>
 <p class="quiet">Totals include earlier briefs for this product. Rates cover everything so far, and pts means percentage points.</p></div></details>
 </section>

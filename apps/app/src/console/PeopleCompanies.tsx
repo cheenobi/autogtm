@@ -2,22 +2,28 @@
 import { useState } from "react";
 import { formatDay } from "./format.ts";
 import {
-  activeCompanies, binding, capital, DECISIONS, isLocked, latestSignals, SIGNALS, signalLine, WARNINGS,
+  activeCompanies, binding, capital, companyHost, DECISIONS, isLocked, latestSignals, openAudiences, SIGNALS, signalLine, WARNINGS,
 } from "./people-helpers.ts";
 import { Area, Choice, Editor, Field, Scale } from "./PeopleForm.tsx";
-import { LinkedText, PipelineLead, type PipelineTab } from "./PeopleLead.tsx";
-import { type ProspectCompany, type ProspectingView } from "./types.ts";
-import { Button, Empty, Status } from "./ui.tsx";
+import { LinkedText, type PipelineTab } from "./PeopleLead.tsx";
+import { type ProspectCompany, type ProspectingView, type ProspectPerson } from "./types.ts";
+import { Button, Status } from "./ui.tsx";
 
 type Decision = keyof typeof DECISIONS;
 const decisions = (Object.keys(DECISIONS) as Decision[]).map((id) => ({ id, name: DECISIONS[id] }));
 
-function CompanyForm({ desk, view, row, onDone }: Omit<PipelineTab, "query"> & { row: ProspectCompany | null; onDone: () => void }) {
+export function CompanyForm({ desk, view, row, buyer, onDone }: Omit<PipelineTab, "query"> & {
+  row: ProspectCompany | null;
+  buyer?: ProspectPerson;
+  onDone: () => void;
+}) {
   const [status, setStatus] = useState<Decision>(row?.status ?? "prospect");
-  const audiences = view.segments.filter((item) => item.active || item.id === row?.segment);
+  const open = openAudiences(desk, view);
+  const audiences = view.segments.filter((item) => open.includes(item) || item.id === row?.segment);
   const signals = row ? latestSignals(view, row.domain) : [];
   return (
     <Editor
+      desk={desk}
       name={row ? `Review ${row.name}` : "New company"}
       title={row?.name ?? "New company"}
       intro={row ? (
@@ -38,25 +44,25 @@ function CompanyForm({ desk, view, row, onDone }: Omit<PipelineTab, "query"> & {
         </div>
       ) : null}
       submit="Save company"
-      onCancel={onDone}
-      onSave={(read) => void desk.prospect({
+      onDone={onDone}
+      change={(read) => ({
         op: "company",
-        domain: row?.domain ?? read("domain").toLowerCase().replace(/^www\./u, ""),
+        domain: row?.domain ?? companyHost(read("domain")),
         name: row?.name ?? read("name"),
         segment: read("segment"),
         status,
         value: Number(read("value")),
         urgency: Number(read("urgency")),
         evidence: read("evidence"),
-      }).then((saved) => saved && onDone())}
+      })}
     >
       {row ? null : (
         <>
-          <Field label="Company name" name="name" />
+          <Field label="Company name" name="name" defaultValue={buyer?.company} />
           <Field label="Website" name="domain" placeholder="northfield.example" />
         </>
       )}
-      <Choice label="Audience" name="segment" items={audiences} defaultValue={row?.segment ?? (audiences.length === 1 ? audiences[0].id : "")} />
+      <Choice label="Audience" name="segment" items={audiences} defaultValue={row?.segment ?? buyer?.segment ?? (audiences.length === 1 ? audiences[0].id : "")} />
       <Choice label="Decision" name="status" items={decisions} value={status} onChange={(event) => {
         const picked = decisions.find((item) => item.id === event.target.value);
         if (picked) setStatus(picked.id);
@@ -75,17 +81,16 @@ function SignalForm({ desk, view, onDone }: Omit<PipelineTab, "query"> & { onDon
   const companies = activeCompanies(view);
   return (
     <Editor
+      desk={desk}
       name="New signal"
       title="New signal"
       submit="Save signal"
-      onCancel={onDone}
-      onSave={(read) => {
+      onDone={onDone}
+      change={(read) => {
         const kind = SIGNALS.find((item) => item === read("kind"));
-        if (kind) {
-          void desk.prospect({
-            op: "signal", domain: read("domain"), kind, source: read("source"), observedOn: read("observedOn"), evidence: read("evidence"),
-          }).then((saved) => saved && onDone());
-        }
+        return kind ? {
+          op: "signal", domain: read("domain"), kind, source: read("source"), observedOn: read("observedOn"), evidence: read("evidence"),
+        } : null;
       }}
     >
       <Choice label="Company" name="domain" items={companies.map((item) => ({ id: item.domain, name: item.name }))}
@@ -101,7 +106,7 @@ function SignalForm({ desk, view, onDone }: Omit<PipelineTab, "query"> & { onDon
 function Weight({ label, value }: { label: string; value: number }) {
   return (
     <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-      <span aria-hidden="true">{label}</span>
+      <span aria-hidden="true" className="whitespace-nowrap">{label}</span>
       <svg role="img" aria-label={`${label} ${value} of 100`} viewBox="0 0 100 6" preserveAspectRatio="none" className="block h-1.5 w-20 overflow-hidden rounded-full bg-secondary">
         <rect width={value} height="6" className={label === "Value" ? "fill-primary" : "fill-muted-foreground"} />
       </svg>
@@ -140,30 +145,21 @@ function CompanyRow({ view, row, onOpen }: { view: ProspectingView; row: Prospec
   );
 }
 
-export function PeopleCompanies({ desk, view, query, onAudiences }: PipelineTab & { onAudiences: () => void }) {
+export function PeopleCompanies({ desk, view, query }: PipelineTab) {
   const [editing, setEditing] = useState<ProspectCompany | "new" | "signal" | null>(null);
   const done = () => setEditing(null);
-  const ready = view.segments.some((item) => item.active);
+  const ready = openAudiences(desk, view).length > 0;
   const shown = view.companies
     .filter((row) => `${row.name} ${row.domain}`.toLowerCase().includes(query))
     .sort((a, b) => Number(a.status !== "prospect") - Number(b.status !== "prospect") || b.value * 2 + b.urgency - a.value * 2 - a.urgency);
-  if (editing) {
-    return (
-      <fieldset disabled={isLocked(desk)} className="min-w-0">
-        {editing === "signal" ? <SignalForm desk={desk} view={view} onDone={done} />
-          : <CompanyForm desk={desk} view={view} row={editing === "new" ? null : editing} onDone={done} />}
-      </fieldset>
-    );
-  }
-  if (!view.companies.length && !ready) {
-    return <Empty action={<Button {...binding} onClick={onAudiences}>Open Audiences</Button>}>Approve an audience before adding companies.</Empty>;
-  }
+  if (editing === "signal") return <SignalForm desk={desk} view={view} onDone={done} />;
+  if (editing) return <CompanyForm desk={desk} view={view} row={editing === "new" ? null : editing} onDone={done} />;
   return (
     <fieldset disabled={isLocked(desk)} className="min-w-0 space-y-10">
-      <PipelineLead desk={desk} view={view}>
+      <div className="flex flex-wrap gap-2">
+        {ready ? <Button {...binding} kind={view.companies.length ? "plain" : "primary"} onClick={() => setEditing("new")}>Add company</Button> : null}
         {activeCompanies(view).length ? <Button {...binding} onClick={() => setEditing("signal")}>Add signal</Button> : null}
-        {ready ? <Button {...binding} onClick={() => setEditing("new")}>Add company</Button> : null}
-      </PipelineLead>
+      </div>
       <ul className="space-y-1">
         {shown.map((row) => <CompanyRow key={row.domain} view={view} row={row} onOpen={() => setEditing(row)} />)}
       </ul>

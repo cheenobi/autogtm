@@ -17,7 +17,7 @@ module impl {
     return resolve(home);
   }
 
-  const quoted = (path: string) => "'" + path.replaceAll("'", "'\\''") + "'";
+  export const quoted = (path: string) => "'" + path.replaceAll("'", "'\\''") + "'";
   const sameFile = (one: string, other: string) => existsSync(other) && realpathSync(one) === realpathSync(other);
 
   export function ledgerIn(checkout: URL) {
@@ -52,6 +52,6 @@ module impl {
     };
   }
 }
-import { dataHome, ledgerIn, projectInput } from impl;
-export { dataHome, ledgerIn, projectInput };
+import { dataHome, ledgerIn, projectInput, quoted } from impl;
+export { dataHome, ledgerIn, projectInput, quoted };
 export const ledgerFile = ledgerIn(new URL("../../../", import.meta.url));

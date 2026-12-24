@@ -2,6 +2,7 @@ import { platformFamily } from "./accounts.ts";
 import { type Tone } from "./desk.ts";
 import { formatChannelName } from "./format.ts";
 import {
+  type PlanTask,
   type ProductDetail,
   type ProviderConnection,
   type ProviderSetting,
@@ -22,15 +23,13 @@ export function providerName(provider: string): string {
 }
 
 export function connectionState({ checks }: ProviderConnection): ProviderSetting["state"] {
-  return checks.some((check) => check.state === "configured") ? "configured"
-    : checks.some((check) => check.state === "check-setting") ? "check-setting" : "missing";
+  return checks.some((check) => check.state === "check-setting") ? "check-setting"
+    : checks.some((check) => check.state === "configured") ? "configured" : "missing";
 }
 
-export function sortConnections(providers: readonly ProviderConnection[], channels: readonly string[]) {
+export function usedConnections(providers: readonly ProviderConnection[], channels: readonly string[]): ProviderConnection[] {
   const wanted = new Set(channels.map(platformFamily));
-  const isUsed = ({ provider }: ProviderConnection) =>
-    wanted.has(platformFamily(provider)) || (provider === "eventbrite" && wanted.has("luma"));
-  return { used: providers.filter(isUsed), unused: providers.filter((entry) => !isUsed(entry)) };
+  return providers.filter(({ provider }) => wanted.has(platformFamily(provider)) || (provider === "eventbrite" && wanted.has("luma")));
 }
 
 interface StopRow { id: string; at: number; reason: string; scope: string; fact: string }
@@ -61,17 +60,16 @@ export function stopRows(suppressions: readonly SuppressionEntry[], optOuts: Pro
   ].sort((a, b) => b.at - a.at || a.id.localeCompare(b.id));
 }
 
-export function when(moment: number | string | null, withTime = false): string {
-  const at = typeof moment === "string" ? Date.parse(moment) : moment ?? 0;
-  if (!Number.isFinite(at) || at <= 0) return typeof moment === "string" && moment ? moment : "Date not recorded";
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short", day: "numeric", year: "numeric",
-    ...(withTime ? { hour: "numeric", minute: "2-digit" } : {}),
-  }).format(at);
-}
-
 export function agentCommand(dbPath: string): string {
   return `pnpm -s gtm --db '${dbPath.replaceAll("'", "'\\''")}' mcp`;
+}
+
+export function readSnapshot(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch (cause) {
+    throw new Error("That is not a snapshot.", { cause });
+  }
 }
 
 export function download(text: string): void {
@@ -81,4 +79,28 @@ export function download(text: string): void {
   link.download = "autogtm-shared-state-all-projects.json";
   link.click();
   URL.revokeObjectURL(url);
+}
+
+interface PlanGroup { word: string; tasks: PlanTask[] }
+
+const PLAN: ReadonlyArray<{ word: string; status: string }> = [
+  { word: "Blocked", status: "blocked" },
+  { word: "Out of date", status: "stale" },
+  { word: "In progress", status: "leased" },
+  { word: "Next", status: "available" },
+  { word: "Paused", status: "paused" },
+  { word: "Waiting", status: "waiting" },
+  { word: "Done", status: "ready" },
+];
+
+export function taskTitle(task: PlanTask): string {
+  const prefix = `${task.audienceId ?? ""} · `;
+  return task.title.startsWith(prefix) ? task.title.slice(prefix.length) : task.title;
+}
+
+// spec/engine/index.md, "Story: Coordinate parallel agents"
+export function planGroups(tasks: readonly PlanTask[]): PlanGroup[] {
+  const known = (status: string) => PLAN.some((group) => group.status === status) ? status : "waiting";
+  return PLAN.map(({ word, status }) => ({ word, tasks: tasks.filter((task) => known(task.status) === status) }))
+    .filter((group) => group.tasks.length > 0);
 }

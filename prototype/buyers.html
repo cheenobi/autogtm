@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-hqjmHqBFOzE0zwYMN7tKmFVlc/CrEwbXAoAn0D54jx0=' 'sha256-Htc2jBKYFsgVWtEj3Apwda0Z5Dzu/js6At04HP67INA='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-ZPcbxAKznSyw8H8DG8fTawJX5BqprARpgwGWEdGJUQU=' 'sha256-TNbiQiWwA6JLw1hSLJE2L2P6KEc24elVq6LP/lqF63I='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -173,6 +173,7 @@ section { scroll-margin-top: 1rem }
 .top > h1 { flex: 1 1 100%; color: var(--foreground) }
 .lead { max-width: 44rem; font-size: 1.1875rem; line-height: 1.5; font-weight: 500; text-wrap: pretty }
 .lead + .quiet { margin-top: .375rem }
+.top + :has(.lead) { margin-top: calc(.75rem - var(--space)) }
 .quiet { color: var(--muted-foreground); font-size: .875rem }
 :is(td, dd, strong, b) > .quiet:only-child { font-size: inherit; font-weight: 400; letter-spacing: 0 }
 .dot { flex: none; display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: var(--primary) }
@@ -194,10 +195,9 @@ td b { font-weight: 600 }
 .scroll { overflow-x: auto; overscroll-behavior-x: contain }
 :where(.scroll) > table tr > :first-child { padding-left: var(--gutter) }
 :where(.scroll) > table tr > :last-child { padding-right: var(--gutter) }
-:is(.panel, .reference):has(table, .queue) { container-type: inline-size }
+:is(.panel, .reference):has(table) { container-type: inline-size }
 :is(td, th) code { overflow-wrap: anywhere }
 td[data-label]::before { content: attr(data-label); display: none; color: var(--muted-foreground); font-size: .8125rem; font-weight: 400; overflow-wrap: normal }
-.empty { padding: 0 var(--gutter) 1.25rem; color: var(--muted-foreground) }
 .measure { display: flex; align-items: center; gap: .75rem }
 .measure .bar { flex-shrink: 1; width: 100%; min-width: 2rem; max-width: 6rem }
 .measure b { flex: none; min-width: 3ch }
@@ -230,7 +230,6 @@ svg.bar { display: block; width: 100%; height: .5rem; border-radius: 1rem; backg
 .bar :is(.warn), .bar.warn { color: var(--warn) }
 .bar :is(.bad), .bar.bad { color: var(--destructive) }
 .bar :is(.muted), .bar.muted { color: var(--muted-foreground) }
-.bar .room { color: var(--muted) }
 dl.finance { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); gap: 1.75rem var(--space); padding: 0 var(--gutter) var(--gutter) }
 dl.finance > div { display: grid; align-content: start; gap: .25rem }
 dl.finance dt { font-size: .9375rem }
@@ -246,12 +245,7 @@ dl.finance .track { margin-top: .375rem }
 .chart .value { grid-column: 3; font-weight: 640; text-align: right }
 .chart .share { grid-column: 4; color: var(--muted-foreground); font-size: .9375rem }
 .chart svg.bar { height: 1rem; border-radius: .25rem }
-.chart svg.bar.pair { height: 1.5rem; border-radius: 0; background: none }
-.bar.pair .was { color: var(--input) }
-.panel > .chart, .panel > .key { margin-inline: var(--gutter) }
-.panel > .chart { margin-bottom: var(--gutter) }
-.key { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-bottom: 1.25rem; color: var(--muted-foreground); font-size: .875rem }
-.key .was { background: var(--input) }
+.panel > .chart { margin: 0 var(--gutter) var(--gutter) }
 @media (max-width: 40rem) {
   .chart, .chart:not(:has(.share)) { grid-template-columns: minmax(0, 1fr); gap: 1.25rem }
   .chart > div { grid-template-columns: minmax(0, 1fr) fit-content(60%); gap: .375rem 1rem }
@@ -294,34 +288,29 @@ dl.finance .track { margin-top: .375rem }
 </style>
 <style>
 .items > li:first-child { border-top: 0 }
-main > .fold { --gutter: 0rem }
 .lines > li { gap: .25rem 2rem; align-items: baseline }
 .lines p + p { margin-top: .25rem }
+.lines code { white-space: nowrap }
 :is(.lines, .notes) .state { min-width: 0; overflow-wrap: anywhere }
 @media (min-width: 48rem) { .lines > li { grid-template-columns: 14rem minmax(0, 1fr) } }
+
+@media (min-width: 48rem) { .lines > li { grid-template-columns: 14rem minmax(0, 1fr) auto } }
+div:has(> .lead) + .quiet { margin-top: .375rem }
 </style>
 </head>
 <body>
 <header><div class="wrap"><a class="brand" href="index.html" data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="home"><svg aria-hidden="true" viewBox="0 0 36 32" width="36" height="32" fill="currentColor"><path d="M0 29 15 3h7L7 29zm11 0 13-22 4 7-9 15zm12 0 7-12 6 12z"/></svg>AutoGTM</a><nav class="sections" aria-label="Product pages"><a href="campaign.html" data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="open">Dashboard</a><a href="growth.html" data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="open">Growth</a><a href="research.html" data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="open">Research</a><a href="buyers.html" aria-current="page" data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="open">Buyers</a><a href="drafts.html" data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="open">Audience</a></nav></div></header>
 <main class="wrap" aria-labelledby="title" data-story='spec/engine/index.md, "Story: Qualify contacts"' data-quint="buyerQueueProgress">
 <div class="top"><h1 id="title">Buyers</h1><span>Simulation</span></div>
-<div><p class="lead">Answer mira. A reply is waiting.</p><p class="quiet">Check the agenda first, then recheck each buyer and route. Do not send or retry from this list.</p></div>
+<div><div><p class="lead">Read the reply from employer 1.</p></div><p class="quiet">Run <code>agenda</code> first. Do not send or retry from this list.</p></div>
 
 <section class="panel" id="buyers" aria-label="Buyers by need" data-story='spec/engine/index.md, "Story: Qualify contacts"' data-quint="buyerQueueProgress"><ul class="items lines">
-<li><div><b><span class="state"><i class="dot warn" aria-hidden="true"></i>Reply waiting</span></b></div><div><p class="row"><span>mira</span> <span class="quiet">Employer 1</span></p></div></li>
-<li><div><b><span class="state"><i class="dot warn" aria-hidden="true"></i>On hold</span></b></div><div><p class="row">Employer 3</p></div></li>
-<li><div><b><span class="state"><i class="dot" aria-hidden="true"></i>Draft to review</span></b></div><div><p class="row"><span>ravi</span> <span class="quiet">Employer 2</span></p></div></li>
-<li><div><b><span class="state"><i class="dot" aria-hidden="true"></i>Check fit</span></b></div><div><p class="row"><span>jun</span> <span class="quiet">Employer 2</span></p></div></li>
-<li><div><b><span class="state"><i class="dot muted" aria-hidden="true"></i>Sent, no reply yet</span></b></div><div><p class="row"><span>lena</span> <span class="quiet">Employer 1</span></p></div></li>
+<li><div><b><span class="state"><i class="dot warn" aria-hidden="true"></i>Reply waiting</span></b></div><div><p class="row"><span>Employer 1</span> <span class="quiet">apollo-3f9c1b7a</span></p></div><div><code data-story='spec/engine/index.md, "Story: Qualify contacts"' data-quint="buyerQueueCommand">agenda</code></div></li>
+<li><div><b><span class="state"><i class="dot warn" aria-hidden="true"></i>On hold</span></b></div><div><p class="row"><span>Employer 3</span></p></div><div><code data-story='spec/engine/index.md, "Story: Qualify contacts"' data-quint="buyerQueueCommand">agenda</code></div></li>
+<li><div><b><span class="state"><i class="dot" aria-hidden="true"></i>Draft to review</span></b></div><div><p class="row"><span>Employer 2</span> <span class="quiet">ravi</span></p></div><div><code data-story='spec/engine/index.md, "Story: Qualify contacts"' data-quint="buyerQueueCommand">agenda</code></div></li>
+<li><div><b><span class="state"><i class="dot" aria-hidden="true"></i>Check fit</span></b></div><div><p class="row"><span>Employer 2</span> <span class="quiet">jun</span></p></div><div><code data-story='spec/engine/index.md, "Story: Qualify contacts"' data-quint="buyerQueueCommand">contact-review</code></div></li>
+<li><div><b><span class="state"><i class="dot muted" aria-hidden="true"></i>Sent, no reply yet</span></b></div><div><p class="row"><span>Employer 1</span> <span class="quiet">lena</span></p></div><div><code data-story='spec/engine/index.md, "Story: Qualify contacts"' data-quint="buyerQueueCommand">status</code></div></li>
 </ul></section>
-<details class="fold" data-story='spec/engine/index.md, "Story: Qualify contacts"' data-quint="buyerQueueCommand"><summary>Commands: start with agenda</summary><div class="inside"><div class="scroll"><table>
-<thead><tr><th scope="col">Buyer</th><th scope="col">Command</th></tr></thead>
-<tbody><tr><td>mira</td><td data-label="Command"><code>agenda</code></td></tr>
-<tr><td>Employer 3</td><td data-label="Command"><code>agenda</code></td></tr>
-<tr><td>ravi</td><td data-label="Command"><code>agenda</code></td></tr>
-<tr><td>jun</td><td data-label="Command"><code>contact-review</code></td></tr>
-<tr><td>lena</td><td data-label="Command"><code>status</code></td></tr></tbody>
-</table></div></div></details>
 </main>
 </body>
 </html>

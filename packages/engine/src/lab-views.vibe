@@ -31,11 +31,12 @@ img, video { width: 100%; height: auto; border-radius: var(--radius) }
 .copy { white-space: pre-wrap }
 .narrow { width: 100%; max-width: 40rem; justify-self: center }
 main header { background: none; border: 0 }
-.directory { display: grid; gap: 2rem; max-width: 44rem }
+.directory { display: grid; gap: 2rem }
+.directory > .groups { columns: 3 14rem; column-gap: 3rem }
+.groups > section { break-inside: avoid; padding-bottom: 2rem }
 main .directory :is(h1, h2, p) { margin: 0 }
-.sites { display: flex; flex-wrap: wrap; gap: .75rem 1.75rem; padding: 0; list-style: none }
-.sites a { display: inline-block; padding-block: .125rem; font-size: 1.0625rem }
-.directory .fold > summary { font-size: 1.0625rem; padding-block: .75rem }
+.sites { padding: .375rem 0 0; list-style: none }
+.sites a { display: inline-block; padding-block: .1875rem }
 .steps .access h2 { display: grid; justify-items: center; gap: .75rem; margin: 0; font-size: 1.25rem }
 .steps .access h2 .icon { width: 3rem; height: 3rem; margin: 0; padding: .75rem; border-radius: 2rem; color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, var(--card)); box-sizing: content-box }
 .lab.access.refused h1 { display: grid; padding: 0; background: none; color: var(--foreground) }
@@ -102,11 +103,8 @@ main .lab .stat:not(.ok, .warn, .bad) { color: var(--muted-foreground) }
       links.push(`<li><a href="/${site.id}/${site.home}" ${labBinding("labAccess")}>${html(site.label)}</a></li>`);
       groups.set(site.section, links);
     }
-    const [[first, launches], ...rest] = groups;
-    const list = (links: string[]) => `<ul class="sites">${links.join("\n")}</ul>`;
     return documentPage("Sites", `<section class="directory"><h1>Choose a test workspace</h1>
-      <section id="${first}"><h2>${first}</h2>${list(launches)}</section>
-      <div>${rest.map(([name, links]) => `<details class="fold" id="${name}"><summary ${labBinding("labAccess")}>${name}</summary><div class="inside">${list(links)}</div></details>`).join("\n")}</div>
+      <div class="groups">${[...groups].map(([name, links]) => `<section id="${name}"><h2>${name}</h2><ul class="sites">${links.join("\n")}</ul></section>`).join("\n")}</div>
       <p><a href="/coverage" ${labBinding("labShows")}>Launch coverage</a></p></section>`);
   }
 

@@ -74,8 +74,8 @@ test("opens a product from the overview, keeps it across a reload and returns ho
       await page.goto(url);
       await page.getByRole("main", { name: "Workspace overview" }).waitFor();
       const queue = page.getByRole("main", { name: "Workspace overview" }).locator(".queue");
-      expect(await queue.locator(":scope > li > b").allTextContents()).toEqual(["field-notes", "summit-compute", "fieldwork-seed", "paper-trail", "civic-lab"]);
-      await queue.getByRole("link", { name: "field-notes" }).click();
+      expect(await queue.locator(":scope > li > b").allTextContents()).toEqual(["Field Notes", "Summit Compute", "Fieldwork Seed", "Paper Trail", "Civic Lab"]);
+      await queue.getByRole("link", { name: "Field Notes" }).click();
       await page.getByRole("heading", { level: 1, name: "Field Notes" }).waitFor();
       expect(await page.locator("dt", { hasText: /^Reached$/u }).locator("+ dd").textContent()).toBe("1,248");
       await page.getByRole("status").filter({ hasText: "Field Notes" }).waitFor({ state: "attached" });

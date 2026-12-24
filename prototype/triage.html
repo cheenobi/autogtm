@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-gAYKvAWY7dacW8P9URTUPSoFmETiz+RDstOW0ysCnrc='; style-src 'sha256-+Kc8KtHfPZVIKiv6tvxX6DEWoYnfyPeS+B2wyb2HG70=' 'sha256-UMD61BO7e01fMJKxFsJ2417mbHRXpNrjADAhJ9sEv0M='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BjRYga+b6vZFCn+MP/K2S7VJmfu2o2Wu58u7uOe5G9Q='; style-src 'sha256-zbCQ3ny6tT8B0nGEhh46O4cSwEHIHQVaxnILBWPzDRs=' 'sha256-ZioVQcxz3QJOXDLRpDP29sW4/jzQ18JtA5CfD8N5++Y='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Inbox · AutoGTM</title>
@@ -172,6 +172,7 @@ section { scroll-margin-top: 1rem }
 .top > h1 { flex: 1 1 100%; color: var(--foreground) }
 .lead { max-width: 44rem; font-size: 1.1875rem; line-height: 1.5; font-weight: 500; text-wrap: pretty }
 .lead + .quiet { margin-top: .375rem }
+.top + :has(.lead) { margin-top: calc(.75rem - var(--space)) }
 .quiet { color: var(--muted-foreground); font-size: .875rem }
 :is(td, dd, strong, b) > .quiet:only-child { font-size: inherit; font-weight: 400; letter-spacing: 0 }
 .dot { flex: none; display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: var(--primary) }
@@ -189,7 +190,6 @@ section { scroll-margin-top: 1rem }
 button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; padding: .5rem 1rem; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); color: var(--foreground); font: inherit; font-size: .9375rem; font-weight: 600; text-decoration: none; cursor: pointer }
 button.primary { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground) }
 button svg { width: 1rem; height: 1rem }
-button.icon { padding: .45rem }
 button:disabled { opacity: .5; cursor: default }
 </style>
 <style>
@@ -221,6 +221,8 @@ meter::-webkit-meter-optimum-value { background: var(--primary) }
 meter::-moz-meter-bar { background: var(--primary) }
 dialog { margin: auto; padding: 1.5rem; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--popover); color: var(--popover-foreground) }
 dialog p { margin: 1rem 0 1.5rem }
+#why[open] { display: grid; gap: .5rem; width: min(24rem, 100% - 2rem) }
+#why h2 { margin-bottom: .75rem }
 .away, .off { display: none }
 @media (max-width: 60rem) {
   .app { display: block }
@@ -258,8 +260,8 @@ dialog p { margin: 1rem 0 1.5rem }
 </div>
 <div class="decide" role="group" aria-label="Decision">
 <button type="button" class="primary" data-said="Approved" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="approve">Approve</button>
-<button type="button" data-said="Rejected">Reject</button>
-<button type="button" class="plain" data-ask data-story='spec/engine/index.md, "Story: Attribute replies and honor opt-outs"' data-quint="suppress">Never contact again</button>
+<button type="button" data-ask="why">Reject</button>
+<button type="button" class="plain" data-ask="stop" data-story='spec/engine/index.md, "Story: Attribute replies and honor opt-outs"' data-quint="suppress">Never contact again</button>
 </div>
 </article>
 <article class="pane away" id="post" data-page="inbox" aria-label="Saturday in the park">
@@ -270,7 +272,7 @@ dialog p { margin: 1rem 0 1.5rem }
 </div>
 <div class="decide" role="group" aria-label="Decision">
 <strong>Needs sign-off: confirm the park permit.</strong>
-<button type="button" data-said="Rejected">Reject</button>
+<button type="button" data-ask="why">Reject</button>
 </div>
 </article>
 <div id="results" class="off" data-page="results">
@@ -285,8 +287,17 @@ dialog p { margin: 1rem 0 1.5rem }
 </main>
 <dialog id="stop" aria-label="Never contact them again?">
 <h2>Never contact them again?</h2>
-<p>Every project will stop writing to this person.</p>
+<p>Every project will stop writing to this person. This cannot be undone here.</p>
 <button type="button" class="primary" data-said="Contact stopped">Never contact again</button>
+<button type="button" data-close>Cancel</button>
+</dialog>
+<dialog id="why" aria-label="Why reject it?">
+<h2>Why reject it?</h2>
+<button type="button" data-said="Rejected">The copy needs work</button>
+<button type="button" data-said="Rejected">Rights or AI disclosure is missing</button>
+<button type="button" data-said="Rejected">The pacing or captions are off</button>
+<button type="button" data-said="Rejected">Wrong time or audience</button>
+<button type="button" data-said="Rejected">A newer version replaces it</button>
 <button type="button" data-close>Cancel</button>
 </dialog>
 <script>
@@ -303,7 +314,7 @@ function decide(word) {
   const at = rows().indexOf(row);
   row.classList.add("away");
   all(".list h2").forEach(title => title.classList.toggle("away", !title.nextElementSibling.matches(":not(.away)")));
-  by("said").textContent = word;
+  by("said").textContent = word + ": " + row.firstChild.textContent;
   by("empty").classList.toggle("away", rows().length > 0);
   show(rows()[Math.min(at, rows().length - 1)]);
 }
@@ -315,8 +326,8 @@ document.addEventListener("click", event => {
     all("[data-page]").forEach(part => part.classList.toggle("off", part.dataset.page !== view));
   }
   if (item) show(event.target.closest("button"));
-  if (ask !== undefined) by("stop").showModal();
-  if (close !== undefined || said) by("stop").close();
+  if (ask) by(ask).showModal();
+  if (close !== undefined || said) all("dialog").forEach(dialog => dialog.close());
   if (said) decide(said);
 });
 </script>

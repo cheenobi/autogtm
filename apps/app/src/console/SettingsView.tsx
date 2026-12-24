@@ -1,13 +1,14 @@
 import { Input } from "@autogtm/design-system";
 import { useState } from "react";
 import { type Desk } from "./desk.ts";
-import { REVIEWERS, when } from "./settings.ts";
+import { REVIEWERS } from "./settings.ts";
 import { SettingsAgent } from "./SettingsAgent.tsx";
 import { SettingsBackup } from "./SettingsBackup.tsx";
 import { SettingsConnections } from "./SettingsConnections.tsx";
+import { SettingsPlan } from "./SettingsPlan.tsx";
 import { SettingsStops } from "./SettingsStops.tsx";
 import { applyTheme, readTheme, type ThemeSetting } from "./theme.ts";
-import { Button, Details, Fact, Facts, Page, Section } from "./ui.tsx";
+import { Details, Fact, Facts, Page, Section } from "./ui.tsx";
 
 const THEMES: ReadonlyArray<{ value: ThemeSetting; label: string }> = [
   { value: "system", label: "System" },
@@ -82,15 +83,14 @@ export function SettingsView({ desk }: { desk: Desk }) {
   return (
     <Page title="Settings">
       <You desk={desk} />
-      <SettingsConnections desk={desk} />
       <SettingsStops suppressions={bootstrap.suppressions} optOuts={detail.optOuts} />
       {desk.snapshot ? <SettingsAgent desk={desk} /> : null}
       {desk.snapshot ? <SettingsBackup desk={desk} /> : null}
-      <Project desk={desk} />
-      <footer className="flex flex-wrap items-center justify-between gap-4 text-sm text-muted-foreground">
-        <p className="min-w-0 flex-1 basis-64 wrap-anywhere">Read from {bootstrap.dbPath}, {when(detail.asOf, true)}</p>
-        <Button disabled={desk.busy !== null} onClick={() => void desk.refresh()}>Refresh</Button>
-      </footer>
+      <div>
+        <SettingsConnections desk={desk} />
+        <SettingsPlan tasks={detail.tasks} audiences={detail.audiences} />
+        <Project desk={desk} />
+      </div>
     </Page>
   );
 }

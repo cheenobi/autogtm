@@ -29,10 +29,10 @@ import {
 import {
   decodeAccountRosterEntry,
   decodeAccountRosterResponse,
+  decodeAgentPrompts,
   decodeDomainCheckResponse,
   decodeDomainsAuditResponse,
   decodeGojiberrySnapshot,
-  decodeHqPlaybooksSnapshot,
   decodeSyncedMeetingsResponse,
 } from "./gojiberry-client.ts";
 import { decodeMetaCuaSnapshot, decodeMetaHandoffResponse } from "./meta-client.ts";
@@ -637,8 +637,8 @@ export function createHttpConsoleClient(baseUrl = ""): ConsoleClient {
     async loadMeetings() {
       return decodeSyncedMeetingsResponse(await fetchJson(`${baseUrl}/api/console/meetings`));
     },
-    async loadPlaybooks() {
-      return decodeHqPlaybooksSnapshot(await fetchJson(`${baseUrl}/api/console/playbooks`));
+    async loadAgentPrompts() {
+      return decodeAgentPrompts(await fetchJson(`${baseUrl}/api/console/playbooks`));
     },
     async exportSharedState() {
       const raw = await fetchJson(`${baseUrl}/api/console/gojiberry/export`);

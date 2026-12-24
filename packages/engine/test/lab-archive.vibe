@@ -11,7 +11,8 @@ module impl {
 
   const css = `
 main { gap: 2rem }
-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 1rem 1.25rem }
+form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem 1.25rem }
+label:has(#page) { grid-column: 1 / -1 }
 label { display: grid; gap: .375rem; color: var(--muted-foreground); font-size: .875rem }
 select { font-size: 1rem }
 .lead { margin-top: .75rem }
@@ -44,7 +45,8 @@ function parse(html) {
 function setup({ workspaces, pages, media }) {
   const ids = Object.keys(workspaces).sort((a,b) => workspaces[a].label.localeCompare(workspaces[b].label));
   const failed = pages.filter(row => row.status >= 400).length;
-  $("result").textContent = failed ? (failed === 1 ? "One page" : failed + " pages") + " answered with an error." : "All pages loaded.";
+  $("result").textContent = failed ? (failed === 1 ? "One page" : failed + " pages") + " answered with an error." : "";
+  $("result").hidden = !failed;
   $("media").textContent = String(Object.keys(media).length);
   if (pages.some(row => row.site === "_lab")) {
     ids.unshift("_lab");
@@ -138,9 +140,9 @@ ${brand()}
 <p class="lead" id="result" role="status">Opening…</p></div>
 <form>
 ${field("site", "Workspace", shows)}
-${field("page", "Captured page", labBinding("labKept"))}
 ${field("view", "Inspect", shows, [["preview", "Rendered page"], ["source", "HTML response"], ["tags", "Tags and controls"], ["text", "Page text"]])}
 ${field("device", "Preview size", shows, [["auto", "Fit to window"], ["mobile", "390 × 844"], ["desktop", "1344 × 870"]])}
+${field("page", "Captured page", labBinding("labKept"))}
 </form>
 <section aria-label="Captured response">
 <p class="line"><b id="path"></b><span class="state" id="error" hidden><i class="dot bad" aria-hidden="true"></i><span id="code"></span></span></p>

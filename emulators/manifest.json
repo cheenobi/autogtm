@@ -665,7 +665,7 @@
         "packages/engine/fixtures/launch/apollo.json"
       ],
       "status": "unverified",
-      "contractHash": "c0a3cad81623c191baea0cefb07c484261b275760a54b57dc950d67de92b3ce3",
+      "contractHash": "edc496cd4657f8a95328aa99e89a82bdd2fe5f633fece5a78e3468705a6b0c25",
       "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
       "startCommand": "node packages/emulators/service.mjs lab",
       "port": 47850,

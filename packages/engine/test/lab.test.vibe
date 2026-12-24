@@ -116,8 +116,6 @@ module t {
       expect(await page.getByRole("heading", { level: 1 }).innerText()).toBe("Choose a test workspace");
       const card = page.locator('.sites a[href^="/' + id + '/"]');
       const label = await card.textContent() ?? "";
-      const group = page.locator("details", { has: card });
-      if (await group.count()) await activate(group.locator("summary"), "labAccess");
       await activate(page.getByRole("link", { name: label, exact: true }).and(card), "labAccess");
       expect(await page.locator("input").count()).toBe(0);
       await press(page, "Use fixture account", "labAccess");
@@ -167,7 +165,10 @@ module t {
             expect(await control.getAttribute("data-story")).toBe(story);
             expect(await control.getAttribute("data-quint")).toBe(action);
           }
-          expect(await page.getByRole("status").innerText()).toBe("All pages loaded.");
+          await expect.poll(() => page.locator("#result").textContent()).toBe("");
+          expect(await page.locator("#result").isHidden()).toBe(true);
+          const fits = await choices.evaluate(el => [el.getBoundingClientRect().width, el.closest("form")?.getBoundingClientRect().width]);
+          expect(fits[0]).toBe(fits[1]);
           expect(await page.locator("#error").isHidden()).toBe(true);
           await site.selectOption("instagram");
           expect(await choices.locator("option").count()).toBe(preview ? 2 : 4);
@@ -220,6 +221,11 @@ module t {
           await page.setViewportSize({ width: 375, height: 812 });
           expect(await page.locator("body").evaluate(el => el.scrollWidth <= window.innerWidth)).toBe(true);
         }
+        if (!repeat) throw new Error("Missing captured page");
+        example.record({ ...repeat, status: 503 });
+        await page.goto("about:blank");
+        await page.setContent(example.render(false));
+        expect(await page.getByRole("status").innerText()).toBe("One page answered with an error.");
       }, true);
     });
 
@@ -232,6 +238,9 @@ module t {
       await visit(async page => {
         await page.goto(prototype);
         expect(await page.locator("h1").first().innerText()).toBe("Campaign lab");
+        const links = await page.locator(".sites a").evaluateAll(items => items.map(item => item.checkVisibility()));
+        expect(links).toHaveLength(52);
+        expect(links.every(Boolean)).toBe(true);
         await activate(page.getByText("Sites", { exact: true }), "labAccess");
         expect(await page.locator('.sites a[href^="/meta-ads/"]').getAttribute("data-quint")).toBe("labAccess");
         await activate(page.getByText("Sign in", { exact: true }), "labAccess");
@@ -821,6 +830,12 @@ module t {
           expect(await page.locator("main [title], main [role=img]").count()).toBe(0);
           expect(await page.locator("details[open]").count()).toBe(0);
           expect(await page.locator("main").innerText()).toContain("18 of 45 channels are assigned to a launch.");
+          expect(await page.locator("main > section").evaluateAll(items => items.map(item => item.id))).toEqual(["audiences", "sites", "targets"]);
+          expect(await page.locator("#targets h2").innerText()).toBe("Example: an email test for Field Notes");
+          const gaps = await page.locator(".product").evaluateAll(items => items.slice(1).map((item, index) =>
+            item.getBoundingClientRect().top - (items[index].querySelector(".limits")?.getBoundingClientRect().bottom ?? Infinity)));
+          expect(gaps).toHaveLength(preview ? 1 : 2);
+          for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(24);
           await activate(page.locator("#sites > .sites > summary"), "labShows");
           expect(await rows.count()).toBe(total);
           await scope.selectOption("grace");

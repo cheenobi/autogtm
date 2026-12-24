@@ -4,7 +4,7 @@ import {
   type ConsoleClient,
   type ConsoleMutationResponse,
   type GojiberrySnapshot,
-  type HqPlaybooksSnapshot,
+  type HqAgentPrompt,
   type PortfolioRow,
   type ProductDetail,
   type ProspectingInput,
@@ -26,33 +26,58 @@ export interface Prospects {
   social: ProspectSocialItem[];
 }
 
-export interface Desk {
+export interface Unsaved {
+  mark: () => void;
+  clear: () => void;
+  leave: (act: () => void) => void;
+}
+
+export interface Ledger {
   client: ConsoleClient;
   bootstrap: ConsoleBootstrap;
+  busy: string | null;
+  run: <T>(key: string, work: () => Promise<T>, said?: string | ((result: T) => string)) => Promise<T | null>;
+  refresh: () => Promise<boolean>;
+  say: (notice: Notice | null) => void;
+}
+
+export interface Desk extends Ledger {
   detail: ProductDetail;
   snapshot: GojiberrySnapshot | null;
-  playbooks: HqPlaybooksSnapshot | null;
+  prompts: HqAgentPrompt[];
   prospects: Prospects | null;
   prospectError: string;
+  opened: string | null;
+  unsaved: Unsaved;
   reviewer: string;
-  busy: string | null;
   hold: Hold;
-  run: <T>(key: string, work: () => Promise<T>, said?: string | ((result: T) => string)) => Promise<T | null>;
   decide: (key: string, work: () => Promise<ConsoleMutationResponse>, said: string) => Promise<boolean>;
-  prospect: (input: ProspectChange) => Promise<boolean>;
+  prospect: (...steps: ProspectChange[]) => Promise<boolean>;
   suggest: (input: ProspectSocialInput) => Promise<boolean>;
   setReviewer: (name: string) => void;
   setRoster: (accounts: AccountRosterEntry[]) => void;
   recheck: () => Promise<void>;
-  refresh: () => Promise<boolean>;
-  go: (view: View) => void;
-  say: (notice: Notice | null) => void;
+  clearProspectError: () => void;
+  go: (view: View, itemId?: string) => void;
+  select: (productId: string) => void;
+}
+
+export async function loadProspects(client: ConsoleClient, productId: string, simulated: boolean): Promise<Prospects | null> {
+  if (!client.loadProspecting) return null;
+  const [view, queue] = await Promise.all([client.loadProspecting(productId), client.loadProspectSocial?.(productId)]);
+  if (view.productId !== productId || view.simulated !== simulated) {
+    throw new Error("Check the selected project and ledger mode.");
+  }
+  return { view, social: queue?.items ?? [] };
+}
+
+export function projectRisk(row: PortfolioRow): { tone: Tone; word: string } | null {
+  if (row.safety > 0) return { tone: "danger", word: "Safety check" };
+  return row.receipts > 0 ? { tone: "warn", word: "Check a send" } : null;
 }
 
 export function projectNeed(row: PortfolioRow): { tone: Tone; word: string } | null {
   if (row.locked) return { tone: "danger", word: "Stopped" };
   if (row.paused) return { tone: "warn", word: "Paused" };
-  if (row.safety > 0) return { tone: "danger", word: "Safety check" };
-  if (row.receipts > 0) return { tone: "warn", word: "Check a send" };
-  return row.waiting ? { tone: "neutral", word: "To review" } : null;
+  return projectRisk(row) ?? (row.waiting ? { tone: "neutral", word: "To review" } : null);
 }

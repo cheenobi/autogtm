@@ -171,6 +171,7 @@ section { scroll-margin-top: 1rem }
 .top > h1 { flex: 1 1 100%; color: var(--foreground) }
 .lead { max-width: 44rem; font-size: 1.1875rem; line-height: 1.5; font-weight: 500; text-wrap: pretty }
 .lead + .quiet { margin-top: .375rem }
+.top + :has(.lead) { margin-top: calc(.75rem - var(--space)) }
 .quiet { color: var(--muted-foreground); font-size: .875rem }
 :is(td, dd, strong, b) > .quiet:only-child { font-size: inherit; font-weight: 400; letter-spacing: 0 }
 .dot { flex: none; display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: var(--primary) }
@@ -192,10 +193,9 @@ td b { font-weight: 600 }
 .scroll { overflow-x: auto; overscroll-behavior-x: contain }
 :where(.scroll) > table tr > :first-child { padding-left: var(--gutter) }
 :where(.scroll) > table tr > :last-child { padding-right: var(--gutter) }
-:is(.panel, .reference):has(table, .queue) { container-type: inline-size }
+:is(.panel, .reference):has(table) { container-type: inline-size }
 :is(td, th) code { overflow-wrap: anywhere }
 td[data-label]::before { content: attr(data-label); display: none; color: var(--muted-foreground); font-size: .8125rem; font-weight: 400; overflow-wrap: normal }
-.empty { padding: 0 var(--gutter) 1.25rem; color: var(--muted-foreground) }
 .measure { display: flex; align-items: center; gap: .75rem }
 .measure .bar { flex-shrink: 1; width: 100%; min-width: 2rem; max-width: 6rem }
 .measure b { flex: none; min-width: 3ch }
@@ -247,7 +247,6 @@ td[data-label]::before { content: attr(data-label); display: none; color: var(--
 button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; padding: .5rem 1rem; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); color: var(--foreground); font: inherit; font-size: .9375rem; font-weight: 600; text-decoration: none; cursor: pointer }
 button.primary { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground) }
 button svg { width: 1rem; height: 1rem }
-button.icon { padding: .45rem }
 button:disabled { opacity: .5; cursor: default }
 
 input, select, textarea { width: 100%; padding: .5rem .8rem; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); color: var(--foreground); font: inherit }
@@ -274,11 +273,12 @@ img, video { width: 100%; height: auto; border-radius: var(--radius) }
 .copy { white-space: pre-wrap }
 .narrow { width: 100%; max-width: 40rem; justify-self: center }
 main header { background: none; border: 0 }
-.directory { display: grid; gap: 2rem; max-width: 44rem }
+.directory { display: grid; gap: 2rem }
+.directory > .groups { columns: 3 14rem; column-gap: 3rem }
+.groups > section { break-inside: avoid; padding-bottom: 2rem }
 main .directory :is(h1, h2, p) { margin: 0 }
-.sites { display: flex; flex-wrap: wrap; gap: .75rem 1.75rem; padding: 0; list-style: none }
-.sites a { display: inline-block; padding-block: .125rem; font-size: 1.0625rem }
-.directory .fold > summary { font-size: 1.0625rem; padding-block: .75rem }
+.sites { padding: .375rem 0 0; list-style: none }
+.sites a { display: inline-block; padding-block: .1875rem }
 .steps .access h2 { display: grid; justify-items: center; gap: .75rem; margin: 0; font-size: 1.25rem }
 .steps .access h2 .icon { width: 3rem; height: 3rem; margin: 0; padding: .75rem; border-radius: 2rem; color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, var(--card)); box-sizing: content-box }
 .lab.access.refused h1 { display: grid; padding: 0; background: none; color: var(--foreground) }
@@ -401,18 +401,18 @@ yt-searchbox,yt-searchbox form{display:block}textarea[role=combobox]{min-height:
 <div class="steps">
 <details class="fold" open><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Sites</summary>
 <section class="directory"><h2>Choose a test workspace</h2>
-      <section id="Launch"><h2>Launch</h2><ul class="sites"><li><a href="/alpha-phone/home" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Alpha Phone</a></li>
+      <div class="groups"><section id="Launch"><h2>Launch</h2><ul class="sites"><li><a href="/alpha-phone/home" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Alpha Phone</a></li>
 <li><a href="/supper-club/home" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Supper Club</a></li>
 <li><a href="/field-notes/home" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Field Notes</a></li></ul></section>
-      <div><details class="fold" id="Mail"><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Mail</summary><div class="inside"><ul class="sites"><li><a href="/email/mail/u/0" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Gmail</a></li>
+<section id="Mail"><h2>Mail</h2><ul class="sites"><li><a href="/email/mail/u/0" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Gmail</a></li>
 <li><a href="/press/mail/u/0" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Press pitch</a></li>
 <li><a href="/podcast/mail/u/0" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Podcast pitch</a></li>
 <li><a href="/partners/mail/u/0" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Partnership</a></li>
 <li><a href="/referral/mail/u/0" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Referral</a></li>
 <li><a href="/creators/mail/u/0" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Creator brief</a></li>
 <li><a href="/vc/mail/u/0" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Investor introduction</a></li>
-<li><a href="/sales/mail/u/0" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Sales</a></li></ul></div></details>
-<details class="fold" id="Social"><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Social</summary><div class="inside"><ul class="sites"><li><a href="/linkedin/feed" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">LinkedIn</a></li>
+<li><a href="/sales/mail/u/0" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Sales</a></li></ul></section>
+<section id="Social"><h2>Social</h2><ul class="sites"><li><a href="/linkedin/feed" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">LinkedIn</a></li>
 <li><a href="/x/home" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">X</a></li>
 <li><a href="/instagram/feed" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Instagram</a></li>
 <li><a href="/facebook/home" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Facebook</a></li>
@@ -421,21 +421,21 @@ yt-searchbox,yt-searchbox form{display:block}textarea[role=combobox]{min-height:
 <li><a href="/tiktok/studio" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">TikTok</a></li>
 <li><a href="/youtube/channel/studio" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">YouTube Studio</a></li>
 <li><a href="/pinterest/pin-creation-tool" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Pinterest</a></li>
-<li><a href="/mastodon/home" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Mastodon</a></li></ul></div></details>
-<details class="fold" id="Groups"><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Groups</summary><div class="inside"><ul class="sites"><li><a href="/reddit/r/fieldnotes" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Reddit</a></li>
+<li><a href="/mastodon/home" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Mastodon</a></li></ul></section>
+<section id="Groups"><h2>Groups</h2><ul class="sites"><li><a href="/reddit/r/fieldnotes" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Reddit</a></li>
 <li><a href="/discord/channels/studio/workshops" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Discord</a></li>
 <li><a href="/slack/client/studio/community" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Slack</a></li>
 <li><a href="/whatsapp/chats" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">WhatsApp</a></li>
 <li><a href="/telegram/a" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Telegram</a></li>
 <li><a href="/sms/web/conversations" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Google Messages</a></li>
-<li><a href="/github/studio/field-notes/discussions" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">GitHub</a></li></ul></div></details>
-<details class="fold" id="Publishing"><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Publishing</summary><div class="inside"><ul class="sites"><li><a href="/producthunt/posts/new" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Product Hunt</a></li>
+<li><a href="/github/studio/field-notes/discussions" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">GitHub</a></li></ul></section>
+<section id="Publishing"><h2>Publishing</h2><ul class="sites"><li><a href="/producthunt/posts/new" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Product Hunt</a></li>
 <li><a href="/newsletter/publish/posts" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Newsletter</a></li>
 <li><a href="/newswire/releases" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">PR Newswire</a></li>
 <li><a href="/directory/listings" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Directory</a></li>
 <li><a href="/community/workshops/events" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Community</a></li>
-<li><a href="/events/manage/events" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Events</a></li></ul></div></details>
-<details class="fold" id="Research"><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Research</summary><div class="inside"><ul class="sites"><li><a href="/hackernews/newsguidelines.html" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Hacker News</a></li>
+<li><a href="/events/manage/events" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Events</a></li></ul></section>
+<section id="Research"><h2>Research</h2><ul class="sites"><li><a href="/hackernews/newsguidelines.html" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Hacker News</a></li>
 <li><a href="/craigslist/search" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Craigslist</a></li>
 <li><a href="/research/search" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Search</a></li>
 <li><a href="/seo/search-console" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Search Console</a></li>
@@ -443,16 +443,16 @@ yt-searchbox,yt-searchbox form{display:block}textarea[role=combobox]{min-height:
 <li><a href="/apollo/people" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Apollo</a></li>
 <li><a href="/greenhouse/example/jobs" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Greenhouse</a></li>
 <li><a href="/lever/example/jobs" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Lever</a></li>
-<li><a href="/ashby/example/jobs" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Ashby</a></li></ul></div></details>
-<details class="fold" id="Creative"><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Creative</summary><div class="inside"><ul class="sites"><li><a href="/chatgpt/chat" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">ChatGPT</a></li>
+<li><a href="/ashby/example/jobs" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Ashby</a></li></ul></section>
+<section id="Creative"><h2>Creative</h2><ul class="sites"><li><a href="/chatgpt/chat" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">ChatGPT</a></li>
 <li><a href="/image/images" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Image studio</a></li>
-<li><a href="/video/videos" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Video studio</a></li></ul></div></details>
-<details class="fold" id="Records"><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Records</summary><div class="inside"><ul class="sites"><li><a href="/crm/contacts" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">CRM</a></li></ul></div></details>
-<details class="fold" id="Ads"><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Ads</summary><div class="inside"><ul class="sites"><li><a href="/google-ads/aw/campaigns" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Google Ads</a></li>
+<li><a href="/video/videos" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Video studio</a></li></ul></section>
+<section id="Records"><h2>Records</h2><ul class="sites"><li><a href="/crm/contacts" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">CRM</a></li></ul></section>
+<section id="Ads"><h2>Ads</h2><ul class="sites"><li><a href="/google-ads/aw/campaigns" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Google Ads</a></li>
 <li><a href="/meta-ads/adsmanager/manage/campaigns" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Meta Ads</a></li>
 <li><a href="/linkedin-ads/campaignmanager" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">LinkedIn Campaign Manager</a></li>
 <li><a href="/tiktok-ads/i18n/campaign" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">TikTok Ads</a></li>
-<li><a href="/x-ads/campaigns" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">X Ads</a></li></ul></div></details></div>
+<li><a href="/x-ads/campaigns" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">X Ads</a></li></ul></section></div>
       <p><a href="/coverage" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labShows">Launch coverage</a></p></section>
 </details>
 <details class="fold"><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">Sign in</summary>

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { stopRows, when } from "./settings.ts";
+import { when } from "./format.ts";
+import { stopRows } from "./settings.ts";
 import { type ProductDetail } from "./types.ts";
 import { Button, Fact, Facts, Row, Section } from "./ui.tsx";
 

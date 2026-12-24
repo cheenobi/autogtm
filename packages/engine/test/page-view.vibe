@@ -23,7 +23,7 @@ module impl {
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       }
       await page.emulateMedia({ media: "print" });
-      expect(await page.locator("details.fold > .inside").evaluateAll(nodes => nodes.filter(node =>
+      await expect.poll(() => page.locator("details.fold > .inside").evaluateAll(nodes => nodes.filter(node =>
         !node.checkVisibility({ contentVisibilityAuto: true })).length)).toBe(0);
       expect(errors).toEqual([]);
     } finally { await browser.close(); }

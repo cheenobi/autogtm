@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { type Desk, projectNeed, type View } from "./desk.ts";
+import { useRef, useState } from "react";
+import { type Desk, projectNeed, projectRisk, type View } from "./desk.ts";
 import { formatProjectLabel } from "./format.ts";
 import { StopControl } from "./StopControl.tsx";
 import { type ConsoleBootstrap } from "./types.ts";
@@ -24,10 +24,11 @@ function Projects({ bootstrap, active, busy, open, onSelect }: {
   return (
     <nav
       id="projects"
+      tabIndex={-1}
       aria-label="Projects"
       data-story='spec/engine/index.md, "Story: Coordinate parallel agents"'
       data-quint="portfolioPriority"
-      className={`${open ? "block" : "hidden"} absolute inset-x-0 top-full z-20 border-b border-border bg-background p-3 shadow-md lg:static lg:block lg:min-h-0 lg:overflow-y-auto lg:border-0 lg:p-0 lg:shadow-none`}
+      className={`${open ? "block" : "hidden"} absolute inset-x-0 top-full z-20 max-h-[calc(100dvh-10.5rem)] overflow-y-auto overscroll-contain border-b border-border bg-background p-3 shadow-md lg:static lg:block lg:max-h-none lg:min-h-0 lg:border-0 lg:p-0 lg:shadow-none`}
     >
       <ul className="space-y-1">
         {bootstrap.portfolio.rows.map((row) => {
@@ -40,9 +41,9 @@ function Projects({ bootstrap, active, busy, open, onSelect }: {
                 data-story='spec/app/index.md, "Story: Browse the workspace"'
                 data-quint="open"
                 aria-current={current ? "true" : undefined}
-                disabled={busy}
-                onClick={() => onSelect(row.product)}
-                className={`flex min-h-10 w-full items-baseline justify-between gap-3 rounded-md px-3 py-2 text-left text-sm ${current ? "bg-accent font-semibold" : "hover:bg-secondary"}`}
+                aria-disabled={busy || undefined}
+                onClick={() => busy ? undefined : onSelect(row.product)}
+                className={`flex min-h-10 w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-sm ${current ? "bg-accent font-semibold" : "hover:bg-secondary"}`}
               >
                 <span className="truncate">{formatProjectLabel(row.product)}</span>
                 {need ? (
@@ -73,33 +74,60 @@ export function ConsoleRail({ desk, bootstrap, view, waiting, attention, busy, h
   hold: Desk["hold"];
   onSelect: (productId: string) => void;
   onGo: (view: View) => void;
-  onPause: (reason: string) => void;
-  onLock: (reason: string) => void;
+  onPause: () => void;
+  onLock: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const project = desk ? formatProjectLabel(desk.detail.productId) : null;
+  const menuRef = useRef<HTMLButtonElement>(null);
+  const active = desk?.detail.productId ?? null;
+  const project = active ? formatProjectLabel(active) : null;
+  const { rows } = bootstrap.portfolio;
+  const risks = rows.flatMap((row) => row.product === active ? [] : projectRisk(row) ?? []);
+  const risk = risks.find(({ tone }) => tone === "danger") ?? risks[0];
+  const closeMenu = () => {
+    menuRef.current?.focus();
+    setOpen(false);
+  };
   return (
-    <aside aria-label="Console" className="relative z-10 flex shrink-0 items-center gap-2 border-b border-border bg-background px-3 py-2 lg:w-64 lg:flex-col lg:items-stretch lg:gap-6 lg:border-r lg:border-b-0 lg:p-4">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls="projects"
-        onClick={() => setOpen(!open)}
-        className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left font-semibold lg:hidden"
-      >
-        <span className="truncate">{project ?? "Choose a project"}</span>
-        <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 shrink-0 fill-none stroke-current stroke-2"><path d="m5 8 5 5 5-5" /></svg>
-      </button>
-      <Projects
-        bootstrap={bootstrap}
-        active={desk?.detail.productId ?? null}
-        busy={busy}
-        open={open}
-        onSelect={(productId) => {
-          setOpen(false);
-          onSelect(productId);
+    <aside aria-label="Console" className="relative z-10 flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-background px-3 py-2 lg:w-64 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-6 lg:border-r lg:border-b-0 lg:p-4">
+      <div
+        className="contents"
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
         }}
-      />
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && open) closeMenu();
+        }}
+      >
+        {rows.length ? (
+          <button
+            ref={menuRef}
+            type="button"
+            aria-expanded={open}
+            aria-controls="projects"
+            onClick={() => setOpen(!open)}
+            className="flex min-h-10 min-w-0 flex-1 basis-24 items-center gap-2 rounded-md px-2 text-left font-semibold lg:hidden"
+          >
+            <span className="truncate">{project ?? "Choose a project"}</span>
+            <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 shrink-0 fill-none stroke-current stroke-2"><path d="m5 8 5 5 5-5" /></svg>
+            {risk && !open ? (
+              <span className={`size-2 shrink-0 rounded-full ${risk.tone === "danger" ? "bg-destructive" : "bg-warn"}`}>
+                <span className="sr-only">{risk.word} in another project</span>
+              </span>
+            ) : null}
+          </button>
+        ) : null}
+        <Projects
+          bootstrap={bootstrap}
+          active={active}
+          busy={busy}
+          open={open}
+          onSelect={(productId) => {
+            if (open) closeMenu();
+            onSelect(productId);
+          }}
+        />
+      </div>
       {desk ? (
         <nav
           aria-label="Views"
@@ -111,27 +139,29 @@ export function ConsoleRail({ desk, bootstrap, view, waiting, attention, busy, h
               type="button"
               aria-current={view === item.view ? "page" : undefined}
               onClick={() => onGo(item.view)}
-              className={`relative flex min-h-14 flex-col items-center justify-center gap-1 text-xs lg:min-h-10 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-md lg:px-3 lg:text-sm ${view === item.view ? "font-semibold text-primary lg:bg-accent lg:text-foreground" : "text-muted-foreground hover:text-foreground lg:hover:bg-secondary"}`}
+              className={`relative flex min-h-14 flex-col items-center justify-center gap-1 text-[min(0.75rem,4vw)] lg:min-h-10 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-md lg:px-3 lg:text-sm ${view === item.view ? "font-semibold text-primary lg:bg-accent lg:text-foreground" : "text-muted-foreground hover:text-foreground lg:hover:bg-secondary"}`}
             >
               <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5 shrink-0 fill-none stroke-current stroke-[1.5]"><path d={item.path} strokeLinecap="round" strokeLinejoin="round" /></svg>
               {item.label}
               {item.view === "inbox" && waiting > 0 ? (
-                <span className="absolute top-1 left-1/2 ml-3 rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground tabular-nums lg:static lg:ml-auto lg:bg-transparent lg:px-0 lg:text-foreground">
+                <span className="absolute top-1 left-1/2 ml-[min(0.5rem,2.5vw)] rounded-full bg-primary px-1 text-[min(0.75rem,4vw)] font-semibold text-primary-foreground tabular-nums lg:static lg:ml-auto lg:bg-transparent lg:px-0 lg:text-foreground">
                   {waiting}<span className="sr-only"> waiting</span>
                 </span>
               ) : null}
               {item.view === "accounts" && attention ? (
-                <span className="absolute top-2 left-1/2 ml-3 size-2 rounded-full bg-destructive lg:static lg:ml-auto"><span className="sr-only">Login needed</span></span>
+                <span className="absolute top-2 left-1/2 ml-[min(0.75rem,4vw)] size-2 rounded-full bg-destructive lg:static lg:ml-auto"><span className="sr-only">Login needed</span></span>
               ) : null}
             </button>
           ))}
         </nav>
       ) : null}
-      <div className="flex items-center gap-3 lg:mt-auto lg:justify-between lg:border-t lg:border-border lg:pt-4">
-        <div className="text-sm last:pr-2">
-          <Status tone={bootstrap.mode.simulated ? "neutral" : "warn"}>{bootstrap.mode.simulated ? "Simulation" : "Live"}</Status>
+      <div className="ml-auto flex max-w-full items-center gap-3 lg:mt-auto lg:ml-0 lg:justify-between lg:border-t lg:border-border lg:pt-4">
+        <div className="min-w-0 text-sm last:pr-2">
+          {bootstrap.mode.simulated ? <Status tone="neutral"><span className="truncate">Simulation</span></Status> : (
+            <span className="rounded-md bg-warn px-2.5 py-1 font-semibold text-background">Live</span>
+          )}
         </div>
-        <StopControl project={project} hold={hold} busy={busy} onPause={onPause} onLock={onLock} />
+        {rows.length ? <StopControl project={project} hold={hold} onPause={onPause} onLock={onLock} /> : null}
       </div>
     </aside>
   );

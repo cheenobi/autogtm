@@ -1,5 +1,7 @@
 import { useRef, useState } from "react";
 import { type Desk } from "./desk.ts";
+import { dismissable } from "./dialog.ts";
+import { inboxItems } from "./inbox-items.ts";
 import { type PersonRow, type Step } from "./people-rows.ts";
 import { Button, Details, Status } from "./ui.tsx";
 
@@ -13,28 +15,27 @@ const MARKS: Readonly<Record<Step, string>> = {
   halted: "fill-destructive stroke-destructive",
 };
 
-function ProgressLine({ steps, labelled = false }: { steps: Step[]; labelled?: boolean }) {
-  const [start, gap] = labelled ? [20, 70] : [8, 45];
+function ProgressLine({ steps }: { steps: Step[] }) {
   return (
     <svg
       role="img"
       aria-label={steps.map((step, index) => `${STEPS[index]} ${SPOKEN[step]}`).join(", ")}
-      viewBox={labelled ? "0 0 180 36" : "0 0 104 16"}
-      className={`block shrink-0 ${labelled ? "h-9 w-45" : "h-4 w-26"}`}
+      viewBox="0 0 180 36"
+      className="block h-9 w-45"
     >
       {steps.slice(1).map((step, index) => (
         <path
           key={STEPS[index]}
-          d={`M${start + 7 + index * gap} 8h${gap - 14}`}
+          d={`M${27 + index * 70} 8h56`}
           className={`stroke-2 ${steps[index] === "done" && step !== "later" ? "stroke-primary" : "stroke-border"}`}
         />
       ))}
       {steps.map((step, index) => (
-        <circle key={STEPS[index]} cx={start + index * gap} cy="8" r={step === "skipped" ? 2 : step === "now" ? 5 : 4} className={`stroke-2 ${MARKS[step]}`} />
+        <circle key={STEPS[index]} cx={20 + index * 70} cy="8" r={step === "skipped" ? 2 : step === "now" ? 5 : 4} className={`stroke-2 ${MARKS[step]}`} />
       ))}
-      {labelled ? STEPS.map((step, index) => (
-        <text key={step} x={start + index * gap} y="32" textAnchor="middle" className="fill-muted-foreground text-xs">{step}</text>
-      )) : null}
+      {STEPS.map((step, index) => (
+        <text key={step} x={20 + index * 70} y="32" textAnchor="middle" className="fill-muted-foreground text-xs">{step}</text>
+      ))}
     </svg>
   );
 }
@@ -47,7 +48,7 @@ function NextStep({ person }: { person: PersonRow }) {
 
 function PersonLine({ person, onOpen }: { person: PersonRow; onOpen: () => void }) {
   return (
-    <li className="relative -mx-3 flex flex-col gap-x-6 gap-y-3 rounded-lg px-3 py-4 hover:bg-secondary sm:flex-row sm:items-center">
+    <li className="relative -mx-3 flex flex-col gap-x-6 gap-y-2 rounded-lg px-3 py-4 hover:bg-secondary sm:flex-row sm:items-center">
       <div className="min-w-0 flex-1">
         <button
           type="button"
@@ -57,21 +58,14 @@ function PersonLine({ person, onOpen }: { person: PersonRow; onOpen: () => void 
         >
           {person.name}
         </button>
-        <p className="text-sm text-muted-foreground">
-          {[person.role, person.planned ? "" : person.company].filter(Boolean).join(", ")}
-        </p>
+        <p className="text-sm text-muted-foreground">{[person.role, person.company].filter(Boolean).join(", ")}</p>
       </div>
-      {person.planned ? (
-        <div className="flex flex-col gap-x-8 gap-y-2 text-sm sm:flex-row sm:items-center">
-          <ProgressLine steps={person.steps} />
-          <div className="sm:w-68"><NextStep person={person} /></div>
-        </div>
-      ) : person.next ? <div className="text-sm sm:w-68"><NextStep person={person} /></div> : null}
+      {person.next ? <div className="text-sm sm:w-68"><NextStep person={person} /></div> : null}
     </li>
   );
 }
 
-function PersonCard({ person, onReview }: { person: PersonRow; onReview: () => void }) {
+function PersonCard({ person, onReview }: { person: PersonRow; onReview: (() => void) | null }) {
   const handle = person.xHandle?.replace(/^@/u, "");
   const link = "inline-flex min-h-10 items-center font-medium text-primary underline-offset-4 hover:underline";
   return (
@@ -79,10 +73,10 @@ function PersonCard({ person, onReview }: { person: PersonRow; onReview: () => v
       {person.why ? <p className="text-lg text-pretty">{person.why}</p> : null}
       {person.planned || person.next ? (
         <div className="space-y-4">
-          {person.planned ? <ProgressLine steps={person.steps} labelled /> : null}
+          {person.planned ? <ProgressLine steps={person.steps} /> : null}
           <p><NextStep person={person} /></p>
           {person.hold ? <p>{person.hold}</p> : null}
-          {person.waiting ? <Button kind="primary" onClick={onReview}>Review message</Button> : null}
+          {onReview ? <Button kind="primary" onClick={onReview}>Review message</Button> : null}
         </div>
       ) : null}
       <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
@@ -114,9 +108,11 @@ export function PeopleProgress({ desk, people, query }: { desk: Desk; people: Pe
     `${person.name} ${person.role} ${person.company}`.toLowerCase().includes(query));
   const urgency = (rows: PersonRow[]) =>
     rows.some((row) => row.waiting) ? 0 : rows.some((row) => row.state === "replied") ? 1 : rows.every((row) => row.state === "stopped" || row.hold) ? 3 : 2;
-  const companies = Object.entries(Object.groupBy(shown.filter((person) => person.planned), (person) => person.company))
-    .map(([company, rows = []]) => ({ company, rows })).sort((a, b) => urgency(a.rows) - urgency(b.rows));
+  const planned = Object.values(Object.groupBy(shown.filter((person) => person.planned), (person) => person.company))
+    .map((rows = []) => rows).sort((a, b) => urgency(a) - urgency(b)).flat();
   const found = shown.filter((person) => !person.planned);
+  const message = open?.waiting ? inboxItems(desk).find(({ id, group }) =>
+    group !== "done" && (id === `queue:${open.waiting}` || id === `draft:${open.waiting}`)) : undefined;
   const show = (person: PersonRow) => {
     setOpen(person);
     drawerRef.current?.showModal();
@@ -138,12 +134,9 @@ export function PeopleProgress({ desk, people, query }: { desk: Desk; people: Pe
           ))}
         </div>
       ) : null}
-      {companies.map(({ company, rows }) => (
-        <section key={company} aria-label={company} className="space-y-2">
-          <h2 className="text-base font-semibold">{company}</h2>
-          <ul>{rows.map((person) => <PersonLine key={person.id} person={person} onOpen={() => show(person)} />)}</ul>
-        </section>
-      ))}
+      {planned.length ? (
+        <ul aria-label="In progress">{planned.map((person) => <PersonLine key={person.id} person={person} onOpen={() => show(person)} />)}</ul>
+      ) : null}
       {found.length ? (
         <section aria-label="Not started" className="space-y-2">
           <h2 className="text-base font-semibold">Not started</h2>
@@ -154,7 +147,7 @@ export function PeopleProgress({ desk, people, query }: { desk: Desk; people: Pe
       <dialog
         ref={drawerRef}
         aria-label={open?.name ?? "Person"}
-        {...{ closedby: "any" }}
+        {...dismissable}
         className="mr-0 ml-auto h-dvh max-h-none w-full max-w-md overflow-y-auto border-l border-border bg-popover p-6 text-popover-foreground shadow-lg backdrop:bg-background/80 sm:p-8"
       >
         {open ? (
@@ -164,9 +157,9 @@ export function PeopleProgress({ desk, people, query }: { desk: Desk; people: Pe
                 <h2 className="text-xl font-semibold tracking-tight">{open.name}</h2>
                 <p className="text-muted-foreground">{[open.role, open.company].filter(Boolean).join(", ")}</p>
               </div>
-              <Button kind="quiet" onClick={() => drawerRef.current?.close()}>Close</Button>
+              <div className="-mt-1 -mr-4"><Button kind="quiet" onClick={() => drawerRef.current?.close()}>Close</Button></div>
             </div>
-            <PersonCard key={open.id} person={open} onReview={() => desk.go("inbox")} />
+            <PersonCard key={open.id} person={open} onReview={message ? () => desk.go("inbox", message.id) : null} />
           </div>
         ) : null}
       </dialog>

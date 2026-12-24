@@ -1,12 +1,10 @@
-import { type Tone } from "./desk.ts";
 import {
   type AudienceSummary,
-  type CreativeAsset,
-  type GojiberrySnapshot,
   type GojiberryVariantMetric,
   type GojiberryWowTracker,
+  type MetaCity,
   type MetaCuaSnapshot,
-  type PlanTask,
+  type MetaDoor,
   type PortfolioRow,
   type ProductDetail,
   type SupplyDeficitsSnapshot,
@@ -64,12 +62,17 @@ export function rankAudiences(audiences: readonly AudienceSummary[]): RankedAudi
     .map((audience) => ({
       audience,
       rate: audience.delivered > 0 && audience.ambiguousReplies === 0 ? share(audience.replies, audience.delivered) : null,
-      comparable: audience.delivered >= SENDS_TO_COMPARE,
     }))
+    .map((row) => ({ ...row, comparable: row.rate !== null && row.audience.delivered >= SENDS_TO_COMPARE }))
     .sort((a, b) =>
       Number(b.comparable) - Number(a.comparable) ||
       (b.rate ?? -1) - (a.rate ?? -1) ||
       b.audience.successes - a.audience.successes);
+}
+
+export function copySentence(sent: readonly GojiberryVariantMetric[]): string {
+  const parts = sent.map((item, index) => `Copy ${item.variant} ${count(item.replies)} of ${count(item.sent)}${index ? "" : " replied"}`);
+  return `${parts.join(", ")}.${sent.length > 1 ? ` Compare after ${count(SENDS_TO_COMPARE)} each.` : ""}`;
 }
 
 export interface Growth {
@@ -128,39 +131,11 @@ export const TAGS: Readonly<Record<string, string>> = {
   open_salon: "Open salon",
 };
 
-export type PlanState = "done" | "doing" | "next" | "blocked" | "stale" | "paused" | "waiting";
-export interface PlanGroup { state: PlanState; word: string; tasks: PlanTask[] }
+const isDoor = (door: string): door is MetaDoor => Object.hasOwn(DOORS, door);
+const isCity = (city: string): city is MetaCity => Object.hasOwn(CITIES, city);
 
-const PLAN: ReadonlyArray<{ state: PlanState; word: string; statuses: readonly string[] }> = [
-  { state: "done", word: "Done", statuses: ["ready"] },
-  { state: "doing", word: "In progress", statuses: ["leased"] },
-  { state: "next", word: "Next", statuses: ["available"] },
-  { state: "blocked", word: "Blocked", statuses: ["blocked"] },
-  { state: "stale", word: "Out of date", statuses: ["stale"] },
-  { state: "paused", word: "Paused", statuses: ["paused"] },
-];
-
-export function taskTitle(task: PlanTask): string {
-  const prefix = `${task.audienceId ?? ""} · `;
-  return task.title.startsWith(prefix) ? task.title.slice(prefix.length) : task.title;
-}
-
-// spec/engine/index.md, "Story: Coordinate parallel agents"
-export function planGroups(tasks: readonly PlanTask[]): PlanGroup[] {
-  const named = PLAN.flatMap(({ statuses }) => statuses);
-  return [
-    ...PLAN.map(({ state, word, statuses }) => ({ state, word, tasks: tasks.filter((task) => statuses.includes(task.status)) })),
-    { state: "waiting" as const, word: "Waiting", tasks: tasks.filter((task) => !named.includes(task.status)) },
-  ].filter((group) => group.tasks.length > 0);
-}
-
-export function campaignState(status: string): { tone: Tone; word: string } {
-  if (status === "Active" || status === "Tracking") return { tone: "ok", word: "Running" };
-  if (status === "Done" || status === "Completed") return { tone: "neutral", word: "Done" };
-  return { tone: "neutral", word: "Not started" };
-}
-
-export function looseAssets(assets: readonly CreativeAsset[], snapshot: GojiberrySnapshot | null): CreativeAsset[] {
-  const posts = new Set([...snapshot?.contentQueue ?? [], ...snapshot?.approvalQueue ?? []].map((item) => item.id));
-  return assets.filter((asset) => asset.linkedDraftIds.length === 0 && !posts.has(asset.id));
+export function linkStart({ supplyDeficits, defaultHandoffPreview: usual }: MetaCuaSnapshot) {
+  const { door, city, waitingAdults } = demandOf(supplyDeficits)[0] ?? { door: "", city: "", waitingAdults: 0 };
+  const place = waitingAdults > 0 && isDoor(door) && isCity(city) ? { door, city } : usual;
+  return { door: place?.door ?? "ntwrk", city: place?.city ?? "nyc", platform: usual?.platform ?? "x" };
 }

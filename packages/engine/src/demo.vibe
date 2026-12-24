@@ -10,7 +10,7 @@ module impl {
   import { makeVideo, renderVideo } from "./effectcraft.vibe";
   import { openRehearsal } from "./browser.vibe";
   import { renderDashboard } from "./dashboard.vibe";
-  import { applicationBoard, gigBoard, ownerQueue } from "./dashboard-work.vibe";
+  import { actionNamer, applicationBoard, gigBoard, ownerQueue } from "./dashboard-work.vibe";
   import { appFile, demoPages } from "./demo-pages.vibe";
   import { deliver } from "./delivery.vibe";
   import { Workspace } from "./engine.vibe";
@@ -31,8 +31,8 @@ module impl {
       const report = snapshot(workspace.tables(productId), productId, workspace.now(), workspace.simulated);
       const work = agenda(workspace,productId,{limit:100});
       const queue = ownerQueue(work.items, pointer =>
-        ["takeover", "suspended"].includes(report.accounts[Number(pointer.split("/").at(-1))]?.status ?? ""));
-      if (work.nextOffset !== null) queue.push({ reason: "more", group: "agents", summary: "More work is waiting. Read the agenda report for the rest.", channels: [] });
+        ["takeover", "suspended"].includes(report.accounts[Number(pointer.split("/").at(-1))]?.status ?? ""), actionNamer(workspace, productId));
+      if (work.nextOffset !== null) queue.push({ reason: "more", group: "agents", summary: "More work is waiting. Read the agenda report for the rest.", channels: [], count: 1, actions: [] });
       const experiments = experimentSummary(workspace,productId).experiments.map(({ decision, registration: { plan }, breaches, holds }) => {
         const reason = breaches.at(0)?.reason ?? holds.at(0);
         return { decision, channel: plan.channel, ...plan.campaign ? { campaign: plan.campaign } : {}, ...reason ? { reason } : {} };

@@ -10,6 +10,8 @@ import { App } from "./App.tsx";
 import { view } from "./browse.vibe";
 import { createHttpConsoleClient } from "./console/client.ts";
 import { ConsoleRoot } from "./console/ConsoleRoot.tsx";
+import { loadProspects } from "./console/desk.ts";
+import { type HqAgentPrompt } from "./console/types.ts";
 import { restore } from "./page.ts";
 import "./main.css";
 
@@ -26,23 +28,24 @@ async function renderConsole(runtime: Viewer) {
   const client = createHttpConsoleClient();
   let initialBootstrap = null;
   let initialProduct = null;
-  let initialPlaybooks = null;
+  let initialPrompts: HqAgentPrompt[] = [];
   let initialProspects = null;
+  let prospectError = "";
   let bootError: string | null = null;
   try {
     initialBootstrap = await client.loadBootstrap();
-    if (initialBootstrap.defaultProductId) {
-      const product = initialBootstrap.defaultProductId;
-      const [detail, playbooks, view, queue] = await Promise.all([
-        client.loadProduct(product),
-        initialBootstrap.mode.simulated ? client.loadPlaybooks?.().catch(() => null) : null,
-        client.loadProspecting?.(product).catch(() => null),
-        client.loadProspectSocial?.(product).catch(() => null),
-      ]);
-      initialProduct = detail;
-      initialPlaybooks = playbooks ?? null;
-      initialProspects = view?.simulated === detail.mode.simulated ? { view, social: queue?.items ?? [] } : null;
-    }
+    const { defaultProductId: product, mode: { simulated } } = initialBootstrap;
+    const [detail, prompts, prospects] = await Promise.all([
+      product ? client.loadProduct(product) : null,
+      simulated ? client.loadAgentPrompts?.().catch(() => []) : [],
+      product ? loadProspects(client, product, simulated).catch((cause: unknown) => {
+        prospectError = cause instanceof Error ? cause.message : "The local pipeline was unavailable.";
+        return null;
+      }) : null,
+    ]);
+    initialProduct = detail;
+    initialPrompts = prompts ?? [];
+    initialProspects = prospects;
     document.title = "AutoGTM";
   } catch (error) {
     bootError = error instanceof Error ? error.message : "Failed to connect to local console bridge";
@@ -57,8 +60,9 @@ async function renderConsole(runtime: Viewer) {
           client={client}
           initialBootstrap={initialBootstrap}
           initialProduct={initialProduct}
-          initialPlaybooks={initialPlaybooks}
+          initialPrompts={initialPrompts}
           initialProspects={initialProspects}
+          prospectError={prospectError}
           bootError={bootError}
         />
       </StrictMode>,

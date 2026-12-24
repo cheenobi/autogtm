@@ -1,6 +1,6 @@
 import { accountFor } from "./accounts.ts";
 import { type Desk, type Tone } from "./desk.ts";
-import { formatChannelName, formatDay, formatMoney, formatTimestamp } from "./format.ts";
+import { formatChannelName, formatDay, when } from "./format.ts";
 import { buildPipelineRows } from "./people-rows.ts";
 import { collectPosts, copyHold, type CopyHold, type PostSources, sourceHold, splitPostAndFirstReply } from "./posts.ts";
 import {
@@ -10,6 +10,7 @@ import {
   type GojiberryApprovalItem,
   type GojiberryCuaAction,
   type MetaTriageItem,
+  type PortfolioRow,
   type ProductDetail,
   type ProspectFollowup,
   type ProspectingView,
@@ -33,7 +34,7 @@ export type InboxAct =
   | { kind: "queue"; entry: GojiberryApprovalItem }
   | { kind: "triage"; triage: MetaTriageItem; accounts: AccountSummary[] }
   | { kind: "social"; social: ProspectSocialItem }
-  | { kind: "person"; contactId: string | null; followup: ProspectFollowup | null; next: string };
+  | { kind: "person"; contactId: string | null; followup: ProspectFollowup | null; next: string; finish: "Answered" | "Mark done" };
 
 export interface InboxItem {
   id: string;
@@ -175,18 +176,25 @@ function mediaNotes(asset: CreativeAsset | null | undefined): string[] {
   return asset?.fileBytes && asset.fileBytes > MAX_VIDEO_BYTES ? ["The video is over 16 MB, too large to post."] : [];
 }
 
+const NOT_SENT = "It was not sent";
+function lastReceipt({ receipt, result, verifiedAt }: DraftAction): string | null {
+  const told = (receipt ?? result)?.replace(/\.$/u, "");
+  return [told && !/[0-9a-f]{32}/iu.test(told) && told, verifiedAt !== null && when(verifiedAt, true)].filter(Boolean).join(". ") || null;
+}
+
 function draftOutcome(draft: DraftAction): Pick<InboxItem, "group" | "word" | "hold" | "outcome"> {
   switch (draft.phase) {
     case "Draft": return { group: "approve", word: null, hold: null, outcome: null };
     case "Approved": return { group: "done", word: null, hold: null, outcome: sentence(`Approved by ${draft.reviewedBy ?? "a reviewer"}`) };
     case "Confirmed": return { group: "done", word: { tone: "ok", text: "Sent" }, hold: null, outcome: "Sent" };
     case "Cancelled": {
+      if (draft.result === NOT_SENT) return { group: "done", word: { tone: "neutral", text: "Not sent" }, hold: null, outcome: "Not sent" };
       const why = draft.result && (REASONS[draft.result] ?? draft.result);
       return { group: "done", word: { tone: "neutral", text: "Rejected" }, hold: null, outcome: why ? `Rejected. ${why}` : "Rejected" };
     }
     case "Reserved":
     case "Uncertain": return {
-      group: "check", word: { tone: "warn", text: "May have sent" }, outcome: null,
+      group: "check", word: { tone: "warn", text: "May have sent" }, outcome: lastReceipt(draft),
       hold: { tone: "warn", text: "Check the receipt. Do not send it again." },
     };
   }
@@ -205,25 +213,25 @@ function draftItem(draft: DraftAction, detail: ProductDetail, book: Book, inboun
   const conflict = packet.asset !== null && (!asset || (packet.assetHash !== null && packet.assetHash !== asset.digest));
   const held = holding(copyHold({ texts, asset: video ?? undefined, changed: stale }), texts, video);
   const open = draft.phase === "Draft";
+  const planned = packet.dueAt !== null && (open || draft.phase === "Approved");
   return entry({
     id: `draft:${draft.id}`, at: draft.created, who, channel: packet.channel,
     line: oneLine(personal && packet.subject ? packet.subject : packet.body),
     title: packet.subject ?? (personal ? `Message to ${who}` : who),
-    meta: sentence(personal && `to ${person ? named(person) : packet.target}`, `from ${packet.sender} ${via(packet.channel)}`),
+    meta: sentence(personal && `to ${person ? named(person) : packet.target}`, `from ${packet.sender} ${via(packet.channel)}`,
+      planned && `goes out ${when(packet.dueAt, true)}`, packet.synthetic && "made with AI"),
     why: person?.why ?? null,
     incoming: inbound ? theirWords(inbound) : null,
     body: packet.body,
     notes: open ? [
       ...(media && !packet.rights ? ["No usage rights on record."] : []),
-      ...(packet.synthetic ? ["Made with AI media."] : []),
-      ...(packet.amountCents ? [`This costs ${formatMoney(packet.amountCents)}.`] : []),
       ...mediaNotes(video),
     ] : [],
     asset: video,
-    act: open || draft.phase === "Approved" ? { kind: "draft", draft } : { kind: "none" },
+    act: open || draft.phase === "Approved" || draft.phase === "Uncertain" ? { kind: "draft", draft } : { kind: "none" },
     details: facts({
       Campaign: packet.campaign,
-      "Goes out": packet.dueAt ? formatTimestamp(packet.dueAt) : null,
+      "Goes out": packet.dueAt && !planned ? when(packet.dueAt, true) : null,
       Rights: packet.rights,
       "Review note": packet.review,
       "Channel rule": draft.channelRule,
@@ -231,10 +239,10 @@ function draftItem(draft: DraftAction, detail: ProductDetail, book: Book, inboun
       "Do not claim": detail.exclusions.join(", "),
       Source: packet.source,
       ...videoFacts(video),
-      Receipt: draft.receipt,
+      Receipt: draft.receipt ?? (draft.phase === "Uncertain" ? draft.result : null),
       Sending: draft.execution ? `${draft.execution.method}, ${draft.execution.proof}` : null,
-      Written: formatTimestamp(draft.created),
-      Checked: draft.verifiedAt ? formatTimestamp(draft.verifiedAt) : null,
+      Written: when(draft.created, true),
+      Checked: draft.verifiedAt ? when(draft.verifiedAt, true) : null,
       "Message ID": draft.id,
       "Account ID": packet.accountId,
       Fingerprint: draft.fingerprint,
@@ -309,7 +317,7 @@ function postItem(desk: InboxSource, sources: PostSources, book: Book): InboxIte
       "Full text": raw === read.mainPost ? null : raw,
       "Do not claim": desk.detail.exclusions.join(", "),
       ...videoFacts(asset),
-      Written: formatTimestamp(content?.createdAt ?? approval?.createdAt ?? asset?.created ?? null),
+      Written: when(content?.createdAt ?? approval?.createdAt ?? asset?.created ?? null, true),
       "Message ID": content?.id ?? approval?.id,
       Fingerprint: approval?.fingerprint ?? content?.contentFingerprint,
     }),
@@ -333,7 +341,7 @@ function outreachItem(desk: InboxSource, item: GojiberryApprovalItem, book: Book
     signedOut: waiting ? signedOut : null,
     act: waiting ? { kind: "queue", entry: item } : { kind: "none" },
     details: facts({
-      "Do not claim": desk.detail.exclusions.join(", "), Written: formatTimestamp(item.createdAt),
+      "Do not claim": desk.detail.exclusions.join(", "), Written: when(item.createdAt, true),
       "Message ID": item.id, Fingerprint: item.fingerprint,
     }),
     ...decided(item.status, null),
@@ -359,7 +367,7 @@ function followItem(desk: InboxSource, item: GojiberryApprovalItem, book: Book):
     links: item.target.startsWith("https://") ? [{ label: "Open profile", href: item.target }] : [],
     signedOut: waiting ? signedOut : null,
     act: waiting ? { kind: "queue", entry: item } : { kind: "none" },
-    details: facts({ Profile: item.target, Written: formatTimestamp(item.createdAt), "Step ID": item.id, Fingerprint: item.fingerprint }),
+    details: facts({ Profile: item.target, Written: when(item.createdAt, true), "Step ID": item.id, Fingerprint: item.fingerprint }),
     ...decided(item.status, warm?.reviewer),
     ...(item.rawStatus === "completed" ? { word: { tone: "ok", text: "Followed" }, outcome: "Followed" } : {}),
   });
@@ -383,8 +391,9 @@ function agentState(action: GojiberryCuaAction): Partial<InboxItem> & Pick<Inbox
   const stopped = status === "stopped" ? { word: "Asked to stop", text: "They asked to stop. Do not write again." }
     : status === "bounced" ? { word: "Bounced", text: "The address does not work. Do not retry it." }
       : { word: "Agent stopped", text: PAUSED[status] ?? "The agent stopped before finishing." };
+  const closed = (status === "stopped" || status === "bounced") && action.companyDomain;
   return {
-    group: "check", word: { tone: status.startsWith("paused_") ? "warn" : "danger", text: stopped.word },
+    group: closed ? "done" : "check", word: { tone: status.startsWith("paused_") ? "warn" : "danger", text: stopped.word },
     hold: { tone: "warn", text: stopped.text }, incoming: replyText, notes: action.notes ? [action.notes] : [],
   };
 }
@@ -429,7 +438,7 @@ interface Match { target: string | null; title: string; body: string; follow: bo
 function pairAgents(desk: InboxSource, items: InboxItem[], used: ReadonlySet<string>, book: Book): Pipeline {
   const replies = new Map<string, GojiberryCuaAction>();
   const result = [...items];
-  const matchOf = ({ act }: InboxItem): Match | null => act.kind === "draft"
+  const matchOf = ({ act }: InboxItem): Match | null => act.kind === "draft" && act.draft.phase !== "Uncertain"
     ? { target: act.draft.packet.target, title: act.draft.packet.subject ?? "", body: act.draft.packet.body, follow: false }
     : act.kind === "queue"
       ? { target: act.entry.kind === "content_item" ? null : act.entry.target, title: act.entry.title, body: act.entry.body ?? act.entry.preview, follow: act.entry.kind === "warm_touch" }
@@ -553,7 +562,7 @@ function triageItem(item: MetaTriageItem, detail: ProductDetail): InboxItem {
     ] : [],
     act: waiting ? { kind: "triage", triage: item, accounts: need ? [] : accounts } : { kind: "none" },
     details: facts({
-      Campaign: item.campaignId, Site: item.doorDomain, Seen: formatTimestamp(item.observedAt), "Queued message": item.actionId,
+      Campaign: item.campaignId, Site: item.doorDomain, Seen: when(item.observedAt, true), "Queued message": item.actionId,
       "Message ID": item.id, Author: item.authorHash, "Message fingerprint": item.inboundTextHash, Fingerprint: item.draftFingerprint,
     }),
     ...triageOutcome(item),
@@ -593,50 +602,54 @@ function socialItem(item: ProspectSocialItem, detail: ProductDetail, book: Book)
     links: item.post ? [{ label: "Open the post", href: item.post }] : [],
     act: item.status === "proposed" || item.status === "reviewed" ? { kind: "social", social: item } : { kind: "none" },
     details: facts({
-      Campaign: item.campaign, Seen: formatTimestamp(item.observedAt), Receipt: item.receipt, "Account ID": item.accountId, "Suggestion ID": item.key,
+      Campaign: item.campaign, Seen: when(item.observedAt, true), Receipt: item.receipt, "Account ID": item.accountId, "Suggestion ID": item.key,
       Fingerprint: item.digest,
     }),
     ...socialState(item),
   });
 }
 
-function followupState({ due, status }: ProspectFollowup, today: string): Told {
-  if (status === "done") return { tone: "ok", text: "Done" };
+function followupWord({ due, status }: ProspectFollowup, today: string): Told | null {
+  if (status === "done") return null;
   return due < today ? { tone: "danger", text: "Overdue" } : due === today ? { tone: "warn", text: "Due today" } : { tone: "neutral", text: `Due ${formatDay(due)}` };
 }
 
-export const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10);
+const followupGroup = ({ due, status }: ProspectFollowup, today: string) => status === "done" ? "done" : due > today ? "later" : "reply";
+
+export const dayOf = (at: number, later = 0) => new Date(at + later * 86_400_000).toISOString().slice(0, 10);
 
 function threadItem(thread: ProspectThread, view: ProspectingView, detail: ProductDetail, book: Book, reply: GojiberryCuaAction | undefined): InboxItem {
   const person = book(thread.contactId);
-  const followup = view.followups.find((row) => row.contactId === thread.contactId) ?? null;
-  const open = followup?.status === "open" ? followup : null;
+  const today = dayOf(view.asOf);
+  const followup = view.followups.find((row) => row.contactId === thread.contactId && thread.at <= (row.at ?? 0)) ?? null;
+  const group = followup ? followupGroup(followup, today) : "reply";
   const channel = thread.channel ?? "email";
   const mailbox = detail.accounts.find((account) => account.id === thread.accountId)?.sender ?? thread.accountId;
   return entry({
-    id: `thread:${thread.actionId}:${String(thread.at)}`, group: "reply", at: thread.at, channel,
+    id: `thread:${thread.actionId}:${String(thread.at)}`, group, channel,
+    at: followup && group === "later" ? Date.parse(followup.due) : thread.at,
     who: person?.name ?? "Unknown sender",
-    line: open?.next ?? SAID[thread.type] ?? "Replied",
-    word: open ? followupState(open, dayOf(view.asOf)) : null,
+    line: followup?.next ?? SAID[thread.type] ?? "Replied",
+    word: followup && followupWord(followup, today),
     title: `${person?.name ?? "Someone"} replied`,
-    meta: sentence(person?.about, mailbox ? `to ${mailbox} ${via(channel)}` : via(channel)),
+    meta: mailbox && !reply?.replyText
+      ? [person?.about, `Their message is in ${mailbox}${channelWord(channel) === "Email" ? "" : ` ${via(channel)}`}`].filter(Boolean).join(". ")
+      : sentence(person?.about, mailbox ? `to ${mailbox} ${via(channel)}` : via(channel)),
     incoming: reply?.replyText ?? null,
-    body: open ? "" : /[.!?]$/u.test(thread.next) ? thread.next : `${thread.next}.`,
-    act: { kind: "person", contactId: person ? thread.contactId ?? null : null, followup, next: thread.next },
-    details: facts({ Received: formatTimestamp(thread.at), "Message ID": thread.actionId, "Account ID": thread.accountId }),
+    act: { kind: "person", contactId: person ? thread.contactId ?? null : null, followup, next: followup?.next ?? thread.next, finish: "Answered" },
+    details: facts({ Received: when(thread.at, true), "Message ID": thread.actionId, "Account ID": thread.accountId }),
   });
 }
 
 function followupItem(followup: ProspectFollowup, view: ProspectingView, book: Book): InboxItem {
   const today = dayOf(view.asOf);
   const person = book(followup.contactId);
-  const done = followup.status === "done";
   return entry({
-    id: `person:${followup.contactId}`, group: done ? "done" : followup.due <= today ? "reply" : "later",
+    id: `person:${followup.contactId}`, group: followupGroup(followup, today),
     at: Date.parse(followup.due), channel: "", who: person?.name ?? followup.contactId, line: followup.next,
-    word: done ? null : followupState(followup, today),
+    word: followupWord(followup, today),
     title: `Follow up with ${person?.name ?? followup.contactId}`, meta: person?.about ?? "", why: person?.why ?? null,
-    act: { kind: "person", contactId: followup.contactId, followup, next: followup.next },
+    act: { kind: "person", contactId: followup.contactId, followup, next: followup.next, finish: "Mark done" },
     details: facts({ "Contact ID": followup.contactId }),
   });
 }
@@ -655,9 +668,8 @@ function clickItems(desk: InboxSource, busy: ReadonlySet<string>, book: Book): I
       title: `${who} clicked ${String(alert.genuineClicks)} times`,
       meta: person?.about ?? sentence(alert.contactTitle, alert.companyDomain),
       why: person?.why ?? null,
-      body: "They have not replied yet.",
-      act: contact ? { kind: "person", contactId: contact.contactId, followup: null, next: "Write to them while they are looking" } : { kind: "none" },
-      details: facts({ "Last click": formatTimestamp(alert.lastGenuineAt), "Message ID": alert.actionId }),
+      act: contact ? { kind: "person", contactId: contact.contactId, followup: null, next: "Write to them while they are looking", finish: "Mark done" } : { kind: "none" },
+      details: facts({ "Last click": when(alert.lastGenuineAt, true), "Message ID": alert.actionId }),
     })];
   });
 }
@@ -692,7 +704,7 @@ function mailItems(view: ProspectingView, detail: ProductDetail): InboxItem[] {
       .filter(Boolean).join(", ");
     return check(accountId, detail.accounts.find((account) => account.id === accountId)?.sender ?? accountId,
       waiting ? `${waiting}.` : MAILBOX[box.status] ?? "This inbox needs a person.", box.read ?? 0,
-      facts({ "Last read": formatTimestamp(box.read), "Account ID": accountId }));
+      facts({ "Last read": when(box.read, true), "Account ID": accountId }));
   });
   const loose = Math.max(view.nativeMail.uncredited, view.inbox.review);
   if (loose > 0) {
@@ -708,7 +720,7 @@ function receiptItems(view: ProspectingView, detail: ProductDetail, known: Reado
     return entry({
       id: `receipt:${row.actionId}`, group: "check", at: 0, channel: row.channel, who: from, line: "One message may have been sent",
       title: "Did this message go out?", meta: sentence(`from ${from} ${via(row.channel)}`),
-      word: { tone: "warn", text: "May have sent" }, hold: { tone: "warn", text: "Check the receipt. Do not send it again." },
+      hold: { tone: "warn", text: "Check the receipt. Do not send it again." },
       details: facts({ "Message ID": row.actionId, "Account ID": row.accountId }),
     });
   });
@@ -748,6 +760,11 @@ export function isWaiting(item: InboxItem): boolean {
   return item.group !== "done" && item.group !== "later";
 }
 
+export function nextProject({ bootstrap, detail }: Desk): PortfolioRow | null {
+  const open = bootstrap.lockdown?.locked ? [] : bootstrap.portfolio.rows.filter((row) => row.product !== detail.productId && !row.paused && !row.locked);
+  return open.find((row) => row.safety > 0) ?? open.find((row) => row.receipts > 0) ?? open.find((row) => row.waiting > 0) ?? null;
+}
+
 export function canApprove(desk: Desk, item: InboxItem): boolean {
   if (desk.busy || desk.hold || item.hold) return false;
   if (item.act.kind === "queue") return desk.client.approveGojiberryItem !== undefined;
@@ -768,7 +785,7 @@ export function approveItem(desk: Desk, item: InboxItem, chosen: string): Promis
     return client.approveMetaTriage(detail.productId, act.triage.id, {
       draftFingerprint: act.triage.draftFingerprint, reviewer, createAction: Boolean(account), ...(account ? { accountId: account.id } : {}),
     });
-  }, "Approved");
+  }, `Approved: ${item.who}`);
 }
 
 export function canReject({ busy, hold, client, prospects }: Desk, { act }: InboxItem): boolean {
@@ -782,22 +799,26 @@ export function rejectItem(desk: Desk, item: InboxItem, reason = "Dismissed by o
   const { client, detail, reviewer } = desk;
   const { act } = item;
   if (!canReject(desk, item)) return Promise.resolve(false);
-  if (act.kind === "social") return skipSuggestion(desk, act.social);
+  if (act.kind === "social") return skipSuggestion(desk, act.social, item.who);
   return desk.decide(`reject:${item.id}`, async () => {
     if (act.kind === "draft") return client.rejectDraft(detail.productId, act.draft.id, act.draft.fingerprint, reviewer, reason);
     if (act.kind === "queue" && client.skipGojiberryItem) {
-      return client.skipGojiberryItem(detail.productId, act.entry.kind, act.entry.id, act.entry.fingerprint, reviewer);
+      return client.skipGojiberryItem(detail.productId, act.entry.kind, act.entry.id, act.entry.fingerprint, reviewer, reason);
     }
     if (act.kind !== "triage" || !act.triage.draftFingerprint) throw new Error("This cannot be rejected here.");
     return client.dismissMetaTriage(detail.productId, act.triage.id, {
       draftFingerprint: act.triage.draftFingerprint, reviewer, reason, suppressAuthor: forever,
     });
-  }, forever ? "Contact stopped" : act.kind === "draft" && act.draft.phase === "Approved" ? "Withdrawn" : "Rejected");
+  }, `${reason === NOT_SENT ? "Not sent" : forever ? "Contact stopped" : act.kind === "draft" && act.draft.phase === "Approved" ? "Withdrawn" : "Rejected"}: ${item.who}`);
 }
 
-async function skipSuggestion(desk: Desk, { key, digest }: ProspectSocialItem): Promise<boolean> {
+export function markNotSent(desk: Desk, item: InboxItem): Promise<boolean> {
+  return rejectItem(desk, item, NOT_SENT);
+}
+
+async function skipSuggestion(desk: Desk, { key, digest }: ProspectSocialItem, who: string): Promise<boolean> {
   const saved = await desk.suggest({ op: "skip", key, digest, reviewer: desk.reviewer });
-  if (saved) desk.say({ tone: "ok", text: "Skipped" });
+  if (saved) desk.say({ tone: "ok", text: `Skipped: ${who}` });
   return saved;
 }
 
@@ -807,6 +828,22 @@ export function canPropose({ client, detail, prospects }: Desk): boolean {
 
 export function canFollowUp({ client, prospects }: Desk): boolean {
   return Boolean(client.updateProspecting && prospects && !prospects.view.observer);
+}
+
+type Plan = Pick<ProspectFollowup, "contactId" | "owner" | "due" | "next">;
+export async function planFollowup(desk: Desk, plan: Plan): Promise<boolean> {
+  const saved = await desk.prospect({ op: "followup", ...plan, status: "open" });
+  if (saved && desk.prospects && plan.due > dayOf(desk.prospects.view.asOf)) desk.say({ tone: "ok", text: `Back on ${formatDay(plan.due)}` });
+  return saved;
+}
+
+export async function finishFollowup(desk: Desk, { act, who }: InboxItem): Promise<void> {
+  if (act.kind !== "person" || !act.contactId || !desk.prospects) return;
+  const { owner, due } = act.followup ?? { owner: desk.reviewer, due: dayOf(desk.prospects.view.asOf) };
+  const step = { op: "followup", contactId: act.contactId, owner, due, next: act.next } as const;
+  const saved = act.followup?.status === "open" ? await desk.prospect({ ...step, status: "done" })
+    : await desk.prospect({ ...step, status: "open" }, { ...step, status: "done" });
+  if (saved) desk.say({ tone: "ok", text: `${act.finish === "Answered" ? "Answered" : "Done"}: ${who}` });
 }
 
 export function freeContacts(view: ProspectingView) {

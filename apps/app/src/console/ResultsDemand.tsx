@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { type Desk } from "./desk.ts";
-import { formatTimestamp } from "./format.ts";
+import { when } from "./format.ts";
 import { BarRow } from "./ResultsCharts.tsx";
-import { CITIES, count, demandOf, DOORS, PLATFORMS, sentence, TAGS } from "./results-helpers.ts";
+import { CITIES, count, demandOf, DOORS, linkStart, PLATFORMS, sentence, TAGS } from "./results-helpers.ts";
 import {
   type MetaCity,
   type MetaCuaSnapshot,
@@ -46,10 +46,10 @@ function LinkRow({ label, text, value, copy }: { label: string; text: string; va
   );
 }
 
-function JoinLink({ desk, start }: { desk: Desk; start: MetaHandoffLinkPreview | null }) {
-  const [door, setDoor] = useState<MetaDoor>(start?.door ?? "ntwrk");
-  const [city, setCity] = useState<MetaCity>(start?.city ?? "nyc");
-  const [platform, setPlatform] = useState(start?.platform ?? "x");
+function JoinLink({ desk, start }: { desk: Desk; start: ReturnType<typeof linkStart> }) {
+  const [door, setDoor] = useState<MetaDoor>(start.door);
+  const [city, setCity] = useState<MetaCity>(start.city);
+  const [platform, setPlatform] = useState(start.platform);
   const [tag, setTag] = useState("");
   const [link, setLink] = useState<MetaHandoffLinkPreview | null>(null);
   const busy = desk.busy !== null;
@@ -57,7 +57,7 @@ function JoinLink({ desk, start }: { desk: Desk; start: MetaHandoffLinkPreview |
     const { productId } = desk.detail;
     const made = await desk.run("join-link", async () => {
       const result = await desk.client.generateMetaHandoffLink(productId, { door, city, platform, contextHint: tag || undefined });
-      if (result.productId !== productId) throw new Error("The ledger changed. Refresh before continuing.");
+      if (result.productId !== productId) throw new Error("The ledger changed. Try again.");
       return result.link;
     });
     setLink(made);
@@ -67,7 +67,7 @@ function JoinLink({ desk, start }: { desk: Desk; start: MetaHandoffLinkPreview |
     set(value);
   };
   return (
-    <Section title="Make a join link">
+    <div className="max-w-xl space-y-6">
       <div className="grid grid-cols-2 gap-4">
         <Choice label="Door" value={door} options={DOORS} disabled={busy} onChange={change(setDoor)} />
         <Choice label="City" value={city} options={CITIES} disabled={busy} onChange={change(setCity)} />
@@ -83,7 +83,7 @@ function JoinLink({ desk, start }: { desk: Desk; start: MetaHandoffLinkPreview |
           </div>
         ) : null}
       </div>
-    </Section>
+    </div>
   );
 }
 
@@ -95,7 +95,7 @@ function ScoutRuns({ runs }: { runs: readonly MetaScoutRunSummary[] }) {
           <li key={run.id}>
             <span className="font-medium">{CITIES[run.city] ?? run.city}, {DOORS[run.door] ?? run.door}</span>
             <span className="block text-muted-foreground">
-              {[formatTimestamp(run.createdAt), ...run.tags.map(sentence)].join(", ")}
+              {[when(run.createdAt, true), ...run.tags.map(sentence)].join(", ")}
             </span>
           </li>
         ))}
@@ -108,32 +108,29 @@ function ScoutRuns({ runs }: { runs: readonly MetaScoutRunSummary[] }) {
 export function ResultsDemand({ desk, meta }: { desk: Desk; meta: MetaCuaSnapshot }) {
   const cohorts = demandOf(meta.supplyDeficits);
   const most = Math.max(1, ...cohorts.flatMap(({ waitingAdults, activeAdults }) => [waitingAdults, activeAdults]));
-  const waiting = cohorts.length > 0 || meta.scoutRuns.length > 0;
   return (
-    <div className={waiting ? "grid gap-14 lg:grid-cols-2" : "max-w-md"}>
-      {waiting ? (
-        <div className="space-y-6">
-          {cohorts.length > 0 ? (
-            <Section
-              title="Where demand is waiting"
-              data-story='spec/engine/index.md, "Story: Measure acquisition"'
-              data-quint="supplyDemandCellReportable"
-            >
-              <ul className="space-y-6">
-                {cohorts.map((cohort) => (
-                  <li key={`${cohort.city}:${cohort.door}`} className="space-y-3">
-                    <p className="font-medium">{CITIES[cohort.city] ?? cohort.city}, {DOORS[cohort.door] ?? cohort.door}</p>
-                    <BarRow layout="inline" label="Waiting" value={count(cohort.waitingAdults)} length={cohort.waitingAdults / most} />
-                    <BarRow layout="inline" label="Active" value={count(cohort.activeAdults)} length={cohort.activeAdults / most} tone="muted" />
-                  </li>
-                ))}
-              </ul>
-            </Section>
-          ) : null}
-          {meta.scoutRuns.length > 0 ? <ScoutRuns runs={meta.scoutRuns} /> : null}
-        </div>
+    <div className="space-y-6">
+      {cohorts.length > 0 ? (
+        <Section
+          title="Where demand is waiting"
+          data-story='spec/engine/index.md, "Story: Measure acquisition"'
+          data-quint="supplyDemandCellReportable"
+        >
+          <ul className="space-y-6">
+            {cohorts.map((cohort) => (
+              <li key={`${cohort.city}:${cohort.door}`} className="space-y-3">
+                <p className="font-medium">{CITIES[cohort.city] ?? cohort.city}, {DOORS[cohort.door] ?? cohort.door}</p>
+                <BarRow layout="inline" label="Waiting" value={count(cohort.waitingAdults)} length={cohort.waitingAdults / most} />
+                <BarRow layout="inline" label="Active" value={count(cohort.activeAdults)} length={cohort.activeAdults / most} tone="muted" />
+              </li>
+            ))}
+          </ul>
+        </Section>
       ) : null}
-      <JoinLink desk={desk} start={meta.defaultHandoffPreview} />
+      <div>
+        {meta.scoutRuns.length > 0 ? <ScoutRuns runs={meta.scoutRuns} /> : null}
+        <Details label="Make a join link"><JoinLink desk={desk} start={linkStart(meta)} /></Details>
+      </div>
     </div>
   );
 }

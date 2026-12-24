@@ -378,6 +378,7 @@ describe("Meta & CUA operator console server endpoints", () => {
       },
     );
     expect(wrongFpApprove.status).toBe(409);
+    expect(await wrongFpApprove.json()).toMatchObject({ error: "This changed. Read it again before deciding." });
 
     const wrongFpDismiss = await fetch(
       `${server.origin}/api/console/products/${PRODUCT}/meta/triage/${rdPending.id}/dismiss`,
@@ -388,6 +389,7 @@ describe("Meta & CUA operator console server endpoints", () => {
       },
     );
     expect(wrongFpDismiss.status).toBe(409);
+    expect(await wrongFpDismiss.json()).toMatchObject({ error: "This changed. Read it again before deciding." });
 
     const approvedRes = await fetch(
       `${server.origin}/api/console/products/${PRODUCT}/meta/triage/${xPending.id}/approve`,

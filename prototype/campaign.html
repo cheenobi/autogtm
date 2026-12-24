@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-hqjmHqBFOzE0zwYMN7tKmFVlc/CrEwbXAoAn0D54jx0=' 'sha256-BZuNeeQMLfUIe6fkuClGcNtDyb3IOQ47Zs1Q/nGj9pA='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-ZPcbxAKznSyw8H8DG8fTawJX5BqprARpgwGWEdGJUQU=' 'sha256-cGvWnXI3O6nkPKzpLA8F+2oM+5JK9bbCXYZWPXbTrIQ='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -173,6 +173,7 @@ section { scroll-margin-top: 1rem }
 .top > h1 { flex: 1 1 100%; color: var(--foreground) }
 .lead { max-width: 44rem; font-size: 1.1875rem; line-height: 1.5; font-weight: 500; text-wrap: pretty }
 .lead + .quiet { margin-top: .375rem }
+.top + :has(.lead) { margin-top: calc(.75rem - var(--space)) }
 .quiet { color: var(--muted-foreground); font-size: .875rem }
 :is(td, dd, strong, b) > .quiet:only-child { font-size: inherit; font-weight: 400; letter-spacing: 0 }
 .dot { flex: none; display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: var(--primary) }
@@ -194,10 +195,9 @@ td b { font-weight: 600 }
 .scroll { overflow-x: auto; overscroll-behavior-x: contain }
 :where(.scroll) > table tr > :first-child { padding-left: var(--gutter) }
 :where(.scroll) > table tr > :last-child { padding-right: var(--gutter) }
-:is(.panel, .reference):has(table, .queue) { container-type: inline-size }
+:is(.panel, .reference):has(table) { container-type: inline-size }
 :is(td, th) code { overflow-wrap: anywhere }
 td[data-label]::before { content: attr(data-label); display: none; color: var(--muted-foreground); font-size: .8125rem; font-weight: 400; overflow-wrap: normal }
-.empty { padding: 0 var(--gutter) 1.25rem; color: var(--muted-foreground) }
 .measure { display: flex; align-items: center; gap: .75rem }
 .measure .bar { flex-shrink: 1; width: 100%; min-width: 2rem; max-width: 6rem }
 .measure b { flex: none; min-width: 3ch }
@@ -230,7 +230,6 @@ svg.bar { display: block; width: 100%; height: .5rem; border-radius: 1rem; backg
 .bar :is(.warn), .bar.warn { color: var(--warn) }
 .bar :is(.bad), .bar.bad { color: var(--destructive) }
 .bar :is(.muted), .bar.muted { color: var(--muted-foreground) }
-.bar .room { color: var(--muted) }
 dl.finance { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); gap: 1.75rem var(--space); padding: 0 var(--gutter) var(--gutter) }
 dl.finance > div { display: grid; align-content: start; gap: .25rem }
 dl.finance dt { font-size: .9375rem }
@@ -246,12 +245,7 @@ dl.finance .track { margin-top: .375rem }
 .chart .value { grid-column: 3; font-weight: 640; text-align: right }
 .chart .share { grid-column: 4; color: var(--muted-foreground); font-size: .9375rem }
 .chart svg.bar { height: 1rem; border-radius: .25rem }
-.chart svg.bar.pair { height: 1.5rem; border-radius: 0; background: none }
-.bar.pair .was { color: var(--input) }
-.panel > .chart, .panel > .key { margin-inline: var(--gutter) }
-.panel > .chart { margin-bottom: var(--gutter) }
-.key { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-bottom: 1.25rem; color: var(--muted-foreground); font-size: .875rem }
-.key .was { background: var(--input) }
+.panel > .chart { margin: 0 var(--gutter) var(--gutter) }
 @media (max-width: 40rem) {
   .chart, .chart:not(:has(.share)) { grid-template-columns: minmax(0, 1fr); gap: 1.25rem }
   .chart > div { grid-template-columns: minmax(0, 1fr) fit-content(60%); gap: .375rem 1rem }
@@ -296,99 +290,95 @@ dl.finance .track { margin-top: .375rem }
 .items h3 { line-height: 1.45 }
 .items p { max-width: 44rem }
 .now > li { position: relative; padding-block: 1.25rem }
+.now h3 > .quiet { margin-left: .5rem; font-weight: 400 }
 .now .state .dot { position: absolute; left: calc(var(--gutter) / 2 - .25rem); translate: 0 .5rem }
-.now .inside { gap: .5rem }
+.now .inside { gap: .75rem }
+.now code { display: block }
+.now a, .now a:hover { color: inherit; text-decoration-color: var(--input); text-underline-offset: .2em }
+.now > .many { padding-block: 0 }
+.many > .fold > summary { flex-direction: row-reverse; justify-content: space-between; padding-block: 1.25rem; color: var(--foreground); font-weight: 600 }
+.many .now > li { padding-inline: 0 }
+.many .now > li:last-child { padding-bottom: 0 }
 @media (min-width: 58rem) {
-  .now > li:has(.fold) > :is(h3, p) { margin-right: 8rem }
-  .now > li > .fold > summary { position: absolute; top: .875rem; right: var(--gutter) }
+  .now > .step > :is(h3, p) { margin-right: 13rem }
+  .now > .step > .fold > summary { position: absolute; top: .875rem; right: var(--gutter) }
+  .many .now > .step > .fold > summary { right: 0 }
 }
 .results > .quiet { padding: 0 var(--gutter) var(--gutter) }
-#audiences { display: grid; gap: 1.75rem; padding: 1.5rem var(--gutter) 2rem; border-top: 1px solid var(--border) }
-#audiences ul { display: grid; gap: 2rem; padding: 0; list-style: none }
-#audiences li { display: grid; gap: .5rem }
-#audiences h4 { margin: 0; font-size: 1rem; font-weight: 600 }
-#audiences .goal { margin-left: auto }
-#audiences li > .row { gap: .25rem 1.5rem }
-#audiences svg.bar { height: 1rem; border-radius: .25rem }
-.reached { color: color-mix(in oklab, var(--primary) 48%, var(--card)) }
-.dot.reached { background: currentColor }
+#audiences { border-top: 1px solid var(--border) }
+#audiences > h3 { padding: 1.5rem var(--gutter) .5rem }
+#audiences th { border-top: 0 }
+#audiences td .quiet { font-weight: 400 }
 .finance .state { padding: 0 var(--gutter) var(--gutter) }
 .reference > .row { margin-top: .375rem }
-#video { display: grid; gap: .75rem }
-.measure b { min-width: 0 }
+.inside > section { display: grid; gap: .75rem }
+.inside > * + section { margin-top: 1rem }
+.measure b { min-width: 3.5ch }
+.measure > .quiet { flex: none }
 </style>
 </head>
 <body>
 <header><div class="wrap"><a class="brand" href="index.html" data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="home"><svg aria-hidden="true" viewBox="0 0 36 32" width="36" height="32" fill="currentColor"><path d="M0 29 15 3h7L7 29zm11 0 13-22 4 7-9 15zm12 0 7-12 6 12z"/></svg>AutoGTM</a><nav class="sections" aria-label="Product pages"><a href="campaign.html" aria-current="page" data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="open">Dashboard</a><a href="growth.html" data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="open">Growth</a><a href="research.html" data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="open">Research</a><a href="buyers.html" data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="open">Buyers</a><a href="drafts.html" data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="open">Audience</a></nav></div></header>
 <main aria-label="Campaign dashboard" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="responseBps" class="wrap">
 <div class="top"><h1 id="title">Field Notes</h1><time datetime="2026-12-13T16:24:00.000Z">Dec 13, 16:24 UTC</time><span>Simulation</span></div>
+<div><p class="lead">1,248 reached, 45 goals met, $14,600 revenue</p></div>
 <section class="panel" aria-labelledby="now-title" data-story='spec/engine/index.md, "Story: Coordinate parallel agents"' data-quint="agendaPriority">
 <h2 id="now-title">Do now</h2>
 <ol class="items now"><li><h3><span class="state"><i class="dot bad" aria-hidden="true"></i>Stop the test on Independent markets.</span></h3><p>Too many opt-outs in the variant group.</p></li>
 <li><h3><span class="state"><i class="dot warn" aria-hidden="true"></i>Check whether boost-042 already ran before you retry it.</span></h3><p>Nothing has confirmed it yet.</p></li>
 <li><h3>A received payment has no platform payment ID or source link.</h3><p>Add the proof. Until then it counts apart as unverified revenue.</p></li>
-<li><h3><span data-story='spec/engine/applications.md, "Story: Submit only when everything allows it"' data-quint="finishByHand">Finish by hand</span>: Harbor Museum, Audio guide producer</h3><p>Only the owner can send this: LinkedIn Easy Apply</p><details class="fold"><summary>Command</summary><div class="inside"><code>pnpm -s gtm apply field-notes &#39;{&quot;op&quot;:&quot;finish&quot;,&quot;id&quot;:&quot;harbor-guide&quot;}&#39;</code></div></details></li>
-<li><h3><span data-story='spec/engine/applications.md, "Story: Prepare an application"' data-quint="answer">Answer the open question</span>: Civic Arts Trust, Sound designer</h3><p>Are you authorized to work in Canada?</p><details class="fold"><summary>Command</summary><div class="inside"><code>pnpm -s gtm apply field-notes &#39;{&quot;op&quot;:&quot;answered&quot;,&quot;id&quot;:&quot;civic-sound&quot;}&#39;</code></div></details></li>
-<li><h3><span data-story='spec/engine/applications.md, "Story: Submit only when everything allows it"' data-quint="ownerSaysItWentThrough">Say whether it went out</span>: River Walks, Field recordist</h3><p>No answer from the site after the click</p><details class="fold"><summary>Command</summary><div class="inside"><code>pnpm -s gtm apply field-notes &#39;{&quot;op&quot;:&quot;settle&quot;,&quot;id&quot;:&quot;river-walks&quot;,&quot;went&quot;:&lt;true or false&gt;}&#39;</code><p>Put true if the application went out and false if it did not.</p></div></details></li>
-<li><h3><span data-story='spec/engine/applications.md, "Story: Never apply twice"' data-quint="requeue">Clear or keep the hold</span>: Larkspur Market, Podcast host</h3><p>May repeat an application on record at Larkspur Market</p><details class="fold"><summary>Command</summary><div class="inside"><code>pnpm -s gtm apply field-notes &#39;{&quot;op&quot;:&quot;requeue&quot;,&quot;id&quot;:&quot;larkspur-host&quot;}&#39;</code></div></details></li></ol>
-<details class="fold"><summary>2 more things to check</summary><div class="inside"><ol class="items now"><li><h3>Read the latest reply before deciding the next step.</h3><p>On Email.</p></li>
-<li data-story='spec/engine/index.md, "Story: Publish social posts"' data-quint="publishable"><h3>A scheduled post is due.</h3><p>Recheck it and every release condition before it goes out. On LinkedIn.</p></li></ol></div></details>
+<li><h3>A reply is waiting.</h3><p>Read it before deciding the next step. On Email.</p></li>
+<li class="many"><details class="fold"><summary>4 applications wait for you</summary><div class="inside"><ol class="items now"><li class="step"><h3><span data-story='spec/engine/applications.md, "Story: Submit only when everything allows it"' data-quint="finishByHand">Finish by hand</span>: <a href="https://jobs.example/harbor-guide">Harbor Museum, Audio guide producer</a></h3><p>Only the owner can send this: LinkedIn Easy Apply</p><details class="fold"><summary>After you apply</summary><div class="inside"><p>Submit it on the employer&#39;s site first. This records it as sent.</p><code>pnpm -s gtm apply field-notes &#39;{&quot;op&quot;:&quot;finish&quot;,&quot;id&quot;:&quot;harbor-guide&quot;}&#39;</code></div></details></li>
+<li class="step"><h3><span data-story='spec/engine/applications.md, "Story: Prepare an application"' data-quint="answer">Answer the open question</span>: <a href="https://jobs.example/civic-sound">Civic Arts Trust, Sound designer</a></h3><p>Are you authorized to work in Canada?</p><details class="fold"><summary>After you answer</summary><div class="inside"><p>Save the answer with setup or answers first.</p><code>pnpm -s gtm apply field-notes &#39;{&quot;op&quot;:&quot;answered&quot;,&quot;id&quot;:&quot;civic-sound&quot;}&#39;</code></div></details></li>
+<li class="step"><h3><span data-story='spec/engine/applications.md, "Story: Submit only when everything allows it"' data-quint="ownerSaysItWentThrough">Say whether it went out</span>: <a href="https://jobs.example/river-walks">River Walks, Field recordist</a></h3><p>No answer from the site after the click</p><details class="fold"><summary>Record the outcome</summary><div class="inside"><p>Check the employer&#39;s mail or site first.</p><div><p>It went out</p><code>pnpm -s gtm apply field-notes &#39;{&quot;op&quot;:&quot;settle&quot;,&quot;id&quot;:&quot;river-walks&quot;,&quot;went&quot;:true}&#39;</code></div><div><p>It did not</p><code>pnpm -s gtm apply field-notes &#39;{&quot;op&quot;:&quot;settle&quot;,&quot;id&quot;:&quot;river-walks&quot;,&quot;went&quot;:false}&#39;</code></div></div></details></li>
+<li class="step"><h3><span data-story='spec/engine/applications.md, "Story: Never apply twice"' data-quint="requeue">Clear or keep the hold</span>: <a href="https://jobs.example/larkspur-host">Larkspur Market, Podcast host</a></h3><p>May repeat an application on record at Larkspur Market</p><details class="fold"><summary>If it is a different job</summary><div class="inside"><p>Run this only if the two jobs differ. Otherwise leave it held.</p><code>pnpm -s gtm apply field-notes &#39;{&quot;op&quot;:&quot;requeue&quot;,&quot;id&quot;:&quot;larkspur-host&quot;}&#39;</code></div></details></li></ol></div></details></li>
+<li data-story='spec/engine/index.md, "Story: Publish social posts"' data-quint="publishable"><h3>A scheduled post is due.</h3><p>Recheck it and every release condition before it goes out. On LinkedIn.</p></li></ol>
+
 </section>
 <section class="panel results" aria-labelledby="results-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="shownRate">
 <h2 id="results-title">Results</h2>
 <dl class="chart"><div><dt>Reached</dt><dd class="value">1,248</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="100%" height="100%" rx="4" fill="currentColor"/></svg></dd></div>
 <div><dt>Replied</dt><dd class="value">234</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="18.75%" height="100%" rx="4" fill="currentColor"/></svg></dd><dd class="share">18.75% of those reached</dd></div>
 <div><dt>Positive</dt><dd class="value">86</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="6.891025641025641%" height="100%" rx="4" fill="currentColor"/></svg></dd></div>
-<div><dt>Goal met</dt><dd class="value">45</dd><dd class="track"><svg class="bar ok" aria-hidden="true" width="100%" height="8"><rect width="3.6057692307692304%" height="100%" rx="4" fill="currentColor"/></svg></dd><dd class="share">37 Venue pilot, 8 Meeting</dd></div></dl>
+<div><dt>Goal met</dt><dd class="value">45</dd><dd class="track"><svg class="bar ok" aria-hidden="true" width="100%" height="8"><rect width="3.6057692307692304%" height="100%" rx="4" fill="currentColor"/></svg></dd><dd class="share">Venue pilot 37, Meeting 8</dd></div></dl>
 <p class="quiet">12 people will not be contacted again.</p>
 <section id="audiences" aria-labelledby="audiences-title" data-story='spec/engine/index.md, "Story: Plan a launch"' data-quint="audienceMatch">
 <h3 id="audiences-title">Audiences</h3>
-<ul><li><div class="row"><h4>Independent markets</h4><span class="state" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="experimentDecision"><i class="dot bad" aria-hidden="true"></i>Stop</span><span class="goal"><b>37</b> Venue pilot</span></div>
-<svg class="bar" aria-hidden="true" width="100%" height="16"><rect width="100%" height="100%" class="reached" fill="currentColor"/><rect width="21.108490566037734%" height="100%" class="" fill="currentColor"/><rect width="8.018867924528301%" height="100%" class="ok" fill="currentColor"/></svg>
-<p class="row"><span class="state"><i class="dot reached" aria-hidden="true"></i>848 reached</span><span class="state"><i class="dot " aria-hidden="true"></i>179 replied</span><span class="state"><i class="dot ok" aria-hidden="true"></i>68 positive</span></p>
-<p class="quiet">$512.50 spent of $640 at risk</p></li>
-<li><div class="row"><h4>Cultural venues</h4><span class="state" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="experimentDecision"><i class="dot muted" aria-hidden="true"></i>Wait</span><span class="goal"><b>8</b> Meeting</span></div>
-<svg class="bar" aria-hidden="true" width="100%" height="16"><rect width="47.16981132075472%" height="100%" class="reached" fill="currentColor"/><rect width="6.485849056603773%" height="100%" class="" fill="currentColor"/><rect width="2.1226415094339623%" height="100%" class="ok" fill="currentColor"/></svg>
-<p class="row"><span class="state"><i class="dot reached" aria-hidden="true"></i>400 reached</span><span class="state"><i class="dot " aria-hidden="true"></i>55 replied</span><span class="state"><i class="dot ok" aria-hidden="true"></i>18 positive</span></p>
-<p class="quiet">$330 spent of $380 at risk</p><p class="quiet">Wait for the last UTC day to finish.</p></li></ul>
+<div class="scroll"><table class="wide" aria-labelledby="audiences-title">
+<thead><tr><th scope="col">Audience</th><th scope="col">Reached</th><th scope="col">Replied</th><th scope="col">Positive</th><th scope="col">Goal</th><th scope="col">Spent</th></tr></thead>
+<tbody><tr><td><span class="row"><b>Independent markets</b><span class="state" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="experimentDecision"><i class="dot bad" aria-hidden="true"></i>Stop</span></span></td><td data-label="Reached">848</td><td data-label="Replied"><div class="measure"><b>179</b><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="100%" height="100%" rx="4" fill="currentColor"/></svg><span class="quiet">21.1%</span></div></td><td data-label="Positive">68</td><td data-label="Goal">Venue pilot <b>37</b></td><td data-label="Spent">$512.50 of up to $640</td></tr>
+<tr><td><span class="row"><b>Cultural venues</b><span class="state" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="experimentDecision"><i class="dot muted" aria-hidden="true"></i>Wait</span></span><p class="quiet">Wait for the last UTC day to finish.</p></td><td data-label="Reached">400</td><td data-label="Replied"><div class="measure"><b>55</b><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="65.16587677725119%" height="100%" rx="4" fill="currentColor"/></svg><span class="quiet">13.75%</span></div></td><td data-label="Positive">18</td><td data-label="Goal">Meeting <b>8</b></td><td data-label="Spent">$330 of up to $380</td></tr></tbody>
+</table></div>
 </section>
 </section>
 <section class="panel finance" aria-labelledby="money-title" data-story='spec/engine/index.md, "Story: Buy and reconcile paid placements"' data-quint="capCharge">
 <h2 id="money-title">Money</h2>
 <dl class="finance">
-<div><dt>Spent</dt><dd>$842.50</dd><dd class="quiet">of $1,020 at risk</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="82.59803921568627%" height="100%" rx="4" fill="currentColor"/></svg></dd></div>
+<div><dt>Spent</dt><dd>$842.50</dd><dd class="quiet">of up to $1,020, including $120 reserved</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="82.59803921568627%" height="100%" rx="4" fill="currentColor"/></svg></dd></div>
 <div><dt>Revenue</dt><dd>$14,600</dd></div>
-<div><dt>Reserved</dt><dd>$120</dd></div>
 </dl>
 
 </section>
 <section class="reference" id="channels" aria-labelledby="channels-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="attributable">
 <h2 id="channels-title">Channels</h2>
-<details class="fold"><summary>Google Ads leads with 82 conversions</summary><div class="inside"><dl class="chart"><div><dt>Google Ads</dt><dd class="value">82</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="100%" height="100%" rx="4" fill="currentColor"/></svg></dd><dd class="share">$524 spent of $550 at risk</dd></div>
-<div><dt>Meta Ads</dt><dd class="value">55</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="67.07317073170732%" height="100%" rx="4" fill="currentColor"/></svg></dd><dd class="share">$318.50 spent of $470 at risk</dd></div>
-<div><dt>Email</dt><dd class="value">48</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="58.536585365853654%" height="100%" rx="4" fill="currentColor"/></svg></dd></div>
-<div><dt>LinkedIn</dt><dd class="value">29</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="35.36585365853659%" height="100%" rx="4" fill="currentColor"/></svg></dd></div>
-<div><dt>YouTube</dt><dd class="value">12</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="14.634146341463413%" height="100%" rx="4" fill="currentColor"/></svg></dd></div></dl><div class="scroll"><table aria-labelledby="channels-title">
-<thead><tr><th scope="col">Channel</th><th scope="col">Seen and clicked</th><th scope="col">Account</th></tr></thead>
-<tbody><tr><td><b>Google Ads</b></td><td data-label="Seen and clicked">24,180 impressions, 958 clicks</td><td data-label="Account"><div data-story='spec/engine/index.md, "Story: Lease a healthy account"' data-quint="sessionReady"><span class="row"><span>search</span></span></div></td></tr>
-<tr><td><b>Meta Ads</b></td><td data-label="Seen and clicked">16,820 impressions, 584 clicks</td><td data-label="Account"><div data-story='spec/engine/index.md, "Story: Lease a healthy account"' data-quint="sessionReady"><span class="row"><span>paid-social</span></span></div></td></tr>
-<tr><td><b>Email</b></td><td data-label="Seen and clicked">172 replied</td><td data-label="Account"><div data-story='spec/engine/index.md, "Story: Lease a healthy account"' data-quint="sessionReady"><span class="row"><span>notes-mail</span></span></div></td></tr>
-<tr><td><b>LinkedIn</b></td><td data-label="Seen and clicked">62 replied</td><td data-label="Account"><div data-story='spec/engine/index.md, "Story: Lease a healthy account"' data-quint="sessionReady"><span class="row"><span>notes-social</span></span></div></td></tr>
-<tr><td><b>YouTube</b></td><td data-label="Seen and clicked"><span class="quiet">Nothing reported</span></td><td data-label="Account"><div data-story='spec/engine/index.md, "Story: Lease a healthy account"' data-quint="sessionReady"><span class="row"><span>videos</span></span></div></td></tr></tbody>
-</table></div><section id="video" aria-labelledby="video-title" data-story='spec/engine/index.md, "Story: Produce videos"' data-quint="videoSample"><h3 id="video-title">Videos</h3><div class="scroll"><table aria-labelledby="video-title">
+<details class="fold"><summary>Email leads with 21 conversions</summary><div class="inside"><div class="scroll"><table class="wide" aria-labelledby="channels-title">
+<thead><tr><th scope="col">Channel</th><th scope="col">Conversions</th><th scope="col">Activity</th><th scope="col">Spent</th><th scope="col">Account</th></tr></thead>
+<tbody><tr><td><b>Email</b></td><td data-label="Conversions"><div class="measure"><b>21</b><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="100%" height="100%" rx="4" fill="currentColor"/></svg></div></td><td data-label="Activity">912 confirmed, 172 replied</td><td data-label="Spent"></td><td data-label="Account"><div data-story='spec/engine/index.md, "Story: Lease a healthy account"' data-quint="sessionReady"><span class="row"><span>notes-mail</span></span></div></td></tr>
+<tr><td><b>LinkedIn</b></td><td data-label="Conversions"><div class="measure"><b>9</b><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="42.857142857142854%" height="100%" rx="4" fill="currentColor"/></svg></div></td><td data-label="Activity">336 confirmed, 62 replied</td><td data-label="Spent"></td><td data-label="Account"><div data-story='spec/engine/index.md, "Story: Lease a healthy account"' data-quint="sessionReady"><span class="row"><span>notes-social</span></span></div></td></tr>
+<tr><td><b>Google Ads</b></td><td data-label="Conversions"><div class="measure"><b>8</b><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="38.095238095238095%" height="100%" rx="4" fill="currentColor"/></svg></div></td><td data-label="Activity">3 confirmed, 24,180 impressions, 958 clicks</td><td data-label="Spent">$524 of up to $550</td><td data-label="Account"><div data-story='spec/engine/index.md, "Story: Lease a healthy account"' data-quint="sessionReady"><span class="row"><span>search</span></span></div></td></tr>
+<tr><td><b>Meta Ads</b></td><td data-label="Conversions"><div class="measure"><b>5</b><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="23.809523809523807%" height="100%" rx="4" fill="currentColor"/></svg></div></td><td data-label="Activity">2 confirmed, 16,820 impressions, 584 clicks</td><td data-label="Spent">$318.50 of up to $470</td><td data-label="Account"><div data-story='spec/engine/index.md, "Story: Lease a healthy account"' data-quint="sessionReady"><span class="row"><span>paid-social</span></span></div></td></tr>
+<tr><td><b>YouTube</b></td><td data-label="Conversions"><div class="measure"><b>2</b><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="9.523809523809524%" height="100%" rx="4" fill="currentColor"/></svg></div></td><td data-label="Activity">2 confirmed</td><td data-label="Spent"></td><td data-label="Account"><div data-story='spec/engine/index.md, "Story: Lease a healthy account"' data-quint="sessionReady"><span class="row"><span>videos</span></span></div></td></tr></tbody>
+</table></div><section id="analytics" aria-labelledby="analytics-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="countSignal"><h3 id="analytics-title">Site traffic</h3><div class="scroll"><table aria-labelledby="analytics-title">
+<thead><tr><th scope="col">Audience</th><th scope="col">Page views</th><th scope="col">Clicks on the main link</th><th scope="col">Tracked email</th></tr></thead>
+<tbody><tr><td><b>Independent markets</b></td><td data-label="Page views">332</td><td data-label="Clicks on the main link">81</td><td data-label="Tracked email">About 104 of 400 opened (26%), 52 clicked</td></tr>
+<tr><td><b>Cultural venues</b></td><td data-label="Page views">109</td><td data-label="Clicks on the main link">23</td><td data-label="Tracked email">About 18 of 96 opened (18.75%), 11 clicked</td></tr></tbody>
+</table></div>
+<p class="quiet">Opens are an estimate. 185 automated loads left out.</p></section><section id="video" aria-labelledby="video-title" data-story='spec/engine/index.md, "Story: Produce videos"' data-quint="videoSample"><h3 id="video-title">Videos</h3><div class="scroll"><table aria-labelledby="video-title">
 <thead><tr><th scope="col">Video</th><th scope="col">Channel</th><th scope="col">Views</th><th scope="col">Watched to the end</th></tr></thead>
 <tbody><tr><td><b>Market walk tour</b></td><td data-label="Channel">YouTube</td><td data-label="Views"><span data-story='spec/engine/index.md, "Story: Produce videos"' data-quint="videoHighlight"><b>6,780</b> views</span></td><td data-label="Watched to the end"><div class="measure"><b>74.25%</b><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="74.25%" height="100%" rx="4" fill="currentColor"/></svg></div></td></tr>
 <tr><td><b>From stall to story</b></td><td data-label="Channel">YouTube</td><td data-label="Views"><b>2,640</b> views</td><td data-label="Watched to the end"><div class="measure"><b>49.3%</b><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="49.3%" height="100%" rx="4" fill="currentColor"/></svg></div></td></tr>
 <tr><td><b>Meet Field Notes</b></td><td data-label="Channel">Meta Ads</td><td data-label="Views"><span data-story='spec/engine/index.md, "Story: Produce videos"' data-quint="videoHighlight"><b>1,420</b> views</span></td><td data-label="Watched to the end"><span class="quiet">Not measured</span></td></tr></tbody>
 </table></div></section></div></details>
-</section>
-<section class="reference" id="analytics" aria-labelledby="analytics-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="countSignal">
-<h2 id="analytics-title">Site traffic</h2>
-<details class="fold"><summary>spring-pilot brought 332 page views</summary><div class="inside"><div class="scroll"><table class="wide" aria-labelledby="analytics-title">
-<thead><tr><th scope="col">Campaign</th><th scope="col">Page views</th><th scope="col">Clicks on the main link</th><th scope="col">Conversions seen on site</th><th scope="col">Tracked email</th></tr></thead>
-<tbody><tr><td><b>spring-pilot</b></td><td data-label="Page views">332</td><td data-label="Clicks on the main link">81</td><td data-label="Conversions seen on site">43</td><td data-label="Tracked email">About 104 of 400 opened (26%), 52 clicked</td></tr>
-<tr><td><b>venue-walks</b></td><td data-label="Page views">109</td><td data-label="Clicks on the main link">23</td><td data-label="Conversions seen on site">11</td><td data-label="Tracked email">About 18 of 96 opened (18.75%), 11 clicked</td></tr></tbody>
-</table></div><p class="quiet">Opens are an estimate. 185 automated loads left out.</p></div></details>
 </section>
 <section class="reference" id="pipeline" aria-labelledby="pipeline-title" data-story='spec/engine/index.md, "Story: Qualify contacts"' data-quint="fitPoints">
 <h2 id="pipeline-title">Pipeline</h2>
@@ -404,40 +394,28 @@ dl.finance .track { margin-top: .375rem }
 </table></div></div></details>
 </section>
 <section class="reference" id="applications" aria-labelledby="applications-title" data-story='spec/engine/applications.md, "Story: Submit only when everything allows it"' data-quint="reachOf">
-<h2 id="applications-title">Applications</h2>
-<p class="row" role="group" aria-label="Application switches"><span>Live switch on, rehearsal forms only</span><span data-story='spec/engine/applications.md, "Story: Submit only when everything allows it"' data-quint="alwaysWithinTheDailyLimit">1 of 2 sends used today</span></p>
-<details class="fold"><summary>5 sent, 1 of them confirmed by the other side</summary><div class="inside"><dl class="chart" aria-label="Application reach"><div><dt>Discovered</dt><dd class="value">3</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="75%" height="100%" rx="4" fill="currentColor"/></svg></dd></div>
+<h2 id="applications-title">Applications and gigs</h2>
+<p class="row" role="group" aria-label="Application switches"><span>Applications go to rehearsal forms only</span><span data-story='spec/engine/applications.md, "Story: Submit only when everything allows it"' data-quint="alwaysWithinTheDailyLimit">1 of 2 sends used today</span></p>
+<details class="fold"><summary>5 sent, 1 of them confirmed by the other side. 6 gigs open, $1,450 received, $250 of it not yet verified</summary><div class="inside"><dl class="chart" aria-label="Application reach"><div><dt>Discovered</dt><dd class="value">3</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="75%" height="100%" rx="4" fill="currentColor"/></svg></dd></div>
 <div><dt>Prepared</dt><dd class="value">1</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="25%" height="100%" rx="4" fill="currentColor"/></svg></dd></div>
 <div><dt>Attempted</dt><dd class="value">1</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="25%" height="100%" rx="4" fill="currentColor"/></svg></dd></div>
-<div><dt>Sent</dt><dd class="value">4</dd><dd class="track"><svg class="bar ok" aria-hidden="true" width="100%" height="8"><rect width="100%" height="100%" rx="4" fill="currentColor"/></svg></dd></div>
-<div><dt>Confirmed by the other side</dt><dd class="value">1</dd><dd class="track"><svg class="bar ok" aria-hidden="true" width="100%" height="8"><rect width="25%" height="100%" rx="4" fill="currentColor"/></svg></dd></div></dl></div></details>
-</section>
-<section class="reference" id="gigs" aria-labelledby="gigs-title" data-story='spec/engine/gigs.md, "Story: Count money received"' data-quint="revenueCents">
-<h2 id="gigs-title">Gigs</h2>
-<details class="fold"><summary>6 open, $1,450 received, $250 of it not yet verified</summary><div class="inside"><dl class="chart" aria-label="Open gigs by stage" data-story='spec/engine/gigs.md, "Story: Count money received"' data-quint="gigStage"><div><dt>Research</dt><dd class="value">3</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="100%" height="100%" rx="4" fill="currentColor"/></svg></dd></div>
+<div><dt>Sent, not confirmed</dt><dd class="value">4</dd><dd class="track"><svg class="bar ok" aria-hidden="true" width="100%" height="8"><rect width="100%" height="100%" rx="4" fill="currentColor"/></svg></dd></div>
+<div><dt>Confirmed by the other side</dt><dd class="value">1</dd><dd class="track"><svg class="bar ok" aria-hidden="true" width="100%" height="8"><rect width="25%" height="100%" rx="4" fill="currentColor"/></svg></dd></div></dl><section id="gigs" aria-labelledby="gigs-title" data-story='spec/engine/gigs.md, "Story: Count money received"' data-quint="revenueCents"><h3 id="gigs-title">Gigs</h3><dl class="chart" aria-label="Open gigs by stage" data-story='spec/engine/gigs.md, "Story: Count money received"' data-quint="gigStage"><div><dt>Research</dt><dd class="value">3</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="100%" height="100%" rx="4" fill="currentColor"/></svg></dd></div>
 <div><dt>Proposed</dt><dd class="value">2</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="66.66666666666666%" height="100%" rx="4" fill="currentColor"/></svg></dd></div>
-<div><dt>Hired</dt><dd class="value">1</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="33.33333333333333%" height="100%" rx="4" fill="currentColor"/></svg></dd></div></dl><dl class="finance" data-story='spec/engine/gigs.md, "Story: Count money received"' data-quint="paymentVerified"><div><dt>Received</dt><dd>$1,450</dd></div><div><dt>Verified</dt><dd>$1,200</dd></div><div><dt>Unverified</dt><dd>$250</dd></div><div><dt>Pending</dt><dd>$600</dd></div></dl></div></details>
+<div><dt>Hired</dt><dd class="value">1</dd><dd class="track"><svg class="bar" aria-hidden="true" width="100%" height="8"><rect width="33.33333333333333%" height="100%" rx="4" fill="currentColor"/></svg></dd></div></dl><dl class="finance" data-story='spec/engine/gigs.md, "Story: Count money received"' data-quint="paymentVerified"><div><dt>Received</dt><dd>$1,450</dd></div><div><dt>Verified</dt><dd>$1,200</dd></div><div><dt>Unverified</dt><dd>$250</dd></div><div><dt>Pending</dt><dd>$600</dd></div></dl></section></div></details>
 </section>
 <section class="reference" id="tasks" aria-labelledby="tasks-title" data-story='spec/engine/index.md, "Story: Coordinate parallel agents"' data-quint="assignable">
-<h2 id="tasks-title">Plan</h2>
-<details class="fold"><summary>4 of 6 done, next is Check ad placements</summary><div class="inside"><div class="scroll"><table aria-labelledby="tasks-title">
+<h2 id="tasks-title">Work</h2>
+<details class="fold"><summary>2 tasks left, next is Check ad placements</summary><div class="inside"><div class="scroll"><table aria-labelledby="tasks-title">
 <thead><tr><th scope="col">Task</th><th scope="col">Agent</th><th scope="col">Status</th></tr></thead>
 <tbody><tr><td><b>Check ad placements</b></td><td data-label="Agent">Media</td><td data-label="Status"><span class="state"><i class="dot muted" aria-hidden="true"></i>Assigned</span></td></tr>
-<tr><td><b>Review the campaign</b></td><td data-label="Agent"><span class="quiet">Unassigned</span></td><td data-label="Status"><span class="state"><i class="dot muted" aria-hidden="true"></i>Waiting</span></td></tr>
-<tr><td><b>Map the audience</b></td><td data-label="Agent">Research</td><td data-label="Status"><span class="quiet">Done</span></td></tr>
-<tr><td><b>Review channel fit</b></td><td data-label="Agent">Strategy</td><td data-label="Status"><span class="quiet">Done</span></td></tr>
-<tr><td><b>Draft the launch brief</b></td><td data-label="Agent">Editorial</td><td data-label="Status"><span class="quiet">Done</span></td></tr>
-<tr><td><b>Prepare creative variants</b></td><td data-label="Agent">Studio</td><td data-label="Status"><span class="quiet">Done</span></td></tr></tbody>
-</table></div></div></details>
-</section>
-<section class="reference" id="actions" aria-labelledby="actions-title" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="evidenceLabel">
-<h2 id="actions-title">Actions</h2>
-<details class="fold"><summary>boost-042 has no confirmation</summary><div class="inside"><div class="scroll"><table aria-labelledby="actions-title">
+<tr><td><b>Review the campaign</b></td><td data-label="Agent"><span class="quiet">Unassigned</span></td><td data-label="Status"><span class="state"><i class="dot muted" aria-hidden="true"></i>Waiting</span></td></tr></tbody>
+</table></div><p class="quiet">4 tasks done</p><section id="actions" aria-labelledby="actions-title" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="evidenceLabel"><h3 id="actions-title">Actions</h3><div class="scroll"><table aria-labelledby="actions-title">
 <thead><tr><th scope="col">Action</th><th scope="col">Channel</th><th scope="col">State</th><th scope="col">Evidence</th></tr></thead>
-<tbody><tr><td><b>boost-042</b><br><span class="quiet">Ad, spring-pilot</span></td><td data-label="Channel">Meta Ads</td><td data-label="State"><span class="state"><i class="dot warn" aria-hidden="true"></i>Uncertain</span></td><td data-label="Evidence">Check provider history<br><span class="quiet">Local browser</span></td></tr>
-<tr><td><b>tour-021</b><br><span class="quiet">Post, spring-pilot</span></td><td data-label="Channel">YouTube</td><td data-label="State"><span class="quiet">Confirmed</span></td><td data-label="Evidence">Emulated receipt<br><span class="quiet">Emulated social post</span></td></tr>
-<tr><td><b>intro-103</b><br><span class="quiet">Message, venue-walks</span></td><td data-label="Channel">Email</td><td data-label="State"><span class="state"><i class="dot muted" aria-hidden="true"></i>Draft</span></td><td data-label="Evidence">Awaiting release<br><span class="quiet">Local browser</span></td></tr></tbody>
-</table></div></div></details>
+<tbody><tr><td><b>boost-042</b><br><span class="quiet">Ad, Independent markets</span></td><td data-label="Channel">Meta Ads</td><td data-label="State"><span class="state"><i class="dot warn" aria-hidden="true"></i>Uncertain</span></td><td data-label="Evidence">Check provider history<br><span class="quiet">Local browser</span></td></tr>
+<tr><td><b>tour-021</b><br><span class="quiet">Post, Independent markets</span></td><td data-label="Channel">YouTube</td><td data-label="State"><span class="quiet">Confirmed</span></td><td data-label="Evidence">Emulated receipt<br><span class="quiet">Emulated social post</span></td></tr>
+<tr><td><b>intro-103</b><br><span class="quiet">Message, Cultural venues</span></td><td data-label="Channel">Email</td><td data-label="State"><span class="state"><i class="dot muted" aria-hidden="true"></i>Draft</span></td><td data-label="Evidence">Awaiting release<br><span class="quiet">Local browser</span></td></tr></tbody>
+</table></div></section></div></details>
 </section>
 </main>
 </body>
