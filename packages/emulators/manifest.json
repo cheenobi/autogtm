@@ -2,26 +2,6 @@
   "version": 1,
   "entries": [
     {
-      "service": "24seventalent",
-      "kind": "http",
-      "provider": "vibestack-custom",
-      "baseUrlEnv": "OPENINGS_BASE_URL",
-      "files": [
-        "packages/emulators/service.mjs",
-        "packages/emulators/shared.mjs",
-        "packages/emulators/shared.lock.json",
-        "packages/engine/src/openings.vibe",
-        "packages/engine/src/applications.vibe",
-        "packages/engine/src/linkedin.vibe",
-        "packages/engine/src/openings-emulator.vibe",
-        "packages/engine/fixtures/openings/agencies.json",
-        "packages/engine/fixtures/openings/linkedin.json"
-      ],
-      "status": "unverified",
-      "contractHash": "7d847a20137d0a5b6a33c28bcf27709b748673a2165307d03de14b80b995f935",
-      "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional pages do not establish live parity."
-    },
-    {
       "service": "apollo",
       "kind": "http",
       "provider": "vibestack-custom",
@@ -44,46 +24,6 @@
       "healthPath": "/health"
     },
     {
-      "service": "aquent",
-      "kind": "http",
-      "provider": "vibestack-custom",
-      "baseUrlEnv": "OPENINGS_BASE_URL",
-      "files": [
-        "packages/emulators/service.mjs",
-        "packages/emulators/shared.mjs",
-        "packages/emulators/shared.lock.json",
-        "packages/engine/src/openings.vibe",
-        "packages/engine/src/applications.vibe",
-        "packages/engine/src/linkedin.vibe",
-        "packages/engine/src/openings-emulator.vibe",
-        "packages/engine/fixtures/openings/agencies.json",
-        "packages/engine/fixtures/openings/linkedin.json"
-      ],
-      "status": "unverified",
-      "contractHash": "7d847a20137d0a5b6a33c28bcf27709b748673a2165307d03de14b80b995f935",
-      "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional pages do not establish live parity."
-    },
-    {
-      "service": "artisantalent",
-      "kind": "http",
-      "provider": "vibestack-custom",
-      "baseUrlEnv": "OPENINGS_BASE_URL",
-      "files": [
-        "packages/emulators/service.mjs",
-        "packages/emulators/shared.mjs",
-        "packages/emulators/shared.lock.json",
-        "packages/engine/src/openings.vibe",
-        "packages/engine/src/applications.vibe",
-        "packages/engine/src/linkedin.vibe",
-        "packages/engine/src/openings-emulator.vibe",
-        "packages/engine/fixtures/openings/agencies.json",
-        "packages/engine/fixtures/openings/linkedin.json"
-      ],
-      "status": "unverified",
-      "contractHash": "7d847a20137d0a5b6a33c28bcf27709b748673a2165307d03de14b80b995f935",
-      "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional pages do not establish live parity."
-    },
-    {
       "service": "ashbyhq",
       "kind": "http",
       "provider": "vibestack-custom",
@@ -98,7 +38,7 @@
       ],
       "status": "verified",
       "contractHash": "48eb41f61a06de5a717f9f5ce72fc9bf6fb25b600322b083c2688b684d35407b",
-      "verifiedAt": "2026-12-24T05:35:51.748Z",
+      "verifiedAt": "2026-12-24T04:48:00.761Z",
       "verifiedEndpoints": [
         "GET /posting-api/job-board/example"
       ],
@@ -209,33 +149,13 @@
       ],
       "status": "verified",
       "contractHash": "19452a3d1864c76f26ad01c4fd65f5244899e77620752d807e11fd2b725b5e9e",
-      "verifiedAt": "2026-12-24T05:35:54.624Z",
+      "verifiedAt": "2026-12-24T04:48:03.180Z",
       "verifiedEndpoints": [
         "GET /xrpc/app.bsky.actor.getProfile",
         "GET /xrpc/app.bsky.feed.getPosts"
       ],
       "capturesDir": "packages/emulators/.shared/emulators/gtm/fixtures/captures/bsky",
       "notes": "Rehearse bluesky via marketing at /action/{channel}/{kind}. Only public profile and post GET structures are covered. No signed-in session, browser interaction, posting or delivery is verified. Use social for API simulations."
-    },
-    {
-      "service": "bullhornstaffing",
-      "kind": "http",
-      "provider": "vibestack-custom",
-      "baseUrlEnv": "OPENINGS_BASE_URL",
-      "files": [
-        "packages/emulators/service.mjs",
-        "packages/emulators/shared.mjs",
-        "packages/emulators/shared.lock.json",
-        "packages/engine/src/openings.vibe",
-        "packages/engine/src/applications.vibe",
-        "packages/engine/src/linkedin.vibe",
-        "packages/engine/src/openings-emulator.vibe",
-        "packages/engine/fixtures/openings/agencies.json",
-        "packages/engine/fixtures/openings/linkedin.json"
-      ],
-      "status": "unverified",
-      "contractHash": "7d847a20137d0a5b6a33c28bcf27709b748673a2165307d03de14b80b995f935",
-      "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional pages do not establish live parity."
     },
     {
       "service": "canva",
@@ -528,7 +448,7 @@
       ],
       "status": "verified",
       "contractHash": "48eb41f61a06de5a717f9f5ce72fc9bf6fb25b600322b083c2688b684d35407b",
-      "verifiedAt": "2026-12-24T05:35:51.115Z",
+      "verifiedAt": "2026-12-24T04:48:00.210Z",
       "verifiedEndpoints": [
         "GET /v1/boards/open/jobs"
       ],
@@ -548,8 +468,8 @@
         "packages/engine/src/applications.vibe"
       ],
       "status": "verified",
-      "contractHash": "04d8716527446c92c7f0955c9e45a337bc10fbe539f599c846c831fb9f931db8",
-      "verifiedAt": "2026-12-24T05:35:53.330Z",
+      "contractHash": "475f0d06a6b695fddbb39d5a7846b3a0b23e18e8308e4564a52e4765cf45ef27",
+      "verifiedAt": "2026-12-24T04:48:02.083Z",
       "verifiedEndpoints": [
         "GET /himalayas/jobs/api"
       ],
@@ -643,8 +563,8 @@
         "packages/engine/src/applications.vibe"
       ],
       "status": "verified",
-      "contractHash": "04d8716527446c92c7f0955c9e45a337bc10fbe539f599c846c831fb9f931db8",
-      "verifiedAt": "2026-12-24T05:35:53.646Z",
+      "contractHash": "475f0d06a6b695fddbb39d5a7846b3a0b23e18e8308e4564a52e4765cf45ef27",
+      "verifiedAt": "2026-12-24T04:48:02.371Z",
       "verifiedEndpoints": [
         "GET /jobicy/api/jobs"
       ],
@@ -761,7 +681,7 @@
         "packages/engine/fixtures/launch/apollo.json"
       ],
       "status": "unverified",
-      "contractHash": "5cc53c84a3dee37ba59b27c2e0a83931156d34b9475a02aa936653e8b951226b",
+      "contractHash": "a78467274249c2d26e73959ef3d18c60ca1337ebd94936fc526d792dd19d8143",
       "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
       "startCommand": "node packages/emulators/service.mjs lab",
       "port": 47850,
@@ -782,7 +702,7 @@
       ],
       "status": "verified",
       "contractHash": "48eb41f61a06de5a717f9f5ce72fc9bf6fb25b600322b083c2688b684d35407b",
-      "verifiedAt": "2026-12-24T05:35:51.433Z",
+      "verifiedAt": "2026-12-24T04:48:00.489Z",
       "verifiedEndpoints": [
         "GET /v0/postings/example"
       ],
@@ -919,7 +839,7 @@
       ],
       "status": "verified",
       "contractHash": "7400b3a9dd46a58680a31fe313a9368b6ed6a408768b2b92185a5ecc2336e3dd",
-      "verifiedAt": "2026-12-24T05:35:55.296Z",
+      "verifiedAt": "2026-12-24T04:48:03.724Z",
       "verifiedEndpoints": [
         "GET /api/v1/accounts/104",
         "GET /api/v1/statuses/9000000000000001"
@@ -945,26 +865,6 @@
       "notes": "Rehearse community via marketing at /action/{channel}/{kind}."
     },
     {
-      "service": "onwardsearch",
-      "kind": "http",
-      "provider": "vibestack-custom",
-      "baseUrlEnv": "OPENINGS_BASE_URL",
-      "files": [
-        "packages/emulators/service.mjs",
-        "packages/emulators/shared.mjs",
-        "packages/emulators/shared.lock.json",
-        "packages/engine/src/openings.vibe",
-        "packages/engine/src/applications.vibe",
-        "packages/engine/src/linkedin.vibe",
-        "packages/engine/src/openings-emulator.vibe",
-        "packages/engine/fixtures/openings/agencies.json",
-        "packages/engine/fixtures/openings/linkedin.json"
-      ],
-      "status": "unverified",
-      "contractHash": "7d847a20137d0a5b6a33c28bcf27709b748673a2165307d03de14b80b995f935",
-      "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional pages do not establish live parity."
-    },
-    {
       "service": "openings",
       "kind": "http",
       "provider": "vibestack-custom",
@@ -977,7 +877,7 @@
         "packages/engine/src/applications.vibe"
       ],
       "status": "unverified",
-      "contractHash": "04d8716527446c92c7f0955c9e45a337bc10fbe539f599c846c831fb9f931db8",
+      "contractHash": "475f0d06a6b695fddbb39d5a7846b3a0b23e18e8308e4564a52e4765cf45ef27",
       "notes": "Local feed router. See individual job providers for the observed routes."
     },
     {
@@ -995,7 +895,7 @@
         "packages/engine/src/community-channels.vibe"
       ],
       "status": "unverified",
-      "contractHash": "4fde1db9287c2e749354c994bb8781c7649761b17f0848cdc7d21818b81d16f8",
+      "contractHash": "5a75b6920284bf9bfec836424eb6ed3512fd61718f0e4d85335835450ea0e40a",
       "notes": "Job board and employer feeds, local application forms, Luma and Eventbrite discovery, Discord, Telegram and Slack receipts. Fictional job listings, events and channels. No real application, RSVP, authorization or publication. A receipt only describes the local request.",
       "startCommand": "node packages/emulators/service.mjs outreach",
       "port": 47845,
@@ -1149,8 +1049,8 @@
         "packages/engine/src/applications.vibe"
       ],
       "status": "verified",
-      "contractHash": "04d8716527446c92c7f0955c9e45a337bc10fbe539f599c846c831fb9f931db8",
-      "verifiedAt": "2026-12-24T05:35:52.698Z",
+      "contractHash": "475f0d06a6b695fddbb39d5a7846b3a0b23e18e8308e4564a52e4765cf45ef27",
+      "verifiedAt": "2026-12-24T04:48:01.560Z",
       "verifiedEndpoints": [
         "GET /remoteok/api"
       ],
@@ -1170,8 +1070,8 @@
         "packages/engine/src/applications.vibe"
       ],
       "status": "verified",
-      "contractHash": "04d8716527446c92c7f0955c9e45a337bc10fbe539f599c846c831fb9f931db8",
-      "verifiedAt": "2026-12-24T05:35:53.012Z",
+      "contractHash": "475f0d06a6b695fddbb39d5a7846b3a0b23e18e8308e4564a52e4765cf45ef27",
+      "verifiedAt": "2026-12-24T04:48:01.820Z",
       "verifiedEndpoints": [
         "GET /remotive/api/remote-jobs"
       ],
@@ -1208,8 +1108,8 @@
         "packages/engine/src/applications.vibe"
       ],
       "status": "verified",
-      "contractHash": "04d8716527446c92c7f0955c9e45a337bc10fbe539f599c846c831fb9f931db8",
-      "verifiedAt": "2026-12-24T05:35:52.060Z",
+      "contractHash": "475f0d06a6b695fddbb39d5a7846b3a0b23e18e8308e4564a52e4765cf45ef27",
+      "verifiedAt": "2026-12-24T04:48:01.027Z",
       "verifiedEndpoints": [
         "GET /smartrecruiters/v1/companies/examplestudio/postings"
       ],
@@ -1407,8 +1307,8 @@
         "packages/engine/src/applications.vibe"
       ],
       "status": "verified",
-      "contractHash": "04d8716527446c92c7f0955c9e45a337bc10fbe539f599c846c831fb9f931db8",
-      "verifiedAt": "2026-12-24T05:35:53.962Z",
+      "contractHash": "475f0d06a6b695fddbb39d5a7846b3a0b23e18e8308e4564a52e4765cf45ef27",
+      "verifiedAt": "2026-12-24T04:48:02.644Z",
       "verifiedEndpoints": [
         "GET /weworkremotely/categories/remote-design-jobs.rss"
       ],
@@ -1445,8 +1345,8 @@
         "packages/engine/src/applications.vibe"
       ],
       "status": "verified",
-      "contractHash": "04d8716527446c92c7f0955c9e45a337bc10fbe539f599c846c831fb9f931db8",
-      "verifiedAt": "2026-12-24T05:35:52.376Z",
+      "contractHash": "475f0d06a6b695fddbb39d5a7846b3a0b23e18e8308e4564a52e4765cf45ef27",
+      "verifiedAt": "2026-12-24T04:48:01.294Z",
       "verifiedEndpoints": [
         "GET /workable/api/v1/widget/accounts/exampleworks"
       ],
