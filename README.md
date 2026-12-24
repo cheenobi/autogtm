@@ -8,6 +8,12 @@ Start with the [product overview](spec/index.md), the [campaign rules](spec/engi
 
 [Watch the narrated walkthrough](https://raw.githubusercontent.com/eliza-research/autogtm/archive-2026-12-16/presentation/AutoGTM.mp4) (7:42). The 23 chapters follow a campaign from its first goal through approval, delivery and measurement.
 
+## Open the operator dashboard
+
+Run `pnpm console` to open the live workspace at `~/.autogtm/live.sqlite`. To select another production ledger, run `pnpm console --live --db "/absolute/path/to/ledger.sqlite"`. Open the loopback link printed by the console. The dashboard reads the selected workspace and does not send anything automatically.
+
+An explicit `--db` path takes precedence over `AUTOGTM_DB`. For a rehearsal, select an existing simulation ledger explicitly without `--live`. If the selected database is missing or unreadable, the console stops or displays an error. It never switches to sample data on its own.
+
 ## Try the local prospecting pipeline
 
 Run the [operator skill](.agents/skills/autogtm/SKILL.md) in a private product workspace for actual research. Run the commands below from a prepared AutoGTM checkout for a fictional handset rehearsal. Use Node 26 with the pinned workspace dependencies and the [shared simulator](#emulator-evidence). A new temporary directory keeps the exercise separate from customer data.
