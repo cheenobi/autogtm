@@ -337,7 +337,7 @@ module impl {
         id: input.id, kind: input.kind, url: input.url, employer: input.employer, role: input.role, source: input.source,
         ...(requisition ? { requisition } : {}), ...(profile ? { profile } : {}), ...(postedAt === undefined ? {} : { postedAt }),
         ...(agency ? { agency } : {}), ...(payText ? { payText } : {}),
-        canonical: judged.canonical, relevance: judged.relevance, state: ownState(next),
+        canonical: judged.canonical, relevance: judged.relevance, state: ownState(next), ...(stop ? { account: stop.kind } : {}),
         ...(why ? { reason: brief((maybe ? mayRepeat(input.employer) + ". " : "") + "Only the owner can send this: " + why) } : stop ? { reason: brief(stop.why) } : {}), created: at, updated: at,
       }), at, "discover");
       return { op: "add" as const, added: true, id: input.id, relevance: judged.relevance, ownerOnly: why ?? null, possibleDuplicate: maybe, backed: next.backed,
@@ -827,10 +827,12 @@ module impl {
   const declined = new RegExp("(?:" + [
     /(?:mov|proceed|go|continu)(?:e|ing)? (?:forward |ahead |on )?with (?:other|another|(?:a )?different|(?:a )?more [\w-]+|(?:a )?(?:better|stronger))(?: [\w-]+){0,2} (?:candidate|applicant)/,
     /(?:decided|chosen|chose|elected|opted) to (?:(?:move forward|proceed) with|pursue) (?:other|another|a different|candidates)/,
-    /(?:(?<!\bdo |\bdoes )\bnot|\bcannot|\bunable|\b(?:won|can|aren)'t)(?: be able| able| going)?(?: to)?(?: be)? (?:mov(?:e|ing) (?:you |your \w+ )?forward|(?:proceed|progress)(?:ing)?(?: with)?(?: you\b| your (?:application|candidacy)| any further| further| at this|$))(?! with (?:(?:every(?:one|body)?|each|all|most|many)\b|(?:any )?(?:candidates|applicants|applications|anyone|those) (?:who|that|whose|without|requiring|outside|(?:submitted|received)(?! (?:today|this|last|so far|to date)\b))\b)(?!.*\b(?:including|like) you(?:rs(?:elf)?)?\b))/,
+    /(?:(?<!\bdo |\bdoes )\bnot|\bcannot|\bunable|\b(?:won|can|aren)'t)(?: be able| able| going)?(?: to)?(?: be)? (?:mov(?:e|ing) (?:you |your \w+ )?forward|(?:proceed|progress)(?:ing)?(?: with)?(?: you\b| your (?:application|candidacy)| any further| further| at this|$))(?! with (?:(?:every(?:one|body)?|each|most|many|all (?:of (?:the|our|these) |the |our |these )?(?:[\w-]+ )?(?:candidates|applicants|applications))\b)(?!.*\b(?:including|like) you(?:rs(?:elf)?)?\b))/,
+    /\bunfortunately\b[^;]*\b(?:not|unable|cannot|can't|won't)\b[^;]*\b(?:mov(?:e|ing) forward|proceed(?:ing)?) with (?:any )?(?:candidates|applicants)\b/,
+    /\b(?:gone|going|go|went|move|moving|moved) in (?:another|a different) direction\b/,
     /no longer (?:being |under )?consider(?:ed|ation)/,
     /(?:position|role|job|vacancy) has (?:now |already |since )?been filled/,
-    /\b(?:you|application|candidacy) (?:was|were|are|is|has|have)(?: not|n't)(?: been)? selected/,
+    /\b(?:you|application|candidacy) (?:was|were|are|is|has|have)(?: not|n't)(?: been)? (?:selected|chosen|shortlisted|successful)/,
   ].map(({ source }) => source).join("|") + ")(?!(?:(?![,;]| and | but ).)*(?:,? (?:until|unless)| (?:without|before|if|yet))\\b)", "iu");
   const supposed = new RegExp([
     /\b(?:if|in case|in the event|assuming|unless|until|should (?:you|we|your|the))\b/,
@@ -845,7 +847,7 @@ module impl {
     /\b(?:please (?!note|know|be advised|understand|do not|don't)|(?:must|need to|required to)\b)[^;:]*\bor (?:else,? )?(?:we|i|your application|your candidacy)\b(?:(?! (?:have|has|regret|unfortunately)\b|'ve\b)[^,;:])*$/,
     /\bfail(?:ure|ing) to\b[^;:]*\b(?:means?|results? in)\b[^;:]*$/,
   ].map(({ source }) => source).join("|"), "iu");
-  const lacking = /(?:^\W*|[,;:–—-] ?|\b(?:and|but|that|note) )without (?:this|that|it|these|those|an?|your|the|all|any)\b(?:(?! (?:right|authori[sz]ation|permission|permit|visa|sponsorship|doubt|experience|background|degree|skills?|qualifications?|expertise|certifications?|years|match|fit)\b)[^,;:])*,? (?:we|i|the team|our team|your application)\b[^,;:]*$/iu;
+  const lacking = /(?:^\W*|[,;:–—-] ?|\b(?:and|but|that|note) )without (?:(?:this|that|it|these|those)|(?:an?|your|the|all|any)(?: (?:completed|signed|updated|valid|full|missing|requested|required|additional|remaining))? (?:[\w-]+ )?(?:portfolio|forms?|assessments?|information|info|details|documents?|paperwork|answers?|response|reply|confirmation|verification|consent|signature|r[eé]sum[eé]|cv|cover letter|samples?|references?|transcripts?|links?|availability))(?:(?! (?:experience|skills?)\b)[^,;:])*,? (?:we|i|the team|our team|your application)\b[^,;:]*$/iu;
   const inability = /^(?:cannot|can't|unable|(?:not|won't) (?:be )?able)\b/iu;
   const afterFilling = /\bafter (?:the|this|that|our|each|any)(?: (?!(?:the|this|that|our|a)\b)[\w-]+){0,2} $/iu;
   const mailClasses = [

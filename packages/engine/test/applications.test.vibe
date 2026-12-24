@@ -487,6 +487,12 @@ module t {
         "As you applied without a work sample, we are unable to move forward with your application.",
         "We are not moving forward with candidates who require sponsorship, including you.",
         "Given that, we will not be moving forward with any candidates submitted this week.",
+        "We are not able to move forward with candidates who require sponsorship.", "We cannot move forward with applicants outside the US.",
+        "Unfortunately, we are not able to move forward with candidates who require visa sponsorship at this time.",
+        "Due to volume we are unable to move forward with every candidate, and your application was not chosen.",
+        "We received many strong applications and can't move forward with everyone. This time we've gone in another direction.",
+        "Without an active security clearance, we are unable to move forward with your application.",
+        "Without the required licence, we can't move forward with your application.",
         "There was no response to our last email, which means we have decided to move forward with other candidates."]) {
         expect(await call({ op: "mail", messages: [{ from, subject, body: thanks + body }] }))
           .toEqual({ op: "mail", messages: [{ kind: "rejection", matched: "a", score: 6, stage: "ByOwner" }] });
@@ -513,6 +519,7 @@ module t {
         "Please verify your email address. Without this, we cannot proceed with your application.",
         "Please note that without a portfolio we cannot move forward with your application.",
         "Failure to complete the assessment means we will not be able to move forward with your application.",
+        "Without a completed assessment, we cannot move forward with your application.", "Please reply today. Without your signed consent form, we are unable to proceed with your application.",
         "Due to the high volume, we cannot move forward with everyone.", "Due to the high volume, we cannot move forward with everybody who applies.",
         "After the role has been filled we will email all applicants.",
         "You can expect to hear from us within two weeks, either to schedule a call or to let you know that we won't be moving forward with your application.",
@@ -1024,6 +1031,9 @@ module t {
     await own({ op: "switch", accounts: ["workday", "taleo"] });
     expect(await own({ op: "sign-in", id: "led" })).toMatchObject({ account: "taleo", next: { op: "prefill", id: "led" } });
     expect(await own({ op: "sign-in", id: "agencys" })).toMatchObject({ next: { op: "prefill", id: "agencys" } });
+    pages.set("https://careers.example/2", { url: "https://acme.taleo.net/2", fields, hasSubmit: true, account: "taleo", signIn: true });
+    expect(await job("early", "Umbrella", "Writer", { url: "https://careers.example/2" })).toMatchObject({ waitsFor: expect.stringContaining("Sign in at acme.taleo.net") });
+    expect(await own({ op: "sign-in", id: "early" })).toMatchObject({ account: "taleo", next: { op: "signed-in", id: "early" } });
     await call({ op: "switch", agencies: ["Aquent"] });
     await job("twice", "Hooli", "Writer", { url: url + 3, agency: "Aquent" });
     await call({ op: "report", employer: "Hooli", role: "Writer" });
