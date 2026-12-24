@@ -1516,18 +1516,27 @@ it("renders Replies & Triage in Clean HQ with live rail count, keyboard triage (
   await page.getByText("Re: Alpha Phone on-device agent pilot").first().click();
   await expect.element(page.getByRole("region", { name: "Triage thread detail" })).toBeVisible();
 
-  await page.getByRole("button", { name: "STOP / Close" }).click();
+  await page.getByRole("button", { name: "Done / Archive" }).click();
+  expect(calls).toContain("triage-update:trg-email-devon:resolved");
+  await page.getByRole("tab", { name: /^Resolved\b/u }).click();
+  await expect.element(page.getByText("Re: Alpha Phone on-device agent pilot").first()).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  expect(calls).toContain("triage-update:trg-email-devon:needs_reply");
+  await page.getByRole("tab", { name: /^Needs Reply\b/u }).click();
+
+  await page.getByRole("button", { name: "STOP / Suppress" }).click();
   expect(calls).not.toContain("triage-update:trg-email-devon:closed_stop");
-  await expect.element(page.getByRole("button", { name: "Confirm STOP / Close" })).toBeVisible();
+  await expect.element(page.getByText(/Permanently suppresses external sender/u)).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Confirm STOP / Suppress" })).toBeVisible();
   await page.getByRole("button", { name: "Cancel" }).click();
   expect(calls).not.toContain("triage-update:trg-email-devon:closed_stop");
 
-  await page.getByRole("button", { name: "STOP / Close" }).click();
-  await page.getByRole("button", { name: "Confirm STOP / Close" }).click();
+  await page.getByRole("button", { name: "STOP / Suppress" }).click();
+  await page.getByRole("button", { name: "Confirm STOP / Suppress" }).click();
   expect(calls).toContain("triage-update:trg-email-devon:closed_stop");
   await expect.element(page.getByRole("button", { name: "Undo" })).toBeVisible();
 
-  await page.getByRole("tab", { name: /^Closed\b/u }).click();
+  await page.getByRole("tab", { name: /^STOP\b/u }).click();
   await expect.element(page.getByText(/STOP fence hint/u)).toBeVisible();
   await expect.element(page.getByText("dbrooks@wrenchgroup.com").first()).toBeVisible();
   await expect.element(workspaceNav.getByRole("button", { name: /^Replies & Triage\s+0$/u })).toBeVisible();
@@ -1780,6 +1789,72 @@ it("renders Clean HQ Live Feed in --live zero-mock mode across all email types a
         liveSends: 0,
         meetings: [],
       }),
+    loadCrmSummary: () =>
+      Promise.resolve({
+        op: "crm-summary",
+        ok: true,
+        productId: "alpha-phone",
+        productName: "Alpha Phone",
+        motion: "product",
+        asOf: "2026-12-23T18:00:00.000Z",
+        simulated: false,
+        paused: false,
+        armed: false,
+        autoSend: false,
+        liveSends: 0,
+        sends: 0,
+        contacts: {
+          total: 4,
+          suppressed: 1,
+          byRole: { buyer: 4 },
+          byBasis: { warm: 4 },
+          items: [],
+        },
+        opportunities: { total: 2, open: 2, readyOpen: 2, achieved: 0, lost: 0, items: [] },
+        pipeline: {
+          motion: "product",
+          goal: "sales",
+          total: 2,
+          open: 2,
+          readyOpen: 2,
+          closed: 0,
+          achieved: 0,
+          lost: 0,
+          incompleteHistory: 0,
+          closedWonCents: 0,
+          committedCents: null,
+        },
+        agenda: { total: 3, restricted: 0, optOutRequests: 0, groups: {}, blockers: [], items: [] },
+        outcomes: {
+          delivered: 0,
+          responders: 2,
+          positiveResponders: 1,
+          humanReplies: 2,
+          acquisitions: 1,
+          salesCents: 250000,
+          refundCents: 0,
+          revenueCents: 250000,
+          committedCents: 0,
+          fundedCents: 0,
+        },
+        prospecting: {
+          enabled: false,
+          wavesCompatible: true,
+          segments: 0,
+          companies: 0,
+          buyers: 0,
+          signals: 0,
+          openFollowups: 0,
+          totalFollowups: 0,
+          note: "Read-only canonical CRM bridge active; gtm_waves pacing remains unlocked.",
+        },
+        suppressions: { workspaceTotal: 1, productOptOuts: 1 },
+        reconciled: {
+          approvalQueue: { total: 4, pending: 2, approved: 1, skipped: 1 },
+          triage: { total: 1, needsReply: 1, actionable: 1, resolved: 0, closedStop: 0 },
+          waves: { total: 1, active: 1, pausedReplied: 0, fencedStopped: 0, fencedBounced: 0 },
+        },
+      }),
     loadActivity: () =>
       Promise.resolve({
         ok: true,
@@ -1880,6 +1955,7 @@ it("renders Clean HQ Live Feed in --live zero-mock mode across all email types a
   await expect.element(page.getByText("Live workspace")).toBeVisible();
   await expect.element(page.getByText("Local sandbox")).not.toBeInTheDocument();
   await expect.element(page.getByRole("tab", { name: "Live Feed 5", selected: true })).toBeVisible();
+  await expect.element(page.getByRole("status", { name: "Channel sync freshness" })).toBeVisible();
 
   await expect.element(page.getByText("12,400 views · 318 likes · 64 reposts · 29 replies").first()).toBeVisible();
   const detailRegion = page.getByRole("region", { name: "Live activity detail" });
@@ -1938,9 +2014,10 @@ it("renders Clean HQ Live Feed in --live zero-mock mode across all email types a
   await doingCol.getByRole("button", { name: "Waiting" }).click();
   expect(calls).toContain("triage-update:trg-from-live-1:waiting_on_them");
   await doingCol.getByRole("button", { name: "Done" }).click();
-  expect(calls).toContain("triage-update:trg-from-live-1:closed_stop");
+  expect(calls).toContain("triage-update:trg-from-live-1:resolved");
   await expect.element(page.getByRole("button", { name: "Undo" })).toBeVisible();
   await expect.element(doneCol.getByText("Re: Signed MIT APK verification")).toBeVisible();
+  await expect.element(doneCol.getByText("Resolved", { exact: true })).toBeVisible();
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
   await doneCol.getByText(/Shipped local-first approval cards/u).click();
   await expect.element(page.getByRole("heading", { name: "X / Twitter" })).toBeVisible();
@@ -1954,6 +2031,167 @@ it("renders Clean HQ Live Feed in --live zero-mock mode across all email types a
   await expect.element(accountsTable.getByText("X / Twitter", { exact: true }).first()).toBeVisible();
 
   await workspaceNav.getByRole("button", { name: /^Agent & Sync\b/u }).click();
+  await expect.element(page.getByRole("region", { name: "Canonical CRM and pipeline summary" })).toBeVisible();
+  await expect.element(page.getByText("4 (1 STOP)")).toBeVisible();
+  await expect.element(page.getByText("2 open · 0 won")).toBeVisible();
+  await expect.element(page.getByText(/never pushed via sync\.sh/u)).toBeVisible();
+  await expect.element(page.getByText(/live snapshot/u)).toBeVisible();
   await page.getByRole("button", { name: "Copy", exact: true }).first().click();
   expect(clipboard.mock.lastCall?.[0]).toBe("pnpm -s gtm --live --db '/Users/nubs/.autogtm/live.sqlite' mcp");
+});
+
+// spec/app/index.md, "Story: Browse the workspace"
+it("renders accurate per-channel sync ages in --live mode when bootstrap.mode.time is 0 and channels are stale", async () => {
+  const fixtures = makeCleanHqFixtures();
+  const alphaBase = fixtures.details["alpha-phone"];
+  if (!alphaBase?.gojiberry) throw new Error("Missing alpha-phone fixture");
+
+  const nowMs = Date.UTC(2026, 11, 24, 12, 0, 0);
+  const nowIso = new Date(nowMs).toISOString();
+  const liveModeZeroTime = { simulated: false, principal: "live", time: 0 };
+
+  const staleItems: LiveActivityItem[] = [
+    {
+      id: "act-gh-10m",
+      projectId: "alpha-phone",
+      channel: "github",
+      accountLabel: "GitHub · @AlphaPhone",
+      accountType: "social",
+      direction: "inbound",
+      status: "received",
+      externalKey: "gh:10m-ago",
+      fromAddr: "@contributor",
+      toAddr: null,
+      subject: "PR #12 review",
+      bodyPreview: "Looks good to merge.",
+      permalink: null,
+      metrics: null,
+      occurredAt: nowMs - 10 * 60_000,
+      syncedAt: nowMs - 10 * 60_000,
+      source: "cli",
+      updatedAt: nowMs - 10 * 60_000,
+    },
+    {
+      id: "act-email-8h",
+      projectId: "alpha-phone",
+      channel: "email",
+      accountLabel: "Personal Gmail · nubsontopgang@gmail.com",
+      accountType: "personal_gmail",
+      direction: "inbound",
+      status: "received",
+      externalKey: "gmail:8h-ago",
+      fromAddr: "buyer@fieldops.example",
+      toAddr: "nubsontopgang@gmail.com",
+      subject: "Older pilot email",
+      bodyPreview: "Synced 8 hours ago.",
+      permalink: null,
+      metrics: null,
+      occurredAt: nowMs - 8 * 3_600_000,
+      syncedAt: nowMs - 8 * 3_600_000,
+      source: "chrome-live-sync",
+      updatedAt: nowMs - 8 * 3_600_000,
+    },
+    {
+      id: "act-x-9h",
+      projectId: "alpha-phone",
+      channel: "x",
+      accountLabel: "X · @nubsvault",
+      accountType: "social",
+      direction: "published",
+      status: "published",
+      externalKey: "x:9h-ago",
+      fromAddr: "@nubsvault",
+      toAddr: null,
+      subject: null,
+      bodyPreview: "Older post synced 9 hours ago.",
+      permalink: null,
+      metrics: null,
+      occurredAt: nowMs - 9 * 3_600_000,
+      syncedAt: nowMs - 9 * 3_600_000,
+      source: "chrome-live-sync",
+      updatedAt: nowMs - 9 * 3_600_000,
+    },
+  ];
+
+  const liveDetail: ProductDetail = {
+    ...alphaBase,
+    asOf: nowIso,
+    mode: liveModeZeroTime,
+    gojiberry: {
+      ...alphaBase.gojiberry,
+      signals: [],
+      waves: [],
+      warmTouches: [],
+      contentQueue: [],
+      approvalQueue: [],
+      cuaActions: [],
+      accountRoster: [],
+      triageItems: [],
+      liveActivity: staleItems,
+      hasData: true,
+    },
+  };
+  const liveBootstrap: ConsoleBootstrap = {
+    ...fixtures.bootstrap,
+    mode: liveModeZeroTime,
+    portfolio: { ...fixtures.bootstrap.portfolio, asOf: nowIso },
+  };
+  const client: ConsoleClient = {
+    loadBootstrap: () => Promise.resolve(liveBootstrap),
+    loadProduct: () => Promise.resolve(liveDetail),
+    loadConnections: () => Promise.resolve({ connections: fixtures.bootstrap.connections, suppressions: [] }),
+    approveDraft: () => Promise.reject(new Error("unused")),
+    rejectDraft: () => Promise.reject(new Error("unused")),
+    pauseProduct: () => Promise.reject(new Error("unused")),
+    resumeProduct: () => Promise.reject(new Error("unused")),
+    lockdownWorkspace: () => Promise.reject(new Error("unused")),
+    unlockWorkspace: () => Promise.reject(new Error("unused")),
+    approveMetaTriage: () => Promise.reject(new Error("unused")),
+    dismissMetaTriage: () => Promise.reject(new Error("unused")),
+    generateMetaHandoffLink: () => Promise.reject(new Error("unused")),
+    loadActivity: () =>
+      Promise.resolve({
+        ok: true,
+        simulated: false,
+        armed: false,
+        autoSend: false,
+        liveSends: 0,
+        sends: 0,
+        zeroSecretsVerified: true,
+        projectId: "alpha-phone",
+        summary: {
+          ...computeClientActivitySummary(staleItems),
+          staleChannels: [
+            { channel: "email", latestSyncedAt: nowMs - 8 * 3_600_000, ageMs: 8 * 3_600_000, reason: "stale" },
+            { channel: "x", latestSyncedAt: nowMs - 9 * 3_600_000, ageMs: 9 * 3_600_000, reason: "stale" },
+          ],
+        },
+        items: staleItems,
+      }),
+    loadTriage: () =>
+      Promise.resolve({
+        ok: true,
+        armed: false,
+        autoSend: false,
+        liveSends: 0,
+        sends: 0,
+        zeroSecretsVerified: true,
+        projectId: "alpha-phone",
+        summary: computeClientTriageSummary([]),
+        items: [],
+      }),
+  };
+
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  mounted.push({ container, root });
+  root.render(<OperatorConsole initialBootstrap={liveBootstrap} initialProduct={liveDetail} client={client} />);
+
+  const freshness = page.getByRole("status", { name: "Channel sync freshness" });
+  await expect.element(freshness).toBeVisible();
+  await expect.element(freshness.getByText("10m ago")).toBeVisible();
+  await expect.element(freshness.getByText("8h ago")).toBeVisible();
+  await expect.element(freshness.getByText("9h ago")).toBeVisible();
+  await expect.element(freshness.getByText("Email · X stale")).toBeVisible();
+  expect(freshness.element().textContent).not.toContain("just now");
 });

@@ -9,10 +9,16 @@ import {
   stripRedundantUrlLines,
 } from "./link-helpers.ts";
 import { formatTimestamp } from "./format.ts";
-import { type LiveActivityItem } from "./gojiberry-types.ts";
+import {
+  type AccountRosterEntry,
+  type ActivityChannel,
+  type LiveActivityItem,
+  type LiveActivitySummary,
+} from "./gojiberry-types.ts";
 import {
   LIVE_ACCOUNT_TYPE_FILTERS,
   LIVE_DIRECTION_FILTERS,
+  type ChannelKey,
   type LiveAccountTypeFilter,
   type LiveDirectionFilter,
   formatActivityAccountType,
@@ -53,6 +59,154 @@ function firstLine(text: string): string {
 function primaryPartyLabel(item: LiveActivityItem): string {
   if (item.direction === "outbound" && item.toAddr) return `To: ${item.toAddr}`;
   return item.fromAddr;
+}
+
+const STALE_CHANNEL_THRESHOLD_MS = 6 * 3_600_000;
+
+function mapRosterPlatformToChannel(platform: string): ActivityChannel | null {
+  const p = platform.trim().toLowerCase();
+  if (p === "email" || p === "gmail" || p === "proton" || p === "protonmail" || p === "proton_mail" || p === "google_workspace") {
+    return "email";
+  }
+  if (p === "x" || p === "twitter") return "x";
+  if (p === "github") return "github";
+  if (p === "linkedin") return "linkedin";
+  if (p === "reddit") return "reddit";
+  if (p === "discord") return "discord";
+  if (p === "telegram") return "telegram";
+  if (p === "imessage") return "imessage";
+  return null;
+}
+
+function formatSyncAgeMs(ageMs: number | null): string {
+  if (ageMs === null) return "not synced";
+  const clamped = Math.max(0, ageMs);
+  if (clamped < 60_000) return "just now";
+  const mins = Math.floor(clamped / 60_000);
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 48) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+}
+
+export function LiveFeedFreshnessStrip({
+  channel,
+  items,
+  accounts,
+  summary,
+  referenceTime,
+}: {
+  channel: ChannelKey;
+  items: readonly LiveActivityItem[];
+  accounts: readonly AccountRosterEntry[];
+  summary?: LiveActivitySummary | null;
+  referenceTime: number;
+}) {
+  const latestByChannel: Partial<Record<ActivityChannel, number | null>> = {
+    ...(summary?.latestSyncedByChannel ?? {}),
+  };
+  let maxSynced = 0;
+  for (const item of items) {
+    const prev = latestByChannel[item.channel] ?? null;
+    if (prev === null || item.syncedAt > prev) {
+      latestByChannel[item.channel] = item.syncedAt;
+    }
+    if (item.syncedAt > maxSynced) maxSynced = item.syncedAt;
+  }
+  let serverReferenceNow = 0;
+  for (const entry of summary?.staleChannels ?? []) {
+    if (entry.latestSyncedAt !== null && entry.ageMs !== null) {
+      const inferredNow = entry.latestSyncedAt + entry.ageMs;
+      if (inferredNow > serverReferenceNow) serverReferenceNow = inferredNow;
+    }
+  }
+  const referenceNow = Math.max(referenceTime, serverReferenceNow, maxSynced);
+
+  const boundChannels = new Set<ActivityChannel>();
+  for (const account of accounts) {
+    const mapped = mapRosterPlatformToChannel(account.platform);
+    if (mapped) boundChannels.add(mapped);
+  }
+  const staleMap = new Map(
+    (summary?.staleChannels ?? []).map((entry) => [entry.channel, entry]),
+  );
+
+  const coreChannels: ActivityChannel[] =
+    channel === "all"
+      ? ["github", "email", "x"]
+      : channel === "email"
+        ? ["email"]
+        : channel === "x"
+          ? ["x"]
+          : channel === "github"
+            ? ["github"]
+            : channel === "linkedin"
+              ? ["linkedin"]
+              : channel === "reddit"
+                ? ["reddit"]
+                : [];
+
+  const entries = coreChannels.map((ch) => {
+    const syncedAt = latestByChannel[ch] ?? null;
+    const serverStale = staleMap.get(ch);
+    const hasAccount = boundChannels.has(ch);
+    const ageMs =
+      syncedAt !== null
+        ? Math.max(0, referenceNow - syncedAt, serverStale?.ageMs ?? 0)
+        : null;
+    const stale =
+      Boolean(serverStale) ||
+      (syncedAt !== null && ageMs !== null && ageMs > STALE_CHANNEL_THRESHOLD_MS) ||
+      (syncedAt === null && hasAccount);
+    return {
+      channel: ch,
+      label: formatChannelName(ch),
+      syncedAt,
+      ageLabel: formatSyncAgeMs(ageMs),
+      stale,
+      reason: syncedAt === null ? "not synced" : "stale",
+    };
+  });
+
+  if (entries.length === 0) return null;
+  const staleEntries = entries.filter((entry) => entry.stale);
+
+  return (
+    <div
+      role="status"
+      aria-label="Channel sync freshness"
+      className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border bg-muted/25 px-3 py-1.5 text-[11px]"
+    >
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-muted-foreground">
+        {entries.map((entry) => (
+          <span
+            key={entry.channel}
+            title={entry.syncedAt ? `${entry.label} synced ${formatTimestamp(entry.syncedAt)}` : `${entry.label} not synced`}
+            className="inline-flex items-center gap-1"
+          >
+            <span
+              aria-hidden="true"
+              className={
+                entry.stale
+                  ? "size-1.5 shrink-0 rounded-full bg-warn"
+                  : entry.syncedAt !== null
+                    ? "size-1.5 shrink-0 rounded-full bg-ok"
+                    : "size-1.5 shrink-0 rounded-full bg-muted-foreground/40"
+              }
+            />
+            <span className={entry.stale ? "font-medium text-warn" : "text-foreground/85"}>{entry.label}</span>
+            <span className="font-mono tabular-nums">{entry.ageLabel}</span>
+          </span>
+        ))}
+      </div>
+      {staleEntries.length > 0 ? (
+        <span className="font-medium text-warn">
+          {staleEntries.map((entry) => entry.label).join(" · ")} stale
+        </span>
+      ) : null}
+    </div>
+  );
 }
 
 export function LiveFeedFilterBar({
