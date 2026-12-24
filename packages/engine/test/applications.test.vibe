@@ -481,6 +481,11 @@ module t {
         "We had many strong applicants, which means that we have decided to move forward with other candidates.",
         "After careful consideration, your application is no longer being considered.", "After the interviews we have decided to move forward with other candidates.",
         "We received many applications and yours is no longer being considered.",
+        "Due to your failure to complete the assessment, we will not be moving forward with your application.",
+        "Failing to hear back from you, we are not moving forward with your application.",
+        "Without the right to work in the US we are unable to proceed with your application.",
+        "As you applied without a work sample, we are unable to move forward with your application.",
+        "We are not moving forward with candidates who require sponsorship, including you.",
         "There was no response to our last email, which means we have decided to move forward with other candidates."]) {
         expect(await call({ op: "mail", messages: [{ from, subject, body: thanks + body }] }))
           .toEqual({ op: "mail", messages: [{ kind: "rejection", matched: "a", score: 6, stage: "ByOwner" }] });
