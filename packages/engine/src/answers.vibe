@@ -11,7 +11,7 @@ module impl {
   import type { Workspace } from "./engine.vibe";
   import type { Filled, FilledValue, FormField, FormPage, Plan, Planner } from "./form-site.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
-  import { canonicalUrl, employerKey, openingStore, sameLink, type OpeningRow } from "./opening-store.vibe";
+  import { canonicalUrl, employerKey, openingStore, postingLink, sameLink, type OpeningRow } from "./opening-store.vibe";
   import { looksPrivate } from "./privacy.vibe";
   import { amount, id, label, text } from "./records.vibe";
   import { chosenCountries, eligibilityMatch, ownerFacts, ownerProfile, recordFacts, setupAnswer, type OwnerProfile } from "./setup.vibe";
@@ -324,6 +324,14 @@ module impl {
     });
   }
 
+  const OWN_WORK = /\b(?:have you|do you (?:have|know|use)|can you (?:design|write|build|create|manage)|does your (?:portfolio|work)|are you (?:familiar|experienced|proficient|skilled)|are you comfortable (?:with )?(?:(?:design|writ|build|creat|manag|lead|runn|work|develop|present|send)ing|using(?! (?:sms|text)\b))|experience (?:with|in)(?! (?:us|our)\b)|(?:marketing|newsletter|sms) experience)\b/u;
+  const OPTS_IN = new RegExp("\\b(?:" + [
+    /receive|receiving|join|subscrib(?:e|ed|ing)|consent\w*|agreed?|opt(?:ed|ing)?|sign(?:ed|ing)? up|stay in touch/,
+    /would you like|(?:may|can|could) we|(?:send|sending|contact|contacting|text|texting) (?:me|you)|talent (?:community|network|pool)|job alerts/,
+  ].map(({ source }) => source).join("|") + ")\\b", "u");
+  // spec/engine/applications.md, "A consent box is ticked only when the form needs it, and marketing is always No"
+  const refusesContact = (row: AnswerRecord) => row.key === "marketing_optin" || row.key === "sms_consent";
+
   const act = (s: string): Resolution["action"] => s === "fill" ? "fill" : s === "suggest" ? "suggest" : "ask";
 
   function topicOf(row: AnswerRecord) {
@@ -336,7 +344,8 @@ module impl {
     if (!n) return { action: "ask", matchBps: 0, reason: "empty question" };
     const here = asksWorkedHere(question);
     const about = !!pastWork(question, ctx.employer);
-    const matched = book.answers.filter(row => applies(row, ctx) && (about || row.key !== "previously_employed"))
+    const ownWork = OWN_WORK.test(n) && !OPTS_IN.test(n);
+    const matched = book.answers.filter(row => applies(row, ctx) && (about || row.key !== "previously_employed") && !(ownWork && refusesContact(row)))
       .map(row => ({ row, bps: matchBps(n, row) })).filter(c => c.bps > 0);
     const elsewhere = matched.filter(c => here && !c.row.key && !["job", "employer"].includes(c.row.scope));
     const found = matched.filter(c => !elsewhere.includes(c));
@@ -535,38 +544,56 @@ module impl {
     return { ...(url === undefined ? {} : { url }), ...(opening ? { opening } : {}) };
   }
 
-  function questionContext(w: Workspace, productId: string, q: OpenQuestion): AnswerContext {
-    return { countries: chosenCountries(w, productId), ...(q.scope === "job" ? jobOf(w, productId, q.scopeValue) : q.scope === "global" ? {} : { [q.scope]: q.scopeValue }) };
+  function questionContexts(w: Workspace, productId: string): (q: OpenQuestion) => AnswerContext {
+    const countries = chosenCountries(w, productId);
+    let byLink: Map<string, OpeningRow> | undefined;
+    const linked = () => new Map(openingStore(w.store, productId).rows.list().toReversed()
+      .flatMap(row => [row.canonical, row.url].map(link => [postingLink(link), row] as const)));
+    return q => {
+      if (q.scope === "global") return { countries };
+      if (q.scope !== "job" || q.scopeValue === undefined) return { countries, [q.scope]: q.scopeValue };
+      const opening = (byLink ??= linked()).get(postingLink(q.scopeValue));
+      return { countries, url: q.scopeValue, ...(opening ? { opening } : {}) };
+    };
   }
 
   // spec/engine/applications.md, "An answer fills a field only from an exact match that its tier agrees on"
-  function openQuestions(w: Workspace, productId: string): OpenQuestion[] {
+  function openQuestions(w: Workspace, productId: string, contextFor = questionContexts(w, productId)): OpenQuestion[] {
     const book = answerBook(w, productId);
     const records = { answers: book.all(), profile: book.profile() };
+    const quoted = new Map<string, PayDecision>();
+    const quoteFor = (employer: string, asked: ReturnType<typeof payUnit>) => {
+      const key = employer + "-" + (asked.unit ?? "");
+      const decided = quoted.get(key) ?? quotePay(w, productId, { employer, ...asked });
+      quoted.set(key, decided);
+      return decided;
+    };
     return book.questions.list().filter(q => {
       if (q.closed !== undefined || (q.scope === "global" && records.profile.pastEmployers && asksWorkedHere(q.question))) return false;
       const field = { label: q.question, kind: q.kind ?? "text", options: q.options };
-      const ctx = questionContext(w, productId, q);
+      const ctx = contextFor(q);
       if (field.kind === "checkbox" && !field.options.length) return !boxTicked({ ...field, required: true }, records.profile, resolveWith(records, q.question, ctx));
       if (field.kind === "file") return !(/\bcover\b/u.test(q.normalized) ? records.profile.coverLetter : records.profile.resume);
       if (field.kind === "textarea" && LETTER.test(q.normalized) && records.profile.coverLetter) return false;
       if (payTopic(q.normalized)) {
-        const decided = quotePay(w, productId, { employer: ctx.employer ?? "", ...payUnit(q.normalized) });
+        const decided = quoteFor(ctx.employer ?? "", payUnit(q.normalized));
         if (decided.amount && decided.unit && fitted(field, formatPay(decided.amount, decided.unit)) !== undefined) return false;
       }
       return fromRecords(records, field, ctx).value === undefined;
     });
   }
 
-  function closeAnswered(w: Workspace, productId: string, at: number) {
+  function closeAnswered(w: Workspace, productId: string, at: number): number {
     const book = answerBook(w, productId);
     const records = { answers: book.all(), profile: book.profile() };
-    const open = new Set(openQuestions(w, productId).map(q => q.id));
+    const contextFor = questionContexts(w, productId);
+    const open = new Set(openQuestions(w, productId, contextFor).map(q => q.id));
     for (const q of book.questions.list()) {
       if (q.closed !== undefined || open.has(q.id)) continue;
-      const result = resolveWith(records, q.question, questionContext(w, productId, q));
+      const result = resolveWith(records, q.question, contextFor(q));
       if (result.action === "fill" && result.answerId) book.questions.put(q.id, { ...q, closed: at, answerId: result.answerId }, at, "question answered");
     }
+    return open.size;
   }
 
   // spec/engine/applications.md, "A legal agreement is accepted only in the version shown, and what was sent keeps its identity"
@@ -619,19 +646,22 @@ module impl {
   const NAMES_DETAIL = /\b(?:e ?mail|phone|mobile|cell|telephone|linked ?in|portfolio|website|web site|personal site|examples of your work|employer|company|organization)\b/u;
   const OTHER_LABEL = /\b(?:country|city|code|area|name|id)\b/u;
   const CONTACT = /\b(e ?mail|phone|mobile|cell|telephone|linked ?in|portfolio|website|web site|personal site|examples of your work|current (company|employer))\b/u;
-  const COMPANY = /^(?:(?:a|and|any|applicable|are|at|company|confirm|current|currently|employer|enter|field|for|full|if|is|most|my|name|of|optional|or|organization|please|primary|provide|recent|required|share|the|what|who|with|work|you|your)(?: |$))+$/u;
+  const COMPANY = /^(?:(?:a|and|any|applicable|are|at|company|confirm|current|currently|employer|enter|field|for|full|if|is|most|my|name|of|optional|or|organization|please|primary|provide|recent|required|s|share|the|what|who|with|work|you|your)(?: |$))+$/u;
 
   const ART = "design|creative|ux|ui|art|graphic|visual|brand|branding|motion|digital|interactive|interaction|web|illustration|photography|video|animation|research|writing";
   const PORTFOLIO_KIND = new RegExp("\\b(?:product design|" + ART + ") (?=(?:(?:product|" + ART + ") )*portfolio)", "gu");
 
   function asksDetail(question: string): string {
-    const label = question.replace(/^\s*q?\d+(?:\.\d+)*\s*[.):-]\s*/iu, "");
+    const label = question.replace(/^\s*q?\d+(?:\.\d+)*\s*[.):-]\s*/iu, "").replace(/^\s*we(?:['\u2019]d| would) love to see your work[.!]\s+/iu, "").replace(/\blink\(s\)/iu, "links");
     const read = (words: string) => {
       const head = norm(words.split(/[([:;?.!]|\s[-–—]\s|,?\s+(?:e\.g|i\.e)\b/iu).find(part => norm(part)) ?? "")
         .replace(/^(?:please |kindly )*(?:(?:add|attach|upload|drop|copy and paste|paste|insert|type(?! of\b)|leave)(?: us)?|(?:show|send|give) us)\b(?! me\b)/u, " ")
+        .replace(/^which (e ?mail(?: address)?|phone(?: number)?) should we use to (?:contact|reach) you$/u, "$1")
+        .replace(/\bso (?:that )?we can (?:(?:contact|reach) you|(?:review|see|view) your work)$|^if you have\b|\bit(?= here$)/gu, " ")
         .replace(/\b(?:where )?we can\b|\bwhere (?:can we|you can be)\b/gu, " ").replace(PORTFOLIO_KIND, "")
+        .replace(/(?<=\bportfolio and (?:any )?case studies) you (?:are|re) proud of$/u, "")
         .replace(/\bcase stud(?:y|ies)\b(?=.*\bportfolio\b)|\bdesign (?=work\b.*\bportfolio\b)|(?<=\bportfolio\b.*)\b(?:case stud(?:y|ies)|design (?=work\b)|showcasing(?= your work\b))/gu, " ")
-        .replace(/\bfor (?:interview )?(?:scheduling|updates|correspondence)$/u, " ")
+        .replace(/\bfor (?:interview )?(?:scheduling|coordination|updates|correspondence)$/u, " ")
         .replace(/\s+/gu, " ").trim();
       return head.split(" ").every(word => DETAIL.has(word)) ? head : "";
     };
@@ -852,8 +882,9 @@ module impl {
   export function pendingDrafts(w: Workspace, productId: string): WaitingDraft[] {
     const book = answerBook(w, productId);
     const { rows } = openingStore(w.store, productId);
-    const open = new Map(openQuestions(w, productId).map(q => [q.id, q]));
-    return book.drafts.list().filter(d => draftWaits(d.version, d.approved?.version ?? 0)).flatMap(({ id, kind, target, text, version }): WaitingDraft[] => {
+    const waiting = book.drafts.list().filter(d => draftWaits(d.version, d.approved?.version ?? 0));
+    const open = new Map(waiting.some(d => d.kind === "answer") ? openQuestions(w, productId).map(q => [q.id, q]) : []);
+    return waiting.flatMap(({ id, kind, target, text, version }): WaitingDraft[] => {
       if (kind !== "answer") {
         const row = rows.find(target);
         return row ? [{ id, kind, version, text, opening: row.id, employer: row.employer, role: row.role }] : [];
@@ -945,8 +976,7 @@ module impl {
         status: input.confirm === false ? "needs_confirmation" : "confirmed", source: "answered by the owner",
         created: prior?.created ?? at, updated: at,
       }, at, "owner answered");
-      closeAnswered(w, productId, at);
-      return { op: input.op, answer: row, open: openQuestions(w, productId).length };
+      return { op: input.op, answer: row, open: closeAnswered(w, productId, at) };
     }
     if (input.op === "confirm") {
       const row = book.all().find(r => r.id === input.id);

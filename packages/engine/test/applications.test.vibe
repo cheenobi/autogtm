@@ -471,7 +471,12 @@ module t {
         "We wish we could say otherwise, but we will not be moving forward with your application.", "Without further delay, we have decided to move forward with other candidates.",
         "Without the required experience, we cannot move forward with your application.", "After careful review the position has been filled.",
         "Please note that we are unable to move forward with your application.", "Please do not reply to this email. We are unable to move forward with your application.",
-        "Please thank the recruiter or the team as we are not moving forward with your application."]) {
+        "Please thank the recruiter or the team as we are not moving forward with your application.",
+        "We wanted to let you know that we won't be moving forward with your application.", "We are sorry we could not call or let you know sooner, but we are not moving forward.",
+        "We had many strong applicants, which means that we have decided to move forward with other candidates.",
+        "After careful consideration, your application is no longer being considered.", "After the interviews we have decided to move forward with other candidates.",
+        "We received many applications and yours is no longer being considered.",
+        "There was no response to our last email, which means we have decided to move forward with other candidates."]) {
         expect(await call({ op: "mail", messages: [{ from, subject, body: thanks + body }] }))
           .toEqual({ op: "mail", messages: [{ kind: "rejection", matched: "a", score: 6, stage: "ByOwner" }] });
       }
@@ -498,7 +503,16 @@ module t {
         "Please note that without a portfolio we cannot move forward with your application.",
         "Failure to complete the assessment means we will not be able to move forward with your application.",
         "Due to the high volume, we cannot move forward with everyone.", "Due to the high volume, we cannot move forward with everybody who applies.",
-        "After the role has been filled we will email all applicants."]) {
+        "After the role has been filled we will email all applicants.",
+        "You can expect to hear from us within two weeks, either to schedule a call or to let you know that we won't be moving forward with your application.",
+        "We'll reach out either to schedule an interview or to let you know we are not moving forward.",
+        "Applications are reviewed on a rolling basis and we may decide to move forward with other candidates at any time.",
+        "After a review we may decide not to move forward with your application.",
+        "No response within three weeks means that we have decided to move forward with other candidates.",
+        "Haven\u2019t heard from us in 30 days? That means we have decided to move forward with other candidates.",
+        "Your data will be deleted 12 months after your application is no longer being considered.",
+        "We will delete your data six months after you are no longer under consideration.",
+        "Applications received after the deadline are no longer considered."]) {
         expect(await call({ op: "mail", messages: [{ from, subject, body: thanks + body }] }))
           .toEqual({ op: "mail", messages: [{ kind: "confirmation", matched: "a", score: 6, stage: "Confirmed" }] });
       }

@@ -646,7 +646,11 @@ module impl {
   ].map(({ source }) => source).join("|") + ")(?!(?:(?![,;]| and | but ).)*(?:,? (?:until|unless)| (?:without|before|if|yet))\\b)", "iu");
   const supposed = new RegExp([
     /\b(?:if|in case|in the event|assuming|unless|until|should (?:you|we|your|the))\b/,
-    /\b(?:may|might)(?: (?:also|be|not|sometimes|ultimately|therefore))* $/,
+    /\b(?:may|might)(?: (?:also|be|not|sometimes|ultimately|therefore))*(?: (?:decide|choose|opt|elect)(?: to)?)? $/,
+    /\bor (?:to )?(?:let you know|tell you|inform you|say)(?: (?:that|we|you|your|the|team|application|candidacy|are|is|were|was|have|has|been|will|be))* $/,
+    /(?:\bno (?:response|reply|word|news)\b|\bsilence\b|^\W*haven't heard\b)[^,;:]*\bmeans\b[^,;:]*$/,
+    /\bafter (?:you|your (?:application|candidacy)) (?:are|is|were|was) $/,
+    /\b(?:applications|submissions) (?:received|submitted|sent) after\b[^,;:]*$/,
     /\b(?:when|once|as soon as)\b[^,;:]*$/,
     /\b(?:whether(?: or not)?|(?:candidates|applicants|applications|those|anyone)(?: who| whose| that)?)(?: (?:we|you|your|the|team|are|is|were|was|have|has|been|will|be))* $/,
     /(?:^|[,;:–—-]|\b(?:or|and))\s*otherwise,? (?:we|i|you|your|the|our)\b(?:(?! (?:have|has|regret|unfortunately)\b|'ve\b)[^;:])*$/,
@@ -665,7 +669,7 @@ module impl {
   function classify(subject: string, body: string) {
     const text = subject + "\n\n" + body.slice(0, 4000);
     // spec/engine/applications.md, "Only the site's confirmation makes it submitted, and the other side's word is a further step"
-    const turnedDown = text.replaceAll("\u2019", "'").split(/[.!?]|\n\s*\n/u).map(sentence => sentence.replace(/\s+/gu, " ")).some(sentence => {
+    const turnedDown = text.replaceAll("\u2019", "'").replace(/\?(?=\s+(?:that|this) means\b)/giu, "").split(/[.!?]|\n\s*\n/u).map(sentence => sentence.replace(/\s+/gu, " ")).some(sentence => {
       const at = sentence.search(declined);
       const before = sentence.slice(0, at), refusal = sentence.slice(at);
       return at >= 0 && !supposed.test(before) && !(inability.test(refusal) && lacking.test(before)) && !(/ has [\w ]*been filled/iu.test(refusal) && afterFilling.test(before));
