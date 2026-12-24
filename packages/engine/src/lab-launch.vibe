@@ -82,7 +82,7 @@ module impl {
         advance?.("requested");
         run("draft", {
           id: actionId, kind: "message", contactId: "guest", accountId: "pilot", channel: "email", campaign,
-          source: brief.evidence?.[0] ?? brief.url, subject: packet.subject, body,
+          source: brief.evidence?.[0] ?? brief.url, subject: packet.subject, body, scenario: "silent",
           ...(advance ? { opportunityId: "invitation" } : {}),
         });
         const { fingerprint } = workspace.tables(id).actions.get(actionId);

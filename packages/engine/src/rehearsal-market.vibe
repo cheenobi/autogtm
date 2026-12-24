@@ -15,14 +15,20 @@ module impl {
     return response.json();
   }
 
-  export async function openMarket(origin: string, start: number) {
+  export async function openMarket(origin: string, start?: number) {
     requireThat(/^http:\/\/127\.0\.0\.1:\d+$/u.test(origin), "Use the simulated market on this machine");
     const began = clock(await control(origin, "clock")).now_ms;
-    requireThat(began === start, "Start the ledger when the simulated market starts, " + new Date(began).toISOString());
+    requireThat(start === undefined || began === start, "Start the ledger when the simulated market starts, " + new Date(began).toISOString());
+    let time = began;
     return {
+      async lead() {
+        const prior = time;
+        time = clock(await control(origin, "clock")).now_ms;
+        return time - prior;
+      },
       async advance(milliseconds: number, ledgerTime: number) {
-        const { now_ms: time } = clock(await control(origin, "clock", { advance_ms: milliseconds }));
-        requireThat(time === ledgerTime, "The ledger and the simulated market no longer agree on the time");
+        time = clock(await control(origin, "clock", { advance_ms: milliseconds })).now_ms;
+        requireThat(start === undefined || time === ledgerTime, "The ledger and the simulated market no longer agree on the time");
       },
       async violations() {
         return breaches(await control(origin, "violations")).violations.map(({ rule }) => rule);

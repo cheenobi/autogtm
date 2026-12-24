@@ -5,7 +5,8 @@ import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import "vibelang/register";
 
-const { checkContract, Mismatch, providerProbes, requireThat } = await import("./.shared/qa/gtm-contracts.mjs");
+const { checkContract, marketProbes, Mismatch, providerProbes, requireThat } = await import("./.shared/qa/gtm-contracts.mjs");
+const { gtmHealthPath } = await import("./.shared/emulators/gtm/service.vibe");
 const json = file => JSON.parse(readFileSync(new URL(file, import.meta.url), "utf8"));
 async function managed(name, run) {
   const child = fork(new URL("./service.mjs", import.meta.url), [name], {
@@ -58,12 +59,12 @@ async function lab(call) {
   await call("/instagram/access/allow", {...html, body: new URLSearchParams({unexpected: "fixture"}), status: 400});
 }
 
-const probes = { lab, ...providerProbes, apollo };
+const probes = { lab, ...providerProbes, ...marketProbes, apollo };
 
 async function check(name, probe, entry) {
   const report = {service: name, pass: false, calls: 0, omittedFields: []};
   try {
-    requireThat(entry?.kind === "http" && entry.provider === "vibestack-custom" && entry.healthPath === "/health" &&
+    requireThat(entry?.kind === "http" && entry.provider === "vibestack-custom" && entry.healthPath === gtmHealthPath(name) &&
       entry.startCommand === "node packages/emulators/service.mjs " + name && Number.isInteger(entry.port) &&
       entry.port >= 1024 && entry.port <= 65535, "unexpected registry entry");
     if (name === "page-reels") requireThat(entry.baseUrlEnv === "PAGE_REELS_BASE_URL", "Page Reels routing");

@@ -51,9 +51,17 @@
       "source": "https://core.telegram.org/bots/api#sendmessage",
       "finding": "Bot API reference lists link_preview_options, integer chat IDs up to 52 significant bits and username targets. Both clients now preserve that request shape and require exact message text for this text-only flow. No token route or sendMessage request was attempted."
     },
+    "blooio": {
+      "basis": "local",
+      "finding": "Texts through the shared kit only. AutoGTM has no Blooio client. No line, message or account was contacted."
+    },
     "boards": {
       "basis": "local",
       "finding": "Local router for Greenhouse, Lever and Ashby. Each upstream response has its own dated capture."
+    },
+    "booking": {
+      "basis": "local",
+      "finding": "Calendly v2 routes written from the public documentation. AutoGTM has no Calendly client. No live response was compared."
     },
     "bsky": {
       "basis": "public-read",
@@ -127,9 +135,21 @@
       "source": "https://discord.com/",
       "finding": "The public homepage exposed navigation. The signed-in channels view and bot API are separate surfaces."
     },
+    "discovery": {
+      "basis": "local",
+      "finding": "Shared events, venues and job feeds. The Luma, Eventbrite and job feed rows record their own live observations."
+    },
+    "discovery-pages": {
+      "basis": "local",
+      "finding": "Fictional company, project and product directories. No claim about the markup of a real directory."
+    },
     "engagement": {
       "basis": "local",
       "finding": "Internal social review and receipt protocol. A live follow, like or comment would change another account."
+    },
+    "enrichment": {
+      "basis": "local",
+      "finding": "People Data Labs and Clay routes written from the public documentation. No key, person or company was sent to either."
     },
     "eventbrite": {
       "basis": "browser",
@@ -202,6 +222,10 @@
         "finding": "YouTube Discovery revision 20261222 declares channels, videos, commentThreads and comments resources. No Google website action or consumer session was tested.",
         "source": "https://www.googleapis.com/discovery/v1/apis/youtube/v3/rest"
       }
+    },
+    "google-dns": {
+      "basis": "local",
+      "finding": "DNS JSON answers for one reserved test zone. AutoGTM's deliverability check asks the system resolver instead."
     },
     "greenhouse": {
       "basis": "public-read",
@@ -380,6 +404,10 @@
         }
       ]
     },
+    "mail-server": {
+      "basis": "local",
+      "finding": "Loopback IMAP and SMTP listeners. AutoGTM has no IMAP or SMTP client. No mailbox was opened."
+    },
     "marketing": {
       "basis": "local",
       "finding": "Local form and receipt protocol. The browser rows separately document first-page access."
@@ -413,6 +441,10 @@
       "status": 200,
       "source": "https://www.meetup.com/",
       "finding": "The public page exposed a search combobox. No member or organizer action was attempted."
+    },
+    "microsoft-graph": {
+      "basis": "local",
+      "finding": "One fictional tenant. AutoGTM has no Outlook client. No Microsoft account was contacted."
     },
     "openings": {
       "basis": "local",
@@ -534,6 +566,10 @@
       "source": "https://app.slack.com/",
       "finding": "The public app page exposed navigation. No workspace session or channel was opened."
     },
+    "smartlead": {
+      "basis": "local",
+      "finding": "Campaign routes written from the public documentation. AutoGTM has no Smartlead client. No live response was compared."
+    },
     "smartrecruiters": {
       "basis": "public-read",
       "observations": [
@@ -618,6 +654,10 @@
         }
       ]
     },
+    "verifier": {
+      "basis": "local",
+      "finding": "ZeroBounce and Hunter routes written from the public documentation. No address was sent to either."
+    },
     "weworkremotely": {
       "basis": "public-read",
       "observations": [
@@ -657,6 +697,10 @@
         }
       ],
       "finding": "First page JSON structure. Job text, identities and counts are not replayed. Any additional observations are outside the registry stamp."
+    },
+    "world": {
+      "basis": "local",
+      "finding": "Clock, faults, outcomes and rule breaches for the shared simulated market. It imitates no provider."
     },
     "x": {
       "basis": "access-refusal",

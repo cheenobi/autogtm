@@ -5,6 +5,7 @@ import { computeContractHash, loadManifest, saveManifest } from "vibestack/emula
 import "vibelang/register";
 
 const { surfaces } = await import("../engine/src/browser-surfaces.vibe");
+const { gtmHealthPath } = await import("./.shared/emulators/gtm/service.vibe");
 
 const root = resolve(import.meta.dirname, "../..");
 const registry = "packages/emulators/manifest.json";
@@ -27,10 +28,12 @@ const mail = [...filesFor("mail"), sources + "inbound.vibe", sources + "correspo
   sources + "inbox-import.vibe", sources + "native-mail-status.vibe"];
 const boards = [...filesFor("boards"), sources + "vertical.vibe", sources + "fixtures.vibe"];
 const openings = [sources + "openings.vibe", sources + "applications.vibe"];
+const lookups = ["lookup-providers.vibe", "enrich.vibe"].map(name => sources + name);
 const outreach = [...openings, sources + "events-bridge.vibe", sources + "community-channels.vibe"];
 const groups = new Map();
 
 function entry(service, baseUrlEnv, contract, notes, port) {
+  const healthPath = port && gtmHealthPath(service);
   const files =
     ["packages/emulators/service.mjs", "packages/emulators/shared.mjs", "packages/emulators/shared.lock.json", ...new Set(contract)];
   const prior = manifest.entries.find(item => item.service === service);
@@ -39,11 +42,11 @@ function entry(service, baseUrlEnv, contract, notes, port) {
   if (prior && prior.status !== "unverified" && prior.contractHash === contractHash && prior.baseUrlEnv === baseUrlEnv &&
     prior.port === port && prior.kind === "http" && prior.provider === "vibestack-custom" &&
     prior.startCommand === (port ? "node packages/emulators/service.mjs " + service : undefined) &&
-    prior.healthPath === (port ? "/health" : undefined)) return { ...prior, notes };
+    prior.healthPath === healthPath) return { ...prior, notes };
   return {
     service, kind: "http", provider: "vibestack-custom", baseUrlEnv, files,
     status: "unverified", contractHash, notes,
-    ...(port ? { startCommand: "node packages/emulators/service.mjs " + service, port, healthPath: "/health" } : {}),
+    ...(port ? { startCommand: "node packages/emulators/service.mjs " + service, port, healthPath } : {}),
   };
 }
 
@@ -52,6 +55,24 @@ for (const [id, { url }] of surfaces) {
   const group = groups.get(host) ?? { channels: [] };
   group.channels.push(id);
   groups.set(host, group);
+}
+for (const host of ["x", "t", "facebook", "instagram", "google", "youtube", "tiktok", "tiktokapis", "bsky", "mastodon"]) {
+  const group = groups.get(host) ?? { channels: [] };
+  group.api = true;
+  groups.set(host, group);
+}
+function rehearsed(service, { channels, api }) {
+  const member = service === "linkedin";
+  const comments = ["instagram", "youtube", "google", "facebook"].includes(service);
+  const gmail = service === "google";
+  const contract = [...(service === "facebook" ? pageReels : []), ...(member ? professional : []), ...(channels.length ? browser : []), ...(api ? social : []), ...(comments ? community : []), ...(gmail ? mail : [])];
+  const surface = channels.length ? "Rehearse " + channels.join(", ") + " via marketing at /action/{channel}/{kind}. " : "";
+  const notes = [surface.trim(), ["bsky", "mastodon"].includes(service) &&
+    "Only public profile and post GET structures are covered. No signed-in session, browser interaction, posting or delivery is verified.", member && "Use professional for a local member-initiated text share.", api && "Use social for API simulations.", comments && "Use community for Instagram and YouTube comments.",
+    service === "facebook" && "Use page-reels for Page video uploads.",
+    service === "t" && "The X emulator attaches a synthetic t.co media link to video post text. No link resolution or redirect is requested.",
+    gmail && "Use mail for Gmail draft and thread rehearsal."].filter(Boolean).join(" ");
+  return { contract, notes };
 }
 
 const entries = [
@@ -67,14 +88,35 @@ const clients = new Map([
   ["threads", [...threads, ...browser]], ["community", community], ["page-reels", pageReels],
   ["mail", mail], ["social", social],
   ["instantly", filesFor("instantly")], ["engagement", filesFor("prospect-social")], ["outreach", outreach],
+  ["verifier", lookups], ["enrichment", lookups],
+  ["discord", [sources + "community-channels.vibe"]], ["telegram", [sources + "community-channels.vibe"]],
+  ["reddit", [sources + "reddit.vibe"]], ["google", mail], ["discovery", [sources + "events-bridge.vibe"]],
+  ["world", ["packages/emulators/scenario.mjs", ...browser]],
+  ["smartlead", []], ["booking", []], ["discovery-pages", []], ["blooio", []], ["google-dns", []], ["mail-server", []], ["microsoft-graph", []],
+]);
+const limits = new Map([
+  ["verifier", "AutoGTM checks addresses with Hunter and ZeroBounce through lookup-providers.vibe. Its practice mode reads LOOKUP_BASE_URL with its own key, so no AutoGTM journey reaches this service yet."],
+  ["enrichment", "AutoGTM finds people with People Data Labs through lookup-providers.vibe. Its practice mode reads LOOKUP_BASE_URL with its own key, so no AutoGTM journey reaches this service yet. No Clay client."],
+  ["discord", "AutoGTM posts to Discord through community-channels.vibe, which rehearses against outreach. No AutoGTM journey reaches this service yet."],
+  ["telegram", "AutoGTM posts to Telegram through community-channels.vibe, which rehearses against outreach. No AutoGTM journey reaches this service yet."],
+  ["reddit", "AutoGTM reads and posts to Reddit through reddit.vibe with its own simulated answers. No AutoGTM journey reaches this service yet."],
+  ["google", "AutoGTM's Gmail client rehearses against mail. It has no Calendar, Drive, People or Meet client, and no AutoGTM journey reaches this service yet."],
+  ["discovery", "AutoGTM reads Luma and Eventbrite through events-bridge.vibe, which rehearses against outreach. No AutoGTM journey reaches this service yet."],
+  ["world", "The rehearsal browser and scenario.mjs move this market's clock. Never give its address to a product command, because it reveals hidden personas."],
+  ["smartlead", "AutoGTM has no Smartlead client."], ["booking", "AutoGTM has no Calendly client."],
+  ["discovery-pages", "AutoGTM has no Crunchbase, Kickstarter or Product Hunt reader."], ["blooio", "AutoGTM has no Blooio client."],
+  ["google-dns", "AutoGTM has no DNS over HTTPS client. Its deliverability check asks the system resolver."],
+  ["mail-server", "AutoGTM has no IMAP or SMTP client."], ["microsoft-graph", "AutoGTM has no Outlook client."],
 ]);
 for (const { service, baseUrlEnv, port } of providers) {
   const files = clients.get(service);
   if (!files || !kit.services[service]) throw new Error("Missing client contract for " + service);
   const { minimum, localOnly } = kit.services[service];
-  entries.push(entry(service, baseUrlEnv, files, [minimum, localOnly].filter(Boolean).join(" "),
+  const site = groups.has(service) ? rehearsed(service, groups.get(service)) : { contract: [], notes: "" };
+  entries.push(entry(service, baseUrlEnv, [...files, ...site.contract], [minimum, localOnly, limits.get(service), site.notes].filter(Boolean).join(" "),
     service === "page-reels" ? 47843 : port));
   clients.delete(service);
+  groups.delete(service);
 }
 if (clients.size) throw new Error("Missing shared services " + [...clients.keys()].join(", "));
 entries.push(entry("gmail-web", "GMAIL_WEB_URL", [...mail, sources + "gmail-web-emulator.vibe"],
@@ -87,25 +129,9 @@ for (const service of ["openings", "smartrecruiters", "workable", "remoteok", "r
     service === "openings" ? "Local feed router. See individual job providers for the observed routes." :
       "One anonymous first-page GET only. See provider-review.json for source, fields and limits. No coverage of applications or further pages."));
 }
-for (const host of ["x", "t", "facebook", "instagram", "google", "youtube", "tiktok", "tiktokapis", "bsky", "mastodon"]) {
-  const group = groups.get(host) ?? { channels: [] };
-  group.api = true;
-  groups.set(host, group);
-}
-for (const [service, { channels, api }] of groups) {
-  if (service === "threads" || service === "pinterest") continue;
-  const member = service === "linkedin";
-  const comments = ["instagram", "youtube", "google", "facebook"].includes(service);
-  const gmail = service === "google";
-  const contract = [...(service === "facebook" ? pageReels : []), ...(member ? professional : []), ...(channels.length ? browser : []), ...(api ? social : []), ...(comments ? community : []), ...(gmail ? mail : [])];
-  const surface = channels.length ? "Rehearse " + channels.join(", ") + " via marketing at /action/{channel}/{kind}. " : "";
-  const notes = [surface.trim(), ["bsky", "mastodon"].includes(service) &&
-    "Only public profile and post GET structures are covered. No signed-in session, browser interaction, posting or delivery is verified.", member && "Use professional for a local member-initiated text share.", api && "Use social for API simulations.", comments && "Use community for Instagram and YouTube comments.",
-    service === "facebook" && "Use page-reels for Page video uploads.",
-    service === "t" && "The X emulator attaches a synthetic t.co media link to video post text. No link resolution or redirect is requested.",
-    gmail && "Use mail for Gmail draft and thread rehearsal."].filter(Boolean).join(" ");
-  entries.push(entry(service, channels.length && service !== "bsky" ? "MARKETING_BASE_URL" : "SOCIAL_BASE_URL",
-    contract, notes));
+for (const [service, group] of groups) {
+  const { contract, notes } = rehearsed(service, group);
+  entries.push(entry(service, group.channels.length && service !== "bsky" ? "MARKETING_BASE_URL" : "SOCIAL_BASE_URL", contract, notes));
 }
 for (const [service, extraFiles, notes] of [
   ["autogtm-social-slack", [sources + "community-channels.vibe"], "Slack Bot API broadcast adapter. Simulation uses the shared loopback outreach service."],

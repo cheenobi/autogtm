@@ -1,6 +1,6 @@
 // spec/engine/index.md, "Story: Rehearse the plan offline"
 export {
-  accountStates, actionDigest, digest, forms, scenarios, story, surfaces, validateAction,
+  accountStates, actionDigest, digest, forms, laneOf, scenarios, story, surfaces, validateAction,
   type AccountState, type BrowserAction, type BrowserOutcome, type BrowserReply, type BrowserScenario, type Creative,
 } from "../../emulators/.shared/emulators/gtm/web/browser-surfaces.vibe";
 

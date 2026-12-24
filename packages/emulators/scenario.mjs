@@ -171,7 +171,8 @@ async function runScenario(path) {
     const { env } = fixtureAgents(home);
     env.NODE_COMPILE_CACHE = join(home, "modules");
     services = await startLabServices();
-    for (const [name, origin] of Object.entries(services.endpoints)) {
+    const { world, ...providers } = services.endpoints;
+    for (const [name, origin] of Object.entries(providers)) {
       assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
       env[name.toUpperCase() + "_BASE_URL"] = origin;
     }
@@ -181,7 +182,7 @@ async function runScenario(path) {
       const w = new Workspace(join(home, "rehearsal.sqlite"));
       try { w.startClock(began); } finally { w.close(); }
     }
-    const market = began && services.endpoints.world ? await openMarket(services.endpoints.world, began) : undefined;
+    const market = await openMarket(world, began);
     const prior = Object.create(null);
     const results = [];
     for (const { command, id, input, expect, refusal, observer } of steps) {
@@ -191,12 +192,17 @@ async function runScenario(path) {
       const value = scenarioInput(command, input ?? {}, prior);
       const path = command === "work" ? home : [home, "/usr/local/bin", "/usr/bin", "/bin"].join(delimiter);
       const result = await invoke(product, command, value, home, { ...env, PATH: path }, observer);
+      const lead = await market.lead();
+      if (lead) {
+        const moved = await invoke(product, "advance", { milliseconds: lead }, home, { ...env, PATH: path });
+        assert.ok(!moved.error, id + " left the ledger behind the market " + (moved.error ?? ""));
+      }
       const observations = {};
       if (refusal) {
         assert.ok(result.error?.includes(refusal), id + " unexpected refusal or success " + (result.error ?? ""));
       } else {
         assert.ok(!result.error, id + " failed " + (result.error ?? ""));
-        if (command === "advance") await market?.advance(value.milliseconds, result.output.time);
+        if (command === "advance") await market.advance(value.milliseconds, result.output.time);
         for (const [property, expected] of Object.entries(expect ?? {})) {
           const returned = lookup(result.output, property);
           assert.equal(returned, expected, id + " shape or value changed at " + property);
@@ -206,9 +212,9 @@ async function runScenario(path) {
       prior[id] = result.output;
       results.push({ id, command, ...(observer ? { observer } : {}), state: refusal ? "refused" : "accepted", observations });
     }
-    const violations = await market?.violations();
-    assert.deepEqual(violations ?? [], [], "The outreach broke a market rule");
-    return { synthetic: true, product, steps: results.length, ...(violations ? { violations: violations.length } : {}), results };
+    const violations = await market.violations();
+    assert.deepEqual(violations, [], "The outreach broke a market rule");
+    return { synthetic: true, product, steps: results.length, violations: violations.length, results };
   } finally {
     try { await services?.close(); }
     finally { rmSync(home, { force: true, recursive: true }); }

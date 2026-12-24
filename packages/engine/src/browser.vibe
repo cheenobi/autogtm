@@ -11,14 +11,26 @@ module impl {
   import { startBrowserEmulator } from "../../emulators/.shared/emulators/gtm/web/browser-emulator.vibe";
   import { drawCreative } from "./browser-creative.vibe";
   import {
-    accountStates, actionDigest, digest, forms, story, surfaces, validateAction,
-    type AccountState, type BrowserAction, type BrowserOutcome, type BrowserReply,
+    accountStates, actionDigest, digest, forms, laneOf, story, surfaces, validateAction,
+    type AccountState, type BrowserAction, type BrowserOutcome, type BrowserReply, type BrowserScenario,
   } from "./browser-surfaces.vibe";
 
 
   type Options = { origin?: string; namespace?: string };
   const refusal = (text: string): BrowserOutcome => ({ state: "rejected", text, replayed: false });
   const uncertain = (): BrowserOutcome => ({ state: "uncertain", text: "Acknowledgement unavailable. Reconcile before retrying.", replayed: false });
+
+  type Control = (route: "outcomes" | "clock", body: object) => Promise<unknown>;
+  const answers = new Map<BrowserScenario, string>([["positive", "reply"], ["negative", "reply"], ["stop", "stop"], ["bounce", "bounce"]]);
+  const passed = S.decodeUnknownSync(S.Struct({ events: S.Array(S.Struct({ type: S.String, account: S.String })) }));
+
+  function scripted({ scenario, channel, kind, target }: BrowserAction): BrowserScenario | undefined {
+    if (!scenario || !answers.has(scenario)) return scenario;
+    const lane = laneOf(channel);
+    const reached = lane === "email" ? kind === "reply" || (kind === "message" && /^[^\s@]+@[^\s@]+$/.test(target.trim())) :
+      lane && ["message", "reply", "comment"].includes(kind) && scenario !== "bounce";
+    return reached ? scenario : "silent";
+  }
 
   function localOrigin(input: string): string {
     const url = new URL(input);
@@ -150,7 +162,7 @@ module impl {
     return outcome;
   }
 
-  async function submit(page: Page, url: string, scope: string, action: BrowserAction, fields: string[]): Promise<BrowserOutcome> {
+  async function submit(page: Page, url: string, scope: string, action: BrowserAction, fields: string[], control: Control): Promise<BrowserOutcome> {
     const loaded = await page.goto(url);
     if (loaded?.status() === 429) return refusal("Provider rate limit reached");
     if (loaded?.status() === 401 || loaded?.status() === 403) return { state: "takeover", text: "Account requires human verification", replayed: false };
@@ -169,7 +181,10 @@ module impl {
       await input.fill(value);
       if (await input.inputValue() !== value) return refusal("Form changed the approved copy");
     }
-    await form.getByRole("combobox", { name: "Test response", exact: true }).selectOption(action.scenario ?? "silent");
+    const outcome = scripted(action);
+    if (outcome && !await control("outcomes", { scope, id: action.id, outcome }).then(() => true, () => false)) {
+      return refusal("Unable to set the rehearsal outcome before submission");
+    }
     try {
       await press(page, button);
       return await readOutcome(page, action);
@@ -216,6 +231,22 @@ module impl {
           throw new Error("Expected an AutoGTM rehearsal service");
         }
       });
+      const control: Control = async (route, body) => {
+        const response = await fetch(origin + "/__control/" + route, {
+          method: "POST", redirect: "error", signal: AbortSignal.timeout(5000), body: JSON.stringify(body),
+          headers: { "content-type": "application/json", "x-vibestack-namespace": namespace },
+        });
+        if (!response.ok) throw new Error("Rehearsal control refused (HTTP " + response.status + ")");
+        return response.json();
+      };
+      async function awaitAnswer(action: BrowserAction) {
+        const type = answers.get(scripted(action) ?? "silent");
+        const account = action.accountId.trim().toLowerCase();
+        for (let hour = 0; type && hour < 24; hour++) {
+          const { events } = passed(await control("clock", { advance_ms: 3_600_000 }));
+          if (events.some(row => row.type === type && row.account === account)) return;
+        }
+      }
       return {
         origin,
         close,
@@ -226,7 +257,8 @@ module impl {
           if (error || !fields) return refusal(error ?? "Unknown action");
           const scope = digest([action.productId, action.accountId]);
           const url = `${origin}/action/${action.channel}/${action.kind}?scope=${scope}${action.scenario === "takeover" ? "&challenge=1" : ""}`;
-          const result = await onPage(page => submit(page, url, scope, action, fields));
+          const result = await onPage(page => submit(page, url, scope, action, fields, control));
+          if (result.state === "confirmed" && !result.replayed) await awaitAnswer(action);
           if (result.state === "confirmed" && action.kind === "generate" && (action.channel === "image" || action.channel === "video")) {
             result.artifact = await drawCreative(browser, action.channel, action.body);
           }

@@ -5,11 +5,11 @@ module impl {
   import { socialExamples } from "../../emulators/.shared/emulators/gtm/api/social-fixtures.vibe";
 
   const fictional = /^Rehearsal (?:studio|gallery|museum) (?:workshop|class|tour) [1-9]\d{0,2}\.$/u;
+  const retained = (text: string) => text === socialExamples.x.text || fictional.test(text);
   export function startSocialEmulator(
-    port?: number, sequence?: number, seed?: unknown, reelScenario?: unknown, xScenario?: unknown, scenario?: unknown,
+    ...[port, sequence, seed, reelScenario, xScenario, scenario, retain = retained, market]: Parameters<typeof startShared>
   ) {
-    return startShared(port, sequence, seed, reelScenario, xScenario, scenario,
-      text => text === socialExamples.x.text || fictional.test(text));
+    return startShared(port, sequence, seed, reelScenario, xScenario, scenario, retain, market);
   }
 }
 
