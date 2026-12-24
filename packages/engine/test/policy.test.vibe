@@ -273,10 +273,17 @@ module t {
     for (const kind of ["brand", "video"]) {
       accepted(kind, { sourceBrand: "jobs.example", targetBrand: "jobs.example", isolatedBrand: "dating.example" });
       refused(kind, { targetBrand: "jobs.example" }, { targetBrand: "https://www.jobs.example/roles" },
-        { sourceBrand: "jobs.example", targetBrand: "dating.example", isolatedBrand: "dating.example" });
+        { sourceBrand: "jobs.example", targetBrand: "dating.example", isolatedBrand: "dating.example" },
+        { targetBrand: "https://jobs.example." }, { targetBrand: "https://jobs.example)," }, { targetBrand: "https://jobs.example](https://jobs.example)" },
+        { targetBrand: "https://app.jobs.example/x" }, { sourceBrand: "example.org", targetBrand: "a.jobs.example.org", isolatedBrand: "jobs.example.org" });
+      accepted(kind, { targetBrand: "https://otherjobs.example." });
+      accepted(kind, { sourceBrand: "jobs.example.org", targetBrand: "https://app.jobs.example.org/x", isolatedBrand: "example.org" });
       expect(() => evaluatePolicy(input(kind, { targetBrand: 7 }))).toThrow(TypeError);
     }
     refused("video", { showsPerson: true, hasRelease: false });
+    for (const [fromStage, toStage] of [["VideoQa", "VideoKilled"], ["VideoTrend", "VideoScript"], ["VideoQa", "VideoScript"]]) {
+      accepted("video", { fromStage, toStage, showsPerson: true, hasRelease: false });
+    }
     accepted("video", { showsPerson: false, hasRelease: false });
     const render = { fromStage: "VideoScript", toStage: "VideoVoiceRender" };
     accepted("video", render);

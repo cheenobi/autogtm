@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { promisify } from "node:util";
 import "vibelang/register";
 import { boardCapturePath, boardParity } from "./board-parity.mjs";
+import { copyRegistry } from "./shared.mjs";
 
 const { startBoardsEmulator } = await import("./.shared/emulators/gtm/api/boards-emulator.vibe");
 
@@ -17,11 +18,12 @@ try {
   for (const { service, local, capturedAt } of results) {
     const capture = boardCapturePath(service);
     const { stdout } = await promisify(execFile)("pnpm", [
-      "exec", "vibestack", "emulate", "verify", "--manifest", "emulators/manifest.json", "--service", service, "--capture", capture,
+      "exec", "vibestack", "emulate", "verify", "--manifest", "packages/emulators/manifest.json", "--service", service, "--capture", capture,
       "--emulator-url", server.origin, "--path", local, "--json",
     ], { cwd: resolve(import.meta.dirname, "../.."), encoding: "utf8" });
     process.stdout.write(JSON.stringify({ service, capturedAt, verification: JSON.parse(stdout) }) + "\n");
   }
+  copyRegistry();
 } finally {
   await server.close();
 }

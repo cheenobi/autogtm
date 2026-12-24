@@ -1,10 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const repo = "lalalune/vibestack-emulators";
+const repo = "SlopDotCash/vibestack-emulators";
 const lockfile = join(import.meta.dirname, "shared.lock.json");
 export const checkout = join(import.meta.dirname, ".shared");
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -62,6 +62,20 @@ function matches(lock) {
   return existsSync(checkout) && tree(checkout) === lock.treeSha256;
 }
 
+const registry = join(import.meta.dirname, "manifest.json");
+const registryCopy = join(import.meta.dirname, "../../emulators/manifest.json");
+
+export function copyRegistry() {
+  mkdirSync(join(registryCopy, ".."), { recursive: true });
+  copyFileSync(registry, registryCopy);
+}
+
+function verifyRegistry() {
+  if (existsSync(registry) && !(existsSync(registryCopy) && readFileSync(registryCopy).equals(readFileSync(registry)))) {
+    throw new Error("Missing or changed emulator registry copy. Run pnpm qa:sync.");
+  }
+}
+
 function verifyShared() {
   const lock = pinned();
   if (!matches(lock)) throw new Error("Missing or changed shared emulators. Run pnpm qa:sync before offline QA.");
@@ -109,6 +123,8 @@ if (import.meta.main) {
     const lock = pinned();
     if (!matches(lock)) await install(lock.revision, lock);
   } else if (args.length !== 1 || args[0] !== "--check") throw new Error("Use pnpm qa:sync [--check | pin <commit>]");
+  if (args[0] === "--check") verifyRegistry();
+  else copyRegistry();
 }
 
 export const shared = verifyShared();

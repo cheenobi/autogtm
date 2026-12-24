@@ -20,8 +20,12 @@ module impl {
   import { checkAsset } from "./assets.vibe";
   import { devicePreflight, identity } from "./authority.vibe";
   import { campaign } from "./campaign.vibe";
-  import { audienceHistory, canonical, checkPermission, compatibleAudience, counted, currentFit, day, excluded, isSuppressed, ownsSender, professionalLabel, sensitiveProfessional, targetFor } from "./contacts.vibe";
+  import { audienceHistory, checkPermission, compatibleAudience, counted, currentFit, day, excluded, isSuppressed, ownsSender, professionalLabel, senderKeys, sensitiveProfessional, targetFor } from "./contacts.vibe";
   import { mailReviews } from "./correspondence.vibe";
+  import { instantCoverage } from "./instantly-state.vibe";
+  import { nativeMailStatus } from "./native-mail-status.vibe";
+  import { prospectSocialUsage, socialRow } from "./prospect-social-usage.vibe";
+  import { prospectingEnabled } from "./prospecting-gates.vibe";
   import { distributionEntries } from "./distribution.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
@@ -37,9 +41,10 @@ module impl {
   import { ownerStep } from "./dashboard-work.vibe";
   import type { OwnerStep } from "./dashboard.vibe";
   import { revenue } from "./gig-money.vibe";
+  import { scoreGig, scoreInputs } from "./gig-score.vibe";
   import { gigStore } from "./gig-store.vibe";
   import { accountOpen, machineState, openingStore, readsLinkedIn } from "./opening-store.vibe";
-  import { setupCommandWith } from "./setup.vibe";
+  import { setupCommandWith, setupGigs } from "./setup.vibe";
   import { outreachTemplate } from "./strategy.vibe";
   import { targetStep } from "./targets.vibe";
   import { requireList } from "./unsubscribe.vibe";
@@ -59,7 +64,7 @@ module impl {
   const citation = S.decodeUnknownOption(S.fromJsonString(S.Struct({ taskId: id, revision: id })));
   export type Group = typeof group.Type;
   type Account = ReturnType<Tables["accounts"]["get"]>;
-  type Command = "apply" | "answers" | "setup" | "gigs" | "acquisition" | "status" | "schedule" | "contacts" | "opportunities" | "plan" | "credits" | "mail-review" | "agent-usage" | "ad-results" | "paid-close" | "field-proof" | "distribution" | "experiment";
+  type Command = "apply" | "answers" | "setup" | "gigs" | "acquisition" | "status" | "schedule" | "contacts" | "opportunities" | "plan" | "credits" | "mail-review" | "agent-usage" | "ad-results" | "paid-close" | "field-proof" | "distribution" | "experiment" | "prospecting" | "prospect-social";
   type Detail = { command: "action" | "history" | "performance-history" | "opportunity-history" | "roster" | "contact-review" | "claim" |
     "job-watch" | "research" | "investor-map" | "company-scout" | "market-map" | "opportunity" | "campaign-preview" | "apply" | "answers" | "gigs"; fields: string[] };
   const locate = (command: Command, pointer: string, detail?: Detail, input: Record<string, string> = {}) =>
@@ -68,7 +73,7 @@ module impl {
   const date = (at: number) => new Date(at).toISOString().slice(0, 10);
   type Context = {
     channel?: string; dueAt?: number; nextOn?: string; timeZone?: string; timing?: string; taskId?: string; gaps?: number;
-    account?: ReturnType<typeof locate>; segment?: ReturnType<typeof locate>; execution?: ReturnType<typeof execution>;
+    account?: ReturnType<typeof locate>; segment?: ReturnType<typeof locate>; followup?: ReturnType<typeof locate>; execution?: ReturnType<typeof execution>;
   };
   type Item = Context & typeof guidance.Type & {
     reason: string; ref: string; priority: number; next: ReturnType<typeof locate>;
@@ -153,11 +158,14 @@ module impl {
     for (const [index, draft] of pendingDrafts(w, productId).entries()) {
       add("answer-review", draft.id, locate("answers", "/drafts/" + index, { command: "answers", fields: ["op","id","version"] }, { op: "drafts" }));
     }
-    const gigs = gigStore(w, productId);
+    // spec/engine/gigs.md, "A score adds weighted criteria, counts the unknown as neutral and keeps red flags apart"
+    const gigs = gigStore(w, productId, setupGigs(w, productId).settings);
     const found = gigs.gigs.list();
+    const inputs = scoreInputs(gigs);
     for (const [index, gig] of found.entries()) {
-      const reason = gigWaitsOnOwner(gig.stage, gig.status === "skipped", gig.score.flags.some(flag => flag.code !== "low_profit"),
-        gig.score.profit.low, gig.lowProfitAccepted);
+      const { flags, profit } = scoreGig(gigs, gig, inputs);
+      const reason = gigWaitsOnOwner(gig.stage, gig.status === "skipped", flags.some(flag => flag.code !== "low_profit"),
+        profit.low, gig.lowProfitAccepted);
       if (reason !== "none") add(reason, gig.id, locate("gigs", "/gigs/" + index,
         { command: "gigs", fields: reason === "gig-low-profit" ? ["op","id","lowProfitAccepted"] : ["op","id","status"] }, { op: "status" }));
     }
@@ -249,6 +257,26 @@ module impl {
     }
   }
 
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  // spec/engine/index.md, "Reconcile a mailbox within its project"
+  function prospectRecovery(tables: Tables, at: number, add: Add) {
+    for (const [index, row] of tables.instantlyInbox.list().entries()) {
+      const summary = instantCoverage(row, at);
+      if (summary.status !== "clear") add(summary.safety ? "suppression-review" : "mail-review", row.scope,
+        locate("prospecting", "/instantly/" + index), { channel: "email", gaps: summary.pending });
+    }
+    if (!prospectingEnabled(tables)) return;
+    const native = nativeMailStatus(tables, at);
+    for (const [index, row] of native.gmail.entries()) {
+      if (row.status !== "clear" && !row.pending) add("mail-review", "gmail/" + row.actionId,
+        locate("prospecting", "/nativeMail/gmail/" + index), { channel: "email" });
+    }
+    for (const [index, row] of tables.prospectSocial(socialRow).list().entries()) {
+      if (row.status === "pending") add("receipt-missing", row.key,
+        locate("prospect-social", "/items/" + index), { channel: row.channel });
+    }
+  }
+
   function recovery(w: Workspace, productId: string, tables: Tables, actions: Action[], at: number, add: Add) {
     for (const [index, row] of actions.entries()) {
       if (row.erased || !reserved(row)) continue;
@@ -286,8 +314,8 @@ module impl {
       const local = brief.id === productId;
       for (const { packet, state, erased } of local ? actions : w.tables(brief.id).actions.list()) {
         if (erased || !packet.contactId || state.phase === "Cancelled") continue;
-        const route = fingerprint(canonical(packet.channel, packet.target));
-        const key = tables.aliases.find(route)?.keys[0] ?? route;
+        const known = senderKeys(packet.channel, packet.target).map(fingerprint);
+        const key = known.map(route => tables.aliases.find(route)).find(Boolean)?.keys[0] ?? known[0];
         threads.set(key, local && !threads.has(key) ? packet.id : null);
       }
     }
@@ -385,6 +413,30 @@ module impl {
       (professionalLabel(field) && !sensitiveProfessional.test(field.trim().normalize("NFKC").toLowerCase().replace(/\s+/gu, " "))));
   }
 
+  function actionUsage(tables: Tables, actions: Action[], at: number) {
+    const occupied = new Set<string>(), pending = new Set<string>(), attached = new Set<string>();
+    const usage = new Map<string, number>();
+    let direct = 0;
+    for (const row of actions) {
+      const { packet } = row;
+      if (reserved(row)) occupied.add(packet.accountId);
+      if (counted(row) && (reserved(row) || Math.floor((row.reservedAt ?? 0) / day) === Math.floor(at / day))) {
+        usage.set(packet.accountId, (usage.get(packet.accountId) ?? 0) + 1);
+        if (packet.contactId || packet.community) direct++;
+      }
+      if (row.erased || row.state.phase === "Cancelled") continue;
+      if (packet.asset) attached.add(packet.asset);
+      if (packet.contactId && row.state.phase !== "Confirmed") pending.add(packet.contactId);
+    }
+    // spec/engine/index.md, "Keep paid discovery and social review separate from delivery"
+    for (const item of prospectSocialUsage(tables, at)) {
+      if (item.pending) occupied.add(item.accountId);
+      usage.set(item.accountId, (usage.get(item.accountId) ?? 0) + 1);
+      direct++;
+    }
+    return { occupied, pending, attached, usage, direct };
+  }
+
   function snapshot(w: Workspace, productId: string, query: ReturnType<typeof input>) {
     requireThat(query._tag === "Some", "Use a group, non-negative offset and a limit of 1 to 100");
     const { group: filter, offset = 0, limit = 25 } = query.value;
@@ -418,20 +470,8 @@ module impl {
       if (unhealthy(account)) add("account-held", account.id, locate("status", "/accountDetails/" + index), { channel: account.channel });
     }
     const actions = tables.actions.list();
-    const occupied = new Set<string>(), pending = new Set<string>(), attached = new Set<string>();
-    const usage = new Map<string, number>();
-    let direct = 0;
-    for (const row of actions) {
-      const { packet } = row;
-      if (reserved(row)) occupied.add(packet.accountId);
-      if (counted(row) && (reserved(row) || Math.floor((row.reservedAt ?? 0) / day) === Math.floor(at / day))) {
-        usage.set(packet.accountId, (usage.get(packet.accountId) ?? 0) + 1);
-        if (packet.contactId || packet.community) direct++;
-      }
-      if (row.erased || row.state.phase === "Cancelled") continue;
-      if (packet.asset) attached.add(packet.asset);
-      if (packet.contactId && row.state.phase !== "Confirmed") pending.add(packet.contactId);
-    }
+    const { occupied, pending, attached, usage, direct } = actionUsage(tables, actions, at);
+    prospectRecovery(tables, at, add);
     const mailHolds = recovery(w, productId, tables, actions, at, add);
     const monitored = acquisitionQueue(w, productId, tables, actions, at, paused, add);
     const contacts = tables.contacts.list().sort((a,b) => b.score - a.score);
@@ -441,7 +481,11 @@ module impl {
     const { stopped, answers, activity, replies, unresolved } = conversationQueue(tables, actions, add);
     const audiences = new Map(brief.audiences?.map(item => [item.id, item]));
     const used = audiences.size && contacts.some(row => !audiences.has(row.segment)) ? audienceHistory(tables, actions) : undefined;
-    const planned = new Set<string>();
+    // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+    const followups = new Map(tables.prospectFollowups.list().sort((a,b) => a.due.localeCompare(b.due))
+      .flatMap((row, index) => row.status === "open" ?
+        [[row.contactId, { due: row.due, next: locate("prospecting", "/followups/" + index) }] as const] : []));
+    const planned = new Set(followups.keys());
     for (const [index, row] of contacts.entries()) {
       const { id, basis, scope } = row;
       const restrictedPerson = row.minor || row.banned || isSuppressed(tables, row.profiles);
@@ -459,10 +503,11 @@ module impl {
           } catch { return false; }
         }));
       const busy = pending.has(id);
-      const status = agendaContact(withheld, authorized, busy, !!row.nextOn);
+      const followup = followups.get(id);
+      const status = agendaContact(withheld, authorized, busy, !!row.nextOn || !!followup);
       const next = locate("contacts", "/" + index);
       if (status === "restricted") {
-        if (row.nextOn && !busy) add("restricted", id, next);
+        if ((row.nextOn || followup) && !busy) add("restricted", id, followup?.next ?? next);
         if (!paused && !busy && !restrictedPerson && missingEmployerOnly(tables, productId, row)) {
           add("employer-review", id, locate("contacts", "/" + index, { command: "contact-review",
             fields: ["operation","id","adultConfirmed","employerDomain","source"] }));
@@ -473,7 +518,8 @@ module impl {
       // spec/engine/index.md, "Keep professional research separate from permission"
       const indices = unresolved.get(id);
       for (const reply of indices ?? []) add("reply", replies[reply].id, locate("status", "/replies/" + reply));
-      const context = dates(row.nextOn, row.timeZone);
+      const own = dates(row.nextOn, row.timeZone);
+      const context = followup ? { ...(own.nextOn && own.nextOn < followup.due ? own : dates(followup.due)), followup: followup.next } : own;
       if (brief.audiences && !audience) {
         if (used?.(row) || !brief.audiences.some(item => compatibleAudience(row, item))) add("audience-held", id, next, context);
         else add("audience-review", id, locate("contacts", "/" + index, { command:"contact-review",
@@ -483,8 +529,13 @@ module impl {
       if (status === "permission") {
         add(intro ? "introduction" : "permission", id, locate("contacts", "/" + index, { command: "contact-review",
           fields: ["id","source","permission","basis","adultConfirmed","scope", ...(intro ? ["introduction"] : [])] }), context);
-      } else if (row.nextOn) {
-        add(!context.nextOn ? "invalid-date" : status === "held" ? "contact-busy" : "follow-up", id, next, context);
+      } else if (followup || row.nextOn) {
+        const reason = status === "held" ? "contact-busy" : "follow-up";
+        if (followup) add(reason, "assigned/" + id, followup.next, dates(followup.due));
+        if (row.nextOn && row.nextOn !== followup?.due) {
+          const local = dates(row.nextOn, row.timeZone);
+          add(local.nextOn ? reason : "invalid-date", id, next, local);
+        }
       }
       // spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
       const matched = currentFit(tables, productId, row, at);

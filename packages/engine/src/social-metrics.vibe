@@ -9,6 +9,7 @@ module impl {
     videoId, youtubeVideo, type SocialClient,
   } from "./social-network.vibe";
   import type { SocialMetrics, SocialMetricsInput, SocialTransport } from "./social-types.vibe";
+  import { xShares } from "./social-x-proof.vibe";
   import { auditReel, inspectContainer, readReelReceipt, type ReelReview } from "./social-reels.vibe";
 
   const count = S.Int.check(S.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }));
@@ -20,7 +21,8 @@ module impl {
   });
   const tweet = S.Struct({ data: S.Struct({
     id: numberId, author_id: numberId, attachments: S.optionalKey(S.Never), public_metrics: S.Struct({
-      impression_count: S.optionalKey(count), like_count: count, reply_count: count, retweet_count: count,
+      impression_count: S.optionalKey(count), like_count: count, reply_count: count,
+      retweet_count: S.optionalKey(count), repost_count: S.optionalKey(count),
     }),
   }) });
   const mastodonPost = S.Struct({
@@ -126,7 +128,9 @@ module impl {
         sameId(id, data.id);
         sameId(accountId, data.author_id);
         const metrics = data.public_metrics;
-        return { views: metrics.impression_count ?? null, likes: metrics.like_count, comments: metrics.reply_count, shares: metrics.retweet_count };
+        const shares = xShares(metrics);
+        if (shares === null) throw new Error("Missing X repost count");
+        return { views: metrics.impression_count ?? null, likes: metrics.like_count, comments: metrics.reply_count, shares };
       }
       case "facebook": {
         const fields = "id,reactions.type(LIKE).limit(0).summary(total_count),comments.limit(0).summary(true),shares";

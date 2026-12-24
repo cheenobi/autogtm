@@ -5,7 +5,7 @@ module impl {
   import { parse, requireThat, sha256Hex as digest } from "./ledger.vibe";
   import type { PageReelReview } from "./page-reel-input.vibe";
   import { pageReelPlays } from "./page-reel-store.vibe";
-  import { numberId } from "./social-network.vibe";
+  import { graphAccessError, numberId } from "./social-network.vibe";
   import { captionDigest } from "./social-reels.vibe";
 
   const time = S.String.check(S.isPattern(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?(?:Z|\+00:?00)$/));
@@ -40,8 +40,6 @@ module impl {
   export type PageReelMetrics = ReturnType<typeof pageReelMetrics>;
 
   export class PageReelConflict extends Error {}
-
-  const graphAccessError = S.Struct({error:S.Struct({code:S.Literals([102,190])})});
 
   // spec/engine/index.md, "Story: Lease a healthy account"
   export function pageReelAccessChallenge(path:string, status:number, headers:readonly string[], body?:unknown) {

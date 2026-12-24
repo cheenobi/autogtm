@@ -12,9 +12,9 @@ recording it here with `report` puts it on record.
 
 ### Where an application stands
 
-```quint
-type Stage = Found | Queued | Preparing | Ready | NeedsAnswers | Blocked | ForOwner
-           | Submitting | Uncertain | Submitted | ByOwner | Confirmed | Closed
+```rules
+Choice Stage is one of Found or Queued or Preparing or Ready or NeedsAnswers or Blocked or ForOwner
+           case Submitting case Uncertain case Submitted case ByOwner case Confirmed case Closed.
 ```
 
 `Ready` is prepared and not being sent now. `NeedsAnswers` asks for a fact found nowhere in the owner's
@@ -36,20 +36,20 @@ it is known to have gone out. `history`: the ledger holds the owner's earlier ap
 `clickedToday`: this opening's click was made today and counted toward today's limit. `operational`: the
 workspace is not locked down and the product is not paused, as the engine's operational rule says.
 
-```quint
-type Opening = {
-  stage: Stage, ownerOnly: bool, formless: bool, possibleDuplicate: bool, cleared: bool, backed: bool, claimed: bool,
-  humanCheck: bool, signIn: bool, clicks: int, sent: int, live: bool, paused: bool, history: bool, countedToday: int, limit: int,
-  clickedToday: bool, operational: bool
-}
+```rules
+Kind Opening means {
+  stage of Stage, ownerOnly of boolean, formless of boolean, possibleDuplicate of boolean, cleared of boolean, backed of boolean, claimed of boolean,
+  humanCheck of boolean, signIn of boolean, clicks of integer, sent of integer, live of boolean, paused of boolean, history of boolean, countedToday of integer, limit of integer,
+  clickedToday of boolean, operational of boolean
+}.
 
-pure def isOnRecord(s: Stage): bool = s == Submitted or s == ByOwner or s == Confirmed
+Check isOnRecord(s of Stage) when s is Submitted or s is ByOwner or s is Confirmed.
 
-pure def isPrepared(w: Opening): bool =
-  not(w.ownerOnly) and w.backed and (not(w.possibleDuplicate) or w.cleared)
+Check isPrepared(w of Opening) when
+  not(w.ownerOnly) and w.backed and (not(w.possibleDuplicate) or w.cleared).
 
-pure def mayBeSentNow(w: Opening): bool =
-  w.operational and w.live and not(w.paused) and w.history and w.countedToday < w.limit
+Check mayBeSentNow(w of Opening) when
+  w.operational and w.live and not(w.paused) and w.history and w.countedToday is less than w.limit.
 ```
 
 ## Story: Queue an opening once
@@ -59,14 +59,14 @@ pure def mayBeSentNow(w: Opening): bool =
 
 ### An opening starts as a listing nobody has judged, never clicked
 
-```quint
-pure val initial: Opening = {
-  stage: Found, ownerOnly: false, formless: false, possibleDuplicate: false, cleared: false, backed: false, claimed: false,
-  humanCheck: false, signIn: false, clicks: 0, sent: 0, live: false, paused: false, history: false, countedToday: 0, limit: 2,
-  clickedToday: false, operational: true
-}
+```rules
+Value initial of Opening equals {
+  stage set to Found, ownerOnly set to false, formless set to false, possibleDuplicate set to false, cleared set to false, backed set to false, claimed set to false,
+  humanCheck set to false, signIn set to false, clicks set to 0, sent set to 0, live set to false, paused set to false, history set to false, countedToday set to 0, limit set to 2,
+  clickedToday set to false, operational set to true
+}.
 
-pure def alwaysAFoundListingIsUntouched(w: Opening): bool = w.stage == Found implies w.clicks == 0
+Check alwaysAFoundListingIsUntouched(w of Opening) when w.stage is Found implies w.clicks is 0.
 ```
 
 ### A listing is judged once and then queued
@@ -82,15 +82,15 @@ signs in in the workspace's own browser, and no agent types a password or create
 found to need the owner while it is prepared records then whether that is only for want of a form (see "What
 only the owner can send is reserved for the owner and never clicked").
 
-```quint
-pure def heldOnlyForWantOfAForm(noForm: bool, otherReason: bool): bool = noForm and not(otherReason)
+```rules
+Check heldOnlyForWantOfAForm(noForm of boolean, otherReason of boolean) when noForm and not(otherReason).
 
-pure def lawAnotherReasonIsNeverOnlyForWantOfAForm(noForm: bool): bool = not(heldOnlyForWantOfAForm(noForm, true))
+Check lawAnotherReasonIsNeverOnlyForWantOfAForm(noForm of boolean) when not(heldOnlyForWantOfAForm(noForm, true)).
 
-pure def canDiscover(w: Opening, onlyOwner: bool, maybeDuplicate: bool, known: bool, noForm: bool): bool = w.stage == Found
+Check canDiscover(w of Opening, onlyOwner of boolean, maybeDuplicate of boolean, known of boolean, noForm of boolean) when w.stage is Found.
 
-pure def discover(w: Opening, onlyOwner: bool, maybeDuplicate: bool, known: bool, noForm: bool): Opening =
-  { ...w, stage: Queued, ownerOnly: onlyOwner, formless: onlyOwner and noForm, possibleDuplicate: maybeDuplicate, backed: known }
+Compute discover(w of Opening, onlyOwner of boolean, maybeDuplicate of boolean, known of boolean, noForm of boolean) returning Opening using
+  { copy of w, stage set to Queued, ownerOnly set to onlyOwner, formless set to onlyOwner and noForm, possibleDuplicate set to maybeDuplicate, backed set to known }.
 ```
 
 ### A gig proposal is never queued here
@@ -99,10 +99,10 @@ A proposal for a gig is refused with a pointer to the gigs command, and one queu
 owner, so no agent's click skips the owner's approval, the claims library, the spending limits or the
 overlap check of [Gigs](gigs.md).
 
-```quint
-pure def queuedHere(gig: bool): bool = not(gig)
+```rules
+Check queuedHere(gig of boolean) when not(gig).
 
-pure def lawAGigIsNeverQueuedHere(gig: bool): bool = gig implies not(queuedHere(gig))
+Check lawAGigIsNeverQueuedHere(gig of boolean) when gig implies not(queuedHere(gig)).
 ```
 
 ### The same listing from another source is the same opening
@@ -112,11 +112,11 @@ at one employer, or when the employer and the role match within 60 days. A posti
 click may have gone out, matches at any age. At a staffing agency the role never makes two postings one (see
 "Each posting at a staffing agency is its own opening, whatever its title").
 
-```quint
-pure def sameOpening(sameLink: bool, sameRequisition: bool, sameRole: bool, ageDays: int, sentBefore: bool): bool =
-  sameLink or sameRequisition or (sameRole and (sentBefore or ageDays <= 60))
+```rules
+Check sameOpening(sameLink of boolean, sameRequisition of boolean, sameRole of boolean, ageDays of integer, sentBefore of boolean) when
+  sameLink or sameRequisition or (sameRole and (sentBefore or ageDays is at most 60)).
 
-pure def lawASentRoleMatchesAtAnyAge(ageDays: int): bool = sameOpening(false, false, true, ageDays, true)
+Check lawASentRoleMatchesAtAnyAge(ageDays of integer) when sameOpening(false, false, true, ageDays, true).
 ```
 
 ### Each posting at a staffing agency is its own opening, whatever its title
@@ -133,39 +133,39 @@ such a posting that no agent sent goes on record by itself and holds the same po
 the ledger does not have holds an agency's posting for that client and role the same way when it comes from
 elsewhere, and never marks it as the one applied to.
 
-```quint
-pure def titleNamesTheOpening(sameRole: bool, agencyIsTheEmployer: bool, sameAgency: bool): bool =
-  sameRole and not(agencyIsTheEmployer or sameAgency)
+```rules
+Check titleNamesTheOpening(sameRole of boolean, agencyIsTheEmployer of boolean, sameAgency of boolean) when
+  sameRole and not(agencyIsTheEmployer or sameAgency).
 
-pure def mayBeTheOpeningByTitle(sameRole: bool, agencyIsTheEmployer: bool, sameAgency: bool, bothLinked: bool): bool =
-  titleNamesTheOpening(sameRole, agencyIsTheEmployer, sameAgency) or (sameRole and not(bothLinked))
+Check mayBeTheOpeningByTitle(sameRole of boolean, agencyIsTheEmployer of boolean, sameAgency of boolean, bothLinked of boolean) when
+  titleNamesTheOpening(sameRole, agencyIsTheEmployer, sameAgency) or (sameRole and not(bothLinked)).
 
-pure def countsAtTheEmployer(agencyIsTheEmployer: bool, bothLinked: bool): bool = not(agencyIsTheEmployer and bothLinked)
+Check countsAtTheEmployer(agencyIsTheEmployer of boolean, bothLinked of boolean) when not(agencyIsTheEmployer and bothLinked).
 
-pure def lawAnAgencysTitleNeverMakesTwoPostingsOne(sameRole: bool, sameAgency: bool, ageDays: int, sentBefore: bool): bool =
-  not(sameOpening(false, false, titleNamesTheOpening(sameRole, true, sameAgency), ageDays, sentBefore))
+Check lawAnAgencysTitleNeverMakesTwoPostingsOne(sameRole of boolean, sameAgency of boolean, ageDays of integer, sentBefore of boolean) when
+  not(sameOpening(false, false, titleNamesTheOpening(sameRole, true, sameAgency), ageDays, sentBefore)).
 
-pure def lawOneAgencysPostingsForOneClientStayApart(sameRole: bool, ageDays: int, sentBefore: bool): bool =
-  not(sameOpening(false, false, titleNamesTheOpening(sameRole, false, true), ageDays, sentBefore))
+Check lawOneAgencysPostingsForOneClientStayApart(sameRole of boolean, ageDays of integer, sentBefore of boolean) when
+  not(sameOpening(false, false, titleNamesTheOpening(sameRole, false, true), ageDays, sentBefore)).
 
-pure def lawAwayFromAnAgencyTheRoleStillNamesTheOpening(sameRole: bool, bothLinked: bool): bool =
-  titleNamesTheOpening(sameRole, false, false) == sameRole and mayBeTheOpeningByTitle(sameRole, false, false, bothLinked) == sameRole
+Check lawAwayFromAnAgencyTheRoleStillNamesTheOpening(sameRole of boolean, bothLinked of boolean) when
+  titleNamesTheOpening(sameRole, false, false) is sameRole and mayBeTheOpeningByTitle(sameRole, false, false, bothLinked) is sameRole.
 
-pure def lawALinkedAgencyApplicationHoldsNoOtherPosting(sameRole: bool, sameAgency: bool): bool =
-  not(mayBeTheOpeningByTitle(sameRole, true, sameAgency, true)) and not(countsAtTheEmployer(true, true))
+Check lawALinkedAgencyApplicationHoldsNoOtherPosting(sameRole of boolean, sameAgency of boolean) when
+  not(mayBeTheOpeningByTitle(sameRole, true, sameAgency, true)) and not(countsAtTheEmployer(true, true)).
 
-pure def lawAnAgencyApplicationWithNoLinkStillHoldsItsTitle(sameAgency: bool): bool =
-  mayBeTheOpeningByTitle(true, true, sameAgency, false) and countsAtTheEmployer(true, false)
+Check lawAnAgencyApplicationWithNoLinkStillHoldsItsTitle(sameAgency of boolean) when
+  mayBeTheOpeningByTitle(true, true, sameAgency, false) and countsAtTheEmployer(true, false).
 
-pure def canSuspectDuplicate(w: Opening): bool =
-  not(w.possibleDuplicate and not(w.cleared)) and (w.stage == Queued or w.stage == Preparing or w.stage == Ready
-    or w.stage == NeedsAnswers or w.stage == ForOwner or w.stage == Closed or w.stage == Submitting or w.stage == Uncertain)
+Check canSuspectDuplicate(w of Opening) when
+  not(w.possibleDuplicate and not(w.cleared)) and (w.stage is Queued or w.stage is Preparing or w.stage is Ready
+    or w.stage is NeedsAnswers or w.stage is ForOwner or w.stage is Closed or w.stage is Submitting or w.stage is Uncertain).
 
-pure def suspectDuplicate(w: Opening): Opening =
-  { ...w, stage: if (w.stage == Ready or w.stage == NeedsAnswers) Queued else w.stage, possibleDuplicate: true, cleared: false }
+Compute suspectDuplicate(w of Opening) returning Opening using
+  { copy of w, stage set to if (w.stage is Ready or w.stage is NeedsAnswers) Queued else w.stage, possibleDuplicate set to true, cleared set to false }.
 
-pure def stepASuspectedDuplicateIsNeverClicked(before: Opening, via: str, after: Opening): bool =
-  (before.possibleDuplicate and not(before.cleared)) implies after.clicks == before.clicks
+Check stepASuspectedDuplicateIsNeverClicked(before of Opening, via of string, after of Opening) when
+  (before.possibleDuplicate and not(before.cleared)) implies after.clicks is before.clicks.
 ```
 
 ### A staffing agency's pages are read few at a time, at its site's pace, and a posting is never read twice
@@ -179,29 +179,29 @@ from the one Bullhorn service its own site names. A listing read only in part, a
 Search's always are, never shows that a posting is gone. While an agency is the owner's, the form behind its
 posting is not read when the posting is added.
 
-```quint
-pure val detailPagesPerReading = 15
+```rules
+Value detailPagesPerReading equals 15.
 
-pure def detailPageDue(readNow: int, kept: bool, triedBefore: bool, minutesSince: int): bool =
-  not(kept) and readNow < detailPagesPerReading and (not(triedBefore) or minutesSince >= 1440)
+Check detailPageDue(readNow of integer, kept of boolean, triedBefore of boolean, minutesSince of integer) when
+  not(kept) and readNow is less than detailPagesPerReading and (not(triedBefore) or minutesSince is at least 1440).
 
-pure def agencyPauseSeconds(source: str): int = if (source == "aquent") 10 else 1
+Compute agencyPauseSeconds(source of string) returning integer using if (source is "aquent") 10 else 1.
 
-pure def agencyPageAllowed(https: bool, ownHost: bool): bool = https and ownHost
+Check agencyPageAllowed(https of boolean, ownHost of boolean) when https and ownHost.
 
-pure def lawAKeptPostingIsNeverReadAgain(readNow: int, triedBefore: bool, minutesSince: int): bool =
-  not(detailPageDue(readNow, true, triedBefore, minutesSince))
+Check lawAKeptPostingIsNeverReadAgain(readNow of integer, triedBefore of boolean, minutesSince of integer) when
+  not(detailPageDue(readNow, true, triedBefore, minutesSince)).
 
-pure def lawAReadingNeverOpensMorePagesThanItsBudget(readNow: int, kept: bool, triedBefore: bool, minutesSince: int): bool =
-  readNow >= detailPagesPerReading implies not(detailPageDue(readNow, kept, triedBefore, minutesSince))
+Check lawAReadingNeverOpensMorePagesThanItsBudget(readNow of integer, kept of boolean, triedBefore of boolean, minutesSince of integer) when
+  readNow is at least detailPagesPerReading implies not(detailPageDue(readNow, kept, triedBefore, minutesSince)).
 
-pure def lawAFailedPageWaitsADay(readNow: int, minutesSince: int): bool =
-  minutesSince < 1440 implies not(detailPageDue(readNow, false, true, minutesSince))
+Check lawAFailedPageWaitsADay(readNow of integer, minutesSince of integer) when
+  minutesSince is less than 1440 implies not(detailPageDue(readNow, false, true, minutesSince)).
 
-pure def lawEveryAgencySiteIsGivenASecond(source: str): bool = agencyPauseSeconds(source) >= 1
+Check lawEveryAgencySiteIsGivenASecond(source of string) when agencyPauseSeconds(source) is at least 1.
 
-pure def lawAPlainOrForeignLinkIsNeverRead(https: bool, ownHost: bool): bool =
-  not(agencyPageAllowed(false, ownHost)) and not(agencyPageAllowed(https, false))
+Check lawAPlainOrForeignLinkIsNeverRead(https of boolean, ownHost of boolean) when
+  not(agencyPageAllowed(false, ownHost)) and not(agencyPageAllowed(https, false)).
 ```
 
 ### LinkedIn is read only once the owner takes the risk, a few pages at a time, and nothing there is clicked
@@ -229,78 +229,78 @@ employer or form is one of the staffing agencies read here, it is that agency's.
 one that does not show where its form is, is the owner's to apply to. An address on LinkedIn is never taken
 for the employer's form, no other board is searched for one, and no posting closed to applications is given.
 
-```quint
-pure val linkedInReadAtTheStart = false
+```rules
+Value linkedInReadAtTheStart equals false.
 
-pure val linkedInSearches = 3
+Value linkedInSearches equals 3.
 
-pure val linkedInPostings = 10
+Value linkedInPostings equals 10.
 
-pure val linkedInPauseSeconds = 7
+Value linkedInPauseSeconds equals 7.
 
-pure def mayChangeLinkedInReading(owner: bool, takesTheRisk: bool, on: bool): bool = not(on) or (owner and takesTheRisk)
+Check mayChangeLinkedInReading(owner of boolean, takesTheRisk of boolean, on of boolean) when not(on) or (owner and takesTheRisk).
 
-pure def linkedInWaitMinutes(ended: str): int =
-  if (ended == "check") 1440 else if (ended == "signIn") 120 else 360
+Compute linkedInWaitMinutes(ended of string) returning integer using
+  if (ended is "check") 1440 else if (ended is "signIn") 120 else 360.
 
-pure def linkedInReadingDue(on: bool, readBefore: bool, ended: str, minutesSince: int): bool =
-  on and (not(readBefore) or minutesSince >= linkedInWaitMinutes(ended))
+Check linkedInReadingDue(on of boolean, readBefore of boolean, ended of string, minutesSince of integer) when
+  on and (not(readBefore) or minutesSince is at least linkedInWaitMinutes(ended)).
 
-pure def linkedInReadingEnds(humanCheck: bool, signInPage: bool): str =
-  if (humanCheck) "check" else if (signInPage) "signIn" else ""
+Compute linkedInReadingEnds(humanCheck of boolean, signInPage of boolean) returning string using
+  if (humanCheck) "check" else if (signInPage) "signIn" else "".
 
-pure def linkedInWaitsOnTheOwner(on: bool, ended: str): bool = on and (ended == "signIn" or ended == "check")
+Check linkedInWaitsOnTheOwner(on of boolean, ended of string) when on and (ended is "signIn" or ended is "check").
 
-pure def linkedInStopKept(ended: str, before: str): str =
-  if (ended == "signIn" or ended == "check") ended else if (ended == "failed") before else ""
+Compute linkedInStopKept(ended of string, before of string) returning string using
+  if (ended is "signIn" or ended is "check") ended else if (ended is "failed") before else "".
 
-pure def linkedInGivesWay(anotherIsNext: bool, minutesOffered: int): bool = anotherIsNext and minutesOffered < 1440
+Check linkedInGivesWay(anotherIsNext of boolean, minutesOffered of integer) when anotherIsNext and minutesOffered is less than 1440.
 
-pure def linkedInPostingDue(opened: int, openedBefore: bool): bool = not(openedBefore) and opened < linkedInPostings
+Check linkedInPostingDue(opened of integer, openedBefore of boolean) when not(openedBefore) and opened is less than linkedInPostings.
 
-pure def linkedInLeadsTo(closed: bool, easyApply: bool, formElsewhere: bool): str =
-  if (closed) "nothing" else if (formElsewhere and not(easyApply)) "form" else "owner"
+Compute linkedInLeadsTo(closed of boolean, easyApply of boolean, formElsewhere of boolean) returning string using
+  if (closed) "nothing" else if (formElsewhere and not(easyApply)) "form" else "owner".
 
-pure val endedValues = Set("", "read", "failed", "signIn", "check")
+Value endedValues equals Set("", "read", "failed", "signIn", "check").
 
-pure val beforeValues = endedValues
+Value beforeValues equals endedValues.
 
-pure val minutesSinceValues = Set(0, 119, 120, 359, 360, 1439, 1440)
+Value minutesSinceValues equals Set(0, 119, 120, 359, 360, 1439, 1440).
 
-pure val minutesOfferedValues = minutesSinceValues
+Value minutesOfferedValues equals minutesSinceValues.
 
-pure def lawLinkedInIsUnreadUntilTheOwnerTakesTheRisk(readBefore: bool, ended: str, minutesSince: int): bool =
-  not(linkedInReadingDue(linkedInReadAtTheStart, readBefore, ended, minutesSince))
+Check lawLinkedInIsUnreadUntilTheOwnerTakesTheRisk(readBefore of boolean, ended of string, minutesSince of integer) when
+  not(linkedInReadingDue(linkedInReadAtTheStart, readBefore, ended, minutesSince)).
 
-pure def lawOnlyTheOwnerTakesTheLinkedInRisk(owner: bool, takesTheRisk: bool): bool =
-  mayChangeLinkedInReading(owner, takesTheRisk, true) == (owner and takesTheRisk) and mayChangeLinkedInReading(owner, takesTheRisk, false)
+Check lawOnlyTheOwnerTakesTheLinkedInRisk(owner of boolean, takesTheRisk of boolean) when
+  mayChangeLinkedInReading(owner, takesTheRisk, true) is (owner and takesTheRisk) and mayChangeLinkedInReading(owner, takesTheRisk, false).
 
-pure def lawLinkedInIsReadAtMostEverySixHoursOrTwoAfterASignInPage(on: bool, ended: str, minutesSince: int): bool =
-  linkedInReadingDue(on, true, ended, minutesSince) implies (minutesSince >= 360 or (ended == "signIn" and minutesSince >= 120))
+Check lawLinkedInIsReadAtMostEverySixHoursOrTwoAfterASignInPage(on of boolean, ended of string, minutesSince of integer) when
+  linkedInReadingDue(on, true, ended, minutesSince) implies (minutesSince is at least 360 or (ended is "signIn" and minutesSince is at least 120)).
 
-pure def lawAHumanCheckEndsLinkedInForADay(on: bool, signInPage: bool, minutesSince: int): bool =
-  minutesSince < 1440 implies not(linkedInReadingDue(on, true, linkedInReadingEnds(true, signInPage), minutesSince))
+Check lawAHumanCheckEndsLinkedInForADay(on of boolean, signInPage of boolean, minutesSince of integer) when
+  minutesSince is less than 1440 implies not(linkedInReadingDue(on, true, linkedInReadingEnds(true, signInPage), minutesSince)).
 
-pure def lawAReadingLinkedInStoppedWaitsOnTheOwner(humanCheck: bool, signInPage: bool): bool =
-  linkedInWaitsOnTheOwner(true, linkedInReadingEnds(humanCheck, signInPage)) == (humanCheck or signInPage)
+Check lawAReadingLinkedInStoppedWaitsOnTheOwner(humanCheck of boolean, signInPage of boolean) when
+  linkedInWaitsOnTheOwner(true, linkedInReadingEnds(humanCheck, signInPage)) is (humanCheck or signInPage).
 
-pure def lawAnOpenedPostingIsNeverOpenedAgain(opened: int): bool = not(linkedInPostingDue(opened, true))
+Check lawAnOpenedPostingIsNeverOpenedAgain(opened of integer) when not(linkedInPostingDue(opened, true)).
 
-pure def lawALinkedInReadingStaysSmall(opened: int, openedBefore: bool): bool =
-  opened >= linkedInPostings implies not(linkedInPostingDue(opened, openedBefore))
+Check lawALinkedInReadingStaysSmall(opened of integer, openedBefore of boolean) when
+  opened is at least linkedInPostings implies not(linkedInPostingDue(opened, openedBefore)).
 
-pure def lawAFailedReadingKeepsTheOwnersNotice(on: bool, before: str): bool =
-  linkedInWaitsOnTheOwner(on, linkedInStopKept("failed", before)) == linkedInWaitsOnTheOwner(on, before)
-    and not(linkedInWaitsOnTheOwner(on, linkedInStopKept("read", before)))
+Check lawAFailedReadingKeepsTheOwnersNotice(on of boolean, before of string) when
+  linkedInWaitsOnTheOwner(on, linkedInStopKept("failed", before)) is linkedInWaitsOnTheOwner(on, before)
+    and not(linkedInWaitsOnTheOwner(on, linkedInStopKept("read", before))).
 
-pure def lawAProductGivesWayForADayAndNeverToItself(anotherIsNext: bool, minutesOffered: int): bool =
-  not(linkedInGivesWay(false, minutesOffered)) and (minutesOffered >= 1440 implies not(linkedInGivesWay(anotherIsNext, minutesOffered)))
+Check lawAProductGivesWayForADayAndNeverToItself(anotherIsNext of boolean, minutesOffered of integer) when
+  not(linkedInGivesWay(false, minutesOffered)) and (minutesOffered is at least 1440 implies not(linkedInGivesWay(anotherIsNext, minutesOffered))).
 
-pure def lawEasyApplyOrAnUnshownFormIsTheOwners(easyApply: bool, formElsewhere: bool): bool =
-  (linkedInLeadsTo(false, easyApply, formElsewhere) == "owner") == (easyApply or not(formElsewhere))
+Check lawEasyApplyOrAnUnshownFormIsTheOwners(easyApply of boolean, formElsewhere of boolean) when
+  (linkedInLeadsTo(false, easyApply, formElsewhere) is "owner") is (easyApply or not(formElsewhere)).
 
-pure def lawAClosedPostingLeadsNowhere(easyApply: bool, formElsewhere: bool): bool =
-  linkedInLeadsTo(true, easyApply, formElsewhere) == "nothing"
+Check lawAClosedPostingLeadsNowhere(easyApply of boolean, formElsewhere of boolean) when
+  linkedInLeadsTo(true, easyApply, formElsewhere) is "nothing".
 ```
 
 ### An opening is queued for the search profile it fits best
@@ -309,14 +309,14 @@ Relevance is 55% title, 30% description and 15% similarity to the profile's resu
 excluded title or employer, or a required title word that is missing, scores zero. Below the profile's
 minimum, or older than 45 days, the opening is skipped.
 
-```quint
-pure def relevanceBps(titleBps: int, descriptionBps: int, resumeBps: int, excluded: bool): int =
-  if (excluded) 0 else (55 * titleBps + 30 * descriptionBps + 15 * resumeBps) / 100
+```rules
+Compute relevanceBps(titleBps of integer, descriptionBps of integer, resumeBps of integer, excluded of boolean) returning integer using
+  if (excluded) 0 else (55 times titleBps plus 30 times descriptionBps plus 15 times resumeBps) divided by 100.
 
-pure def worthQueueing(relevance: int, minimum: int, ageDays: int): bool = relevance >= minimum and ageDays <= 45
+Check worthQueueing(relevance of integer, minimum of integer, ageDays of integer) when relevance is at least minimum and ageDays is at most 45.
 
-pure def lawAnExcludedOpeningIsNeverQueued(titleBps: int, descriptionBps: int, resumeBps: int, minimum: int, ageDays: int): bool =
-  minimum > 0 implies not(worthQueueing(relevanceBps(titleBps, descriptionBps, resumeBps, true), minimum, ageDays))
+Check lawAnExcludedOpeningIsNeverQueued(titleBps of integer, descriptionBps of integer, resumeBps of integer, minimum of integer, ageDays of integer) when
+  minimum is greater than 0 implies not(worthQueueing(relevanceBps(titleBps, descriptionBps, resumeBps, true), minimum, ageDays)).
 ```
 
 ### An opening a board gave no form for is queued again only with the same posting from the employer's own board
@@ -330,39 +330,39 @@ form then takes the employer's form and goes back to the queue, where that form 
 start. One held for any other reason, such as a site only the owner can use, an account wall or an
 emailed code, or one that met a human check, stays with the owner.
 
-```quint
-pure val employerLookupsPerRun = 6
+```rules
+Value employerLookupsPerRun equals 6.
 
-pure def employerLookupDue(looked: int, lookedBefore: bool, minutesSince: int, force: bool): bool =
-  looked < employerLookupsPerRun and (force or not(lookedBefore) or minutesSince >= 1440)
+Check employerLookupDue(looked of integer, lookedBefore of boolean, minutesSince of integer, force of boolean) when
+  looked is less than employerLookupsPerRun and (force or not(lookedBefore) or minutesSince is at least 1440).
 
-pure def samePosting(shortWords: int, sharedWords: int): bool =
-  shortWords >= 40 and 100 * sharedWords >= 60 * shortWords
+Check samePosting(shortWords of integer, sharedWords of integer) when
+  shortWords is at least 40 and 100 times sharedWords is at least 60 times shortWords.
 
-pure def employerFormMatches(sameTitle: bool, shortWords: int, sharedWords: int): bool =
-  sameTitle and samePosting(shortWords, sharedWords)
+Check employerFormMatches(sameTitle of boolean, shortWords of integer, sharedWords of integer) when
+  sameTitle and samePosting(shortWords, sharedWords).
 
-pure def lawTooLittleTextNeverMatches(sameTitle: bool, shortWords: int, sharedWords: int): bool =
-  shortWords < 40 implies not(employerFormMatches(sameTitle, shortWords, sharedWords))
+Check lawTooLittleTextNeverMatches(sameTitle of boolean, shortWords of integer, sharedWords of integer) when
+  shortWords is less than 40 implies not(employerFormMatches(sameTitle, shortWords, sharedWords)).
 
-pure def lawADifferentTitleNeverMatches(shortWords: int, sharedWords: int): bool =
-  not(employerFormMatches(false, shortWords, sharedWords))
+Check lawADifferentTitleNeverMatches(shortWords of integer, sharedWords of integer) when
+  not(employerFormMatches(false, shortWords, sharedWords)).
 
-pure def lawMostlyDifferentTextNeverMatches(sameTitle: bool, shortWords: int, sharedWords: int): bool =
-  100 * sharedWords < 60 * shortWords implies not(employerFormMatches(sameTitle, shortWords, sharedWords))
+Check lawMostlyDifferentTextNeverMatches(sameTitle of boolean, shortWords of integer, sharedWords of integer) when
+  100 times sharedWords is less than 60 times shortWords implies not(employerFormMatches(sameTitle, shortWords, sharedWords)).
 
-pure def lawAtMostSixEmployersARun(looked: int, lookedBefore: bool, minutesSince: int, force: bool): bool =
-  looked >= employerLookupsPerRun implies not(employerLookupDue(looked, lookedBefore, minutesSince, force))
+Check lawAtMostSixEmployersARun(looked of integer, lookedBefore of boolean, minutesSince of integer, force of boolean) when
+  looked is at least employerLookupsPerRun implies not(employerLookupDue(looked, lookedBefore, minutesSince, force)).
 
-pure def lawAnEmployerIsLookedUpOnceADay(looked: int, minutesSince: int): bool =
-  minutesSince < 1440 implies not(employerLookupDue(looked, true, minutesSince, false))
+Check lawAnEmployerIsLookedUpOnceADay(looked of integer, minutesSince of integer) when
+  minutesSince is less than 1440 implies not(employerLookupDue(looked, true, minutesSince, false)).
 
-pure def canFindEmployerForm(w: Opening): bool = w.stage == ForOwner and w.formless and not(w.humanCheck)
+Check canFindEmployerForm(w of Opening) when w.stage is ForOwner and w.formless and not(w.humanCheck).
 
-pure def findEmployerForm(w: Opening): Opening = { ...w, stage: Queued, ownerOnly: false, formless: false, backed: false }
+Compute findEmployerForm(w of Opening) returning Opening using { copy of w, stage set to Queued, ownerOnly set to false, formless set to false, backed set to false }.
 
-pure val eval_witness_canFindEmployerForm =
-  (("discover", true, false, true, true), "claim", ("reserveForOwner", false, false), "findEmployerForm")
+Value eval_witness_canFindEmployerForm equals
+  (("discover", true, false, true, true), "claim", ("reserveForOwner", false, false), "findEmployerForm").
 ```
 
 ## Story: Prepare an application
@@ -379,16 +379,16 @@ operator agenda; while a fact is missing, so do the open setup questions.
 A queued opening can always be taken up; a prepared one only for a live run. A workspace lockdown or a
 paused product stops it as the owner's pause does.
 
-```quint
-pure def canClaim(w: Opening): bool =
-  w.operational and not(w.paused) and not(w.claimed) and (w.stage == Queued or (w.stage == Ready and w.live))
+```rules
+Check canClaim(w of Opening) when
+  w.operational and not(w.paused) and not(w.claimed) and (w.stage is Queued or (w.stage is Ready and w.live)).
 
-pure def claim(w: Opening): Opening = { ...w, stage: Preparing, claimed: true }
+Compute claim(w of Opening) returning Opening using { copy of w, stage set to Preparing, claimed set to true }.
 
-pure def alwaysClaimedWhileAnAgentWorks(w: Opening): bool =
-  w.claimed == (w.stage == Preparing or w.stage == Submitting)
+Check alwaysClaimedWhileAnAgentWorks(w of Opening) when
+  w.claimed is (w.stage is Preparing or w.stage is Submitting).
 
-pure def lawAStoppedWorkspaceNeverClaims(w: Opening): bool = not(w.operational) implies not(canClaim(w))
+Check lawAStoppedWorkspaceNeverClaims(w of Opening) when not(w.operational) implies not(canClaim(w)).
 ```
 
 ### A run never takes back the claim of another run that is still working
@@ -397,22 +397,22 @@ A run holds the queue under a lease of 15 minutes that each of its steps renews.
 scheduled tick waits while the lease holds, and gives back what a run left in hand only once its lease
 has run out. A run that finds its lease taken stops before it moves anything.
 
-```quint
-pure val runLeaseMinutes = 15
+```rules
+Value runLeaseMinutes equals 15.
 
-pure def runMayStart(holder: str, leaseUntil: int, now: int): bool = holder == "" or now >= leaseUntil
+Check runMayStart(holder of string, leaseUntil of integer, now of integer) when holder is "" or now is at least leaseUntil.
 
-pure def runHolds(holder: str, worker: str, leaseUntil: int, now: int): bool =
-  holder != "" and holder == worker and now < leaseUntil
+Check runHolds(holder of string, worker of string, leaseUntil of integer, now of integer) when
+  holder is not "" and holder is worker and now is less than leaseUntil.
 
-pure def lawALiveRunIsNeverTakenOver(holder: str, leaseUntil: int, now: int): bool =
-  (holder != "" and now < leaseUntil) implies not(runMayStart(holder, leaseUntil, now))
+Check lawALiveRunIsNeverTakenOver(holder of string, leaseUntil of integer, now of integer) when
+  (holder is not "" and now is less than leaseUntil) implies not(runMayStart(holder, leaseUntil, now)).
 
-pure def lawAnExpiredRunIsTakenOver(holder: str, leaseUntil: int, now: int): bool =
-  now >= leaseUntil implies runMayStart(holder, leaseUntil, now)
+Check lawAnExpiredRunIsTakenOver(holder of string, leaseUntil of integer, now of integer) when
+  now is at least leaseUntil implies runMayStart(holder, leaseUntil, now).
 
-pure def lawOnlyTheHolderWorks(holder: str, worker: str, leaseUntil: int, now: int): bool =
-  holder != worker implies not(runHolds(holder, worker, leaseUntil, now))
+Check lawOnlyTheHolderWorks(holder of string, worker of string, leaseUntil of integer, now of integer) when
+  holder is not worker implies not(runHolds(holder, worker, leaseUntil, now)).
 ```
 
 ### Only an application form is filled and clicked
@@ -423,15 +423,15 @@ email address. Anything else, such as a newsletter, a contact form or a careers 
 only for want of a form, so the employer's own form can still be found for it, and nothing of the owner's
 is typed into it, not even in a fill for the owner to finish by hand.
 
-```quint
-pure def isApplicationForm(knownSystem: bool, resumeUpload: bool, nameAndEmail: bool, canSubmit: bool): bool =
-  canSubmit and (resumeUpload or (knownSystem and nameAndEmail))
+```rules
+Check isApplicationForm(knownSystem of boolean, resumeUpload of boolean, nameAndEmail of boolean, canSubmit of boolean) when
+  canSubmit and (resumeUpload or (knownSystem and nameAndEmail)).
 
-pure def lawANameAndEmailElsewhereIsNoApplication(nameAndEmail: bool, canSubmit: bool): bool =
-  not(isApplicationForm(false, false, nameAndEmail, canSubmit))
+Check lawANameAndEmailElsewhereIsNoApplication(nameAndEmail of boolean, canSubmit of boolean) when
+  not(isApplicationForm(false, false, nameAndEmail, canSubmit)).
 
-pure def lawAFormThatCannotBeSentIsNoApplication(knownSystem: bool, resumeUpload: bool, nameAndEmail: bool): bool =
-  not(isApplicationForm(knownSystem, resumeUpload, nameAndEmail, false))
+Check lawAFormThatCannotBeSentIsNoApplication(knownSystem of boolean, resumeUpload of boolean, nameAndEmail of boolean) when
+  not(isApplicationForm(knownSystem, resumeUpload, nameAndEmail, false)).
 ```
 
 ### What only the owner can send is reserved for the owner and never clicked
@@ -443,24 +443,24 @@ have its form filled from the records in a browser window to finish by hand; tha
 changes nothing on record. A page that is no application form, or a gig proposal, is refused before
 anything is typed.
 
-```quint
-pure def canReserveForOwner(w: Opening, needsOwnerNow: bool, noForm: bool): bool =
-  w.stage == Preparing and (w.ownerOnly or needsOwnerNow)
+```rules
+Check canReserveForOwner(w of Opening, needsOwnerNow of boolean, noForm of boolean) when
+  w.stage is Preparing and (w.ownerOnly or needsOwnerNow).
 
-pure def reserveForOwner(w: Opening, needsOwnerNow: bool, noForm: bool): Opening =
-  { ...w, stage: ForOwner, claimed: false, formless: if (w.ownerOnly) w.formless else noForm }
+Compute reserveForOwner(w of Opening, needsOwnerNow of boolean, noForm of boolean) returning Opening using
+  { copy of w, stage set to ForOwner, claimed set to false, formless set to if (w.ownerOnly) w.formless else noForm }.
 
-pure def alwaysOwnerOnlyIsNeverClicked(w: Opening): bool = w.ownerOnly implies w.clicks == 0
+Check alwaysOwnerOnlyIsNeverClicked(w of Opening) when w.ownerOnly implies w.clicks is 0.
 
-pure def prefillable(s: Stage, gig: bool, applicationForm: bool): bool =
-  (s == ForOwner or s == NeedsAnswers) and queuedHere(gig) and applicationForm
+Check prefillable(s of Stage, gig of boolean, applicationForm of boolean) when
+  (s is ForOwner or s is NeedsAnswers) and queuedHere(gig) and applicationForm.
 
-pure def lawAPrefillIsNeverForWhatIsOnRecord(s: Stage, gig: bool, applicationForm: bool): bool =
-  prefillable(s, gig, applicationForm) implies not(isOnRecord(s))
+Check lawAPrefillIsNeverForWhatIsOnRecord(s of Stage, gig of boolean, applicationForm of boolean) when
+  prefillable(s, gig, applicationForm) implies not(isOnRecord(s)).
 
-pure def lawAPrefillNeverTypesIntoAPageThatIsNoApplication(s: Stage, gig: bool): bool = not(prefillable(s, gig, false))
+Check lawAPrefillNeverTypesIntoAPageThatIsNoApplication(s of Stage, gig of boolean) when not(prefillable(s, gig, false)).
 
-pure def lawAGigIsNeverPrefilled(s: Stage, applicationForm: bool): bool = not(prefillable(s, true, applicationForm))
+Check lawAGigIsNeverPrefilled(s of Stage, applicationForm of boolean) when not(prefillable(s, true, applicationForm)).
 ```
 
 ### A staffing agency's opening is the owner's until the owner hands that agency to the agents
@@ -468,17 +468,17 @@ pure def lawAGigIsNeverPrefilled(s: Stage, applicationForm: bool): bool = not(pr
 Handing an agency over makes its later openings like any other; it never overrides another reason the
 owner must send one.
 
-```quint
-pure def onlyOwnerAtDiscovery(otherReason: bool, fromAgency: bool, handedOver: bool): bool =
-  otherReason or (fromAgency and not(handedOver))
+```rules
+Check onlyOwnerAtDiscovery(otherReason of boolean, fromAgency of boolean, handedOver of boolean) when
+  otherReason or (fromAgency and not(handedOver)).
 
-pure def lawAnAgencyIsTheOwnersUntilHandedOver(otherReason: bool): bool = onlyOwnerAtDiscovery(otherReason, true, false)
+Check lawAnAgencyIsTheOwnersUntilHandedOver(otherReason of boolean) when onlyOwnerAtDiscovery(otherReason, true, false).
 
-pure def lawHandingOverLeavesEveryOtherReason(fromAgency: bool, handedOver: bool): bool =
-  onlyOwnerAtDiscovery(true, fromAgency, handedOver)
+Check lawHandingOverLeavesEveryOtherReason(fromAgency of boolean, handedOver of boolean) when
+  onlyOwnerAtDiscovery(true, fromAgency, handedOver).
 
-pure def lawAHandedOverAgencyIsLikeAnyOtherSource(otherReason: bool): bool =
-  onlyOwnerAtDiscovery(otherReason, true, true) == onlyOwnerAtDiscovery(otherReason, false, false)
+Check lawAHandedOverAgencyIsLikeAnyOtherSource(otherReason of boolean) when
+  onlyOwnerAtDiscovery(otherReason, true, true) is onlyOwnerAtDiscovery(otherReason, false, false).
 ```
 
 ### A kind of account site is the owner's until the owner hands that kind to the agents, and LinkedIn always is
@@ -495,31 +495,31 @@ a form filled to finish by hand. A form spread over several pages stays with the
 Handing a kind over overrides no other reason the owner must send an opening. The switch is read again
 at the click, so taking a kind back also stops an application that is being prepared.
 
-```quint
-pure def accountSiteOpen(linkedIn: bool, handedOver: bool): bool = handedOver and not(linkedIn)
+```rules
+Check accountSiteOpen(linkedIn of boolean, handedOver of boolean) when handedOver and not(linkedIn).
 
-pure def mayChangeAccounts(owner: bool, handsOver: bool): bool = owner or not(handsOver)
+Check mayChangeAccounts(owner of boolean, handsOver of boolean) when owner or not(handsOver).
 
-pure def accountHold(otherReason: bool, accountSite: bool, linkedIn: bool, handedOver: bool, signInShowing: bool): str =
+Compute accountHold(otherReason of boolean, accountSite of boolean, linkedIn of boolean, handedOver of boolean, signInShowing of boolean) returning string using
   if (otherReason or not(accountSite)) ""
   else if (linkedIn) "never"
   else if (not(accountSiteOpen(linkedIn, handedOver))) "handOver"
   else if (signInShowing) "signIn"
-  else ""
+  else "".
 
-pure def lawLinkedInIsNeverHandedOver(handedOver: bool, signInShowing: bool): bool =
-  not(accountSiteOpen(true, handedOver)) and accountHold(false, true, true, handedOver, signInShowing) == "never"
+Check lawLinkedInIsNeverHandedOver(handedOver of boolean, signInShowing of boolean) when
+  not(accountSiteOpen(true, handedOver)) and accountHold(false, true, true, handedOver, signInShowing) is "never".
 
-pure def lawAKindIsTheOwnersUntilHandedOver(signInShowing: bool): bool =
-  accountHold(false, true, false, false, signInShowing) == "handOver"
+Check lawAKindIsTheOwnersUntilHandedOver(signInShowing of boolean) when
+  accountHold(false, true, false, false, signInShowing) is "handOver".
 
-pure def lawAnotherReasonIsNeverASignInHold(accountSite: bool, linkedIn: bool, handedOver: bool, signInShowing: bool): bool =
-  accountHold(true, accountSite, linkedIn, handedOver, signInShowing) == ""
+Check lawAnotherReasonIsNeverASignInHold(accountSite of boolean, linkedIn of boolean, handedOver of boolean, signInShowing of boolean) when
+  accountHold(true, accountSite, linkedIn, handedOver, signInShowing) is "".
 
-pure def lawASiteWithNoAccountIsNeverHeldForOne(linkedIn: bool, handedOver: bool, signInShowing: bool): bool =
-  accountHold(false, false, linkedIn, handedOver, signInShowing) == ""
+Check lawASiteWithNoAccountIsNeverHeldForOne(linkedIn of boolean, handedOver of boolean, signInShowing of boolean) when
+  accountHold(false, false, linkedIn, handedOver, signInShowing) is "".
 
-pure def lawNoAgentHandsAKindOver(handsOver: bool): bool = mayChangeAccounts(false, handsOver) == not(handsOver)
+Check lawNoAgentHandsAKindOver(handsOver of boolean) when mayChangeAccounts(false, handsOver) is not(handsOver).
 ```
 
 ### The owner signs in in the workspace's own browser, and no agent types a password or creates an account
@@ -539,29 +539,29 @@ an account is never ticked, and a form there that shows a password field at all 
 held at an account wall before kinds could be handed over is held for a sign-in like any other. Saying it is
 done for an opening still in the queue changes nothing but its note.
 
-```quint
-pure def signInShows(passwordField: bool, onlyAsksWho: bool, resumeUpload: bool): bool =
-  (passwordField or onlyAsksWho) and not(resumeUpload)
+```rules
+Check signInShows(passwordField of boolean, onlyAsksWho of boolean, resumeUpload of boolean) when
+  (passwordField or onlyAsksWho) and not(resumeUpload).
 
-pure def lawAFormThatTakesAResumeIsNoSignInPage(passwordField: bool, onlyAsksWho: bool): bool =
-  not(signInShows(passwordField, onlyAsksWho, true))
+Check lawAFormThatTakesAResumeIsNoSignInPage(passwordField of boolean, onlyAsksWho of boolean) when
+  not(signInShows(passwordField, onlyAsksWho, true)).
 
-pure def canHoldForSignIn(w: Opening): bool = w.stage == Preparing and not(w.ownerOnly)
+Check canHoldForSignIn(w of Opening) when w.stage is Preparing and not(w.ownerOnly).
 
-pure def holdForSignIn(w: Opening): Opening = { ...w, stage: ForOwner, claimed: false, signIn: true, formless: false }
+Compute holdForSignIn(w of Opening) returning Opening using { copy of w, stage set to ForOwner, claimed set to false, signIn set to true, formless set to false }.
 
-pure def canSignedIn(w: Opening): bool = w.stage == ForOwner and w.signIn and not(w.humanCheck)
+Check canSignedIn(w of Opening) when w.stage is ForOwner and w.signIn and not(w.humanCheck).
 
-pure def signedIn(w: Opening): Opening = { ...w, stage: Queued, signIn: false, backed: false }
+Compute signedIn(w of Opening) returning Opening using { copy of w, stage set to Queued, signIn set to false, backed set to false }.
 
-pure def alwaysASignInHoldHasNoOtherReason(w: Opening): bool =
+Check alwaysASignInHoldHasNoOtherReason(w of Opening) when
   w.signIn implies (not(w.ownerOnly) and not(w.formless) and not(w.humanCheck)
-                    and (w.stage == ForOwner or w.stage == ByOwner or w.stage == Confirmed))
+                    and (w.stage is ForOwner or w.stage is ByOwner or w.stage is Confirmed)).
 
-pure def stepASignInHoldIsQueuedOnlyByTheOwner(before: Opening, via: str, after: Opening): bool =
-  (before.stage == ForOwner and before.signIn and after.stage == Queued) implies via == "signedIn"
+Check stepASignInHoldIsQueuedOnlyByTheOwner(before of Opening, via of string, after of Opening) when
+  (before.stage is ForOwner and before.signIn and after.stage is Queued) implies via is "signedIn".
 
-pure val eval_witness_canSignedIn = (("discover", false, false, true, false), "claim", "holdForSignIn", "signedIn")
+Value eval_witness_canSignedIn equals (("discover", false, false, true, false), "claim", "holdForSignIn", "signedIn").
 ```
 
 ### The workspace's browser is open in one window or run at a time
@@ -570,12 +570,12 @@ Whoever opens it holds it for 15 minutes, renewed at each page a run or a Linked
 and each minute a window stays open. Meanwhile, or when that browser cannot start, a sign-in or a LinkedIn
 reading is refused, and a run gives its opening back to the queue without counting a failure.
 
-```quint
-pure def browserMayOpen(holder: str, worker: str, leaseUntil: int, now: int): bool =
-  holder == worker or runMayStart(holder, leaseUntil, now)
+```rules
+Check browserMayOpen(holder of string, worker of string, leaseUntil of integer, now of integer) when
+  holder is worker or runMayStart(holder, leaseUntil, now).
 
-pure def lawAnOpenBrowserIsNeverShared(holder: str, worker: str, leaseUntil: int, now: int): bool =
-  (holder != "" and holder != worker and now < leaseUntil) implies not(browserMayOpen(holder, worker, leaseUntil, now))
+Check lawAnOpenBrowserIsNeverShared(holder of string, worker of string, leaseUntil of integer, now of integer) when
+  (holder is not "" and holder is not worker and now is less than leaseUntil) implies not(browserMayOpen(holder, worker, leaseUntil, now)).
 ```
 
 ### A fact found nowhere in the owner's records is listed and never guessed
@@ -585,25 +585,25 @@ and the run goes on. An answer added later sends it back. Reading the form settl
 back it: an opening queued without them is backed once they cover every answer the form asks, and one
 that was backed is no longer when the form asks for a fact they lack, and is then listed.
 
-```quint
-pure def canRecordsCoverTheForm(w: Opening): bool = w.stage == Preparing and not(w.ownerOnly) and not(w.backed)
+```rules
+Check canRecordsCoverTheForm(w of Opening) when w.stage is Preparing and not(w.ownerOnly) and not(w.backed).
 
-pure def recordsCoverTheForm(w: Opening): Opening = { ...w, backed: true }
+Compute recordsCoverTheForm(w of Opening) returning Opening using { copy of w, backed set to true }.
 
-pure def canFormAsksMore(w: Opening): bool = w.stage == Preparing and not(w.ownerOnly) and w.backed
+Check canFormAsksMore(w of Opening) when w.stage is Preparing and not(w.ownerOnly) and w.backed.
 
-pure def formAsksMore(w: Opening): Opening = { ...w, backed: false }
+Compute formAsksMore(w of Opening) returning Opening using { copy of w, backed set to false }.
 
-pure def canListMissingFact(w: Opening): bool = w.stage == Preparing and not(w.ownerOnly) and not(w.backed)
+Check canListMissingFact(w of Opening) when w.stage is Preparing and not(w.ownerOnly) and not(w.backed).
 
-pure def listMissingFact(w: Opening): Opening = { ...w, stage: NeedsAnswers, claimed: false }
+Compute listMissingFact(w of Opening) returning Opening using { copy of w, stage set to NeedsAnswers, claimed set to false }.
 
-pure def canAnswer(w: Opening): bool = w.stage == NeedsAnswers
+Check canAnswer(w of Opening) when w.stage is NeedsAnswers.
 
-pure def answer(w: Opening): Opening = { ...w, stage: Queued, backed: true }
+Compute answer(w of Opening) returning Opening using { copy of w, stage set to Queued, backed set to true }.
 
-pure def stepListedOnlyForAMissingFact(before: Opening, via: str, after: Opening): bool =
-  (after.stage == NeedsAnswers and before.stage != NeedsAnswers) implies not(before.backed)
+Check stepListedOnlyForAMissingFact(before of Opening, via of string, after of Opening) when
+  (after.stage is NeedsAnswers and before.stage is not NeedsAnswers) implies not(before.backed).
 ```
 
 ### A prepared application that may not be sent now rests as ready
@@ -611,10 +611,10 @@ pure def stepListedOnlyForAMissingFact(before: Opening, via: str, after: Opening
 A dry run ends here, and so does a live run when the switch, a pause, a lockdown, the history or the daily
 limit says no.
 
-```quint
-pure def canRest(w: Opening): bool = w.stage == Preparing and isPrepared(w) and not(mayBeSentNow(w))
+```rules
+Check canRest(w of Opening) when w.stage is Preparing and isPrepared(w) and not(mayBeSentNow(w)).
 
-pure def rest(w: Opening): Opening = { ...w, stage: Ready, claimed: false }
+Compute rest(w of Opening) returning Opening using { copy of w, stage set to Ready, claimed set to false }.
 ```
 
 ### A posting taken off its board, or whose form cannot be read three runs in a row, is closed
@@ -623,21 +623,21 @@ A form that cannot be read goes back to the queue with the reason; on the third 
 and so is an opening whose posting a scheduled reading finds gone. A closed opening is listed with its
 reason and no agent takes it up until the owner reopens it.
 
-```quint
-pure def closesAfterFailures(failures: int): bool = failures >= 3
+```rules
+Check closesAfterFailures(failures of integer) when failures is at least 3.
 
-pure def lawFewerThanThreeFailuresNeverClose(failures: int): bool = failures < 3 implies not(closesAfterFailures(failures))
+Check lawFewerThanThreeFailuresNeverClose(failures of integer) when failures is less than 3 implies not(closesAfterFailures(failures)).
 
-pure def canClosePosting(w: Opening): bool =
-  w.stage == Queued or w.stage == Preparing or w.stage == Ready or w.stage == NeedsAnswers or w.stage == Blocked
+Check canClosePosting(w of Opening) when
+  w.stage is Queued or w.stage is Preparing or w.stage is Ready or w.stage is NeedsAnswers or w.stage is Blocked.
 
-pure def closePosting(w: Opening): Opening = { ...w, stage: Closed, claimed: false }
+Compute closePosting(w of Opening) returning Opening using { copy of w, stage set to Closed, claimed set to false }.
 
-pure def canReopenPosting(w: Opening): bool = w.stage == Closed
+Check canReopenPosting(w of Opening) when w.stage is Closed.
 
-pure def reopenPosting(w: Opening): Opening = { ...w, stage: Queued }
+Compute reopenPosting(w of Opening) returning Opening using { copy of w, stage set to Queued }.
 
-pure def sometimesClosed(w: Opening): bool = w.stage == Closed
+Check sometimesClosed(w of Opening) when w.stage is Closed.
 ```
 
 ## Story: Never apply twice
@@ -650,31 +650,31 @@ pure def sometimesClosed(w: Opening): bool = w.stage == Closed
 An application whose click was made and not settled may have gone out, and counts as sent wherever an
 earlier application holds an opening.
 
-```quint
-pure def mayHaveGoneOut(w: Opening): bool = w.sent > 0 or w.stage == Uncertain or w.stage == Submitting
+```rules
+Check mayHaveGoneOut(w of Opening) when w.sent is greater than 0 or w.stage is Uncertain or w.stage is Submitting.
 
-pure def alwaysWhatWentOutMayHaveGoneOut(w: Opening): bool = w.sent > 0 implies mayHaveGoneOut(w)
+Check alwaysWhatWentOutMayHaveGoneOut(w of Opening) when w.sent is greater than 0 implies mayHaveGoneOut(w).
 
-pure def alwaysSentAtMostOnce(w: Opening): bool = w.sent <= 1
+Check alwaysSentAtMostOnce(w of Opening) when w.sent is at most 1.
 
-pure def alwaysOnRecordExactlyWhenSent(w: Opening): bool = w.sent == (if (isOnRecord(w.stage)) 1 else 0)
+Check alwaysOnRecordExactlyWhenSent(w of Opening) when w.sent is (if (isOnRecord(w.stage)) 1 else 0).
 
-pure def stepSentNeverGoesBack(before: Opening, after: Opening): bool = after.sent >= before.sent
+Check stepSentNeverGoesBack(before of Opening, after of Opening) when after.sent is at least before.sent.
 ```
 
 ### A possible duplicate is set aside and nothing is typed
 
 The owner's requeue says it is a different opening; nobody asks for it.
 
-```quint
-pure def canHoldDuplicate(w: Opening): bool =
-  w.stage == Preparing and not(w.ownerOnly) and w.possibleDuplicate and not(w.cleared)
+```rules
+Check canHoldDuplicate(w of Opening) when
+  w.stage is Preparing and not(w.ownerOnly) and w.possibleDuplicate and not(w.cleared).
 
-pure def holdDuplicate(w: Opening): Opening = { ...w, stage: Blocked, claimed: false }
+Compute holdDuplicate(w of Opening) returning Opening using { copy of w, stage set to Blocked, claimed set to false }.
 
-pure def canRequeue(w: Opening): bool = w.stage == Blocked
+Check canRequeue(w of Opening) when w.stage is Blocked.
 
-pure def requeue(w: Opening): Opening = { ...w, stage: Queued, cleared: true }
+Compute requeue(w of Opening) returning Opening using { copy of w, stage set to Queued, cleared set to true }.
 ```
 
 ### An earlier application to the same employer holds the opening
@@ -687,26 +687,26 @@ its title"). The same role sent or possibly sent
 before is already the same opening at any age (see "The same listing from another source is the same
 opening"). The owner's clearing covers only applications recorded before it.
 
-```quint
-pure def priorHold(sentBefore: bool, sameRole: bool, recentWithoutRole: bool, employerCount: int,
-                   employerLimit: int, recordedAfterClearing: bool, clearing: bool): bool =
-  sentBefore or ((sameRole or recentWithoutRole or employerCount >= employerLimit)
-                 and (not(clearing) or recordedAfterClearing))
+```rules
+Check priorHold(sentBefore of boolean, sameRole of boolean, recentWithoutRole of boolean, employerCount of integer,
+                   employerLimit of integer, recordedAfterClearing of boolean, clearing of boolean) when
+  sentBefore or ((sameRole or recentWithoutRole or employerCount is at least employerLimit)
+                 and (not(clearing) or recordedAfterClearing)).
 
-pure def lawWhatWentOutIsNeverCleared(sameRole: bool, recentWithoutRole: bool, employerCount: int,
-                                      employerLimit: int, recordedAfterClearing: bool, clearing: bool): bool =
-  priorHold(true, sameRole, recentWithoutRole, employerCount, employerLimit, recordedAfterClearing, clearing)
+Check lawWhatWentOutIsNeverCleared(sameRole of boolean, recentWithoutRole of boolean, employerCount of integer,
+                                      employerLimit of integer, recordedAfterClearing of boolean, clearing of boolean) when
+  priorHold(true, sameRole, recentWithoutRole, employerCount, employerLimit, recordedAfterClearing, clearing).
 
-pure def lawALaterApplicationHoldsAgain(employerCount: int, employerLimit: int): bool =
-  priorHold(false, true, false, employerCount, employerLimit, true, true)
+Check lawALaterApplicationHoldsAgain(employerCount of integer, employerLimit of integer) when
+  priorHold(false, true, false, employerCount, employerLimit, true, true).
 ```
 
 ### A click with no answer from the site waits for the owner and is never retried
 
-```quint
-pure def stepUncertainIsNeverRetriedByAnAgent(before: Opening, via: str, after: Opening): bool =
-  before.stage == Uncertain implies
-    (after.stage == Uncertain or via == "ownerSaysItWentThrough" or via == "ownerSaysItDidNot")
+```rules
+Check stepUncertainIsNeverRetriedByAnAgent(before of Opening, via of string, after of Opening) when
+  before.stage is Uncertain implies
+    (after.stage is Uncertain or via is "ownerSaysItWentThrough" or via is "ownerSaysItDidNot").
 ```
 
 ## Story: Record applications made elsewhere
@@ -718,22 +718,22 @@ pure def stepUncertainIsNeverRetriedByAnAgent(before: Opening, via: str, after: 
 
 One that an agent is clicking, or that may already have gone out, is already counted.
 
-```quint
-pure def canReportExternal(w: Opening): bool =
-  w.stage == Queued or w.stage == Preparing or w.stage == Ready or w.stage == NeedsAnswers
-  or w.stage == Blocked or w.stage == ForOwner or w.stage == Closed
+```rules
+Check canReportExternal(w of Opening) when
+  w.stage is Queued or w.stage is Preparing or w.stage is Ready or w.stage is NeedsAnswers
+  or w.stage is Blocked or w.stage is ForOwner or w.stage is Closed.
 
-pure def reportExternal(w: Opening): Opening = { ...w, stage: ByOwner, claimed: false, sent: w.sent + 1 }
+Compute reportExternal(w of Opening) returning Opening using { copy of w, stage set to ByOwner, claimed set to false, sent set to w.sent plus 1 }.
 ```
 
 ### Earlier applications reach the ledger from any reading of them, and a ledger without them holds sends
 
-```quint
-pure def canImportHistory(w: Opening): bool = not(w.history)
+```rules
+Check canImportHistory(w of Opening) when not(w.history).
 
-pure def importHistory(w: Opening): Opening = { ...w, history: true }
+Compute importHistory(w of Opening) returning Opening using { copy of w, history set to true }.
 
-pure def sometimesHeldByAnEmptyLedger(w: Opening): bool = w.stage == Ready and w.live and not(w.history)
+Check sometimesHeldByAnEmptyLedger(w of Opening) when w.stage is Ready and w.live and not(w.history).
 ```
 
 ### A job seeker with no earlier applications says so instead of inventing one
@@ -741,10 +741,10 @@ pure def sometimesHeldByAnEmptyLedger(w: Opening): bool = w.stage == Ready and w
 The owner declares it in words, as the live switch is turned on, and the ledger then holds sends no longer
 for want of history, with no application put on record.
 
-```quint
-pure def canDeclareNoHistory(w: Opening): bool = not(w.history)
+```rules
+Check canDeclareNoHistory(w of Opening) when not(w.history).
 
-pure def declareNoHistory(w: Opening): Opening = { ...w, history: true }
+Compute declareNoHistory(w of Opening) returning Opening using { copy of w, history set to true }.
 ```
 
 ## Story: Submit only when everything allows it
@@ -754,18 +754,18 @@ pure def declareNoHistory(w: Opening): Opening = { ...w, history: true }
 
 ### The switches are the owner's
 
-```quint
-pure def canTurnLiveOn(w: Opening): bool = not(w.live)
-pure def turnLiveOn(w: Opening): Opening = { ...w, live: true }
+```rules
+Check canTurnLiveOn(w of Opening) when not(w.live).
+Compute turnLiveOn(w of Opening) returning Opening using { copy of w, live set to true }.
 
-pure def canTurnLiveOff(w: Opening): bool = w.live
-pure def turnLiveOff(w: Opening): Opening = { ...w, live: false }
+Check canTurnLiveOff(w of Opening) when w.live.
+Compute turnLiveOff(w of Opening) returning Opening using { copy of w, live set to false }.
 
-pure def canPauseQueue(w: Opening): bool = not(w.paused)
-pure def pauseQueue(w: Opening): Opening = { ...w, paused: true }
+Check canPauseQueue(w of Opening) when not(w.paused).
+Compute pauseQueue(w of Opening) returning Opening using { copy of w, paused set to true }.
 
-pure def canResumeQueue(w: Opening): bool = w.paused
-pure def resumeQueue(w: Opening): Opening = { ...w, paused: false }
+Check canResumeQueue(w of Opening) when w.paused.
+Compute resumeQueue(w of Opening) returning Opening using { copy of w, paused set to false }.
 ```
 
 ### A workspace lockdown or a paused product stops every claim and click
@@ -773,16 +773,16 @@ pure def resumeQueue(w: Opening): Opening = { ...w, paused: false }
 Every claim and every click reads it again, so a lockdown in the middle of a run leaves what was being
 prepared ready, and a scheduled tick does nothing while it holds.
 
-```quint
-pure def canWorkspaceStops(w: Opening): bool = w.operational
+```rules
+Check canWorkspaceStops(w of Opening) when w.operational.
 
-pure def workspaceStops(w: Opening): Opening = { ...w, operational: false }
+Compute workspaceStops(w of Opening) returning Opening using { copy of w, operational set to false }.
 
-pure def canWorkspaceResumes(w: Opening): bool = not(w.operational)
+Check canWorkspaceResumes(w of Opening) when not(w.operational).
 
-pure def workspaceResumes(w: Opening): Opening = { ...w, operational: true }
+Compute workspaceResumes(w of Opening) returning Opening using { copy of w, operational set to true }.
 
-pure def lawAStoppedWorkspaceNeverClicks(w: Opening): bool = not(w.operational) implies not(mayBeSentNow(w))
+Check lawAStoppedWorkspaceNeverClicks(w of Opening) when not(w.operational) implies not(mayBeSentNow(w)).
 ```
 
 ### The click is made only on a prepared application that may be sent now, and nothing else is asked
@@ -792,23 +792,23 @@ the opening is still being prepared, and the click is decided after the fill, so
 turned off or a lockdown during the fill stops the click; a fill that does not keep its values, a form
 that refuses itself or a wall found before the click sends nothing and counts nothing.
 
-```quint
-pure def canClickSubmit(w: Opening): bool = w.stage == Preparing and isPrepared(w) and mayBeSentNow(w)
+```rules
+Check canClickSubmit(w of Opening) when w.stage is Preparing and isPrepared(w) and mayBeSentNow(w).
 
-pure def clickSubmit(w: Opening): Opening =
-  { ...w, stage: Submitting, clicks: w.clicks + 1, countedToday: w.countedToday + 1, clickedToday: true }
+Compute clickSubmit(w of Opening) returning Opening using
+  { copy of w, stage set to Submitting, clicks set to w.clicks plus 1, countedToday set to w.countedToday plus 1, clickedToday set to true }.
 
-pure def stepAClickNeedsEverything(before: Opening, via: str, after: Opening): bool =
-  via == "clickSubmit" implies
+Check stepAClickNeedsEverything(before of Opening, via of string, after of Opening) when
+  via is "clickSubmit" implies
     (before.operational and before.live and not(before.paused) and before.history and before.backed and not(before.ownerOnly)
-     and (not(before.possibleDuplicate) or before.cleared) and before.countedToday < before.limit)
+     and (not(before.possibleDuplicate) or before.cleared) and before.countedToday is less than before.limit).
 
-pure def stepOnlyTheClickAddsAClick(before: Opening, via: str, after: Opening): bool =
-  after.clicks == before.clicks or (via == "clickSubmit" and after.clicks == before.clicks + 1)
+Check stepOnlyTheClickAddsAClick(before of Opening, via of string, after of Opening) when
+  after.clicks is before.clicks or (via is "clickSubmit" and after.clicks is before.clicks plus 1).
 
-pure def lawNothingElseIsAskedBeforeTheClick(w: Opening): bool =
-  (w.stage == Preparing and w.operational and w.live and not(w.paused) and w.history and w.backed and not(w.ownerOnly)
-   and (not(w.possibleDuplicate) or w.cleared) and w.countedToday < w.limit) implies canClickSubmit(w)
+Check lawNothingElseIsAskedBeforeTheClick(w of Opening) when
+  (w.stage is Preparing and w.operational and w.live and not(w.paused) and w.history and w.backed and not(w.ownerOnly)
+   and (not(w.possibleDuplicate) or w.cleared) and w.countedToday is less than w.limit) implies canClickSubmit(w).
 ```
 
 ### No more sends count toward a day than its limit, and the count starts again at midnight
@@ -818,29 +818,29 @@ Midnight is the owner's, in the time zone of the owner's schedule, and every com
 so a new day's count starts at zero before anything is asked of it. A day starts only when the owner's date
 moves forward: changing the schedule's time zone so the date reads earlier keeps the day and its count.
 
-```quint
-pure val limitValues = Set(0, 1, 2, 3)
+```rules
+Value limitValues equals Set(0, 1, 2, 3).
 
-pure def canSetLimit(w: Opening, limit: int): bool = limit >= w.countedToday and limit <= 200 and limit != w.limit
+Check canSetLimit(w of Opening, limit of integer) when limit is at least w.countedToday and limit is at most 200 and limit is not w.limit.
 
-pure def setLimit(w: Opening, limit: int): Opening = { ...w, limit: limit }
+Compute setLimit(w of Opening, limit of integer) returning Opening using { copy of w, limit set to limit }.
 
-pure def alwaysWithinTheDailyLimit(w: Opening): bool = 0 <= w.countedToday and w.countedToday <= w.limit
+Check alwaysWithinTheDailyLimit(w of Opening) when 0 is at most w.countedToday and w.countedToday is at most w.limit.
 
-pure def canNewDay(w: Opening): bool = w.countedToday > 0
+Check canNewDay(w of Opening) when w.countedToday is greater than 0.
 
-pure def newDay(w: Opening): Opening = { ...w, countedToday: 0, clickedToday: false }
+Compute newDay(w of Opening) returning Opening using { copy of w, countedToday set to 0, clickedToday set to false }.
 
-pure def dayStarts(lastDay: int, today: int): bool = today > lastDay
+Check dayStarts(lastDay of integer, today of integer) when today is greater than lastDay.
 
-pure def lawAnEarlierDateNeverStartsADay(lastDay: int, today: int): bool = today <= lastDay implies not(dayStarts(lastDay, today))
+Check lawAnEarlierDateNeverStartsADay(lastDay of integer, today of integer) when today is at most lastDay implies not(dayStarts(lastDay, today)).
 
-pure def alwaysATodaysClickIsCounted(w: Opening): bool = w.clickedToday implies w.countedToday > 0
+Check alwaysATodaysClickIsCounted(w of Opening) when w.clickedToday implies w.countedToday is greater than 0.
 
-pure def sometimesSentOnAnEarlierDay(w: Opening): bool = w.stage == Submitted and w.clicks > 0 and w.countedToday == 0
+Check sometimesSentOnAnEarlierDay(w of Opening) when w.stage is Submitted and w.clicks is greater than 0 and w.countedToday is 0.
 
-pure val eval_witness_sometimesSentOnAnEarlierDay =
-  (("discover", false, false, true, false), "turnLiveOn", "importHistory", "claim", "clickSubmit", "siteConfirms", "newDay")
+Value eval_witness_sometimesSentOnAnEarlierDay equals
+  (("discover", false, false, true, false), "turnLiveOn", "importHistory", "claim", "clickSubmit", "siteConfirms", "newDay").
 ```
 
 ### Only the site's confirmation makes it submitted, and the other side's word is a further step
@@ -855,32 +855,32 @@ side's word as well, but it is kept as the outcome and confirms nothing. The con
 page the click ended on and the answers filled, never a password, are kept with the application and
 shown in its status and the tracker.
 
-```quint
-pure def submitOutcome(confirmed: bool, captcha: bool, code: bool, invalid: bool): str =
+```rules
+Compute submitOutcome(confirmed of boolean, captcha of boolean, code of boolean, invalid of boolean) returning string using
   if (captcha) "challenge" else if (code) "challenge" else if (confirmed) "submitted"
-  else if (invalid) "failed" else "uncertain"
+  else if (invalid) "failed" else "uncertain".
 
-pure def lawNoConfirmationIsNeverSubmitted(captcha: bool, code: bool, invalid: bool): bool =
-  submitOutcome(false, captcha, code, invalid) != "submitted"
+Check lawNoConfirmationIsNeverSubmitted(captcha of boolean, code of boolean, invalid of boolean) when
+  submitOutcome(false, captcha, code, invalid) is not "submitted".
 
-pure def outcomeEvent(read: str): str =
-  if (read == "submitted") "siteConfirms" else if (read == "challenge") "siteChallenges" else "siteStaysSilent"
+Compute outcomeEvent(read of string) returning string using
+  if (read is "submitted") "siteConfirms" else if (read is "challenge") "siteChallenges" else "siteStaysSilent".
 
-pure def lawAFailedOrSilentClickIsUncertain(invalid: bool): bool =
-  outcomeEvent(submitOutcome(false, false, false, invalid)) == "siteStaysSilent"
+Check lawAFailedOrSilentClickIsUncertain(invalid of boolean) when
+  outcomeEvent(submitOutcome(false, false, false, invalid)) is "siteStaysSilent".
 
-pure def canSiteConfirms(w: Opening): bool = w.stage == Submitting
+Check canSiteConfirms(w of Opening) when w.stage is Submitting.
 
-pure def siteConfirms(w: Opening): Opening = { ...w, stage: Submitted, claimed: false, sent: w.sent + 1 }
+Compute siteConfirms(w of Opening) returning Opening using { copy of w, stage set to Submitted, claimed set to false, sent set to w.sent plus 1 }.
 
-pure def canEmployerConfirms(w: Opening): bool = w.stage == Submitted or w.stage == ByOwner or canReportExternal(w)
+Check canEmployerConfirms(w of Opening) when w.stage is Submitted or w.stage is ByOwner or canReportExternal(w).
 
-pure def employerConfirms(w: Opening): Opening =
-  { ...w, stage: Confirmed, claimed: false, sent: if (isOnRecord(w.stage)) w.sent else w.sent + 1 }
+Compute employerConfirms(w of Opening) returning Opening using
+  { copy of w, stage set to Confirmed, claimed set to false, sent set to if (isOnRecord(w.stage)) w.sent else w.sent plus 1 }.
 
-pure def sometimesSubmittedByAnAgent(w: Opening): bool = w.stage == Submitted and w.clicks > 0
+Check sometimesSubmittedByAnAgent(w of Opening) when w.stage is Submitted and w.clicks is greater than 0.
 
-pure def sometimesEmployerConfirmed(w: Opening): bool = w.stage == Confirmed
+Check sometimesEmployerConfirmed(w of Opening) when w.stage is Confirmed.
 ```
 
 ### A site's human check goes to the owner and the click does not count for the day
@@ -890,91 +890,91 @@ the owner, or the other side's word that the owner sent it, moves an opening hel
 one held only for want of a form that never met a human check: it goes back to the queue, its answers to be judged again, when the employer's own form is
 found. The owner sends one held only for a sign-in back to the queue, its answers to be judged again.
 
-```quint
-pure def siteNeedsOwner(codesToday: int): bool = codesToday >= 3
+```rules
+Check siteNeedsOwner(codesToday of integer) when codesToday is at least 3.
 
-pure def canSiteChallenges(w: Opening): bool = w.stage == Submitting
+Check canSiteChallenges(w of Opening) when w.stage is Submitting.
 
-pure def siteChallenges(w: Opening): Opening =
-  { ...w, stage: ForOwner, claimed: false, humanCheck: true, formless: false, clickedToday: false,
-    countedToday: if (w.clickedToday and w.countedToday > 0) w.countedToday - 1 else w.countedToday }
+Compute siteChallenges(w of Opening) returning Opening using
+  { copy of w, stage set to ForOwner, claimed set to false, humanCheck set to true, formless set to false, clickedToday set to false,
+    countedToday set to if (w.clickedToday and w.countedToday is greater than 0) w.countedToday minus 1 else w.countedToday }.
 
-pure def alwaysAHumanCheckNeverReturnsToAnAgent(w: Opening): bool =
-  w.humanCheck implies (w.stage == ForOwner or w.stage == ByOwner or w.stage == Confirmed)
+Check alwaysAHumanCheckNeverReturnsToAnAgent(w of Opening) when
+  w.humanCheck implies (w.stage is ForOwner or w.stage is ByOwner or w.stage is Confirmed).
 
-pure def stepForOwnerIsMovedOnlyByTheOwner(before: Opening, via: str, after: Opening): bool =
-  before.stage == ForOwner implies
-    (after.stage == ForOwner or via == "finishByHand" or via == "reportExternal" or via == "employerConfirms"
-     or (via == "findEmployerForm" and before.formless and not(before.humanCheck)
-         and after.stage == Queued and not(after.backed))
-     or (via == "signedIn" and before.signIn and not(before.humanCheck)
-         and after.stage == Queued and not(after.backed)))
+Check stepForOwnerIsMovedOnlyByTheOwner(before of Opening, via of string, after of Opening) when
+  before.stage is ForOwner implies
+    (after.stage is ForOwner or via is "finishByHand" or via is "reportExternal" or via is "employerConfirms"
+     or (via is "findEmployerForm" and before.formless and not(before.humanCheck)
+         and after.stage is Queued and not(after.backed))
+     or (via is "signedIn" and before.signIn and not(before.humanCheck)
+         and after.stage is Queued and not(after.backed))).
 
-pure def canFinishByHand(w: Opening): bool = w.stage == ForOwner
+Check canFinishByHand(w of Opening) when w.stage is ForOwner.
 
-pure def finishByHand(w: Opening): Opening = { ...w, stage: ByOwner, sent: w.sent + 1 }
+Compute finishByHand(w of Opening) returning Opening using { copy of w, stage set to ByOwner, sent set to w.sent plus 1 }.
 
-pure def sometimesFinishedByHandAfterAHumanCheck(w: Opening): bool = w.stage == ByOwner and w.humanCheck
+Check sometimesFinishedByHandAfterAHumanCheck(w of Opening) when w.stage is ByOwner and w.humanCheck.
 
-pure val eval_witness_sometimesFinishedByHandAfterAHumanCheck =
-  (("discover", false, false, true, false), "turnLiveOn", "importHistory", "claim", "clickSubmit", "siteChallenges", "finishByHand")
+Value eval_witness_sometimesFinishedByHandAfterAHumanCheck equals
+  (("discover", false, false, true, false), "turnLiveOn", "importHistory", "claim", "clickSubmit", "siteChallenges", "finishByHand").
 ```
 
 ### A run that stops gives its opening back unless the click was under way, and the owner settles an uncertain click
 
 A click the owner says did not go out is taken off today's count only when it was made today.
 
-```quint
-pure def canSiteStaysSilent(w: Opening): bool = w.stage == Submitting
+```rules
+Check canSiteStaysSilent(w of Opening) when w.stage is Submitting.
 
-pure def siteStaysSilent(w: Opening): Opening = { ...w, stage: Uncertain, claimed: false }
+Compute siteStaysSilent(w of Opening) returning Opening using { copy of w, stage set to Uncertain, claimed set to false }.
 
-pure def canProcessStops(w: Opening): bool = w.stage == Preparing or w.stage == Submitting
+Check canProcessStops(w of Opening) when w.stage is Preparing or w.stage is Submitting.
 
-pure def processStops(w: Opening): Opening =
-  { ...w, stage: if (w.stage == Submitting) Uncertain else Queued, claimed: false }
+Compute processStops(w of Opening) returning Opening using
+  { copy of w, stage set to if (w.stage is Submitting) Uncertain else Queued, claimed set to false }.
 
-pure def canOwnerSaysItWentThrough(w: Opening): bool = w.stage == Uncertain
+Check canOwnerSaysItWentThrough(w of Opening) when w.stage is Uncertain.
 
-pure def ownerSaysItWentThrough(w: Opening): Opening = { ...w, stage: Submitted, sent: w.sent + 1 }
+Compute ownerSaysItWentThrough(w of Opening) returning Opening using { copy of w, stage set to Submitted, sent set to w.sent plus 1 }.
 
-pure def canOwnerSaysItDidNot(w: Opening): bool = w.stage == Uncertain
+Check canOwnerSaysItDidNot(w of Opening) when w.stage is Uncertain.
 
-pure def ownerSaysItDidNot(w: Opening): Opening =
-  { ...w, stage: Queued, clickedToday: false,
-    countedToday: if (w.clickedToday and w.countedToday > 0) w.countedToday - 1 else w.countedToday }
+Compute ownerSaysItDidNot(w of Opening) returning Opening using
+  { copy of w, stage set to Queued, clickedToday set to false,
+    countedToday set to if (w.clickedToday and w.countedToday is greater than 0) w.countedToday minus 1 else w.countedToday }.
 
-pure def sometimesUncertain(w: Opening): bool = w.stage == Uncertain
+Check sometimesUncertain(w of Opening) when w.stage is Uncertain.
 
-pure def sometimesQueuedAgainAfterAClick(w: Opening): bool = w.stage == Queued and w.clicks > 0
+Check sometimesQueuedAgainAfterAClick(w of Opening) when w.stage is Queued and w.clicks is greater than 0.
 
-pure val eval_witness_sometimesQueuedAgainAfterAClick =
-  (("discover", false, false, true, false), "turnLiveOn", "importHistory", "claim", "clickSubmit", "siteStaysSilent", "ownerSaysItDidNot")
+Value eval_witness_sometimesQueuedAgainAfterAClick equals
+  (("discover", false, false, true, false), "turnLiveOn", "importHistory", "claim", "clickSubmit", "siteStaysSilent", "ownerSaysItDidNot").
 ```
 
 ### A send given back never lowers another day's count
 
-```quint
-pure def stepARefundIsOnlyForTodaysClick(before: Opening, via: str, after: Opening): bool =
-  (after.countedToday < before.countedToday and via != "newDay") implies before.clickedToday
+```rules
+Check stepARefundIsOnlyForTodaysClick(before of Opening, via of string, after of Opening) when
+  (after.countedToday is less than before.countedToday and via is not "newDay") implies before.clickedToday.
 ```
 
 ### Each application shows the furthest it reached, and an attempt never reads as sent
 
-```quint
-type Reach = Discovered | Prepared | Attempted | Sent | OtherSideConfirmed
+```rules
+Choice Reach is one of Discovered or Prepared or Attempted or Sent or OtherSideConfirmed.
 
-pure def reachOf(w: Opening): Reach =
-  if (w.stage == Confirmed) OtherSideConfirmed
-  else if (w.stage == Submitted or w.stage == ByOwner) Sent
-  else if (w.clicks > 0 or w.stage == Submitting or w.stage == Uncertain) Attempted
-  else if (w.stage == Ready) Prepared
-  else Discovered
+Compute reachOf(w of Opening) returning Reach using
+  if (w.stage is Confirmed) OtherSideConfirmed
+  else if (w.stage is Submitted or w.stage is ByOwner) Sent
+  else if (w.clicks is greater than 0 or w.stage is Submitting or w.stage is Uncertain) Attempted
+  else if (w.stage is Ready) Prepared
+  else Discovered.
 
-pure def alwaysAttemptedIsNotSubmitted(w: Opening): bool =
-  (reachOf(w) == Sent or reachOf(w) == OtherSideConfirmed) == (w.sent == 1)
+Check alwaysAttemptedIsNotSubmitted(w of Opening) when
+  (reachOf(w) is Sent or reachOf(w) is OtherSideConfirmed) is (w.sent is 1).
 
-pure def sometimesAttemptedAndNotSent(w: Opening): bool = reachOf(w) == Attempted and w.sent == 0
+Check sometimesAttemptedAndNotSent(w of Opening) when reachOf(w) is Attempted and w.sent is 0.
 ```
 
 ### The exported tracker lists every opening and imports back as exactly the applications on record
@@ -983,11 +983,11 @@ A row of the export shows the employer, role, link, source, stage, reach, when a
 the other side's word and the site's confirmation. Read back as history, a row counts as an earlier application only when its reach
 says it went out; a file without a reach column is all earlier applications.
 
-```quint
-pure def reimportedAsSent(r: Reach): bool = r == Sent or r == OtherSideConfirmed
+```rules
+Check reimportedAsSent(r of Reach) when r is Sent or r is OtherSideConfirmed.
 
-pure def lawATrackerRowImportsExactlyWhenOnRecord(w: Opening): bool =
-  reimportedAsSent(reachOf(w)) == isOnRecord(w.stage)
+Check lawATrackerRowImportsExactlyWhenOnRecord(w of Opening) when
+  reimportedAsSent(reachOf(w)) is isOnRecord(w.stage).
 ```
 
 ## Story: Answer a form from the owner's records
@@ -1005,14 +1005,14 @@ Within the most specific tier that has one, every applicable answer must agree. 
 10000 basis points and a pattern 9000; a fuzzy match below that is only a suggestion. Anything else is
 asked of the owner once.
 
-```quint
-pure def answerAction(found: bool, tierAgrees: bool, matchBps: int): str =
-  if (not(found)) "ask" else if (not(tierAgrees)) "ask" else if (matchBps >= 9000) "fill" else "suggest"
+```rules
+Compute answerAction(found of boolean, tierAgrees of boolean, matchBps of integer) returning string using
+  if (not(found)) "ask" else if (not(tierAgrees)) "ask" else if (matchBps is at least 9000) "fill" else "suggest".
 
-pure def lawAFuzzyMatchNeverFills(tierAgrees: bool, matchBps: int): bool =
-  matchBps < 9000 implies answerAction(true, tierAgrees, matchBps) != "fill"
+Check lawAFuzzyMatchNeverFills(tierAgrees of boolean, matchBps of integer) when
+  matchBps is less than 9000 implies answerAction(true, tierAgrees, matchBps) is not "fill".
 
-pure def lawDisagreementIsAsked(matchBps: int): bool = answerAction(true, false, matchBps) == "ask"
+Check lawDisagreementIsAsked(matchBps of integer) when answerAction(true, false, matchBps) is "ask".
 ```
 
 ### Negated or reversed wording is inverted or asked, never answered as written
@@ -1027,12 +1027,12 @@ dual or additional country or citizenship: "Do you have dual citizenship?" and "
 country other than the United States?" are asked (see the setup rule on the country an eligibility
 answer is about).
 
-```quint
-pure def wordedAnswer(recognized: bool, negated: bool, answer: bool): str =
-  if (not(recognized)) "ask" else if (negated == answer) "no" else "yes"
+```rules
+Compute wordedAnswer(recognized of boolean, negated of boolean, answer of boolean) returning string using
+  if (not(recognized)) "ask" else if (negated is answer) "no" else "yes".
 
-pure def lawUnrecognizedWordingIsAsked(negated: bool, answer: bool): bool =
-  wordedAnswer(false, negated, answer) == "ask"
+Check lawUnrecognizedWordingIsAsked(negated of boolean, answer of boolean) when
+  wordedAnswer(false, negated, answer) is "ask".
 ```
 
 ### A consent box is ticked only when the form needs it, and marketing is always No
@@ -1041,24 +1041,24 @@ A box that certifies the application is true, acknowledges a notice or agrees to
 is ticked only from the owner's standing yes; without it the box waits for the owner and the form is not
 sent. Optional texts follow the owner's answer. Marketing email and account creation are never ticked.
 
-```quint
-pure def consentTicked(required: bool, marketing: bool, accountCreation: bool, standing: bool, ownerYes: bool): bool =
-  not(marketing) and not(accountCreation) and (if (required) standing else ownerYes)
+```rules
+Check consentTicked(required of boolean, marketing of boolean, accountCreation of boolean, standing of boolean, ownerYes of boolean) when
+  not(marketing) and not(accountCreation) and (if (required) standing else ownerYes).
 
-pure def lawMarketingIsNeverTicked(required: bool, accountCreation: bool, standing: bool, ownerYes: bool): bool =
-  not(consentTicked(required, true, accountCreation, standing, ownerYes))
+Check lawMarketingIsNeverTicked(required of boolean, accountCreation of boolean, standing of boolean, ownerYes of boolean) when
+  not(consentTicked(required, true, accountCreation, standing, ownerYes)).
 
-pure def lawARequiredBoxWaitsForTheStandingYes(marketing: bool, accountCreation: bool, ownerYes: bool): bool =
-  not(consentTicked(true, marketing, accountCreation, false, ownerYes))
+Check lawARequiredBoxWaitsForTheStandingYes(marketing of boolean, accountCreation of boolean, ownerYes of boolean) when
+  not(consentTicked(true, marketing, accountCreation, false, ownerYes)).
 ```
 
 ### An option is chosen only by a clear match
 
-```quint
-pure def optionChosen(bestBps: int, secondBps: int): bool = bestBps >= 9000 and bestBps - secondBps >= 800
+```rules
+Check optionChosen(bestBps of integer, secondBps of integer) when bestBps is at least 9000 and bestBps minus secondBps is at least 800.
 
-pure def lawACloseSecondIsAsked(bestBps: int, secondBps: int): bool =
-  bestBps - secondBps < 800 implies not(optionChosen(bestBps, secondBps))
+Check lawACloseSecondIsAsked(bestBps of integer, secondBps of integer) when
+  bestBps minus secondBps is less than 800 implies not(optionChosen(bestBps, secondBps)).
 ```
 
 ### Pay is quoted from the posted range by the owner's strategy and never below the floor
@@ -1069,22 +1069,22 @@ default, its middle or its top as the owner chose, raised to the confirmed floor
 the floor skips the opening. Without a range a question naming no unit is quoted in the unit of the one
 floor the owner set, and without a range or a floor the pay is asked.
 
-```quint
-pure def postedPay(strategy: str, low: int, high: int): int =
-  if (strategy == "highest") high else if (strategy == "middle") (low + high) / 2 else low
+```rules
+Compute postedPay(strategy of string, low of integer, high of integer) returning integer using
+  if (strategy is "highest") high else if (strategy is "middle") (low plus high) divided by 2 else low.
 
-pure def payQuote(strategy: str, low: int, high: int, floor: int, prior: int): int =
-  if (prior > 0) prior
-  else if (postedPay(strategy, low, high) < floor) floor
-  else postedPay(strategy, low, high)
+Compute payQuote(strategy of string, low of integer, high of integer, floor of integer, prior of integer) returning integer using
+  if (prior is greater than 0) prior
+  else if (postedPay(strategy, low, high) is less than floor) floor
+  else postedPay(strategy, low, high).
 
-pure def paySkips(high: int, floor: int): bool = high > 0 and floor > 0 and high < floor
+Check paySkips(high of integer, floor of integer) when high is greater than 0 and floor is greater than 0 and high is less than floor.
 
-pure def lawNeverBelowTheFloor(strategy: str, low: int, high: int, floor: int): bool =
-  payQuote(strategy, low, high, floor, 0) >= floor
+Check lawNeverBelowTheFloor(strategy of string, low of integer, high of integer, floor of integer) when
+  payQuote(strategy, low, high, floor, 0) is at least floor.
 
-pure def lawAPriorQuoteWins(strategy: str, low: int, high: int, floor: int, prior: int): bool =
-  prior > 0 implies payQuote(strategy, low, high, floor, prior) == prior
+Check lawAPriorQuoteWins(strategy of string, low of integer, high of integer, floor of integer, prior of integer) when
+  prior is greater than 0 implies payQuote(strategy, low, high, floor, prior) is prior.
 ```
 
 ### An employer the owner never applies to, or a posting that pays below the floor, is turned away
@@ -1092,13 +1092,13 @@ pure def lawAPriorQuoteWins(strategy: str, low: int, high: int, floor: int, prio
 An employer on the owner's list of companies never to apply to, or a posting whose posted maximum is below
 the owner's floor with no prior quote to that employer, is not queued.
 
-```quint
-pure def turnedAway(avoided: bool, high: int, floor: int): bool = avoided or paySkips(high, floor)
+```rules
+Check turnedAway(avoided of boolean, high of integer, floor of integer) when avoided or paySkips(high, floor).
 
-pure def lawAnAvoidedEmployerIsTurnedAway(high: int, floor: int): bool = turnedAway(true, high, floor)
+Check lawAnAvoidedEmployerIsTurnedAway(high of integer, floor of integer) when turnedAway(true, high, floor).
 
-pure def lawAPostingBelowTheFloorIsTurnedAway(high: int, floor: int): bool =
-  paySkips(high, floor) implies turnedAway(false, high, floor)
+Check lawAPostingBelowTheFloorIsTurnedAway(high of integer, floor of integer) when
+  paySkips(high, floor) implies turnedAway(false, high, floor).
 ```
 
 ### A legal agreement is accepted only in the version shown, and what was sent keeps its identity
@@ -1106,17 +1106,17 @@ pure def lawAPostingBelowTheFloorIsTurnedAway(high: int, floor: int): bool =
 A tick needs the owner's consent to that agreement's current version; a new version needs fresh consent.
 An update to the owner's records changes what is sent from now on and never what was sent.
 
-```quint
-pure def agreementTickable(shownVersion: int, consentedVersion: int): bool =
-  shownVersion > 0 and consentedVersion == shownVersion
+```rules
+Check agreementTickable(shownVersion of integer, consentedVersion of integer) when
+  shownVersion is greater than 0 and consentedVersion is shownVersion.
 
-pure def lawANewVersionNeedsFreshConsent(shownVersion: int, consentedVersion: int): bool =
-  shownVersion > consentedVersion implies not(agreementTickable(shownVersion, consentedVersion))
+Check lawANewVersionNeedsFreshConsent(shownVersion of integer, consentedVersion of integer) when
+  shownVersion is greater than consentedVersion implies not(agreementTickable(shownVersion, consentedVersion)).
 
-pure def sentIdentity(sent: bool, sentVersion: int, currentVersion: int): int = if (sent) sentVersion else currentVersion
+Compute sentIdentity(sent of boolean, sentVersion of integer, currentVersion of integer) returning integer using if (sent) sentVersion else currentVersion.
 
-pure def lawWhatWasSentKeepsItsIdentity(sentVersion: int, currentVersion: int): bool =
-  sentIdentity(true, sentVersion, currentVersion) == sentVersion
+Check lawWhatWasSentKeepsItsIdentity(sentVersion of integer, currentVersion of integer) when
+  sentIdentity(true, sentVersion, currentVersion) is sentVersion.
 ```
 
 ### A drafted answer, letter or reply is used only once the owner approves exactly that text
@@ -1131,32 +1131,32 @@ reply is handed to the owner to send: nothing here sends it.
 Only free text is drafted. Eligibility, pay, contact details, signatures, equal-opportunity questions,
 counts, dates and plain yes or no answers are facts that only the owner gives.
 
-```quint
-pure def draftable(freeText: bool, ownersFact: bool): bool = freeText and not(ownersFact)
+```rules
+Check draftable(freeText of boolean, ownersFact of boolean) when freeText and not(ownersFact).
 
-pure def draftApproved(owner: bool, readVersion: int, currentVersion: int): bool =
-  owner and readVersion > 0 and readVersion == currentVersion
+Check draftApproved(owner of boolean, readVersion of integer, currentVersion of integer) when
+  owner and readVersion is greater than 0 and readVersion is currentVersion.
 
-pure def draftWaits(currentVersion: int, approvedVersion: int): bool = currentVersion > approvedVersion
+Check draftWaits(currentVersion of integer, approvedVersion of integer) when currentVersion is greater than approvedVersion.
 
-pure def lawAnOwnersFactIsNeverDrafted(freeText: bool): bool = not(draftable(freeText, true))
+Check lawAnOwnersFactIsNeverDrafted(freeText of boolean) when not(draftable(freeText, true)).
 
-pure def lawNoAgentApprovesADraft(readVersion: int, currentVersion: int): bool =
-  not(draftApproved(false, readVersion, currentVersion))
+Check lawNoAgentApprovesADraft(readVersion of integer, currentVersion of integer) when
+  not(draftApproved(false, readVersion, currentVersion)).
 
-pure def lawAnEditedDraftNeedsFreshApproval(owner: bool, readVersion: int, currentVersion: int): bool =
-  readVersion < currentVersion implies
-    (not(draftApproved(owner, readVersion, currentVersion)) and draftWaits(currentVersion, readVersion))
+Check lawAnEditedDraftNeedsFreshApproval(owner of boolean, readVersion of integer, currentVersion of integer) when
+  readVersion is less than currentVersion implies
+    (not(draftApproved(owner, readVersion, currentVersion)) and draftWaits(currentVersion, readVersion)).
 ```
 
 ### A rehearsal never sends to a real site
 
 A submit click on a real site needs the live workspace; a simulated one fills a local look-alike form.
 
-```quint
-pure def realSiteClickAllowed(simulated: bool, live: bool): bool = not(simulated) and live
+```rules
+Check realSiteClickAllowed(simulated of boolean, live of boolean) when not(simulated) and live.
 
-pure def lawARehearsalNeverSends(live: bool): bool = not(realSiteClickAllowed(true, live))
+Check lawARehearsalNeverSends(live of boolean) when not(realSiteClickAllowed(true, live)).
 ```
 
 ### A reply in the inbox moves only the application it names
@@ -1176,36 +1176,36 @@ that opening is an agency's posting that no agent sent, an application of its ow
 An opening that cannot move, such as an uncertain click the owner settles, keeps the reply as its
 outcome. The owner telling of a reply does exactly what the same reply by mail does.
 
-```quint
-pure def mailCounts(fromApplicationSystem: bool, subjectAboutAnApplication: bool): bool =
-  fromApplicationSystem or subjectAboutAnApplication
+```rules
+Check mailCounts(fromApplicationSystem of boolean, subjectAboutAnApplication of boolean) when
+  fromApplicationSystem or subjectAboutAnApplication.
 
-pure def mailScore(employer: bool, role: bool, address: bool, sentOrUncertain: bool): int =
-  (if (employer) 3 else 0) + (if (role) 2 else 0) + (if (address) 1 else 0) + (if (sentOrUncertain) 1 else 0)
+Compute mailScore(employer of boolean, role of boolean, address of boolean, sentOrUncertain of boolean) returning integer using
+  (if (employer) 3 else 0) plus (if (role) 2 else 0) plus (if (address) 1 else 0) plus (if (sentOrUncertain) 1 else 0).
 
-pure def mailMatches(employer: bool, role: bool, address: bool, sentOrUncertain: bool): bool =
-  mailScore(employer, role, address, sentOrUncertain) >= (if (sentOrUncertain) 3 else 5)
+Check mailMatches(employer of boolean, role of boolean, address of boolean, sentOrUncertain of boolean) when
+  mailScore(employer, role, address, sentOrUncertain) is at least (if (sentOrUncertain) 3 else 5).
 
-pure def lawARoleAloneNeverMatches(address: bool): bool = not(mailMatches(false, true, false, false))
+Check lawARoleAloneNeverMatches(address of boolean) when not(mailMatches(false, true, false, false)).
 
-pure def lawAnOpeningNotSentNeedsItsEmployerAndRole(employer: bool, role: bool, address: bool): bool =
-  mailMatches(employer, role, address, false) implies (employer and role)
+Check lawAnOpeningNotSentNeedsItsEmployerAndRole(employer of boolean, role of boolean, address of boolean) when
+  mailMatches(employer, role, address, false) implies (employer and role).
 
-pure def mailMatchesAmong(employer: bool, role: bool, address: bool, sentOrUncertain: bool, someEmployerNamed: bool): bool =
-  mailMatches(employer, role, address, sentOrUncertain) and (employer or not(someEmployerNamed))
+Check mailMatchesAmong(employer of boolean, role of boolean, address of boolean, sentOrUncertain of boolean, someEmployerNamed of boolean) when
+  mailMatches(employer, role, address, sentOrUncertain) and (employer or not(someEmployerNamed)).
 
-pure def lawMailNamingAnEmployerNeverMatchesAnother(role: bool, address: bool, sentOrUncertain: bool): bool =
-  not(mailMatchesAmong(false, role, address, sentOrUncertain, true))
+Check lawMailNamingAnEmployerNeverMatchesAnother(role of boolean, address of boolean, sentOrUncertain of boolean) when
+  not(mailMatchesAmong(false, role, address, sentOrUncertain, true)).
 
-pure def replyAction(w: Opening, rejection: bool): str =
+Compute replyAction(w of Opening, rejection of boolean) returning string using
   if (not(rejection) and canEmployerConfirms(w)) "employerConfirms"
   else if (canReportExternal(w)) "reportExternal"
-  else "keep"
+  else "keep".
 
-pure def lawEveryReplyPutsAnOpeningOnRecord(w: Opening, rejection: bool): bool =
-  canReportExternal(w) implies replyAction(w, rejection) != "keep"
+Check lawEveryReplyPutsAnOpeningOnRecord(w of Opening, rejection of boolean) when
+  canReportExternal(w) implies replyAction(w, rejection) is not "keep".
 
-pure def lawARejectionNeverConfirms(w: Opening): bool = replyAction(w, true) != "employerConfirms"
+Check lawARejectionNeverConfirms(w of Opening) when replyAction(w, true) is not "employerConfirms".
 ```
 
 ## Story: Run on the owner's schedule
@@ -1218,36 +1218,36 @@ pure def lawARejectionNeverConfirms(w: Opening): bool = replyAction(w, true) != 
 Days and hours are read in the owner's time zone. A tick that is not due changes nothing; a tick that is
 due records when it ran before anything else, so a second tick within the interval waits.
 
-```quint
-pure def scheduleWait(days: Set[int], day: int, fromHour: int, toHour: int, hour: int,
-                      everyMinutes: int, ranBefore: bool, minutesSince: int): str =
+```rules
+Compute scheduleWait(days of Set[integer], day of integer, fromHour of integer, toHour of integer, hour of integer,
+                      everyMinutes of integer, ranBefore of boolean, minutesSince of integer) returning string using
   if (not(days.contains(day))) "day"
-  else if (hour < fromHour or hour >= toHour) "hours"
-  else if (ranBefore and minutesSince < everyMinutes) "interval"
-  else ""
+  else if (hour is less than fromHour or hour is at least toHour) "hours"
+  else if (ranBefore and minutesSince is less than everyMinutes) "interval"
+  else "".
 
-pure def scheduleDue(days: Set[int], day: int, fromHour: int, toHour: int, hour: int,
-                     everyMinutes: int, ranBefore: bool, minutesSince: int): bool =
-  scheduleWait(days, day, fromHour, toHour, hour, everyMinutes, ranBefore, minutesSince) == ""
+Check scheduleDue(days of Set[integer], day of integer, fromHour of integer, toHour of integer, hour of integer,
+                     everyMinutes of integer, ranBefore of boolean, minutesSince of integer) when
+  scheduleWait(days, day, fromHour, toHour, hour, everyMinutes, ranBefore, minutesSince) is "".
 
-pure def lawNothingIsDueWithNoDays(day: int, fromHour: int, toHour: int, hour: int,
-                                   everyMinutes: int, ranBefore: bool, minutesSince: int): bool =
-  not(scheduleDue(Set(), day, fromHour, toHour, hour, everyMinutes, ranBefore, minutesSince))
+Check lawNothingIsDueWithNoDays(day of integer, fromHour of integer, toHour of integer, hour of integer,
+                                   everyMinutes of integer, ranBefore of boolean, minutesSince of integer) when
+  not(scheduleDue(Set(), day, fromHour, toHour, hour, everyMinutes, ranBefore, minutesSince)).
 
-pure def lawNothingIsDueOutsideTheHours(days: Set[int], day: int, fromHour: int, toHour: int, hour: int,
-                                        everyMinutes: int, ranBefore: bool, minutesSince: int): bool =
-  (hour < fromHour or hour >= toHour) implies
-    not(scheduleDue(days, day, fromHour, toHour, hour, everyMinutes, ranBefore, minutesSince))
+Check lawNothingIsDueOutsideTheHours(days of Set[integer], day of integer, fromHour of integer, toHour of integer, hour of integer,
+                                        everyMinutes of integer, ranBefore of boolean, minutesSince of integer) when
+  (hour is less than fromHour or hour is at least toHour) implies
+    not(scheduleDue(days, day, fromHour, toHour, hour, everyMinutes, ranBefore, minutesSince)).
 
-pure def lawASecondTickWithinTheIntervalWaits(days: Set[int], day: int, fromHour: int, toHour: int, hour: int,
-                                              everyMinutes: int, minutesSince: int): bool =
-  minutesSince < everyMinutes implies
-    not(scheduleDue(days, day, fromHour, toHour, hour, everyMinutes, true, minutesSince))
+Check lawASecondTickWithinTheIntervalWaits(days of Set[integer], day of integer, fromHour of integer, toHour of integer, hour of integer,
+                                              everyMinutes of integer, minutesSince of integer) when
+  minutesSince is less than everyMinutes implies
+    not(scheduleDue(days, day, fromHour, toHour, hour, everyMinutes, true, minutesSince)).
 
-pure def lawAnAllowedHourIsDueOnceTheIntervalPassed(days: Set[int], day: int, fromHour: int, toHour: int, hour: int,
-                                                    everyMinutes: int, ranBefore: bool, minutesSince: int): bool =
-  (days.contains(day) and fromHour <= hour and hour < toHour and (not(ranBefore) or minutesSince >= everyMinutes))
-    implies scheduleDue(days, day, fromHour, toHour, hour, everyMinutes, ranBefore, minutesSince)
+Check lawAnAllowedHourIsDueOnceTheIntervalPassed(days of Set[integer], day of integer, fromHour of integer, toHour of integer, hour of integer,
+                                                    everyMinutes of integer, ranBefore of boolean, minutesSince of integer) when
+  (days.contains(day) and fromHour is at most hour and hour is less than toHour and (not(ranBefore) or minutesSince is at least everyMinutes))
+    implies scheduleDue(days, day, fromHour, toHour, hour, everyMinutes, ranBefore, minutesSince).
 ```
 
 ### A scheduled run queues each new posting like any other opening and then works the queue once
@@ -1261,14 +1261,14 @@ source that cannot be read or a posting whose form cannot be read is reported, a
 rest and works the queue. In a simulated workspace each form is the openings emulator's local look-alike
 of the posting's page.
 
-```quint
-pure def wantedBps(wanted: bool, named: bool): int = if (named or not(wanted)) 10000 else 0
+```rules
+Compute wantedBps(wanted of boolean, named of boolean) returning integer using if (named or not(wanted)) 10000 else 0.
 
-pure def scheduledMinimum(wanted: bool, minimum: int): int = if (wanted and minimum < 5500) 5500 else minimum
+Compute scheduledMinimum(wanted of boolean, minimum of integer) returning integer using if (wanted and minimum is less than 5500) 5500 else minimum.
 
-pure def lawWithoutWantedTitlesEveryPostingScoresInFull(named: bool): bool = wantedBps(false, named) == 10000
+Check lawWithoutWantedTitlesEveryPostingScoresInFull(named of boolean) when wantedBps(false, named) is 10000.
 
-pure def lawARoleNamingNoWantedTitleIsSkipped(descriptionBps: int, minimum: int, ageDays: int): bool =
-  descriptionBps <= 10000 implies
-    not(worthQueueing(relevanceBps(wantedBps(true, false), descriptionBps, 0, false), scheduledMinimum(true, minimum), ageDays))
+Check lawARoleNamingNoWantedTitleIsSkipped(descriptionBps of integer, minimum of integer, ageDays of integer) when
+  descriptionBps is at most 10000 implies
+    not(worthQueueing(relevanceBps(wantedBps(true, false), descriptionBps, 0, false), scheduledMinimum(true, minimum), ageDays)).
 ```

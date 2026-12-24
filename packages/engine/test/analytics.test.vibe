@@ -17,6 +17,13 @@ module t {
   import { withSnapshot, Workspace } from "../src/engine.vibe";
   import { landingReview } from "../src/landing-review.vibe";
   import { campaignLinks } from "../src/campaign-links.vibe";
+  import { listAccountDossiers, researchAccount } from "../src/account-research.vibe";
+  import { planCompanyWaves, recordWarmTouch, recordWaveEvent } from "../src/company-waves.vibe";
+  import { nextActionCommand, recordOutcomeCommand } from "../src/cua-next-action.vibe";
+  import { signalsCommand } from "../src/gojiberry-signals.vibe";
+  import { summarizePixelIntent } from "../src/pixel-intent.vibe";
+  import { exportSharedState } from "../src/project-sync.vibe";
+  import { enrichCompany } from "../src/waterfall-enrich.vibe";
 
   export function register(baseUrl: string) {
     const origin = "https://studio.example";
@@ -352,9 +359,9 @@ module t {
       expect(w.store.verify()).toEqual(before);
     });
 
-    function setup(database?: string) {
+    function setup(database?: string, simulated = true) {
       const dir = mkdtempSync(join(tmpdir(), "autogtm-signals-"));
-      const w = new Workspace(database ? join(dir, database) : ":memory:");
+      const w = new Workspace(database ? join(dir, database) : ":memory:", simulated);
       onTestFinished(() => {
         w.close();
         rmSync(dir, { recursive:true, force:true });
@@ -572,10 +579,56 @@ module t {
       await hit("open.gif");
       expect((await hit("click")).headers.get("location")).toBe(destination);
       expect(report().totals.rawHits).toBe(7);
+      expect(summarizePixelIntent(w, "walk").totals.rawHits).toBe(7);
       expect(JSON.stringify(analytics({ operation:"report" }))).not.toMatch(/mira|@|invite/i);
       run("forget", { id:"mira" });
+      expect(summarizePixelIntent(w, "walk").events).toEqual([]);
       expect((await hit("open.gif")).status).toBe(404);
       expect(report().totals).toMatchObject({ trackedDeliveries:0, rawHits:0, openBps:null });
+    });
+
+    test("live measurement records a consented click without creating a rehearsal intent log", async () => {
+      const { w, run, prepare, serve, confirm, report } = setup("measurement.sqlite", false);
+      run("account", { ...account, mail:{ configured:true, enabled:true, allowlist:["mira@market.example"], verifiedAt:w.now() } });
+      const consent = { id:"mira", basis:"consent", adultConfirmed:true, permission:"Requested a pilot", source:proposal.source };
+      const { preview } = S.decodeUnknownSync(S.Struct({ preview:S.String }))(run("contact-review", consent));
+      run("contact-review", { ...consent, preview, reviewer:"Editor" });
+      const binding = prepare();
+      await binding.render();
+      confirm();
+      const url = await serve() + new URL(binding.endpoint).pathname;
+      await fetch(url + "/click", { redirect:"manual", headers:{ "user-agent":agent } });
+      expect(report().totals.clicks).toBe(1);
+      expect(summarizePixelIntent(w, "walk").events).toEqual([]);
+    });
+
+    // spec/engine/index.md, "Story: Qualify contacts"
+    // spec/engine/index.md, "Story: Prepare campaign drafts"
+    test.each(["paused_replied", "fenced_stopped"])("forget removes local copies while retaining the %s hold and other buyers", async status => {
+      const { w, run } = setup();
+      const companyDomain = "market.example";
+      const company = "Market";
+      const mira = { name:"Mira", email:"mira@market.example", title:"VP Sales", linkedin:"https://www.linkedin.com/in/mira" };
+      await enrichCompany(w, "walk", { op:"company", companyDomain, company, syncContacts:true,
+        contacts:[mira, { name:"Neighbor", email:"neighbor@market.example", title:"CEO" }] });
+      signalsCommand(w, "walk", { op:"ingest", items:[{ companyDomain, company, kind:"job_change",
+        email:mira.email.toUpperCase(), personName:mira.name, summary:"Mira joined the team" }] });
+      const [wave] = planCompanyWaves(w, "walk").waves;
+      const slotId = wave.slots[0].id;
+      const { packet } = nextActionCommand(w, { projectId:"walk", preferredPlatform:"linkedin" });
+      if (!packet) throw new Error("Expected a staged social follow");
+      recordWarmTouch(w, "walk", { op:"record-warm", companyDomain, slotId, action:"stage" });
+      if (status === "paused_replied") recordWaveEvent(w, "walk", { op:"record-event", companyDomain, slotId, event:"reply", reason:"Mira replied" });
+      else run("stop", { contactId:"mira", reason:"Mira opted out" });
+      researchAccount(w, "walk", { domain:companyDomain });
+      expect(listAccountDossiers(w, "walk").count).toBe(1);
+      run("forget", { id:"mira" });
+      const [project] = exportSharedState(w).projects;
+      expect(project).toMatchObject({ signals:[], warmTouches:[], enrichments:[{ name:"Neighbor" }],
+        waves:[{ status, slots:[{ name:"Neighbor" }] }] });
+      expect(JSON.stringify(project)).not.toMatch(/mira/iu);
+      expect(listAccountDossiers(w, "walk").count).toBe(0);
+      expect(() => recordOutcomeCommand(w, { projectId:"walk", actionId:packet.actionId, status:"paused_login" })).toThrow("Unknown");
     });
 
     test("filter proxy IPs, verified host suffixes and scanner agents without discarding a genuine browser click", async () => {

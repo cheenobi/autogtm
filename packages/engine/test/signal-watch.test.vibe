@@ -123,6 +123,16 @@ module t {
     expect(network.get).not.toHaveBeenCalled();
   }, 90_000);
 
+  it("holds a US exclusion by country and company domain and never by the pronoun", async () => {
+    const companies = [{ name: "Fictional Market", domain: "market.example" }, { name: "Fictional Market", domain: "market.us" }];
+    const statuses = async (line: string) => {
+      for (const { domain } of companies) await w.research(product, { url: "https://" + domain + "/projects", html: html(hiring + "</p><p>" + line) });
+      return signalWatch(w, product, { ...input, companies, exclusions: ["US"] }).accounts.map(row => row.signals[1].status === "excluded");
+    };
+    for (const line of ["Contact us.", "CONTACT US", "About US"]) expect(await statuses(line), line).toEqual([false, true]);
+    for (const line of ["Based in the US.", "OFFICES IN US AND CANADA"]) expect(await statuses(line), line).toEqual([true, true]);
+  }, 90_000);
+
   it("keeps an on-hold notice out of both current hiring proposals and the history of prior openings", async () => {
     const scope = { ...input, triggers: [{ kind: "hiring", phrase: "hiring" }] };
     const watch = () => signalWatch(w, product, scope).accounts[0].signals[0];

@@ -1,7 +1,8 @@
 module impl {
   import { randomUUID } from "node:crypto";
   import { Schema as S } from "effect";
-  import { addPriorStop } from "../gen/engine.ts";
+  import { addPriorStop, outcomeEligible } from "../gen/engine.ts";
+  import { digestLinkedKeys, links } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, parse, requireThat, sha256Hex as digest } from "./ledger.vibe";
   import {
@@ -235,11 +236,12 @@ module impl {
     return parsed;
   }
 
+  const calendarDate = /(?<!\d)(?:19|20)\d{2}-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01])(?!\d)|(?!-?\d))/gu;
   const personalContactPattern = /(?:[^\s@,;<>]+@[a-z0-9.-]+\.[a-z]{2,63}|\+?\d[\d\s().-]{7,18}\d)/iu;
 
   function assertAggregateLabelClean(value: string | null | undefined, context: string) {
     if (!value) return;
-    requireThat(!personalContactPattern.test(value) && !looksPrivate(value),
+    requireThat(!personalContactPattern.test(value.replace(calendarDate, " ")) && !looksPrivate(value),
       context + " must not contain personal or private identifiers");
   }
 
@@ -308,36 +310,46 @@ module impl {
     return "Grow " + entry.desireLane + " supply in " + entry.city + " (" + APP_DOMAINS[entry.appId] + ")";
   }
 
-  function matchActionForBucket(actions: readonly Action[], bucket: typeof attributionSignupBucketSchema.Type): Action | undefined {
+  function attributable(row: Action) {
+    const { packet: p } = row;
+    const urls = links([p.body, p.link, p.source].join(" ").toLowerCase()).flatMap(link => {
+      const url = URL.parse((/^https?:/u.test(link) ? link : "https://" + link).replace(/[).,;:!?\]]+$/u, ""));
+      return url ? [url] : [];
+    });
+    const tags = (name: string) => new Set(urls.flatMap(url => url.searchParams.getAll(name)));
+    return { row, intact: row.fingerprint === fingerprint(p), campaign: p.campaign.toLowerCase(), asset: p.asset?.toLowerCase(), id: p.id.toLowerCase(),
+      channel: p.channel.toLowerCase(), campaigns: tags("utm_campaign"), contents: tags("utm_content"),
+      codes: new Set(urls.map(url => /\/r\/([^/]+)/u.exec(url.pathname)?.[1])) };
+  }
+
+  function matchActionForBucket(posts: readonly ReturnType<typeof attributable>[], bucket: typeof attributionSignupBucketSchema.Type, now: number) {
     const campaign = bucket.utmCampaign?.trim().toLowerCase();
     const content = bucket.utmContent?.trim().toLowerCase();
     const qr = bucket.qrCode?.trim().toLowerCase();
     const source = bucket.utmSource?.trim().toLowerCase();
+    const lastAt = Math.floor(Date.parse(bucket.lastAt));
 
-    const matches = actions.filter(row => {
-      if (row.state.phase !== "Confirmed" || row.erased) return false;
-      const p = row.packet;
-      const pCampaign = p.campaign.toLowerCase();
-      const pId = p.id.toLowerCase();
-      const pAsset = p.asset?.toLowerCase();
-      const pChannel = p.channel.toLowerCase();
-      const pBody = (p.body + " " + (p.link ?? "") + " " + p.source).toLowerCase();
-      if (campaign && (pCampaign === campaign || pBody.includes(campaign))) {
-        if (content && (pAsset === content || pId.includes(content) || pBody.includes(content))) return true;
-        if (qr && pBody.includes(qr)) return true;
-        if (!content && !qr) return true;
-        if (!source || pChannel === source) return true;
-      }
-      if (qr && (pBody.includes("/r/" + qr) || pBody.includes(qr))) return true;
-      if (content && (pAsset === content || pId === content)) return true;
-      return false;
+    const matches = posts.flatMap(post => {
+      const { row } = post;
+      // spec/engine/index.md, "Review first-party outcomes against confirmed delivery"
+      if (!outcomeEligible(post.intact, row.state.phase === "Confirmed", !!row.erased, row.verifiedAt ?? 0, lastAt, now)) return [];
+      const byCampaign = !!campaign && (post.campaign === campaign || post.campaigns.has(campaign));
+      const byContent = !!content && (post.asset === content || post.id === content || (byCampaign && post.contents.has(content)));
+      const byQr = !!qr && post.codes.has(qr);
+      const campaignOnly = byCampaign && ((!content && !qr) || !source || post.channel === source);
+      if (!byContent && !byQr && !campaignOnly) return [];
+      return [{ row, exact: [byCampaign, byContent, byQr].filter(Boolean).length }];
     });
-    if (matches.length === 0) return undefined;
-    return matches.sort((a, b) => (b.verifiedAt ?? 0) - (a.verifiedAt ?? 0) || a.packet.id.localeCompare(b.packet.id))[0];
+    return matches.sort((a, b) => b.exact - a.exact || (b.row.verifiedAt ?? 0) - (a.row.verifiedAt ?? 0) ||
+      a.row.packet.id.localeCompare(b.row.packet.id))[0]?.row;
   }
 
   function readSyncState(tables: Tables) {
     return tables.networkSyncState.find("state") ?? {};
+  }
+
+  function resumable(since: string | undefined, stored: string | undefined) {
+    return !since || (!!stored && (since === stored || Date.parse(since.split("|")[0]) < Date.parse(stored.split("|")[0])));
   }
 
   async function syncSupplyDeficits(
@@ -475,16 +487,19 @@ module impl {
             channel: item.channel,
             reason: prevBridge?.reason === "minor" ? "minor" : item.reason,
             permanent: (prevBridge?.permanent ?? false) || item.permanent,
-            source: prevBridge?.source ?? (item.source === "autogtm" ? "autogtm" : "network"),
+            source: prevBridge?.source ?? "network",
             at: bridgeAt,
           }, at, "network suppression bridge");
         }
       }
-      if (added > 0) w.purge(at);
+      const digests = new Set(tables.suppressionBridges.list().map(row => row.digest));
+      const spread = [...new Set(digestLinkedKeys(tables, digest => digests.has(digest), hmacKey))].filter(key => addPriorStop(true, !!tables.suppressed.find(key)));
+      for (const key of spread) tables.suppressed.put(key, { at, reason: "network-stop", personalOnly: true }, at, "network suppression sync");
+      if (added + spread.length > 0) w.purge(at);
       const prev = readSyncState(tables);
       tables.networkSyncState.put("state", {
         ...prev,
-        ...(cursor ? { suppressionPullCursor: cursor } : {}),
+        ...(cursor && input.payload === undefined && resumable(input.since, storedCursor) ? { suppressionPullCursor: cursor } : {}),
         lastSuppressionPullAt: at,
       }, at, "network sync state");
 
@@ -565,7 +580,7 @@ module impl {
       const prev = readSyncState(tables);
       tables.networkSyncState.put("state", {
         ...prev,
-        ...(exported.nextCursor ? { suppressionPushCursor: exported.nextCursor } : {}),
+        ...(exported.nextCursor && resumable(input.since, storedCursor) ? { suppressionPushCursor: exported.nextCursor } : {}),
         lastSuppressionPushAt: at,
       }, at, "network sync state");
 
@@ -619,7 +634,9 @@ module impl {
         payload: parsed,
       }, at, "network attribution sync");
 
-      const actions = tables.actions.list();
+      const posts = tables.actions.list().filter(row => row.state.phase === "Confirmed" && !row.erased).map(attributable);
+      const earlier = tables.results.list().filter(row => row.event === "signup");
+      const claimed = new Set<string>();
       const matchedOutcomes: Array<{
         actionId: string;
         actionFingerprint: string;
@@ -638,39 +655,42 @@ module impl {
 
       let recordedResults = 0;
       for (const bucket of parsed.signups) {
-        const matched = matchActionForBucket(actions, bucket);
-        if (!matched) continue;
-        const lastAtMs = Date.parse(bucket.lastAt);
-        const occurredAt = Number.isFinite(lastAtMs) ? Math.max(matched.verifiedAt ?? 0, Math.floor(lastAtMs)) : at;
-        const outcomeRef = fingerprint([
+        const bucketRef = fingerprint([
           "network-attribution-signup",
           productId,
-          matched.packet.id,
           bucket.appId,
           bucket.entrySurface,
+          bucket.utmSource ?? "",
+          bucket.utmMedium ?? "",
           bucket.utmCampaign ?? "",
           bucket.utmContent ?? "",
           bucket.qrCode ?? "",
-          bucket.lastAt,
+          bucket.mcCode ?? "",
         ]);
+        const earlierRef = (actionId: string) => fingerprint(["network-attribution-signup", productId, actionId, bucket.appId, bucket.entrySurface,
+          bucket.utmCampaign ?? "", bucket.utmContent ?? "", bucket.qrCode ?? "", bucket.lastAt]);
+        const occurredAt = Math.floor(Date.parse(bucket.lastAt));
+        const existing = tables.results.find(bucketRef) ??
+          earlier.find(row => row.at === occurredAt && !claimed.has(row.id) && row.id === earlierRef(row.actionId));
+        if (existing) claimed.add(existing.id);
+        const outcomeRef = existing?.id ?? bucketRef;
+        const matched = matchActionForBucket(existing ? posts.filter(post => post.row.packet.id === existing.actionId) : posts, bucket, at);
+        if (!matched) continue;
         const proof = fingerprint(["network-attribution-proof", snapshotDigest, outcomeRef, bucket.signups, bucket.adultVerifiedSignups]);
         let recorded = false;
 
         if (input.recordOutcomes === true && input.reviewer?.trim()) {
-          const existing = tables.results.find(outcomeRef);
-          if (!existing) {
+          if (!existing || bucket.signups > Number(/:n=(\d+):/u.exec(existing.evidence)?.[1])) {
             const row = parse(resultInput, {
               id: outcomeRef,
               actionId: matched.packet.id,
               event: "signup",
               evidence: "first-party:product:network-k" + parsed.kFloor + ":n=" + bucket.signups + ":proof=" + proof.slice(0, 16),
             });
-            tables.results.put(outcomeRef, { ...row, at: occurredAt }, at, "network attribution outcome");
-            recorded = true;
-            recordedResults++;
-          } else {
-            recorded = true;
+            tables.results.put(outcomeRef, { ...existing, ...row, at: existing?.at ?? occurredAt }, at, "network attribution outcome");
           }
+          recorded = true;
+          if (!existing) recordedResults++;
         }
 
         matchedOutcomes.push({
@@ -734,8 +754,9 @@ module impl {
       case "attribution-sync": return syncAttribution(w, productKey, input, deps, env);
       case "all": {
         requireThat(input.payload === undefined, "Use individual ops when supplying an offline payload");
-        const pull = await syncSuppressionsPull(w, productKey, { ...input, op: "suppressions-pull" }, deps, env);
-        const push = await syncSuppressionsPush(w, productKey, { ...input, op: "suppressions-push" }, deps, env);
+        const { since: _attributionOnly, ...stops } = input;
+        const pull = await syncSuppressionsPull(w, productKey, { ...stops, op: "suppressions-pull" }, deps, env);
+        const push = await syncSuppressionsPush(w, productKey, { ...stops, op: "suppressions-push" }, deps, env);
         const deficits = await syncSupplyDeficits(w, productKey, { ...input, op: "supply-deficits" }, deps, env);
         const attribution = await syncAttribution(w, productKey, { ...input, op: "attribution-sync" }, deps, env);
         return {

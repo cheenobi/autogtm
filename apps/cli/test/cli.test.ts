@@ -86,7 +86,7 @@ function scratchApp(): { readonly root: string; readonly app: string; readonly t
   const app = path.join(root, "apps/app");
   const design = path.join(root, "packages/design-system");
   const modules = path.join(templateRoot, "apps/app/node_modules");
-  for (const file of ["tsconfig.base.json", "apps/app/package.json", "apps/app/tsconfig.json", "apps/app/vite.config.ts", "apps/app/workspace.ts", "apps/app/index.html", "apps/app/src", "apps/app/gen", "packages/design-system/package.json", "packages/design-system/tokens.json", "packages/design-system/design.md"]) {
+  for (const file of ["tsconfig.base.json", "apps/app/package.json", "apps/app/tsconfig.json", "apps/app/vite.config.ts", "apps/app/workspace.ts", "apps/app/index.html", "apps/app/src", "apps/app/gen", "packages/design-system/package.json", "packages/design-system/src", "packages/design-system/tokens.json", "packages/design-system/design.md"]) {
     fs.cpSync(path.join(templateRoot, file), path.join(root, file), { recursive: true });
   }
   fs.symlinkSync(path.join(templateRoot, "packages/engine"), path.join(root, "packages/engine"));
@@ -249,7 +249,7 @@ describe("project CLI", () => {
             summary: "Audit services, check emulators, capture real APIs or verify parity",
             usage: "pnpm cli emulate <audit|status|capture|verify|start|stop|ps> [options] [--json]",
             flags: {
-              manifest: { kind: "string", description: "Manifest (default emulators/manifest.json)" },
+              manifest: { kind: "string", description: "Manifest (default packages/emulators/manifest.json)" },
               "strict-verified": { kind: "boolean", description: "Fail on an unverified or stale emulator" },
               service: { kind: "string", description: "Service (capture, verify)" },
               url: { kind: "string", description: "Live API URL (capture)" },
@@ -897,12 +897,23 @@ describe("project CLI", () => {
         argv: ["emulate", "status", "--json"], commands, rootDir: empty, cwd: empty, io: response.io,
       })).toBe(0);
       expect(parseJson(response.out())).toMatchObject({
-        ok: true, command: "emulate", data: { ok: true, exists: false,
+        ok: true, command: "emulate", data: { ok: true, exists: false, manifestPath: "packages/emulators/manifest.json",
           summary: { total: 0, verified: 0, unverified: 0, stale: 0 } },
       });
+      const custom = createRecorder();
+      expect(await runCli({
+        argv: ["emulate", "status", "--manifest", "custom.json", "--json"], commands, rootDir: empty, cwd: empty, io: custom.io,
+      })).toBe(0);
+      expect(parseJson(custom.out())).toMatchObject({ ok: true, data: { manifestPath: "custom.json", exists: false } });
+      const bare = createRecorder();
+      expect(await runCli({ argv: ["emulate"], commands, rootDir: templateRoot, cwd: templateRoot, io: bare.io }), bare.err()).toBe(0);
+      expect(bare.out()).toContain("twins");
+      const unknown = createRecorder();
+      expect(await runCli({ argv: ["emulate", "nonsense"], commands, rootDir: templateRoot, cwd: templateRoot, io: unknown.io })).toBe(1);
+      expect(unknown.err()).toContain("nonsense");
     } finally { fs.rmSync(empty, { recursive: true, force: true }); }
 
-    const { entries } = loadManifest(templateRoot, "emulators/manifest.json");
+    const { entries } = loadManifest(templateRoot, "packages/emulators/manifest.json");
     const verified = entries.filter(entry => entry.status === "verified").length;
     expect(entries.map(entry => entry.service)).toEqual(expect.arrayContaining([
       "marketing", "apollo", "social", "boards", "community", "mail", "greenhouse", "lever", "ashbyhq",

@@ -51,30 +51,43 @@ module impl {
     return { origin: url.origin, createConnection };
   }
 
-  async function json<T>(response: IncomingMessage, schema: S.Decoder<T>) {
-    const code = response.statusCode ?? 0;
-    if (code === 401 || code === 403) throw new MailError("takeover", "Verify Gmail access and permissions");
-    if (code === 429) {
-      const { message, retry } = rateLimitMessage("Gmail refused the request (HTTP 429)", response.headers);
-      throw new MailError("rejected", message, retry);
-    }
-    if ([400, 404, 405, 413, 415, 422].includes(code)) throw new MailError("rejected", "Gmail refused the request (HTTP " + String(code) + ")");
-    requireThat(code === 200 && /^application\/json(?:\s*;|$)/i.test(response.headers["content-type"] ?? ""), "Expected Gmail JSON");
+  const quotaError = S.is(S.Struct({ error: S.Struct({
+    code: S.Literal(403), errors: S.Array(S.Struct({
+      domain: S.Literal("usageLimits"), reason: S.Literals(["dailyLimitExceeded", "userRateLimitExceeded", "rateLimitExceeded"]),
+    })).check(S.isMinLength(1)),
+  }) }));
+
+  async function readJson(response: IncomingMessage, maximum: number): Promise<unknown> {
+    requireThat(/^application\/json(?:\s*;|$)/i.test(response.headers["content-type"] ?? ""), "Expected Gmail JSON");
     const chunks: Buffer[] = [];
     let size = 0;
     for await (const chunk of response) {
-      requireThat(Buffer.isBuffer(chunk) && (size += chunk.length) <= 2_097_152, "Invalid Gmail response size");
+      requireThat(Buffer.isBuffer(chunk) && (size += chunk.length) <= maximum, "Invalid Gmail response size");
       chunks.push(chunk);
     }
     requireThat(response.complete, "Incomplete Gmail response");
-    const data: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)));
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)));
+  }
+
+  async function json<T>(response: IncomingMessage, schema: S.Decoder<T>) {
+    const code = response.statusCode ?? 0;
+    const limited = code === 403 && quotaError(await readJson(response, 16_384).catch(() => null));
+    if (code === 429 || limited) {
+      const reason = limited ? "Gmail quota exceeded (HTTP 403)" : "Gmail refused the request (HTTP 429)";
+      const { message, retry } = rateLimitMessage(reason, response.headers);
+      throw new MailError("rejected", message, retry);
+    }
+    if (code === 401 || code === 403) throw new MailError("takeover", "Verify Gmail access and permissions");
+    if ([400, 404, 405, 413, 415, 422].includes(code)) throw new MailError("rejected", "Gmail refused the request (HTTP " + String(code) + ")");
+    requireThat(code === 200, "Expected Gmail JSON");
+    const data = await readJson(response, 2_097_152);
     requireThat(data && typeof data === "object" && !("error" in data) && !("errors" in data), "Gmail returned an error");
     return S.decodeUnknownSync(schema)(data);
   }
 
   export function checkMailCredential(live: boolean) {
     const token = live ? process.env.AUTOGTM_GMAIL_TOKEN : "rehearsal-gmail";
-    if (!token || token.length > 8192 || !/^[A-Za-z0-9._~+/-]+=*$/.test(token)) {
+    if (!token || token.length > 8192 || !/^[A-Za-z0-9._~+/-]+=*$/.test(token) || (live && token.startsWith("rehearsal-"))) {
       throw new MailError("takeover", "Configure a valid AUTOGTM_GMAIL_TOKEN access token");
     }
     return token;

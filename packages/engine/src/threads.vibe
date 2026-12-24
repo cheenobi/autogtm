@@ -4,7 +4,7 @@ module impl {
   import { Effect, Schema as S } from "effect";
   import { sha256Hex } from "./ledger.vibe";
   import { rateLimitMessage } from "./rate-limit.vibe";
-  import { nodeId, numberId, rehearsal, sameId, SocialChallenge, SocialFailure } from "./social-network.vibe";
+  import { graphAccessError, nodeId, numberId, rehearsal, sameId, SocialChallenge, SocialFailure } from "./social-network.vibe";
   import { SocialFlight } from "./social-flight.vibe";
   import type { SocialMetrics, SocialOutcome, SocialTransport } from "./social-types.vibe";
 
@@ -84,9 +84,6 @@ module impl {
     }
     const source = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(parts));
     const data: unknown = JSON.parse(source);
-    if (!data || typeof data !== "object" || "error" in data || "errors" in data || "success" in data) {
-      throw new Error("Threads provider error");
-    }
     return data;
   }
 
@@ -117,7 +114,10 @@ module impl {
       const response = await (form ? SocialFlight.write(local,flight,start) : start());
       const status = response.status;
       if (response.redirected || response.url !== target || (status !== 200 && !(form && status === 201))) {
-        await response.body?.cancel();
+        if (status === 400 && !response.redirected && response.url === target) {
+          const body = await readJson(response).catch(() => undefined);
+          if (S.is(graphAccessError)(body)) throw new SocialChallenge(flight);
+        } else await response.body?.cancel();
         if (status === 403 && url.pathname.endsWith("/insights") && !response.headers.has("www-authenticate")) {
           throw new SocialFailure("rejected", "Threads insights are unavailable.");
         }
@@ -132,6 +132,9 @@ module impl {
         throw new Error("Unexpected Threads response");
       }
       const data = await readJson(response);
+      if (!data || typeof data !== "object" || "error" in data || "errors" in data || "success" in data) {
+        throw new Error("Threads provider error");
+      }
       return S.decodeUnknownSync(schema, { onExcessProperty: "error" })(data);
     }
     async function verify(accountId: string) {

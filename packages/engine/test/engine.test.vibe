@@ -16,6 +16,7 @@ module t {
   import { reserve, settle } from "../src/dispatch.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { fingerprint as ledgerKey, parse } from "../src/ledger.vibe";
+  import { bridgeContactDigest } from "../src/network-bridge-crypto.vibe";
   import { suppressionImport } from "../src/suppression-import.vibe";
   import { accountInput, brief, draft, limits, prospect } from "../src/records.vibe";
   import { runDue, schedule } from "../src/schedule.vibe";
@@ -141,6 +142,102 @@ module t {
       expect(() => w.run("bridge","account",{...account,id:"x",channel:"x",providerId:"123",sender:"@other"})).toThrow("another account");
     });
 
+    // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+    test("a stop finds the same person saved as a handle, a profile address or a phone number, in either direction", () => {
+      const pairs = [
+        ["x","@alexr","twitter.com/alexr"], ["x","alexr","www.x.com/alexr"], ["x","@alexr","https://mobile.twitter.com/@alexr"],
+        ["instagram","@alexr","instagram.com/alexr/"], ["telegram","@alexr","https://t.me/alexr"], ["telegram","m.jones","telegram.me/m.jones"],
+        ["bluesky","@alexr.bsky.social","https://bsky.app/profile/alexr.bsky.social"], ["threads","@alexr","https://www.threads.com/@alexr"],
+        ["facebook","alexr","https://www.facebook.com/alexr?ref=page"], ["reddit","u/alexr","https://www.reddit.com/user/alexr/"],
+        ["reddit","alexr","reddit.com/u/alexr"], ["tiktok","@alexr","https://www.tiktok.com/@alexr"], ["github","alexr","github.com/alexr"],
+      ].flatMap(([channel,left,right]) => [[{[channel]:left},{[channel]:right}],[{[channel]:right},{[channel]:left}]]);
+      const phone = "+12125550177";
+      for (const [stopped,same] of [...pairs, [{sms:phone},{phone}], [{phone},{sms:phone}], [{phone:"+1 (212) 555-0177"},{whatsapp:phone}],
+        [{imessage:"jane19851985@icloud.com"},{email:"jane19851985@icloud.com"}], [{email:"jane19851985@icloud.com"},{imessage:"jane19851985@icloud.com"}]]) {
+        const {w,run,add} = setup();
+        add("other");
+        run("contact",{...bob,profiles:stopped});
+        w.run("other","contact",{...lead,profiles:{email:"route@others.example",...same}});
+        run("stop",{contactId:bob.id,reason:"Declined"});
+        expect(w.run("other","contacts"),JSON.stringify([stopped,same])).toMatchObject([{suppressed:true}]);
+      }
+      for (const [stopped,distinct] of [[{telegram:"@joinchat"},{telegram:"https://t.me/+joinchat"}],
+        [{github:"alexr"},{github:"https://github.com/alexr/tools"}], [{facebook:"groups"},{facebook:"https://facebook.com/groups/alexr"}],
+        [{reddit:"u/alexr"},{reddit:"https://reddit.com/r/alexr"}], [{x:"@jones"},{x:"@m.jones"}], [{phone:"none"},{phone:"unknown"}],
+        [{imessage:"jane19851985@icloud.com"},{imessage:"mike19851985@me.com"}], [{imessage:"jane19851985@icloud.com"},{sms:"+19851985"}]]) {
+        const {w,run,add} = setup();
+        add("other");
+        run("contact",{...bob,profiles:stopped});
+        w.run("other","contact",{...lead,profiles:distinct});
+        run("stop",{contactId:bob.id,reason:"Declined"});
+        expect(w.run("other","contacts"),JSON.stringify([stopped,distinct])).toMatchObject([{suppressed:false}]);
+      }
+    });
+
+    // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+    test("a stop saved under a phone number's typed form reaches the same number and the person's other routes in every product", () => {
+      const {w,run,add,tables} = setup();
+      add("other");
+      add("third");
+      run("contact",{...bob,profiles:{phone:"+1 (212) 555-0177"}});
+      const {digest} = bridgeContactDigest("phone","+12125550177")!;
+      const at = w.now();
+      w.store.transaction(() => {
+        tables.suppressed.put(ledgerKey("phone:+1 (212) 555-0177"),{at,reason:"Declined"},at,"contact fence");
+        tables.suppressionBridges.put(digest,{digest,digestScheme:"sha256",channel:"phone",reason:"Declined",permanent:true,source:"autogtm",at},
+          at,"suppression bridge digest");
+      });
+      w.run("other","contact",{...lead,profiles:{sms:"+12125550177",email:"route@others.example"}});
+      w.run("other","contact",{...lead,id:"near",profiles:{sms:"+12125550178",email:"near@others.example"}});
+      w.run("third","contact",{...lead,profiles:{email:"route@others.example"}});
+      expect(w.run("other","contacts",{})).toEqual(expect.arrayContaining([expect.objectContaining({id:lead.id,suppressed:true}),
+        expect.objectContaining({id:"near",suppressed:false})]));
+      expect(w.run("third","contacts")).toMatchObject([{suppressed:true}]);
+    });
+
+    // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+    // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+    test("a recorded refusal or bounce reaches the person whatever form its sender header takes", () => {
+      function confirmed() {
+        const {w,run,tables,approve} = setup();
+        const release = approve(message);
+        w.store.transaction(() => reserve(tables,id,release.id,w.now(),release.fingerprint));
+        run("reconcile",{...approval,id:message.id,outcome:"confirmed"});
+        const suppressed = () => S.decodeUnknownSync(S.Array(S.Struct({suppressed:S.Boolean})))(run("contacts"))[0].suppressed;
+        return {tables,suppressed,reply:(value:object) => run("reply",{id:"inbound",actionId:message.id,...value})};
+      }
+      const own = lead.profiles.email;
+      for (const from of [own,"Mira Lane <" + own + ">",'"Lane, Mira" <' + own + ">","Lane, Mira <" + own + ">",'"' + own + '" <' + own + ">",own + " (Mira)"]) {
+        const {suppressed,reply} = confirmed();
+        expect(reply({from,body:"STOP"}),from).toMatchObject({type:"stop",human:true});
+        expect(suppressed(),from).toBe(true);
+      }
+      const stranger = confirmed();
+      expect(stranger.reply({from:'"Else, Sam" <sam@else.example>',body:"STOP"})).toMatchObject({review:true,matched:false});
+      expect(stranger.suppressed()).toBe(false);
+      expect(stranger.tables.suppressed.find(ledgerKey("email:sam@else.example"))).toBeDefined();
+      const list = confirmed();
+      for (const from of [own + ", sam@else.example","Mira <" + own + ">, Sam <sam@else.example>","Mira Lane"]) {
+        expect(() => list.reply({from,body:"STOP"}),from).toThrow("single email address");
+      }
+      expect(list.suppressed()).toBe(false);
+      const notice = {from:"Mail Delivery Subsystem <mailer-daemon@googlemail.com>",subject:"Delivery Status Notification (Failure)",
+        body:"Address not found. 550 5.1.1"};
+      for (const input of [notice,{...notice,headers:{"X-Failed-Recipients":own}},
+        {...notice,body:notice.body + "\nFinal-Recipient: rfc822; " + own}]) {
+        const {tables,suppressed,reply} = confirmed();
+        expect(reply(input)).toMatchObject({type:"bounce",human:false,review:true,nextStep:expect.stringContaining("bounced recipient")});
+        expect(suppressed()).toBe(true);
+        expect(tables.suppressed.find(ledgerKey("email:mailer-daemon@gmail.com"))).toBeUndefined();
+      }
+      for (const input of [{...notice,headers:{"X-Failed-Recipients":"sam@else.example"}},
+        {...notice,body:notice.body + "\nFinal-Recipient: rfc822; sam@else.example"}]) {
+        const {suppressed,reply} = confirmed();
+        expect(reply(input)).toMatchObject({type:"bounce",review:true,matched:false});
+        expect(suppressed()).toBe(false);
+      }
+    });
+
     // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
     // spec/engine/index.md, "Honor prior opt-outs before importing contacts"
     test("preloads mapped opt-outs during lockdown, protects aliases and keeps the existing approval unusable", {timeout:60000}, async () => {
@@ -180,6 +277,8 @@ module t {
       expect(w.run("later","contacts")).toEqual([]);
       w.run("later","contact",{...lead,profiles:{whatsapp:"+12025550129",linkedin:"example-person"}});
       for (const key of [id,"another","later"]) expect(w.run(key,"contacts")).toMatchObject([{suppressed:true}]);
+      w.run("later","contact",{...bob,profiles:{x:"twitter.com/anotherdemo"}});
+      expect(w.run("later","contacts")).toMatchObject([{suppressed:true},{suppressed:true}]);
       expect(tables.aliases.find(ledgerKey("email:fictional-former@music.example"))).toBeUndefined();
       expect(run("status")).toMatchObject({totals:{sent:0,replies:0}});
       run("unlock",{reason:"List reconciled",reviewer});
@@ -801,27 +900,44 @@ module t {
     // spec/engine/index.md, "Story: Review an action before release"
     test("checks exclusions against existing contacts as well as new domains after a reviewed change of audience", () => {
       const {run,tables} = setup();
-      const brief = {...tables.products.get(id).brief,exclusions:["Market.Example","A different team"]};
+      const brief = {...tables.products.get(id).brief,exclusions:["Market.Example","A different team",
+        "www.harbor.example","https://www.gallery.example/","https://page.example/team"]};
       const change = {brief,reason:"Stop outreach to these businesses"};
       const {preview} = S.decodeUnknownSync(S.Struct({preview:S.String}))(run("brief-review",change));
       run("brief-review",{...change,preview,reviewer});
       expect(() => run("draft",message)).toThrow("Excluded by brief");
       expect(() => run("contact",{...bob,profiles:{email:"new@sub.market.example"}})).toThrow("Excluded by brief");
       expect(() => run("contact",{...bob,company:"A different TEAM"})).toThrow("Excluded by brief");
+      for (const profiles of [{email:"new@harbor.example"},{email:"new@mail.harbor.example"},{website:"https://www.harbor.example/team"},
+        {email:"new@gallery.example"},{website:"https://gallery.example/about"}]) {
+        expect(() => run("contact",{...bob,profiles}),JSON.stringify(profiles)).toThrow("Excluded by brief");
+      }
+      for (const [key,email] of [["subdomain","new@sales.gallery.example"],["page","new@page.example"],["suffix","new@otherharbor.example"]]) {
+        expect(run("contact",{...bob,id:key,profiles:{email}})).toMatchObject({id:key});
+      }
       expect(run("contact",{...bob,profiles:{email:"new@othermarket.example"}})).toMatchObject({id:bob.id});
     });
 
     // spec/engine/index.md, "Story: Review an action before release"
     // spec/engine/index.md, "Story: Lease a healthy account"
+    // spec/engine/index.md, "Claim a reviewed action once and reconcile uncertainty"
     test("a takeover keeps the attempted delivery reserved until reconciliation", () => {
       const {w,tables,run,approve} = setup();
       const release = approve(message);
+      const held = approve({...message,id:"held"});
+      const rejection = {...approval,outcome:"cancelled",evidence:"Copy needs revision"};
+      const reject = (item:{id:string;fingerprint:string}) => run("reconcile",{...rejection,id:item.id,fingerprint:item.fingerprint});
+      expect(() => reject({...held,fingerprint:release.fingerprint})).toThrow("non-delivery");
+      expect(reject(held)).toMatchObject({state:{phase:"Cancelled",attempts:0}});
       w.store.transaction(() => reserve(tables,id,message.id,w.now(),release.fingerprint));
+      expect(() => reject(release)).toThrow("non-delivery");
+      expect(tables.actions.get(message.id).state).toEqual({phase:"Reserved",attempts:1});
       expect(run("reconcile",{...approval,id:message.id,outcome:"takeover"})).toMatchObject({state:{phase:"Uncertain",attempts:1}});
       expect(tables.accounts.get(account.id).takeover).toBe(true);
       run("resolve",{id:account.id,evidence:"Re-authenticated"});
       const next = approve({...message,id:"another"});
       expect(() => w.store.transaction(() => reserve(tables,id,next.id,w.now(),next.fingerprint))).toThrow("outstanding");
+      expect(() => reject(release)).toThrow("non-delivery");
       run("reconcile",{...approval,id:message.id,outcome:"cancelled",evidence:"Confirmed missing in sent mail and drafts"});
       expect(w.store.transaction(() => reserve(tables,id,next.id,w.now(),next.fingerprint)).state.phase).toBe("Reserved");
     });

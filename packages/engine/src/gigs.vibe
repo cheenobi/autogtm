@@ -1,17 +1,17 @@
 // spec/engine/gigs.md, "Story: Find a gig once and score it"
 module impl {
   import { Schema as S } from "effect";
-  import { acceptedAmount, gigStage, sameGig, weightsValid } from "../gen/engine__gigs.ts";
+  import { acceptedAmount, gigStage, weightsValid } from "../gen/engine__gigs.ts";
   import { addClaim, claimContext, unsupported } from "./claims.vibe";
   import type { Workspace } from "./engine.vibe";
   import { logHours, recordExpense, recordPayment, revenue, spending } from "./gig-money.vibe";
   import { budgetOf, closeOnLoss, overlap, propose, respond, revise, send, withdraw } from "./gig-proposals.vibe";
-  import { gigFingerprint, parseBudget, platformOf, scoreGig, scoreInputs, titleKey, upworkId } from "./gig-score.vibe";
+  import { gigFingerprint, isSameGig, parseBudget, platformOf, scoreGig, scoreInputs, titleKey, upworkId } from "./gig-score.vibe";
   import {
     actor, clientInfo, copyFields, engagement, expenseKind, faq, gigStore, hourParts, listingFields, listingScope, marketplace, pack, packChange,
     platform, tier, transact, weights, workload, type Actor, type Gig, type GigStore, type Settings, type SettingsSource,
   } from "./gig-store.vibe";
-  import { requireThat } from "./ledger.vibe";
+  import { fingerprint as digest, requireThat } from "./ledger.vibe";
   import { decide, editListing, editService, importCatalog, listingKey, markReady, publish, requestChange } from "./listings.vibe";
   import { parseOp } from "./op-input.vibe";
   import { canonicalUrl } from "./opening-store.vibe";
@@ -80,11 +80,12 @@ module impl {
     const parsed = d.budget === undefined ? { cents: budgetCents, type: budgetType } : parseBudget(d.budget);
     const next: Gig = { ...rest, ...(parsed.cents !== undefined && parsed.type ? { budgetCents: parsed.cents, budgetType: parsed.type } : {}) };
     const parts = d.hourBreakdown ? Object.values(d.hourBreakdown).filter(n => n !== undefined) : [];
+    const key = titleKey(g.title, d.client);
     const hours = d.estHours ?? (parts.length ? parts.reduce((a, b) => a + b, 0) : undefined);
     return {
       ...next, ...(hours !== undefined ? { hours } : {}), ...(d.hourBreakdown ? { hourBreakdown: d.hourBreakdown } : {}),
       ...(d.postedAt !== undefined ? { postedAt: d.postedAt } : {}), ...(d.deadline !== undefined ? { deadline: d.deadline } : {}),
-      ...(d.costsCents !== undefined ? { costsCents: d.costsCents } : {}), ...(d.client ? { client: d.client } : {}),
+      ...(d.costsCents !== undefined ? { costsCents: d.costsCents } : {}), ...(d.client && key ? { client: d.client, titleKey: key } : {}),
       ...(d.clientInfo ? { clientInfo: d.clientInfo } : {}),
     };
   }
@@ -99,15 +100,14 @@ module impl {
     const externalId = input.externalId ?? (plat === "upwork" ? upworkId(input.url) : undefined);
     const fingerprint = gigFingerprint(plat, externalId, canonical, title, input.client);
     const key = titleKey(title, input.client);
-    const duplicate = st.gigs.list().find(row => sameGig(!!canonical && row.canonical === canonical, row.fingerprint === fingerprint,
-      !!key && row.titleKey === key));
+    const duplicate = st.gigs.list().find(row => isSameGig(row, canonical, fingerprint, key));
     if (duplicate) return { gig: duplicate, duplicateOf: duplicate.id };
     const found = overlap(st, canonical, input.client);
     requireThat(found.result !== "refuse", found.reasons.join(" "));
     const gigId = "gig-" + fingerprint.slice(0, 16);
     const base: Gig = {
       id: gigId, platform: plat, ...(input.url ? { url: input.url } : {}), ...(canonical ? { canonical } : {}),
-      ...(externalId ? { externalId } : {}), fingerprint, ...(key ? { titleKey: key } : {}), title, text: input.text, costsCents: 0,
+      ...(externalId ? { externalId } : {}), fingerprint, title, text: input.text, costsCents: 0,
       status: "new", stage: "research", lowProfitAccepted: false, siteReviewed: false,
       overlap: { result: found.result === "caution" ? "caution" : "clear", reasons: found.reasons },
       score: { total: 0, criteria: [], unknown: [], flags: [], needsReview: false, evidence: [], profit: { low: false, feeIsEstimate: false } },
@@ -188,32 +188,46 @@ module impl {
     return gigStore(w, productId, setup).settings();
   }
 
+  // spec/engine/gigs.md, "A score adds weighted criteria, counts the unknown as neutral and keeps red flags apart"
+  // spec/engine/setup.md, "A freelancer's marketplace profiles, rates and limits feed the gigs settings"
+  export function rescoreGigs(w: Workspace, productId: string, setup: SettingsSource = setupGigs(w, productId).settings) {
+    transact(w, () => { rescoreAll(gigStore(w, productId, setup)); });
+  }
+
+  // spec/engine/setup.md, "A freelancer's marketplace profiles, rates and limits feed the gigs settings"
+  function serviceId(name: string) {
+    const plain = name.normalize("NFKC").toLowerCase();
+    const slug = plain.replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "");
+    if (slug && slug.length <= 100 && !/[^a-z0-9\s\p{P}]|#/u.test(plain)) return slug;
+    return (slug.slice(0, 80).replace(/-$/u, "") || "service") + "-" + digest(plain).slice(0, 12);
+  }
+
   // spec/engine/gigs.md, "An import never overwrites edited copy or a live price, and every edit adds a version"
-  export function draftCatalog(w: Workspace, productId: string, names: readonly string[], setup: SettingsSource = setupGigs(w, productId).settings) {
+  export function draftCatalog(w: Workspace, productId: string, names: readonly string[], setup?: SettingsSource) {
     return transact(w, () => {
       const st = gigStore(w, productId, setup);
       st.product();
       const known = st.services.list();
       const named = names.map(name => name.trim()).filter(Boolean)
-        .map(name => ({ key: name.toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "").slice(0, 100), name }));
-      const drafts = named.filter(({ key, name }, i) => key && named.findIndex(other => other.key === key) === i &&
+        .map(name => ({ key: serviceId(name), name }));
+      const drafts = named.filter(({ key, name }, i) => named.findIndex(other => other.key === key) === i &&
         !known.some(s => s.id === key || s.name.toLowerCase() === name.toLowerCase()))
         .map(({ key, name }) => ({ id: key, category: "general", name, description: name, tags: [], faqs: [], packages: {} }));
       const result = importCatalog(st, drafts);
-      rescoreAll(st);
+      rescoreGigs(w, productId, setup);
       return { ...result, drafted: drafts.map(d => d.id) };
     });
   }
 
   // spec/engine/setup.md, "A freelancer's marketplace profiles, rates and limits feed the gigs settings"
-  export function gigs(w: Workspace, productId: string, value: unknown, setup: SettingsSource = setupGigs(w, productId).settings) {
+  export function gigs(w: Workspace, productId: string, value: unknown, setup?: SettingsSource) {
     const input = parseOp("gigs", command, value);
     const by: Actor = input.by ?? "agent";
     return transact(w, () => {
-      const st = gigStore(w, productId, setup);
+      const st = gigStore(w, productId, setup ?? setupGigs(w, productId).settings);
       st.product();
       const rescored = <T>(result: T) => {
-        rescoreAll(st);
+        rescoreGigs(w, productId, setup);
         return result;
       };
       switch (input.op) {
@@ -248,4 +262,4 @@ module impl {
   }
 }
 
-export { draftCatalog, gigSettings, gigs } from impl;
+export { draftCatalog, gigSettings, gigs, rescoreGigs } from impl;

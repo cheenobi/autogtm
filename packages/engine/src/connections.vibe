@@ -8,10 +8,15 @@ module impl {
   type Setting = { key: string; expected?: "publish" | "standard" };
   type Check = { use: string; settings: Setting[]; review: string };
 
-  const extendedProviders = ["discord", "telegram", "slack", "reddit", "luma", "eventbrite"] as const;
+  const extendedProviders = ["discord", "telegram", "slack", "reddit", "luma", "eventbrite", "instantly"] as const;
   const extendedSet = new Set<string>(extendedProviders);
 
   function checks(provider: string): Check[] {
+    // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+    if (provider === "instantly") return [{
+      use: "Read campaign replies", settings: [{ key: "INSTANTLY_API_KEY" }, { key: "INSTANTLY_ORGANIZATION_ID" }],
+      review: "Verify the workspace, emails:read scope, campaign and sender. Review the original message headers before crediting a reply.",
+    }];
     if (provider === "apollo") return [{
       use: "People search and enrichment", settings: [{ key: "APOLLO_API_KEY" }],
       review: "Check Apollo API access for the workspace. Review each match, credit limit and billing approval separately.",
@@ -106,7 +111,7 @@ module impl {
     const allowed = connectionSelection(key ?? "", inputs.length > 0, inputs.length > 1, database, live, output) ||
       (inputs.length === 1 && key !== undefined && extendedSet.has(key) && offlineOnly(database, live, output));
     requireThat(allowed,
-      "Use connections [apollo|email|social|community|events provider] without a workspace, file, live mode or output path");
+      "Use connections [apollo|instantly|email|social|community|events provider] without a workspace, file, live mode or output path");
     const providers = key === undefined
       ? ["apollo", "email", ...channels.filter(serviceChannel), ...extendedProviders]
       : [key];

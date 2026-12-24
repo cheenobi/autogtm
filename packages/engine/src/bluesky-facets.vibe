@@ -10,9 +10,10 @@ module impl {
 
   type Span = { start: number; end: number; facet: BlueskyFacet };
 
-  const URL_RE = /https?:\/\/[^\s<>"'`]+/giu;
-  const TAG_RE = /(^|[\s([{"'“‘])#([\p{L}\p{N}_-]{1,64})/gu;
-  const TRAILING_PUNCT = /[.,!?;:]+$/u;
+  const URL_RE = /https?:\/\/[^\s<>"'`“”‘’/?#]+(?:[/?#][^\s<>"`“”]*)?/giu;
+  const TAG_RE = /(^|[\s([{"'“‘])#([\p{L}\p{N}_-][\p{L}\p{M}\p{N}_-]*)/gu;
+  const TRAILING_PUNCT = /[.,!?;:'’]+$/u;
+  const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
 
   function trimUrl(raw: string): string {
     let value = raw.replace(TRAILING_PUNCT, "");
@@ -58,7 +59,7 @@ module impl {
       if (match.index === undefined) continue;
       const prefix = match[1] ?? "";
       const tag = match[2];
-      if (!tag || /^\d+$/.test(tag) || Buffer.byteLength(tag, "utf8") > 64) continue;
+      if (!tag || /^[\d\p{M}]+$/u.test(tag) || [...graphemes.segment(tag)].length > 64 || Buffer.byteLength(tag, "utf8") > 640) continue;
       const start = match.index + prefix.length;
       const end = start + 1 + tag.length;
       if (spans.some(existing => start < existing.end && end > existing.start)) continue;

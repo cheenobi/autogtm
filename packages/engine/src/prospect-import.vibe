@@ -40,7 +40,7 @@ module impl {
   }
 
   function employer(fields: Map<string, string>) {
-    const host = fields.get("domain")?.toLowerCase();
+    const host = fields.get("domain")?.toLowerCase().replace(/^www\./u, "");
     const site = fields.get("website");
     const url = site && URL.parse(site);
     check(!site || (url && /^https?:$/u.test(url.protocol) && !url.username && !url.password && !url.port && !url.search && !url.hash),
@@ -204,7 +204,7 @@ module impl {
       for (const item of roster?.rows ?? []) {
         const { members } = candidates[item.row - 1];
         const origin = item.status === "duplicate" && tables.contacts.get(members[0].contact.id).csvOrigin;
-        if (origin && origin.employerDomain !== members[0].employerDomain) {
+        if (origin && origin.employerDomain?.replace(/^www\./u, "") !== members[0].employerDomain) {
           for (const {row} of members) {
             row.status = "conflict";
             row.reason = origin.employerDomain ? "Check the recorded employer domain before importing" :

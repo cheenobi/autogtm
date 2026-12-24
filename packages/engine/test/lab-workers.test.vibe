@@ -18,7 +18,7 @@ module t {
     const execute = promisify(execFile);
     const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
     const source = S.Struct({
-      version: S.Literal(3), repository: S.Literal("lalalune/vibestack-emulators"),
+      version: S.Literal(3), repository: S.Literal("SlopDotCash/vibestack-emulators"),
       revision: S.String.check(S.isPattern(/^[a-f0-9]{40}$/u)), sha256: hash, treeSha256: hash,
     });
     const shared = S.decodeUnknownSync(S.fromJsonString(source))(
@@ -75,7 +75,8 @@ module t {
 
     test("matches the local HTTP request and response contracts with no provider credentials", async () => {
       const runner = fileURLToPath(new URL("../../emulators/traffic.mjs", __metaUrl));
-      const { stdout } = await execute(process.execPath, ["--import", vibelangRegister, runner], { env: {}, encoding: "utf8" });
+      const { stdout, stderr } = await execute(process.execPath, ["--import", vibelangRegister, runner, "--write"], { env: {}, encoding: "utf8" });
+      expect(stderr).toContain("Saved candidate HTTP examples to " + fileURLToPath(new URL("../../../.cache/gtm", __metaUrl)) + "\n");
       const result: unknown = JSON.parse(stdout);
       expect(result).toEqual({
         synthetic: true, shared, exchanges: 251,
@@ -140,7 +141,8 @@ module t {
       const runner = fileURLToPath(new URL("../../emulators/contract-check.mjs", __metaUrl));
       const { stdout } = await execute(process.execPath, [runner], { env: {}, encoding: "utf8" });
       const result: unknown = JSON.parse(stdout);
-      const services = ["lab", "boards", "apollo", "mail", "community", "social", "professional", "threads", "pinterest", "page-reels", "marketing"];
+      const services = ["lab", "boards", "apollo", "instantly", "engagement", "outreach", "mail", "community", "social",
+        "professional", "threads", "pinterest", "page-reels", "marketing"];
       expect(result).toMatchObject({
         pass: true, registryUpdated: false, registryMatchesPlan: true, transport: "IPv4 loopback",
       });
@@ -174,6 +176,8 @@ module t {
           ["event-watch", { intent: "public-read" }, "Use the saved event calendar"],
           ["inbox-import", { op: "import", simulated: false }, "Use a fictional owner export"],
           ["inbox-import", { op: "import", simulated: true, path: "../private.json" }, "Use in-memory records"],
+          ["instantly", { op: "scan", simulated: false }, "Use a simulated Instantly mailbox"],
+          ["prospect-social", { op: "record" }, "Never record a live interaction"],
         ] as const) {
           await writeFile(invalid, JSON.stringify({ product: "test", steps: [{ id: "check", command, input }] }));
           const denied = execute(process.execPath, ["--import", vibelangRegister, runner, invalid], { env: {} });
@@ -191,6 +195,30 @@ module t {
         await rm(dir, { recursive: true, force: true });
       }
     }, 180000);
+
+    // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+    // spec/engine/index.md, "Keep paid discovery and social review separate from delivery"
+    // spec/engine/index.md, "Share progress without delegating dispatch"
+    // spec/engine/index.md, "Reconcile a mailbox within its project"
+    test("shares the fictional prospecting wave across restarts and holds it for a paginated inbox review", async () => {
+      const runner = fileURLToPath(new URL("../../emulators/scenario.mjs", __metaUrl));
+      const fixture = fileURLToPath(new URL("../../emulators/scenarios/qa-prospecting.json", __metaUrl));
+      const { stdout } = await execute(process.execPath, ["--import", vibelangRegister, runner, fixture], { env: {}, encoding: "utf8" });
+      const review = S.decodeUnknownSync(S.Struct({ synthetic: S.Boolean, results: S.Array(S.JsonObject) }))(JSON.parse(stdout));
+      expect(review.synthetic).toBe(true);
+      expect(review.results).toHaveLength(47);
+      expect(review.results.filter(row => row.state === "refused").map(row => row.id))
+        .toEqual(["unapproved", "no-employer", "wrong-profile", "duplicate", "no-fork"]);
+      const step = (id: string) => review.results.find(row => row.id === id);
+      expect(step("used")?.observations).toMatchObject({ length: 2 });
+      expect(step("post")?.observations).toMatchObject({ status: "rehearsed", channel: "x", kind: "comment" });
+      expect(step("wave")?.observations).toMatchObject({ "wave.0.ready": true });
+      expect(step("inbox")?.observations).toMatchObject({ messages: 2, pending: 2, safety: 1, outbound: false });
+      expect(step("blocked")?.observations).toMatchObject({ "wave.0.ready": false });
+      expect(step("refresh-observer")).toMatchObject({ observer: true, observations: { next: "inbox", grantsPermission: false } });
+      expect(step("final")?.observations).toMatchObject({ "actions.length": 0, "totals.sent": 0 });
+      expect(stdout).not.toMatch(/@|organizer|Avery Rowan|schedule a demo|unsubscribe me|[a-f0-9]{64}/iu);
+    }, 240000);
 
     // spec/engine/index.md, "Review owned Search Console page exports"
     test("replays the CLI measurement scenario and keeps missing pages distinct from a measured zero", async () => {

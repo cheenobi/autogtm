@@ -37,14 +37,17 @@ module impl {
     "",
     "  Start     demo  demo-launch  demo-job  demo-motions  demo-video  twins  launch-kit  launch-run",
     "            create",
+    "  Operator  projects  mcp",
+    "  Simulation only     simulate-e2e",
     "  Setup     agent-skill  auth-status  connections  channels  interfaces  plan-tools  plan-tools-http",
-    "            policy  policy-examples  portfolio",
+    "            policy  policy-examples  portfolio  verify-email  check-domain  infer-pattern",
     "  Targets   plays  qualify  target-test  examples  board  jobs  social-examples",
     "  Creative  creative  video-create  video-edit  video-render  video-mix  video-montage",
     "            video-transcode  video-versions",
     "",
     "With PRODUCT",
     "  Owner     setup  answers",
+    "  Prospects prospecting  prospecting-tools  apollo-companies  prospect-social  instantly  prospect-sync",
     "  Plan      record-plan  audiences  plan  replan  cycle  agenda  outcomes  experiment  allocation",
     "            paid-close  economics  growth",
     "  Research  research  research-history  research-review  discovery  market-map  market-run",
@@ -77,6 +80,8 @@ module impl {
     "            campaign-signal  campaign-links  landing-review  placement-review  assisted-sales",
     "            funnel  coverage  agent-usage  dashboard",
     "  Agents    tools  tools-http  assistant-offer  assistant-offers  assistant-withdraw",
+    "  HQ        signals  enrich  waves  pixel-events  approval-queue  next-action  record-outcome",
+    "            accounts  research-account  triage  activity",
     "  Safety    stop  forget  lockdown  unlock  pause  resume  limits  lease  account  account-release",
     "            challenge  resolve  advance  audit  status",
     "",
@@ -222,15 +227,121 @@ module impl {
     });
   }
 
-  async function execute(args: string[]) {
+  // spec/engine/index.md, "Story: Coordinate parallel agents"
+  // spec/engine/index.md, "Story: Rehearse the plan offline"
+  // spec/engine/index.md, "Story: Freeze and isolate products"
+  const rehearsalTools = {
+    projects: "gtm_projects", "simulate-e2e": "gtm_simulate_e2e", accounts: "gtm_accounts",
+    triage: "gtm_triage", activity: "gtm_activity",
+    "next-action": "gtm_next_action", "record-outcome": "gtm_record_outcome",
+    signals: "gtm_signals", enrich: "gtm_enrich", waves: "gtm_waves", "pixel-events": "gtm_pixel_events",
+    "approval-queue": "gtm_approval_queue", "research-account": "gtm_research_account",
+  } as const;
+
+  async function rehearsalCommand(command: keyof typeof rehearsalTools | "mcp", first: string | undefined,
+    second: string | undefined, db: string | undefined, out: string | undefined, live: boolean) {
+    requireThat(!live || command !== "simulate-e2e", "simulate-e2e runs only in simulation mode (never --live)");
+    const global = command === "projects" || command === "simulate-e2e" || command === "mcp";
+    const optionalProduct = command === "accounts" || command === "triage" || command === "activity" || command === "next-action" || command === "record-outcome";
+    const product = global || (optionalProduct && !S.is(id)(first)) ? undefined : productOf(command, first);
+    requireThat(product || second === undefined, "Pass at most one JSON object or @file for " + command);
+    requireThat(command !== "mcp" || (!out && first === undefined), "Start MCP without positional JSON or --out");
+    const raw = product ? second : first;
+    const payload = raw === undefined ? {} : parse(S.Record(S.String, S.Unknown), json(raw));
+    if (live) {
+      requireThat(!(command === "projects" && payload.op === "seed-v2"), "projects seed-v2 runs only in simulation mode (never --live)");
+      requireThat(!(command === "accounts" && payload.op === "seed"), "accounts seed runs only in simulation mode (never --live)");
+      requireThat(!(command === "triage" && payload.op === "seed-demo"), "triage seed-demo runs only in simulation mode (never --live)");
+    }
+    const file = ledgerFile(db, live);
+    const creates = command === "simulate-e2e" || command === "projects" && (payload.op === "seed-v2" || payload.op === "import");
+    requireThat(creates || command === "mcp" || existsSync(file), "No ledger at " + resolve(file) + ". Check --db or seed with projects");
+    const { runRehearsalTool, serveGojiberryMcp } = await import("./gojiberry-mcp.vibe");
+    const w = new Workspace(file, !live);
+    try {
+      if (command === "mcp") return await serveGojiberryMcp(w);
+      const result = await runRehearsalTool(w, rehearsalTools[command], payload, product);
+      return out ? save(output(out, ".json"), JSON.stringify(result, null, 2)) : result;
+    } finally { w.close(); }
+  }
+
+  // spec/engine/index.md, "Story: Qualify contacts"
+  async function deliverabilityCliCommand(
+    command: "verify-email" | "check-domain" | "infer-pattern",
+    first: string | undefined,
+    second: string | undefined,
+    out: string | undefined,
+  ) {
+    requireThat(first !== undefined, `Use ${command} JSON|@file|${command === "verify-email" ? "EMAIL" : "DOMAIN"}`);
+    const rawArg = second !== undefined ? second : first;
+    const isStructured = rawArg === "-" || rawArg.startsWith("@") || rawArg.startsWith("{");
+    const payload = isStructured
+      ? json(rawArg)
+      : command === "verify-email"
+        ? { email: rawArg }
+        : { domain: rawArg };
+    const { verifyEmailsCommand, checkDomainCommand } = await import("./deliverability.vibe");
+    const result = command === "check-domain"
+      ? await checkDomainCommand(payload)
+      : command === "infer-pattern"
+        ? await verifyEmailsCommand({ op: "infer-pattern", ...(typeof payload === "object" && payload && !Array.isArray(payload) ? payload : {}) })
+        : await verifyEmailsCommand(payload);
+    return out ? save(output(out, ".json"), JSON.stringify(result, null, 2)) : result;
+  }
+
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  async function prospectCommand(command:string, first:string|undefined, second:string|undefined,
+    db:string|undefined, out:string|undefined, live:boolean|undefined) {
+    const file = ledgerFile(db, live);
+    const key = productOf(command, first);
+    const tools = command === "prospecting-tools";
+    const privateFile = second?.startsWith("@") && second.length > 1 ? second.slice(1) : undefined;
+    requireThat(existsSync(file) && out === undefined && (second === undefined || !tools && (second === "-" || privateFile)),
+      "Select one existing ledger and project. Use an owner-only @file or stdin for a local command, without --out");
+    const { privateJson } = await import("./private-input.vibe");
+    const value = privateFile ? privateJson(privateFile, 1048576, "Supply a private JSON file of up to 1 MiB") :
+      second === "-" ? json(second) : {};
+    const workspace = new Workspace(file, !live, undefined, "review");
+    try {
+      workspace.tables(key);
+      if (tools) return await (await import("./prospecting-tools.vibe")).serveProspecting(workspace, key);
+      if (command === "prospect-sync") return (await import("./prospect-sync.vibe")).prospectSync(workspace, key, value);
+      if (command === "prospect-social") return await (await import("./prospect-social.vibe")).prospectSocial(workspace, key, value);
+      if (command === "instantly") return await (await import("./instantly.vibe")).instantly(workspace, key, value);
+      if (command === "apollo-companies") return await (await import("./apollo-companies.vibe")).apolloCompanies(workspace, key, value);
+      return (await import("./prospecting.vibe")).prospecting(workspace, key, value);
+    } finally { workspace.close(); }
+  }
+
+  function isRehearsalCommand(command: string): command is keyof typeof rehearsalTools | "mcp" {
+    return command === "mcp" || Object.hasOwn(rehearsalTools, command);
+  }
+
+  export async function executeCli(args: string[]) {
     const { values, positionals } = parseArgs({ args, allowPositionals:true, options:{
       live:{type:"boolean"}, db:{type:"string"}, out:{type:"string"}, help:{type:"boolean", short:"h"},
     } });
     const [command, first, second] = positionals;
-    const { out, live, db } = values;
     if (!command || values.help || command === "help") return help;
     requireThat(positionals.length <= 3, "Too many arguments. Pass one JSON object or @file.");
+    if (isRehearsalCommand(command)) {
+      return rehearsalCommand(command, first, second, values.db, values.out, Boolean(values.live));
+    }
+    return execute(positionals, values);
+  }
+
+  async function execute(positionals: string[], { out, live, db }: { out?: string; live?: boolean; db?: string }) {
+    const [command, first, second] = positionals;
+    requireThat(out === undefined || !["plays", "examples", "target-test", "qualify", "jobs", "policy-examples", "policy", "social-examples"].includes(command),
+      "Use " + command + " without --out");
     switch (command) {
+      case "verify-email": case "check-domain": case "infer-pattern":
+        return deliverabilityCliCommand(command, first, second, out);
+      // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+      case "prospecting": case "prospecting-tools": case "apollo-companies":
+      case "prospect-social": case "instantly": case "prospect-sync": {
+        return prospectCommand(command, first, second, db, out, live);
+      }
       // spec/engine/index.md, "Story: Coordinate parallel agents"
       // spec/engine/index.md, "Offline commands open no ledger and grant nothing"
       case "plan-tools": case "plan-tools-http": {
@@ -819,11 +930,8 @@ module impl {
       return await generateVideoAsset(w, key, value);
     }
     const { cuaHandoffCommand } = await import("./cua-handoff.vibe");
-    const result = cuaHandoffCommand(w, key, value);
-    requireThat(out === undefined || result.op === "prepare", "Use --out only when preparing a CUA handoff packet");
-    return out !== undefined && result.op === "prepare"
-      ? save(output(out, ".json"), JSON.stringify(result, null, 2))
-      : result;
+    requireThat(out === undefined || !S.is(S.Struct({ op: S.Literal("record") }))(value), "Use --out only when preparing a CUA handoff packet");
+    return privateResult(out, publish => cuaHandoffCommand(w, key, value, publish));
   }
 
   function projectFor(first: string | undefined, second: string | undefined): [unknown, unknown] {
@@ -865,10 +973,15 @@ module impl {
     return { ...made, ledger: resolve(file), ...(empty ? { started: "A new ledger. Keep every live product in one ledger." } : {}) };
   }
 
+  const outCommands = ["portfolio", "candidate-review", "cua-runner", "meta-network", "tools", "role-review", "field-proof", "continue-reel",
+    "paid-close", "allocation", "event-watch", "events-bridge", "community-broadcast", "reddit", "video-generate", "cua-handoff", "application",
+    "video-produce", "video-brief", "apply", "signal-watch", "analytics", "analytics-serve", "tools-http", "visibility", "dashboard"];
+
   async function workspaceCommand(command: string, first: string | undefined, second: string | undefined,
     db: string | undefined, out: string | undefined, live: boolean) {
     const file = ledgerFile(db, live);
     checkPrivateInput(file, command, second, out);
+    requireThat(out === undefined || outCommands.includes(command), "Use " + command + " without --out");
     // spec/engine/index.md, "One canonical sender belongs to a single account and product"
     requireThat(existsSync(file) || command === "create", "No ledger at " + resolve(file) + ". Check --db, --live and the folder, or start one with create");
     if (command === "candidate-review") return candidateCommand(file, !live, productOf(command, first), second, out);
@@ -1156,9 +1269,13 @@ module impl {
     return error.message.slice(0,1200);
   }
 
+  export function formatCliError(error: unknown) {
+    return plainError(error);
+  }
+
   export async function runMain() {
     try {
-      const result = await execute(process.argv.slice(2));
+      const result = await executeCli(process.argv.slice(2));
       if (result !== undefined) process.stdout.write((typeof result === "string" ? result : JSON.stringify(result,null,2)) + "\n");
     } catch (error) {
       const message = plainError(error);
@@ -1168,6 +1285,8 @@ module impl {
   }
 
 }
+
+export { executeCli, formatCliError } from impl;
 
 import { runMain } from impl;
 

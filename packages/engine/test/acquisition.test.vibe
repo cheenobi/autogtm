@@ -9,7 +9,10 @@ module t {
   import { acquisitionCommand } from "../src/brand-acquisition.vibe";
   import { block, day } from "../src/contacts.vibe";
   import { Workspace } from "../src/engine.vibe";
+  import { bridgeContactDigest } from "../src/network-bridge-crypto.vibe";
+  import { networkSync } from "../src/network-sync.vibe";
   import { setupCommand } from "../src/setup-command.vibe";
+  import { suppressionImport } from "../src/suppression-import.vibe";
 
   const product = "studio";
   const brief = { id: product, motion: "product", name: "Pat Studio", url: "https://pat.example/", description: "A design studio.",
@@ -75,6 +78,31 @@ module t {
     expect(() => run({ op: "import", by: "owner", rows: [] })).toThrow();
   });
 
+  // spec/engine/acquisition.md, "An import keeps out people the brief excludes and the owner's own accounts"
+  it("imports rows with real Apollo ids and digit-heavy emails, and names each row it refuses and why", () => {
+    const { w, run, stored } = setup();
+    const path = join(mkdtempSync(join(tmpdir(), "autogtm-network-")), "apollo.csv");
+    onTestFinished(() => rmSync(join(path, ".."), { recursive: true, force: true }));
+    writeFileSync(path, header +
+      "5f7b1c2d3e4f5a6b7c8d9e0f,Noa,Levi,Creative Director,Acme,Austin,TX,United States,https://www.linkedin.com/in/noa-levi,noa@acme.example,Director\n" +
+      ",Wei,Chen,CEO,Globex,,,,,12345678@qq.com,\n" +
+      "a7," + "x".repeat(321) + ",Long,CEO,Acme,,,,https://www.linkedin.com/in/long-name,,\n" +
+      "a8,Two,Lines,\"Head of\nBrand\",Acme,,,,https://www.linkedin.com/in/two-lines,,\n" +
+      "sk-live-abcdefghijklmnop,Key,Row,CEO,Acme,,,,https://www.linkedin.com/in/key-row,,\n" +
+      "5f7b1c2d3e4f5a6b7c8d9e1f,Pin,Row,CEO,my pin is 4829,,,,https://www.linkedin.com/in/pin-row,,\n" +
+      "a9,Mail,Row,CEO,Acme,,,,https://www.linkedin.com/in/mail-row,password is hunter22,\n");
+    expect(run({ op: "import", by: "owner", path })).toMatchObject({ added: 2, matched: 0, refused: 5, refusedRows: [
+      { row: 3, reason: expect.stringMatching(/first name .*320 characters/u) }, { row: 4, reason: expect.stringMatching(/title .*line break/u) },
+      { row: 5, reason: expect.stringMatching(/looks private/u) }, { row: 6, reason: expect.stringMatching(/looks private/u) },
+      { row: 7, reason: expect.stringMatching(/looks private/u) }] });
+    expect(stored("Noa")).toMatchObject({ sourceId: "5f7b1c2d3e4f5a6b7c8d9e0f", email: "noa@acme.example" });
+    expect(stored("Wei")).toMatchObject({ email: "12345678@qq.com" });
+    expect(run({ op: "import", by: "owner", rows: [{ firstName: "Max", title: "x".repeat(320), linkedinUrl: "https://www.linkedin.com/in/max-roe" },
+      { firstName: "Ola", company: "Acme\nInc", linkedinUrl: "https://www.linkedin.com/in/ola-roe" }] }))
+      .toMatchObject({ added: 1, refusedRows: [{ row: 2, reason: expect.stringMatching(/company name/u) }] });
+    expect(w.store.collection(product, "acquisition-contact", S.Json).list()).toHaveLength(7);
+  });
+
   // spec/engine/acquisition.md, "An invite is recorded only within the product's own gates"
   it("records invites only within the daily limit, the block, the pause and the owner's permission", () => {
     const { w, run, contact, queue, stored } = setup();
@@ -131,6 +159,101 @@ module t {
     expect(() => run({ op: "contact", by: "agent", id: contact("Ana"), status: "prioritized" })).toThrow(/Only the owner/u);
   });
 
+  // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+  it("carries a stop by email to the same person's LinkedIn address in another product's queue", () => {
+    const { w, run, contact } = setup();
+    w.create({ brief: { ...brief, id: "other", name: "Other", url: "https://other.example/" } });
+    acquisitionCommand(w, "other", { op: "import", by: "owner", rows: ["jane-doe", "sam-lee"].map(slug =>
+      ({ firstName: slug, linkedinUrl: "https://www.linkedin.com/in/" + slug })) }, "terminal");
+    const waiting = () => listed(acquisitionCommand(w, "other", { op: "queue" })).items.map(item => item.firstName);
+    expect(waiting()).toEqual(["jane-doe", "sam-lee"]);
+    w.store.transaction(() => block(w.tables(product), { email: "sam@globex.example" }, w.now(), "stop"));
+    expect(waiting()).toEqual(["jane-doe"]);
+    run({ op: "import", by: "owner", rows: [{ sourceId: "a1", email: "jane@acme.example" }] });
+    w.store.transaction(() => block(w.tables(product), { email: "jane@acme.example" }, w.now(), "stop"));
+    expect(waiting()).toEqual([]);
+    expect(() => run({ op: "invite", by: "owner", id: contact("Jane"), outcome: "queued" })).toThrow(/do not contact/u);
+  });
+
+  // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+  it.each(["suppression import", "Network pull"])("carries a hashed email stop from a %s to the same person's LinkedIn address in another product's queue", async source => {
+    const { w } = setup();
+    w.create({ brief: { ...brief, id: "other", name: "Other", url: "https://other.example/" } });
+    const elsewhere = (value: unknown) => acquisitionCommand(w, "other", value, "terminal");
+    elsewhere({ op: "import", by: "owner", rows: ["jane-doe", "sam-lee"].map(slug =>
+      ({ firstName: slug, linkedinUrl: "https://www.linkedin.com/in/" + slug })) });
+    const waiting = () => listed(elsewhere({ op: "queue" })).items;
+    const sam = waiting().find(item => item.firstName === "sam-lee")!.id;
+    const digest = bridgeContactDigest("email", "sam@globex.example")!.digest;
+    if (source === "suppression import") {
+      const dir = mkdtempSync(join(tmpdir(), "autogtm-stops-"));
+      onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+      const file = join(dir, "stops.json");
+      const batch = { productId: product, simulated: true, ownerMapped: true, sourceSha256: "a".repeat(64), expectedRows: 1,
+        routes: [{ channel: "email_hash", target: digest }] };
+      writeFileSync(file, JSON.stringify(batch), { mode: 0o600 });
+      const { preview } = S.decodeUnknownSync(S.Struct({ preview: S.String }))(suppressionImport(w, product, file));
+      writeFileSync(file, JSON.stringify({ ...batch, preview, reviewer: "List owner" }), { mode: 0o600 });
+      expect(suppressionImport(w, product, file)).toMatchObject({ committed: true });
+    } else {
+      const at = new Date(w.now()).toISOString();
+      const payload = { ok: true, digestScheme: "sha256", nextCursor: at, hasMore: false,
+        items: [{ digest, channel: "email", reason: "stopped", permanent: true, source: "network", at }] };
+      expect(await networkSync(w, product, { op: "suppressions-pull", payload })).toMatchObject({ added: 1 });
+    }
+    expect(waiting().map(item => item.firstName)).toEqual(["jane-doe"]);
+    expect(() => elsewhere({ op: "invite", by: "owner", id: sam, outcome: "sent" })).toThrow(/do not contact/u);
+  });
+
+  // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+  it("names a forgotten person's network records in every product, erases one by its id and refuses to import them again", () => {
+    const { w, run, contact, queue } = setup();
+    w.create({ brief: { ...brief, id: "other", name: "Other", url: "https://other.example/" } });
+    const elsewhere = (value: unknown) => acquisitionCommand(w, "other", value, "terminal");
+    elsewhere({ op: "import", by: "owner", rows: [{ firstName: "Sam", linkedinUrl: "https://www.linkedin.com/in/sam-lee" }] });
+    const twin = listed(elsewhere({ op: "queue" })).items[0].id;
+    w.run(product, "contact", { id: "sam", name: "Sam Lee", company: "Globex", segment: "Founders", role: "buyer",
+      profiles: { email: "sam@globex.example" }, sources: ["https://globex.example/team"], timeZone: "UTC", basis: "research",
+      minor: false, banned: false, fit: { audience: true, market: true, stage: true, size: true } });
+    const sam = contact("Sam");
+    run({ op: "settings", by: "owner", dailyInviteLimit: 1 });
+    const post = saved(run({ op: "post", by: "owner", idea: "A rebrand story", audience: "exec", companies: ["Globex"] }));
+    run({ op: "tag", by: "owner", postId: post.id, contactId: sam, reason: "Sam Lee led it" });
+    run({ op: "contact", by: "owner", id: sam, note: "Sam has two kids" });
+    run({ op: "invite", by: "owner", id: sam, outcome: "sent", note: "Hi Sam, glad to connect." });
+
+    expect(w.run(product, "forget", { id: "sam" })).toEqual({ erased: true, remaining: [
+      { productId: product, contactId: sam, network: true }, { productId: "other", contactId: twin, network: true }] });
+    expect(w.run(product, "forget", { id: sam })).toEqual({ erased: true, remaining: [{ productId: "other", contactId: twin, network: true }] });
+    expect(w.run("other", "forget", { id: twin })).toEqual({ erased: true });
+    const documents = (id: string) => JSON.stringify(["acquisition-contact", "acquisition-post"].map(name => w.store.collection(id, name, S.Json).list()));
+    expect(documents(product)).not.toMatch(/sam/iu);
+    expect(documents(product)).toContain("jane-doe");
+    expect(documents("other")).toBe("[[],[]]");
+    expect(run({ op: "queue" })).toMatchObject({ sentToday: 1, limitReached: true });
+    expect(queue().map(item => item.firstName)).toEqual(["Jane"]);
+
+    const rows = [{ firstName: "Sam", email: "sam@globex.example" }, { firstName: "Sam", linkedinUrl: "https://www.linkedin.com/in/sam-lee" },
+      { sourceId: "a1", firstName: "Jane", city: "Dallas" }, { firstName: "Kim", email: "kim@globex.example" }];
+    expect(run({ op: "import", by: "owner", rows })).toMatchObject({ added: 1, matched: 1, refused: 2, refusedRows: [
+      { row: 1, reason: expect.stringMatching(/suppression list/u) }, { row: 2, reason: expect.stringMatching(/suppression list/u) }] });
+    expect(elsewhere({ op: "import", by: "owner", rows: rows.slice(0, 2) })).toMatchObject({ added: 0, refused: 2 });
+    expect(documents(product)).not.toMatch(/sam/iu);
+    expect(() => w.run(product, "forget", { id: "nobody" })).toThrow(/Unknown contact/u);
+
+    run({ op: "import", by: "owner", rows: [{ sourceId: "a9", firstName: "Zed" }, { sourceId: "a8", firstName: "Uma" }] });
+    const [zed, uma] = ["Zed", "Uma"].map(contact);
+    run({ op: "import", by: "owner", rows: [{ sourceId: "a9", linkedinUrl: "https://www.linkedin.com/in/zed-fox" }] });
+    run({ op: "settings", by: "owner", dailyInviteLimit: 2 });
+    run({ op: "invite", by: "owner", id: zed, outcome: "sent" });
+    for (const id of [zed, uma]) expect(w.run(product, "forget", { id })).toEqual({ erased: true });
+    expect(run({ op: "import", by: "owner", rows: [{ sourceId: "a9", firstName: "Zed", company: "Acme" },
+      { sourceId: "a8", firstName: "Uma", email: "uma@hooli.example" }, { firstName: "Uma", email: "uma@hooli.example" },
+      { sourceId: "a7", firstName: "Ivy" }] })).toMatchObject({ added: 1, refused: 3 });
+    expect(documents(product)).not.toMatch(/zed|uma/iu);
+    expect(run({ op: "queue" })).toMatchObject({ sentToday: 2, limitReached: true });
+  });
+
   // spec/engine/acquisition.md, "A connection note introduces the owner in at most 200 characters with no pitch"
   it("suggests a plain introduction and refuses a pitch or a note past 200 characters", () => {
     const { w, run, contact, queue } = setup();
@@ -151,6 +274,11 @@ module t {
     expect(() => run({ op: "settings", by: "owner", note: "Hi {first}, a quick call about pricing?" })).toThrow(/no pitch/u);
     run({ op: "settings", by: "owner", note: "Hi {first}, Pat here from the studio. Glad to connect." });
     expect(queue()[1].suggestedNote).toBe("Hi Jane, Pat here from the studio. Glad to connect.");
+    run({ op: "import", by: "owner", rows: [{ firstName: "Christopher", linkedinUrl: "https://www.linkedin.com/in/christopher-roe" }] });
+    run({ op: "settings", by: "owner", note: "Hi {first}, " + "x".repeat(190) });
+    const suggested = queue().map(item => item.suggestedNote);
+    expect(suggested.map(note => note.slice(0, 9))).toEqual(["Hi Sam, x", "Hi Jane, ", "Hi there,"]);
+    expect(saved(run({ op: "invite", by: "owner", id: contact("Christopher"), outcome: "sent", note: suggested[2] }))).toMatchObject({ status: "invite_sent" });
     expect(saved(invite("x".repeat(200)))).toMatchObject({ status: "invite_sent" });
     expect(saved(run({ op: "invite", by: "owner", id: contact("Sam"), outcome: "sent", note: "Hi Sam, feel free to say hi." })))
       .toMatchObject({ status: "invite_sent" });
@@ -168,6 +296,16 @@ module t {
     expect(() => run({ op: "post", by: "agent", id: post.id, linkedinDraft, xDraft: "x".repeat(281) })).toThrow(/281 characters/u);
     expect(() => run({ op: "post", by: "agent", id: post.id, linkedinDraft, xDraft: "Three things a one week brand audit usually finds" }))
       .toThrow(/apart from the LinkedIn draft/u);
+    const russian = "Что показывает аудит бренда за неделю.";
+    expect(() => run({ op: "post", by: "agent", idea: "Аудит", linkedinDraft: russian, xDraft: "Что показывает аудит бренда за неделю!" }))
+      .toThrow(/apart from the LinkedIn draft/u);
+    for (const [first, second] of [["🎉", "🎉"], ["❤️", "❤️"], ["Big news!", "Big news! 🚀"], ["Big news!", "Big news! ❤️"], ["1 big idea", "1️⃣ big idea"]]) {
+      expect(() => run({ op: "post", by: "agent", idea: "Party", linkedinDraft: first, xDraft: second })).toThrow(/apart from the LinkedIn draft/u);
+    }
+    for (const [first, second] of [[russian, "Мы опубликовали новую работу."], ["ブランド監査でわかること", "新しい事例を公開しました"], ["🎉", "🚀"], ["❤️", "✈️"],
+      ["हिंदी", "हदी"]]) {
+      expect(saved(run({ op: "post", by: "agent", idea: "Аудит", linkedinDraft: first, xDraft: second })).status).toBe("drafted");
+    }
     expect(saved(run({ op: "post", by: "agent", id: post.id, linkedinDraft, xDraft: "x".repeat(280) })).status).toBe("drafted");
     expect(() => act("approve")).toThrow(/cannot be moved by approve/u);
     expect(act("submit", "agent").status).toBe("in_review");

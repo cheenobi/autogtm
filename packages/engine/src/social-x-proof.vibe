@@ -24,7 +24,7 @@ module impl {
       created_at: S.String.check(S.isPattern(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$/)),
       attachments: S.Struct({media_keys:S.Array(xKey)}),
       entities: S.optionalKey(S.Struct({urls:S.optionalKey(S.Array(entity))})),
-      public_metrics: S.optionalKey(S.Struct({like_count:count, reply_count:count, retweet_count:count})),
+      public_metrics: S.optionalKey(S.Struct({like_count:count, reply_count:count, retweet_count:count, repost_count:count})),
     }),
     includes: S.Struct({media:S.Array(S.Struct({
       media_key:xKey, type:S.Literal("video"), rehearsal_video_sha256:S.optionalKey(hash),
@@ -32,6 +32,12 @@ module impl {
     }))}),
   });
   const xDigest = (text:string) => createHash("sha256").update(text).digest("hex");
+
+  export function xShares(metrics?: {retweet_count?:number; repost_count?:number}) {
+    if (metrics?.retweet_count !== undefined && metrics.repost_count !== undefined &&
+      metrics.retweet_count !== metrics.repost_count) throw new Error("Conflicting X repost totals");
+    return metrics?.repost_count ?? metrics?.retweet_count ?? null;
+  }
 
   export function xReceipt(stage:Stage, account:string, review:Review, key:string, postId?:string, after = 0) {
     const head = stage === "verified" ? "xvideo:" + postId : "upload:x:" + stage + ":" + (postId ?? String(after));
@@ -88,7 +94,7 @@ module impl {
       !exactCaption(data,review.text,key,local)) throw new Error("Unverified X caption or publication time");
     const result:SocialMetrics = {
       views:video.public_metrics?.view_count ?? null, likes:data.public_metrics?.like_count ?? null,
-      comments:data.public_metrics?.reply_count ?? null, shares:data.public_metrics?.retweet_count ?? null,
+      comments:data.public_metrics?.reply_count ?? null, shares:xShares(data.public_metrics),
     };
     return {key,result};
   }
@@ -99,4 +105,4 @@ module impl {
     return (await inspectXPost(client,account,id,key,review,local)).result;
   }
 }
-export { xId, xKey, xReview, xReceipt, parseXReceipt, xVideoOwner, inspectXPost, verifyXPost } from impl;
+export { xId, xKey, xReview, xShares, xReceipt, parseXReceipt, xVideoOwner, inspectXPost, verifyXPost } from impl;

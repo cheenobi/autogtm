@@ -282,7 +282,7 @@ export function OverviewTasksPanel({ detail }: OverviewTasksPanelProps) {
         </section>
       ) : null}
 
-      <TaskQueueSection tasks={detail.tasks} audiences={detail.audiences} />
+      <TaskQueueSection key={detail.productId} tasks={detail.tasks} audiences={detail.audiences} />
     </div>
   );
 }

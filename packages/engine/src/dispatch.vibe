@@ -3,7 +3,7 @@ module impl {
   import { isPageReel, pageReelDisposition, requireDistinctPageReel } from "./page-reel-store.vibe";
   import { currentBrief, revisionHash } from "./revisions.vibe";
   import { Schema as S } from "effect";
-  import { apply, pinEligible, xVideoEligible, distinctSentProof, mayReconcile, decodeEvent, decodeState, initial, publishable, sameAccount } from "../gen/engine.store.ts";
+  import { apply, canCancel, pinEligible, xVideoEligible, distinctSentProof, mayReconcile, decodeEvent, decodeState, initial, publishable, sameAccount } from "../gen/engine.store.ts";
   import { campaignDraftId, requireCampaignEvidence } from "./agents.vibe";
   import { checkTracking } from "./analytics.vibe";
   import { checkAsset, publishedAsset } from "./assets.vibe";
@@ -16,6 +16,8 @@ module impl {
   import { nonSubmission, reviewCancellation, type CancellationReview } from "./paid-guard.vibe";
   import { validateAction } from "./browser-surfaces.vibe";
   import { checkPermission, checkRecipient, counted, day, fitBinding, isSuppressed, links, requireOwnBrand, targetFor } from "./contacts.vibe";
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  import { prospectBinding, socialCapacity } from "./prospect-wave.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import { confirmation, draft, id, label, text, type Action, type Tables, type communityBinding } from "./records.vibe";
 
@@ -80,7 +82,7 @@ module impl {
     const input = parse(draft, value);
     requireThat(!tables.actions.find(input.id), "Action ID already used");
     // spec/engine/index.md, "Isolated brands never share a campaign"
-    requireOwnBrand(tables, productId, links([input.subject, input.body, input.link, input.source].join("\n")));
+    requireOwnBrand(tables, productId, links([input.subject, input.body, input.link, input.altText, input.imageUrl, input.videoUrl, input.source].join("\n")));
     const account = tables.accounts.get(input.accountId);
     requireThat(account.productId === productId && account.channel === input.channel, "Account channel mismatch");
     requireThat(!guarded.has(input.channel) || input.kind === "research", "Read-only channel");
@@ -158,7 +160,7 @@ module impl {
     }
     const opportunityHash = opportunityBinding(tables,productId,input,at);
     const packet = { ...input, briefHash:revisionHash(tables.products.get(productId).brief,tables.products.get(productId).revision), ...(opportunityHash ? { opportunityHash } : {}), ...(community ? {community} : {}), target, productId, sender: account.sender, accountHash:identity(account),
-      ...binding, ...(asset ? { assetHash: asset.digest } : {}) };
+      ...binding, ...prospectBinding(tables, productId, input, at), ...(asset ? { assetHash: asset.digest } : {}) };
     checkOriginal(tables, packet);
     checkTracking(tables, packet, at);
     const issue = validateAction(packet);
@@ -276,7 +278,7 @@ module impl {
     requireCampaignEvidence(tables, packet, at);
     requireDistributionEvidence(tables,packet,at);
     requireThat(opportunityBinding(tables,productId,packet,at) === packet.opportunityHash, "Opportunity changed after review");
-    return { account, product };
+    return { account, product, verifiedUnsubscribe: packet.unsubscribe };
   }
 
   const usedToday = (tables: Tables, at: number, except?: string) => tables.actions.list().filter(item => item.packet.id !== except &&
@@ -284,14 +286,16 @@ module impl {
 
   // spec/engine/index.md, "Each product's Gmail runs in its own signed-in browser profile"
   export function recheckSend(tables: Tables, productId: string, row: Action, at: number) {
-    const { account, product } = requireCurrent(tables, productId, row, at, row.fingerprint);
+    const { account, product, verifiedUnsubscribe } = requireCurrent(tables, productId, row, at, row.fingerprint);
     const used = usedToday(tables, at, row.packet.id);
-    const sent = used.filter(item => item.packet.accountId === account.id).length;
+    const social = socialCapacity(tables, at, account.id);
+    const sent = used.filter(item => item.packet.accountId === account.id).length + social.onAccount;
+    requireThat(!social.pending, "Reconcile the outstanding social interaction first");
     requireThat(!account.takeover && account.risk <= 24 && account.warmupDay > 0, "Unhealthy account");
     requireThat(sent < account.dailyCap, "Daily account cap reached");
     requireThat(outreachSendable(contactSafetyEligible(false, false, false, product.paused),
-      used.filter(item => item.packet.contactId || item.packet.community).length, product.limits.sends), "Daily outreach cap reached");
-    checkRecipient(tables, row, at, sent, account.dailyCap, tables.mode.get("clock").simulated);
+      used.filter(item => item.packet.contactId || item.packet.community).length + social.total, product.limits.sends), "Daily outreach cap reached");
+    checkRecipient(tables, row, at, sent, account.dailyCap, tables.mode.get("clock").simulated, verifiedUnsubscribe);
   }
 
   // spec/engine/index.md, "Story: Review an action before release"
@@ -301,20 +305,22 @@ module impl {
     const row = tables.actions.get(actionId);
     const { packet } = row;
     requireThat(!packet.community || (options.token && options.community === packet.community.fingerprint), "Community approval required");
-    const { account, product } = requireCurrent(tables, productId, row, at, expected, !!options.directEmail && !!options.token);
+    const { account, product, verifiedUnsubscribe } = requireCurrent(tables, productId, row, at, expected, !!options.directEmail && !!options.token);
     const all = tables.actions.list();
     requireDistinctPageReel(tables,row,all);
     const used = usedToday(tables, at);
     const onAccount = used.filter(item => item.packet.accountId === account.id);
-    requireThat(!onAccount.some(reserved), "Reconcile the outstanding account claim first");
+    const social = socialCapacity(tables, at, account.id);
+    const sent = onAccount.length + social.onAccount;
+    requireThat(!onAccount.some(reserved) && !social.pending, "Reconcile the outstanding account claim first");
     const healthy = !account.takeover && account.risk <= 24 && account.warmupDay > 0;
     requireThat(publishable(row.state.phase === "Approved", !!row.reviewedBy, healthy, packet.dueAt ?? 0, at, product.paused),
       "Unapproved, pending schedule or unhealthy account");
-    requireThat(onAccount.length < account.dailyCap, "Daily account cap reached");
+    requireThat(sent < account.dailyCap, "Daily account cap reached");
     if (packet.contactId || packet.community) {
-      requireThat(outreachSendable(contactSafetyEligible(false, false, false, product.paused), used.filter(item => item.packet.contactId || item.packet.community).length, product.limits.sends),
+      requireThat(outreachSendable(contactSafetyEligible(false, false, false, product.paused), used.filter(item => item.packet.contactId || item.packet.community).length + social.total, product.limits.sends),
         "Daily outreach cap reached");
-      if (packet.contactId) checkRecipient(tables, row, at, onAccount.length, account.dailyCap, tables.mode.get("clock").simulated);
+      if (packet.contactId) checkRecipient(tables, row, at, sent, account.dailyCap, tables.mode.get("clock").simulated, verifiedUnsubscribe);
     }
     if (packet.amountCents) checkSpend(tables, row, all, at);
     checkAsset(tables, packet);
@@ -339,13 +345,17 @@ module impl {
   // spec/engine/index.md, "Story: Buy and reconcile paid placements"
   export function settle(tables: Tables, input: unknown, at: number, token?: string, verifiedMail?: string, verifiedSocial?:string | {owner:string}) {
     const disposition = parse(S.Struct({ id, outcome: S.Literals(["confirmed","cancelled","uncertain","takeover"]), evidence: text,
-      reviewer:S.optionalKey(label), nonSubmission: S.optionalKey(nonSubmission) }), input);
+      reviewer:S.optionalKey(label), fingerprint:S.optionalKey(id), nonSubmission: S.optionalKey(nonSubmission) }), input);
     const answer = { ...disposition };
     const row = tables.actions.get(answer.id);
     const owned = !!token && row.flight?.tokenHash === fingerprint(token);
     requireThat(!row.erased && mayReconcile(row.flight?.until ?? 0, at, owned, !!answer.reviewer),
       "Active execution or missing reconciliation reviewer");
     requireThat(!answer.nonSubmission || answer.outcome === "cancelled", "Non-submission evidence requires cancellation");
+    // spec/engine/index.md, "Claim a reviewed action once and reconcile uncertainty"
+    requireThat(answer.fingerprint === undefined || (answer.outcome === "cancelled" &&
+      answer.fingerprint === row.fingerprint && canCancel(row.state, false)),
+    "Already handed off or changed. Refresh, then reconcile with evidence of non-delivery");
     const confirmed = answer.outcome === "confirmed";
     const reelPending = pageReelDisposition(tables,row,answer,at);
     requireThat(!confirmed || !/^(?:inbox|upload|container):/i.test(answer.evidence), "A pending upload is not a publication receipt");

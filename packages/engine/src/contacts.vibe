@@ -1,9 +1,12 @@
 import { Schema as S } from "effect";
 import { keyedStopsReadable, aliasSuppressed, apolloAliasHeld, apolloOutreachSite, employerReference, employerStopIsPersonal, contactReview, correctAudience, correctedFit, correctedScope, eligiblePermission, employerCheckable, employerCorrection, employerProof, freshObservation, eligibleLead, fitCurrent, fitDecision, fitPoints, humanReply, mayOwn, messageFit, observedOrigin, permittedRoute, researchProvenance, researchRenewed, suppress, touchAllowed, craigslistOutboundAllowed, effectiveGmailDailyCap, localGmailDispatchable, shouldSuppressFromGmailPoll } from "../gen/engine.ts";
-import { replySignals } from "./inbound.vibe";
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
+import { prospectBinding } from "./prospect-wave.vibe";
+import { technology } from "./claims.vibe";
+import { mailSystem, replySignals } from "./inbound.vibe";
 import { candidateRefusal } from "./policy.vibe";
 import { decode, fingerprint, parse, requireThat } from "./ledger.vibe";
-import { bridgeCandidateDigests, bridgeChannelFor, bridgeContactDigest, suppressionHmacKeyFromEnv } from "./network-bridge-crypto.vibe";
+import { bridgeCandidateDigests, bridgeChannelFor, bridgeContactDigest, headerAddress, suppressionHmacKeyFromEnv } from "./network-bridge-crypto.vibe";
 import { id, label, permissionScope, prospect, replyInput, type Action, type Contact, type Experiment, type Tables } from "./records.vibe";
 import { brandOf, brandRefusal } from "./policy.vibe";
 import { publicUrl, restrictedResearchHost } from "./research.vibe";
@@ -11,8 +14,10 @@ import { currentBrief, revisionHash } from "./revisions.vibe";
 import { parseSource } from "./strategy.vibe";
 import { mappedSegment } from "./targets.vibe";
 
-export function links(value:string) {
-  return value.normalize("NFKC").replaceAll(/\p{Cf}/gu, "").match(/(?:https?:\/\/|www\.|record:)[^\s<>"']+|(?<![@\w.-])(?:[\p{L}\p{N}-]+\.)+[\p{L}]{2,63}(?:\/[^\s<>"']*)?/giu) ?? [];
+const plainName = new RegExp("^(?:(?:" + technology + ")$|(?!https?:|www\\.|record:)[^/]*\\.(?:jsx?|tsx?|json|html|css|ya?ml|txt|pdf|csv|png|jpe?g)(?=/|$))", "iu");
+export function links(value:string): string[] {
+  const found: string[] = value.normalize("NFKC").replaceAll(/\p{Cf}/gu, "").match(/(?:https?:\/\/|www\.|record:)[^\s<>"']+|(?<![@\w.-])(?:[\p{L}\p{N}-]+\.)+[\p{L}]{2,63}(?![\p{L}\p{N}._%+-]*@)(?:\/[^\s<>"']*)?/giu) ?? [];
+  return found.flatMap(link => plainName.test(link) ? links(link.replace(plainName, "")) : [link]);
 }
 
 // spec/engine/index.md, "Isolated brands never share a campaign"
@@ -20,16 +25,16 @@ export function requireOwnBrand(tables: Tables, productId: string, targets: read
   const { url, isolatedBrands = [] } = tables.products.get(productId).brief;
   const own = brandOf(url);
   const crossed = brandRefusal(own, targets, [...isolatedBrands, ...tables.products.list()
-    .filter(other => (other.brief.isolatedBrands ?? []).some(brand => brandOf(brand) === own)).map(other => other.brief.url)]);
+    .filter(other => brandRefusal(other.brief.url, [own], other.brief.isolatedBrands ?? [])).map(other => other.brief.url)]);
   requireThat(!crossed, crossed ?? "");
 }
 
 export const day = 86_400_000;
-const postal = new Set(["email", "sales", "vc", "press", "partners", "creators", "podcast", "referral"]);
+export const postal = new Set(["email", "sales", "vc", "press", "partners", "creators", "podcast", "referral"]);
 const noSolicitation = new Set(["linkedin", "instagram", "telegram", "whatsapp", "sms", "imessage", "x", "discord", "slack"]);
 const messaging = new Set([...postal, ...noSolicitation, "facebook", "threads", "bluesky", "youtube", "reddit",
   "pinterest", "mastodon", "github", "newsletter", "community", "producthunt", "tiktok"]);
-const address = /^[^\s@,;<>]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
+export const address = /^[^\s@,;<>]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
 
 // spec/engine/index.md, "Paid intake pauses under queue pressure"
 export function restrictedLine(tables: Tables) {
@@ -37,9 +42,7 @@ export function restrictedLine(tables: Tables) {
 }
 
 function priorKey(channel: string, raw: string): string {
-  let value = raw.trim().normalize("NFKC").toLowerCase();
-  const header = /^[^<>,;]*<([^<>]+)>$/.exec(value);
-  if (header && address.test(header[1])) value = header[1];
+  let value = headerAddress(raw.trim().normalize("NFKC").toLowerCase());
   if (address.test(value)) {
     value = value.replace(/@googlemail\.com$/, "@gmail.com");
     const [local, domain] = value.split("@");
@@ -51,7 +54,7 @@ function priorKey(channel: string, raw: string): string {
   return channel + ":" + value.replace(/^@/, "").replace(/^(?:x\.com|instagram\.com|linkedin\.com\/in)\//, "");
 }
 
-function linkedinSlug(raw: string) {
+export function linkedinSlug(raw: string) {
   const value = raw.trim().normalize("NFKC").toLowerCase();
   const url = URL.parse(/^(?:[\w-]+\.)?linkedin\.com\.?\//.test(value) ? "https://" + value : value);
   let part = value.replace(/^(?:urn:li:person:|linkedin:)/, "");
@@ -65,9 +68,35 @@ function linkedinSlug(raw: string) {
   } catch { return; }
 }
 
+const profilePages = new Map([["x", ["x.com/", "twitter.com/"]], ["instagram", ["instagram.com/"]], ["telegram", ["t.me/", "telegram.me/"]],
+  ["bluesky", ["bsky.app/profile/"]], ["threads", ["threads.com/@", "threads.net/@"]], ["facebook", ["facebook.com/", "fb.com/"]],
+  ["reddit", ["reddit.com/user/", "reddit.com/u/"]], ["tiktok", ["tiktok.com/@"]], ["github", ["github.com/"]]]);
+
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+function profileKeys(channel: string, raw: string): string[] {
+  const pages = profilePages.get(channel);
+  if (!pages) return [];
+  const value = raw.trim().normalize("NFKC").toLowerCase();
+  const path = value.replace(/^https?:\/\//, "").replace(/^(?:www|mobile|m|old)\.(?=[^/]+\/)/, "").replace(/[?#].*$/, "").replace(/\/+$/, "");
+  const page = pages.find(prefix => path.startsWith(prefix));
+  const plain = channel === "reddit" ? value.replace(/^\/?(?:u|user)\//, "") : value;
+  const handle = (page ? path.slice(page.length) : plain).replace(/^@/, "");
+  if (!/^[\w.-]+$/.test(handle) || handle === "profile.php") return [];
+  const own = channel === "reddit" ? ["u/" + handle, handle] : [handle];
+  return [...own, ...pages.flatMap(prefix => [prefix + handle, "www." + prefix + handle])].map(name => channel + ":" + name);
+}
+
+function phoneKeys(channel: string, raw: string): string[] {
+  const digits = raw.normalize("NFKC").replace(/\D/g, "");
+  return ["sms", "whatsapp", "imessage", "phone"].includes(channel) && digits.length >= 7 ? ["phone:" + digits, "phone:+" + digits] : [];
+}
+
 // spec/engine/index.md, "Story: Freeze and isolate products"
 export function senderKeys(channel: string, sender: string): string[] {
   const prior = priorKey(channel, sender);
+  if (prior.startsWith("email:")) return [prior];
+  const same = [...profileKeys(channel, sender), ...phoneKeys(channel, sender)];
+  if (same.length) return [...new Set([same[0], prior, ...same])];
   const slug = channel.toLowerCase() === "linkedin" && linkedinSlug(sender);
   if (!slug) return [prior];
   try {
@@ -119,12 +148,17 @@ export function routes(profiles: Record<string, string>) {
   return personalRoutes(profiles).map(([channel, value]) => fingerprint(canonical(channel, value)));
 }
 
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+export function knownRoutes(profiles: Record<string, string>) {
+  return personalRoutes(profiles).flatMap(([channel, value]) => senderKeys(channel, value).map(fingerprint));
+}
+
 // spec/engine/index.md, "Import a reviewed list of professional contacts"
 export function csvContactId(productId: string, profiles: Record<string, string>) {
   return "csv-" + fingerprint([productId, routes(profiles).sort()]);
 }
 
-function linkedKeys(tables: Tables, profiles: Record<string, string>) {
+export function linkedKeys(tables: Tables, profiles: Record<string, string>) {
   const keys = new Set<string>();
   for (const [channel, value] of personalRoutes(profiles)) {
     const ids = senderKeys(channel, value).map(fingerprint);
@@ -161,20 +195,59 @@ function suppressionKeys(channel: string, value: string) {
   return [...new Set([...keys, ...aliases.flatMap(alias => senderKeys(channel, alias))])];
 }
 
-export function isSuppressed(tables: Tables, profiles: Record<string, string>) {
+function recordedStops(tables: Tables, keys: readonly string[]) {
+  return keys.flatMap(key => tables.suppressed.find(key) ?? []);
+}
+
+function digestStops(tables: Tables, digests: readonly string[]) {
+  return digests.flatMap(digest => {
+    const stop = tables.suppressed.find(digest);
+    if (stop) return stop;
+    const bridge = tables.suppressionBridges.find(digest);
+    return bridge?.permanent ? { at: bridge.at, reason: bridge.reason } : [];
+  });
+}
+
+export function matchingStops(tables: Tables, profiles: Record<string, string>) {
   const hmacKey = suppressionHmacKeyFromEnv();
-  return Object.entries(profiles).some(([channel, value]) =>
-    employerPage(profiles, channel, value) ? employerSiteStopped(tables, value) :
-      suppressionKeys(channel, value).some(route => tables.suppressed.find(fingerprint(route)))
-      || bridgeCandidateDigests(channel, value, hmacKey).some(digest => tables.suppressed.find(digest)));
+  return Object.entries(profiles).flatMap(([channel, value]) => employerPage(profiles, channel, value) ? employerSiteStops(tables, value) :
+    [...recordedStops(tables, suppressionKeys(channel, value).map(fingerprint)), ...digestStops(tables, bridgeCandidateDigests(channel, value, hmacKey))]);
+}
+
+export function isSuppressed(tables: Tables, profiles: Record<string, string>) {
+  return matchingStops(tables, profiles).length > 0;
 }
 
 // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
+function employerSiteStops(tables: Tables, url: string) {
+  return siteChannels.flatMap(channel => recordedStops(tables, suppressionKeys(channel, url).map(fingerprint))).filter(stop => !stop.personalOnly);
+}
+
 export function employerSiteStopped(tables: Tables, url: string) {
-  return siteChannels.some(channel => suppressionKeys(channel, url).some(route => {
-    const stop = tables.suppressed.find(fingerprint(route));
-    return !!stop && !stop.personalOnly;
-  }));
+  return employerSiteStops(tables, url).length > 0;
+}
+
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+export function digestLinkedKeys(tables: Tables, stopped: (digest: string) => boolean, hmacKey?: string) {
+  return tables.everyContact().filter(({ profiles }) => Object.entries(profiles).some(([channel, value]) =>
+    bridgeCandidateDigests(channel, value, hmacKey).some(stopped))).flatMap(({ profiles }) => [...linkedKeys(tables, profiles)]);
+}
+
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+export function recipientStopped(tables: Tables, profiles: Record<string, string>) {
+  if (isSuppressed(tables, profiles)) return true;
+  const own = new Set(routes(profiles));
+  const linked = new Set([...linkedKeys(tables, profiles)].filter(key => !own.has(key)));
+  if (!linked.size) return false;
+  const hmacKey = suppressionHmacKeyFromEnv();
+  const stopped = tables.linkedStops(fingerprint([hmacKey ?? ""]), () =>
+    new Set(digestLinkedKeys(tables, digest => digestStops(tables, [digest]).length > 0, hmacKey)));
+  return [...linked].some(key => stopped.has(key));
+}
+
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+export function personErased(stop: ReturnType<Tables["suppressed"]["find"]>) {
+  return !!stop && (!!stop.erased || stop.reason === "erased");
 }
 
 // spec/engine/index.md, "Story: Freeze and isolate products"
@@ -182,20 +255,22 @@ export function employerSiteStopped(tables: Tables, url: string) {
 export function linkAliases(tables: Tables, profiles: Record<string, string>, at: number, reason?: string) {
   const keys = [...linkedKeys(tables, profiles)].sort();
   const sites = new Set(reason && Object.keys(profiles).every(channel => siteChannels.includes(channel)) ? routes(profiles) : []);
-  const history = keys.map(key => tables.suppressed.find(key));
-  const prior = history.find(item => item?.reason === "minor") ?? history.find(Boolean);
+  const hmacKey = suppressionHmacKeyFromEnv();
+  const digests = personalRoutes(profiles).flatMap(([channel, value]) => bridgeCandidateDigests(channel, value, hmacKey));
+  const history = [...recordedStops(tables, keys), ...digestStops(tables, digests)];
+  const prior = history.find(item => item.reason === "minor") ?? history[0];
   const retained = prior?.reason === "minor" && reason !== "erased" ? "minor" : reason ?? prior?.reason ?? "restricted";
+  const erased = retained !== "erased" && history.some(personErased);
   for (const key of keys) {
     const before = tables.aliases.find(key);
     if (!before || before.keys.length !== keys.length) tables.aliases.put(key, { keys }, at, "link recipient routes");
     const stop = tables.suppressed.find(key);
     if (aliasSuppressed(!!stop, keys.includes(key), !!reason || !!prior)) {
       const personal = employerStopIsPersonal(!!stop, !!stop?.personalOnly, sites.has(key));
-      tables.suppressed.put(key, { at, reason:retained, ...(personal ? { personalOnly:true } : {}) }, at, "contact fence");
+      tables.suppressed.put(key, { at, reason:retained, ...(personal ? { personalOnly:true } : {}), ...(erased ? { erased:true } : {}) }, at, "contact fence");
     }
   }
   if (reason || prior) {
-    const hmacKey = suppressionHmacKeyFromEnv();
     for (const [channel, value] of personalRoutes(profiles)) {
       const bridgeChannel = bridgeChannelFor(channel);
       if (!bridgeChannel) continue;
@@ -245,7 +320,7 @@ export function matchingContact(tables: Tables, profiles: Record<string, string>
 }
 
 // spec/engine/index.md, "Import a reviewed list of professional contacts"
-export const personalMail = /(?:^|\.)(?:gmail\.com|googlemail\.com|outlook\.com|hotmail\.com|live\.com|icloud\.com|me\.com|aol\.com|protonmail\.com|proton\.me|yahoo\.[a-z.]+|mail\.com|fastmail\.com|gmx\.[a-z.]+)$/iu;
+export const personalMail = /(?:^|\.)(?:(?:gmail|googlemail|icloud|me|mac|msn|aol|ymail|rocketmail|protonmail|mail|fastmail|hey|qq|163|126|tutanota|btinternet)\.com|(?:outlook|hotmail|live)\.(?:com|at|be|ca|ch|cl|de|dk|es|fr|ie|in|it|jp|kr|nl|no|pt|se|sg|co\.(?:id|in|jp|kr|th|uk|za)|com\.(?:ar|au|br|mx|my|pe|sg|tr|vn))|(?:comcast|verizon|att|sbcglobal|bellsouth|cox|charter)\.net|aol\.co\.uk|proton\.me|pm\.me|web\.de|t-online\.de|mail\.ru|yandex\.(?:com|ru)|tuta\.io|privaterelay\.appleid\.com|yahoo\.[a-z.]+|gmx\.[a-z.]+)$/iu;
 export const privateEmployerHost = /(?:^|\.)(?:craigslist\.(?:org|com)|local|localhost|internal|onion|lan|home|arpa|invalid)$/iu;
 export const sensitiveProfessional = /\b(?:minor|under[ -]?18|high school|teenager|children|child|religion|ethnicity|racial|political affiliation|union membership|sexual orientation|health status|patient|disability|diagnosis)\b/iu;
 export function professionalLabel(value: string) {
@@ -276,19 +351,22 @@ export function excluded(tables: Tables, productId:string,
   const employer = data.csvOrigin ? data.csvOrigin.employerDomain : data.apolloOrigin?.employerDomain ?? data.domain;
   if (!employerCheckable(!!data.csvOrigin, !!employer, domainRules(exclusions))) return true;
   const fields = [data.company, data.name, data.segment, data.industry, data.title, employer, ...Object.values(data.profiles)].map(v => v && fold(v));
-  const domains = Object.values(data.profiles).flatMap(value => {
+  const hosts = Object.values(data.profiles).flatMap(value => {
     if (address.test(value)) return [fold(value.split("@")[1])];
     const url = URL.parse(value);
     return url && /^https?:$/.test(url.protocol) ? [fold(url.hostname)] : [];
   });
+  const domains = employer ? [...hosts, fold(employer)] : hosts;
+  const sites = employer && hosts.some(host => excludesEmployer(host, employer)) ? hosts : domains;
   const linkedin = data.profiles.linkedin && linkedinSlug(data.profiles.linkedin);
   return exclusions.some(value => {
     const rule = fold(value);
-    const domain = rule.replace(/^@/, "");
-    return fields.includes(rule) || (!!employer && excludesEmployer(employer, rule)) ||
+    const domain = rule.replace(/^@/, "").replace(/^www\./, "");
+    const home = /^https?:\/\/(?:www\.)?([^/?#]+)\/?$/.exec(rule)?.[1];
+    return fields.includes(rule) ||
       (!!data.audienceRepair && fingerprint(rule) === data.audienceRepair.priorSegmentHash) ||
       (!!linkedin && linkedinSlug(rule) === linkedin) ||
-      domains.some(name => name === domain || name.endsWith("." + domain));
+      domains.some(name => name === domain || name.endsWith("." + domain)) || sites.some(name => name.replace(/^www\./, "") === home);
   });
 }
 
@@ -681,7 +759,7 @@ export function targetFor(contact: Contact, channel: string): string {
 // spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
 // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
 export function checkPermission(tables: Tables, productId:string, contact: Contact, channel: string, campaign: string, at:number,
-  packet?: Pick<Action["packet"], "kind"|"fitHash">) {
+  packet?: Pick<Action["packet"], "kind"|"fitHash"> | Action["packet"]) {
   checkSources(contact.sources, contact.profiles);
   const site = importedEmployer(productId, contact);
   const reviewed = contact.employerReview && tables.captures.find(contact.employerReview.capture)?.url;
@@ -703,6 +781,12 @@ export function checkPermission(tables: Tables, productId:string, contact: Conta
     channel === "sms" || channel === "whatsapp", contact.basis === "consent"), "Recipient lacks permission for this route and purpose");
   if (packet?.kind === "reply") requireThat(!contact.minor && !contact.banned && !isSuppressed(tables,contact.profiles),
     "Suppressed or restricted contact");
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  if ((packet?.kind === "message" || packet?.kind === "comment") && "id" in packet && tables.actions.find(packet.id)) {
+    const review = prospectBinding(tables, productId, packet, at);
+    requireThat(packet.prospectHash === review.prospectHash && packet.prospectEmployer === review.prospectEmployer,
+      "Prospecting review changed. Prepare a new draft");
+  }
   if (packet?.kind === "message") {
     // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
     const imported = !!(contact.csvOrigin ?? contact.apolloOrigin);
@@ -727,16 +811,36 @@ export function measurementRecipient(tables: Tables, productId: string, contactI
   return fingerprint([contactId, targetFor(contact, "email"), contact.permission, contact.scope]);
 }
 
-export function checkRecipient(tables: Tables, action: Action, at: number, used: number, cap: number, simulated = false) {
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+export function pulledStopsReadable(tables: Tables) {
+  return keyedStopsReadable(tables.suppressionBridges.list().some(row => row.digestScheme === "hmac-sha256" &&
+    (row.source !== "autogtm" || tables.suppressed.find(row.digest)?.reason === "network-stop")), !!suppressionHmacKeyFromEnv());
+}
+
+export function requireReadableStops(tables: Tables) {
+  requireThat(pulledStopsReadable(tables), "This ledger holds opt-outs from The Network. Set AUTOGTM_SUPPRESSION_HMAC_KEY so they can be checked");
+}
+
+// spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
+function recipientCopy(packet: Action["packet"], verifiedUnsubscribe?: string) {
+  const lines = packet.body.split(/\r?\n/u);
+  if (verifiedUnsubscribe && packet.unsubscribe === verifiedUnsubscribe && packet.channel === "email" &&
+    /\/gtm\/unsubscribe\/[A-Za-z0-9_-]{43}$/u.test(verifiedUnsubscribe) && lines.at(-4) === "Unsubscribe: " + verifiedUnsubscribe) {
+    lines[lines.length - 4] = "Unsubscribe: " + verifiedUnsubscribe.slice(0, -43);
+  }
+  return (packet.subject ?? "") + "\n" + lines.join("\n");
+}
+
+export function checkRecipient(tables: Tables, action: Action, at: number, used: number, cap: number, simulated = false, verifiedUnsubscribe?: string) {
   const { packet } = action;
   if (!packet.contactId) return;
-  requireThat(keyedStopsReadable(tables.suppressionBridges.list().some(row => row.source !== "autogtm" && row.digestScheme === "hmac-sha256"),
-    !!suppressionHmacKeyFromEnv()), "This ledger holds opt-outs from The Network. Set AUTOGTM_SUPPRESSION_HMAC_KEY so they can be checked");
+  requireReadableStops(tables);
   const contact = tables.contacts.get(packet.contactId);
   const account = tables.accounts.get(packet.accountId);
   const product = tables.products.get(packet.productId);
-  const blocked = isSuppressed(tables, contact.profiles);
-  const cold = contact.basis === "business";
+  const blocked = recipientStopped(tables, contact.profiles);
+  const uninvited = contact.basis === "business";
+  const cold = uninvited && packet.kind !== "reply";
   checkPermission(tables,packet.productId,contact,packet.channel,packet.campaign,at,packet);
   requireThat(eligibleLead(contact.sources.length, contact.basis !== "research" && !!contact.permission,
     targetFor(contact, packet.channel) === packet.target,
@@ -745,7 +849,7 @@ export function checkRecipient(tables: Tables, action: Action, at: number, used:
   if (contact.role === "investor" || packet.channel === "vc" || product.brief.motion === "fundraise") {
     requireThat(contact.basis === "intro" && contact.introduction, "Investor contact needs a reviewed introduction");
   }
-  requireThat(!(cold && noSolicitation.has(packet.channel)), "This channel requires an invitation");
+  requireThat(!(uninvited && noSolicitation.has(packet.channel)), "This channel requires an invitation");
   const keys = linkedKeys(tables, contact.profiles);
   const history = tables.contactTouches(other => !!other.packet.contactId && counted(other) &&
     (other.packet.productId !== packet.productId || other.packet.id !== packet.id) &&
@@ -753,18 +857,19 @@ export function checkRecipient(tables: Tables, action: Action, at: number, used:
   const last = history.reduce((latest,touch) => Math.max(latest,touch.reservedAt),0);
   const local = new Intl.DateTimeFormat("en-GB", { timeZone: contact.timeZone, hour: "2-digit", hourCycle: "h23" });
   const localDay = new Intl.DateTimeFormat("sv-SE", { timeZone: contact.timeZone });
+  const linked = links((packet.subject ?? "") + " " + packet.body).length > 0;
   requireThat(touchAllowed(blocked, contact.banned, contact.minor, product.paused, cold, Number(local.format(at)),
     Math.floor((at - last) / day), history.filter(row => at - row.reservedAt < 30 * day).length,
     history.filter(row => !row.answered).length,
     history.filter(row => localDay.format(row.reservedAt) === localDay.format(at)).length,
-    used, cap, account.risk, (account.linkFree || cold) && links((packet.subject ?? "") + " " + packet.body).length > 0, account.suspended),
+    used, cap, account.risk, (account.linkFree || cold) && linked, account.suspended) && !(uninvited && account.linkFree && linked),
   "Contact safety, cooldown, local time or outreach cap blocks this action");
   if (postal.has(packet.channel)) {
     const gmailCap = effectiveGmailDailyCap(account.warmupDay, cap);
     const settings = account.mail;
     const allowlisted = !!settings?.allowlist.some(value => canonical("email", value) === canonical("email", packet.target));
     const configured = !!settings?.configured && freshObservation(settings.verifiedAt, at, day);
-    const leakFree = !/(?:-----BEGIN .*PRIVATE KEY-----|(?:password|api[_ -]?key|authorization|access[_ -]?token)\s*[:=]|(?:sk-|gh[pousr]_|xox[baprs]-)[a-z0-9_-]{14,})/i.test((packet.subject ?? "") + "\n" + packet.body);
+    const leakFree = !/(?:-----BEGIN .*PRIVATE KEY-----|(?:password|api[_ -]?key|authorization|access[_ -]?token)\s*[:=]|(?:sk-|gh[pousr]_|xox[baprs]-)[a-z0-9_-]{14,})/i.test(recipientCopy(packet, verifiedUnsubscribe));
     requireThat(address.test(account.sender) && canonical("email", packet.target) !== canonical("email", account.sender)
       && localGmailDispatchable(true, simulated || !!settings?.enabled, simulated || configured, account.takeover,
         true, simulated || allowlisted, !blocked, leakFree, used, gmailCap),
@@ -775,13 +880,20 @@ export function checkRecipient(tables: Tables, action: Action, at: number, used:
 }
 
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
-export function inboundDisposition(channel:string, message:typeof replyInput.Type) {
+export function inboundDisposition(channel:string, message:typeof replyInput.Type, sentSubject = "") {
   const mail = postal.has(channel);
-  const { type, minorOptOut } = replySignals({ text: message.body, channel: mail ? "email" : channel, ...message });
+  const { type, minorOptOut } = replySignals({ text: message.body, channel: mail ? "email" : channel, sentSubject, ...message });
   const bulk = Object.entries(message.headers ?? {}).some(([k,v]) =>
     /^list-id$|^list-unsubscribe$/i.test(k) || (/^precedence$/i.test(k) && /bulk|list|junk/i.test(v)));
   const stopped = suppress(type) && (!mail || shouldSuppressFromGmailPoll(type === "bounce", false, bulk, true, true, type === "minor"));
   return { type, bulk, stopped, minorOptOut:minorOptOut && !bulk };
+}
+
+function failedRecipients(message:typeof replyInput.Type) {
+  const named = Object.entries(message.headers ?? {}).flatMap(([name, value]) =>
+    /^(?:x-failed-recipients|final-recipient)$/i.test(name) ? value.split(",") : []);
+  const stated = [...message.body.matchAll(/^(?:x-failed-recipients|final-recipient):(.*)$/gim)].flatMap(([, value]) => value.split(","));
+  return [...named, ...stated].map(value => value.replace(/^\s*rfc822\s*;/i, "").trim()).filter(Boolean);
 }
 
 export function receive(tables: Tables, input: unknown, at: number, origin:"manual"|"gmail"|"owner-export" = "manual",
@@ -796,7 +908,7 @@ export function receive(tables: Tables, input: unknown, at: number, origin:"manu
   requireThat(sender !== canonical(packet.channel, packet.sender), "Reply sender mismatch");
   const tracked = sender === canonical(packet.channel, packet.target);
   const contact = tables.contacts.get(packet.contactId);
-  const { type, bulk, stopped, minorOptOut } = inboundDisposition(packet.channel, message);
+  const { type, bulk, stopped, minorOptOut } = inboundDisposition(packet.channel, message, packet.subject);
   requireThat((tracked && action.state.phase === "Confirmed") || stopped, "Reply sender mismatch or unresolved delivery");
   const prior = tables.replies.find(message.id);
   const digest = fingerprint(message);
@@ -807,10 +919,16 @@ export function receive(tables: Tables, input: unknown, at: number, origin:"manu
   if (!tracked || action.state.phase !== "Confirmed") {
     const keys = linkedKeys(tables, contact.profiles);
     const known = senderKeys(packet.channel, message.from).some(route => keys.has(fingerprint(route)));
-    if (tracked || known) block(tables, contact.profiles, at, type);
-    else block(tables, { [packet.channel]:message.from }, at, type);
+    // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+    const notice = !tracked && !known && type === "bounce" && postal.has(packet.channel) && mailSystem.test(message.from);
+    const failed = notice ? failedRecipients(message) : [];
+    const matched = tracked || known || (notice && (!failed.length || failed.some(value => keys.has(fingerprint(canonical("email", value))))));
+    requireThat(matched || notice || !postal.has(packet.channel) || address.test(sender.replace(/^email:/, "")), "Record the sender as a single email address");
+    if (matched) block(tables, contact.profiles, at, type);
+    else if (!notice) block(tables, { [packet.channel]:message.from }, at, type);
     return tables.replies.put(message.id, {...source,id:message.id,actionId:message.actionId,type,human:false,at,digest,
-      review:true, matched:tracked || known, nextStep:"Verify the sender and thread. Keep the sender suppressed."},at,"suppression held for review");
+      review:true, matched, nextStep:!notice ? "Verify the sender and thread. Keep the sender suppressed." : matched ?
+        "Verify the delivery notice. Keep the bounced recipient suppressed." : "This delivery notice names another recipient. Verify the thread."},at,"suppression held for review");
   }
   if (stopped) block(tables, contact.profiles, at, type);
   const nextStep = stopped ? "Suppress all contact routes" : type === "positive" ? "Review and schedule a conversation"

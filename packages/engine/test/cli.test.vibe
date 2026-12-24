@@ -64,7 +64,7 @@ module t {
   // spec/engine/gigs.md, "Story: Find a gig once and score it"
   // spec/engine/acquisition.md, "Story: Grow a network for a brand"
   test("names the product, the operation, the missing or extra field and the owner's step in plain sentences", async () => {
-    const { gtm, refused } = shell();
+    const { folder, gtm, refused } = shell();
     await gtm("create", fixture("job-search.json"));
     expect(await refused("apply")).toBe("Name the product first: pnpm gtm apply PRODUCT [JSON | @file | -]");
     expect(await refused("setup", "{\"op\":\"questions\"}")).toBe("Name the product first: pnpm gtm setup PRODUCT [JSON | @file | -]");
@@ -88,10 +88,37 @@ module t {
     await gtm("create", fixture("studio.json"));
     expect(await gtm("gigs", "sample-studio", "{\"op\":\"status\"}")).toMatchObject({ op: "status", gigs: [] });
     expect(await gtm("acquisition", "sample-studio", "{\"op\":\"overview\"}")).toMatchObject({ paused: false, attention: [] });
+    const copy = join(folder, "copy.html");
+    for (const [command, ...more] of [["status", "sample-studio"], ["agenda", "sample-studio"], ["create", fixture("product.json")], ["plays", "product"]]) {
+      expect(await refused(command, ...more, "--out", copy)).toBe("Use " + command + " without --out");
+    }
+    expect(existsSync(copy)).toBe(false);
+    expect(await refused("status", "field-notes")).not.toBe("accepted");
+    expect(await gtm("dashboard", "sample-studio", "--out", copy)).toMatchObject({ output: expect.stringContaining("copy.html") });
+    expect(existsSync(copy)).toBe(true);
     const help = String(execFileSync(process.execPath, ["--import", vibelangRegister, cli, "--help"], { encoding: "utf8" }));
     expect(help.indexOf("  Owner     setup  answers")).toBeGreaterThan(help.indexOf("With PRODUCT"));
     expect(help.slice(0, help.indexOf("With PRODUCT"))).not.toMatch(/\bsetup\b|\banswers\b/u);
   }, 180_000);
+
+  // spec/engine/index.md, "Story: Freeze and isolate products"
+  // spec/engine/index.md, "Story: Coordinate parallel agents"
+  // spec/engine/index.md, "Story: Rehearse the plan offline"
+  test("keeps mock seeds off live ledgers while binding each command to its selected project", async () => {
+    const { db, gtm, refused } = shell();
+    expect(await refused("--live", "projects", '{"op":"seed-v2"}')).toContain("simulation mode");
+    expect(await refused("--live", "simulate-e2e")).toContain("simulation mode");
+    expect(await refused("--live", "accounts", '{"op":"seed"}')).toContain("simulation mode");
+    expect(await refused("--live", "triage", '{"op":"seed-demo"}')).toContain("simulation mode");
+    expect(existsSync(db)).toBe(false);
+    await gtm("projects", '{"op":"seed-v2"}');
+    expect(await refused("accounts", "alpha-phone", '{"op":"list","projectId":"slop-cash"}')).toContain("Conflicting project");
+    expect(await refused("next-action", "alpha-phone", '{"productId":"slop-cash"}')).toContain("Conflicting project");
+    expect(await refused("record-outcome", '{"productId":"alpha-phone","projectId":"slop-cash"}')).toContain("Conflicting project");
+    expect(await gtm("accounts", "alpha-phone")).toMatchObject({ projectId: "alpha-phone", op: "list" });
+    expect(await gtm("activity", "alpha-phone")).toMatchObject({ projectId: "alpha-phone", op: "list", liveSends: 0 });
+    expect(await gtm("prospecting", "alpha-phone")).toMatchObject({ productId: "alpha-phone" });
+  }, 120_000);
 
   export const loaded = true;
 }

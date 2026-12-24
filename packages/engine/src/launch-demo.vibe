@@ -65,6 +65,7 @@ module impl {
     const document = documents.find(row => new URL(row.url).hostname === company.domain);
     requireThat(document, "Match the pilot to its selected source");
     const apollo = w.apollo(product);
+    const credits = apollo.usage().length;
     const results = await apollo.search(company.apolloSearch);
     const [match] = results;
     requireThat(results.length === 1 && !match.row.verified && !match.row.email && match.row.company === company.name &&
@@ -75,7 +76,7 @@ module impl {
     requireThat(person.verified && person.domain === company.domain && profile.company === company.name &&
       profile.title === match.row.title && profile.profiles.email === optIn.email, "Verify the exact fictional business route");
     const cached = await apollo.enrich(selection);
-    requireThat(cached.cached && apollo.usage().length === 1, "Reusing an exact match must not reserve another credit");
+    requireThat(cached.cached && apollo.usage().length === credits + 1, "Reusing an exact match must not reserve another credit");
     w.run(product, "limits", { ...example.limits, armed: false });
     w.run(product, "contact", {
       ...profile, id: contactId, role: "buyer", segment, industry: "Tool libraries", sources: [optIn.source, ...profile.sources],
@@ -187,9 +188,8 @@ module impl {
     return { stage, closeSale };
   }
 
-  // spec/engine/index.md, "Story: Review an action before release"
-  // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
-  async function rehearse(w: Workspace, example: Example) {
+  // spec/engine/index.md, "Story: Rehearse the plan offline"
+  export function startLaunch(w: Workspace, example: Example) {
     const { brief, limits, account, optIn } = example;
     const product = brief.id;
     const audience = brief.audiences?.[0];
@@ -200,8 +200,21 @@ module impl {
     const run = (command: string, input: unknown) => w.run(product, command, input);
     run("advance", { milliseconds: 0 });
     run("advance", { milliseconds: day + 18 * 3_600_000 - w.now() % day });
+    return {
+      product, segment,
+      source: () => sourceBuyer(w, example, segment),
+      rehearse: (buyer: Awaited<ReturnType<typeof sourceBuyer>>) => rehearse(w, example, campaign, segment, created, buyer),
+    };
+  }
+
+  // spec/engine/index.md, "Story: Review an action before release"
+  // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+  async function rehearse(w: Workspace, example: Example, campaign: string, segment: string, created: number,
+    { company, url, sourcing, apollo }: Awaited<ReturnType<typeof sourceBuyer>>) {
+    const { brief, account, optIn } = example;
+    const product = brief.id;
+    const run = (command: string, input: unknown) => w.run(product, command, input);
     const tables = w.tables(product);
-    const { company, url, sourcing, apollo } = await sourceBuyer(w, example, segment);
     const taskId = prepareReports(w, example, created);
     const input = { id: campaign, accountId: account.id, segment, role: "buyer", company, taskId,
       deliverable: "message-preview", subject: "Your orientation outline for {{company}}", limit: 1 };
@@ -266,7 +279,8 @@ module impl {
     const { journey, audit } = await Workspace.withResearchBrowser(async browser => {
       const w = new Workspace(db, true, browser);
       try {
-        const journey = await rehearse(w, example);
+        const pilot = startLaunch(w, example);
+        const journey = await pilot.rehearse(await pilot.source());
         return { journey, audit: w.store.verify() };
       } finally {
         w.close();
@@ -316,4 +330,4 @@ module impl {
     }
   }
 }
-export { demoLaunch, launchFixture } from impl;
+export { demoLaunch, launchFixture, startLaunch } from impl;

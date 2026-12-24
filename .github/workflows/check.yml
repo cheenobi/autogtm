@@ -31,7 +31,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-workspace.yaml', 'pnpm-lock.yaml') }}
           restore-keys: playwright-${{ runner.os }}-${{ runner.arch }}-
-      - run: pnpm install --frozen-lockfile --prefer-offline
+      - run: pnpm install --frozen-lockfile --strict-peer-dependencies --prefer-offline
       - run: node packages/emulators/shared.mjs --check
       - name: Read the offline campaign plan immediately after installation
         run: pnpm --silent qa:plan > /dev/null
@@ -99,7 +99,7 @@ jobs:
           )
           if [[ -n "$unexpected" ]]; then
             echo "$unexpected"
-            echo 'Move provider fixtures to lalalune/vibestack-emulators. Review any new AutoGTM-owned listener separately.'
+            echo 'Move provider fixtures to SlopDotCash/vibestack-emulators. Review any new AutoGTM-owned listener separately.'
             exit 1
           fi
       - uses: pnpm/action-setup@v6
@@ -117,13 +117,13 @@ jobs:
             .turbo/cache
           key: static-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'pnpm-lock.yaml', 'eslint.config.js', 'stylelint.config.js', 'packages/design-system/tokens.json') }}-${{ github.sha }}
           restore-keys: static-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'pnpm-lock.yaml', 'eslint.config.js', 'stylelint.config.js', 'packages/design-system/tokens.json') }}-
-      - run: pnpm install --frozen-lockfile --ignore-scripts --prefer-offline
+      - run: pnpm install --frozen-lockfile --strict-peer-dependencies --ignore-scripts --prefer-offline
       - run: node packages/emulators/shared.mjs
       - run: pnpm run --if-present lint
       - run: pnpm exec spec tasks @autogtm/design-system#check
         if: hashFiles('packages/design-system/package.json') != ''
-      - run: pnpm exec vibestack emulate status
-      - run: pnpm exec vibestack emulate audit --manifest emulators/manifest.json
+      - run: pnpm exec vibestack emulate status --manifest packages/emulators/manifest.json
+      - run: pnpm exec vibestack emulate audit --manifest packages/emulators/manifest.json
       - run: pnpm exec vibestack qa status --summary
       - if: >-
           success() && steps.static-cache.outputs.cache-primary-key != '' && steps.static-cache.outputs.cache-hit != 'true' &&
@@ -134,9 +134,45 @@ jobs:
           path: *static-paths
           key: ${{ steps.static-cache.outputs.cache-primary-key }}
 
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - id: playwright-cache
+        continue-on-error: true
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-workspace.yaml', 'pnpm-lock.yaml') }}
+          restore-keys: playwright-${{ runner.os }}-${{ runner.arch }}-
+      - run: pnpm install --frozen-lockfile --strict-peer-dependencies --prefer-offline
+      - run: node packages/emulators/shared.mjs --check
+      - if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install chromium
+      - name: Install the video export tools
+        run: |
+          if ! command -v ffmpeg || ! ffmpeg -hide_banner -filters 2>/dev/null | grep 'drawtext'; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg fonts-dejavu-core
+          fi
+          ffmpeg -hide_banner -encoders 2>/dev/null | grep 'libx264'
+          ffprobe -version
+      - name: Run typechecks and every suite except the engine's, which the simulation job runs without a network
+        env:
+          VITEST_MAX_WORKERS: "3"
+        run: |
+          mapfile -t suites < <(jq -r 'select(.scripts.test and .name != "@autogtm/engine") | .name + "#test"' apps/*/package.json packages/*/package.json)
+          pnpm exec spec tasks typecheck //#test "${suites[@]}" test:browser test:deploy
+
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -149,7 +185,6 @@ jobs:
         with:
           path: |
             ~/.cache/vibestack
-            ~/.quint
           key: vibestack-formal-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-workspace.yaml', 'pnpm-lock.yaml') }}
           restore-keys: vibestack-formal-${{ runner.os }}-${{ runner.arch }}-
       - id: playwright-cache
@@ -181,7 +216,7 @@ jobs:
           restore-keys: |
             spec-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', '.nvmrc') }}-
             spec-cache-${{ runner.os }}-${{ runner.arch }}-
-      - run: pnpm install --frozen-lockfile --prefer-offline
+      - run: pnpm install --frozen-lockfile --strict-peer-dependencies --prefer-offline
       - run: node packages/emulators/shared.mjs --check
       - run: pnpm exec vibestack ci cache pull
         env:
@@ -199,17 +234,6 @@ jobs:
           fi
           ffmpeg -hide_banner -encoders 2>/dev/null | grep 'libx264'
           ffprobe -version
-      - name: Run workspace typechecks and test suites (parallel Vitest)
-        env:
-          VITEST_MAX_WORKERS: "3"
-        run: |
-          if [[ -f turbo.json || -f turbo.jsonc ]]; then
-            pnpm exec spec tasks typecheck test test:browser test:deploy
-          else
-            pnpm run typecheck
-            pnpm test
-            for task in test:browser test:deploy; do pnpm run --if-present "$task"; done
-          fi
       - name: Verify formal specs, proofs, citations, Bombadil explore, and frozen review lock
         run: pnpm check --frozen --skip-tests
       - if: >-
@@ -270,7 +294,7 @@ jobs:
           restore-keys: |
             qa-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', '.nvmrc') }}-
             qa-cache-${{ runner.os }}-${{ runner.arch }}-
-      - run: pnpm install --frozen-lockfile --prefer-offline
+      - run: pnpm install --frozen-lockfile --strict-peer-dependencies --prefer-offline
       - run: node packages/emulators/shared.mjs --check
       - if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright install chromium
@@ -291,6 +315,16 @@ jobs:
       - run: pnpm exec vibestack qa run --summary
         env:
           VITEST_MAX_WORKERS: "2"
+      - name: Require a current automated journey for every linked story
+        shell: bash
+        run: |
+          pnpm exec vibestack qa trace --json |
+            jq -e '.ok == true and (.summary | debug | .total > 0 and .passing == .total and .linked == .total)
+              and (.stories | length) == .summary.total
+              and (.stories | unique_by(.id) | length) == .summary.total
+              and all(.stories[]; (.id | type == "string" and length > 0)
+                and .links == "linked" and .qa.status == "cached"
+                and .qa.receipt.status == "pass" and .qa.receipt.manual == false)'
       - if: >-
           success() && steps.qa-cache.outputs.cache-primary-key != '' && steps.qa-cache.outputs.cache-hit != 'true' &&
           (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))

@@ -110,7 +110,7 @@ module impl {
   function bearer(channel: SocialChannel, local?: string) {
     if (local) return "Bearer rehearsal-" + channel;
     const token = process.env["AUTOGTM_SOCIAL_" + channel.toUpperCase() + "_TOKEN"];
-    if (!token || token.length > 8192 || !/^[A-Za-z0-9._~+/-]+=*$/.test(token)) {
+    if (!token || token.length > 8192 || !/^[A-Za-z0-9._~+/!-]+=*$/.test(token)) {
       throw new SocialFailure("takeover", "Configure the provider's user or Page access token.");
     }
     return "Bearer " + token;
@@ -148,12 +148,17 @@ module impl {
   type Session = { channel: SocialChannel; origin: string; local?: string; authorization: string; flight?:SocialFlight };
   type Request = { method?: string; headers?: Record<string, string>; body?: Uint8Array | string };
 
+  // spec/engine/index.md, "Story: Lease a healthy account"
+  export const graphAccessError = S.Struct({ error: S.Union([
+    S.Struct({ code: S.Literals([102, 190]) }),
+    S.Struct({ type: S.Literal("OAuthException"), code: S.Literal(2500), message: S.String.check(S.isPattern(/\baccess token\b/i)) }),
+  ]) });
+
   const xDuplicate = S.Struct({ status: S.Literal(403), detail: S.Literal("You are not allowed to create a Tweet with duplicate content.") });
 
   // spec/engine/index.md, "X refuses a duplicate post without challenging the account"
-  async function duplicatePost(session: Session, url: string, init: Request, response: IncomingMessage) {
-    if (session.channel !== "x" || init.method !== "POST" || url !== session.origin + "/2/tweets" ||
-      !/^application\/(?:problem\+)?json(?:\s*;|$)/i.test(response.headers["content-type"] ?? "")) return false;
+  async function matchesFailure(response: IncomingMessage, matches: (body: unknown) => boolean) {
+    if (!/^application\/(?:problem\+)?json(?:\s*;|$)/i.test(response.headers["content-type"] ?? "")) return false;
     try {
       const parts: Buffer[] = [];
       let size = 0;
@@ -164,7 +169,7 @@ module impl {
         }
         parts.push(chunk);
       }
-      return response.complete && S.is(xDuplicate)(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(parts))));
+      return response.complete && matches(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(parts))));
     } catch {
       return false;
     }
@@ -188,8 +193,12 @@ module impl {
     const response = await (read ? start() : SocialFlight.write(session.local,session.flight,start));
     const status = response.statusCode ?? 0;
     if (status === 200 || status === 201) return response;
-    const duplicate = status === 403 && await duplicatePost(session, url, init, response);
+    const duplicate = status === 403 && session.channel === "x" && init.method === "POST" &&
+      url === session.origin + "/2/tweets" && await matchesFailure(response, S.is(xDuplicate));
+    const access = status === 400 && (session.channel === "facebook" || session.channel === "instagram") &&
+      await matchesFailure(response, S.is(graphAccessError));
     response.destroy();
+    if (access) throw new SocialChallenge(session.flight);
     if (status === 401 || status === 403) {
       if (providerRefusal(status, duplicate) === "rejected") throw new SocialFailure("rejected", "X refused this post as a duplicate.");
       throw new SocialChallenge(session.flight);
@@ -307,4 +316,4 @@ module impl {
   }
 
 }
-export { numberId, videoId, graph, tiktokQuery, tiktokId, nodeId, ok, single, sameId, SocialFailure, SocialChallenge, socialOrigin, rehearsal, rehearsalIdentity, decodeSocialResponse, uploadAddress, connect, youtubeVideo, verifyAccount, type SocialClient } from impl;
+export { numberId, videoId, graph, graphAccessError, tiktokQuery, tiktokId, nodeId, ok, single, sameId, SocialFailure, SocialChallenge, socialOrigin, rehearsal, rehearsalIdentity, decodeSocialResponse, uploadAddress, connect, youtubeVideo, verifyAccount, type SocialClient } from impl;

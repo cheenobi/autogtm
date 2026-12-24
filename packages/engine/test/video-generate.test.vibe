@@ -2,15 +2,15 @@
 // spec/engine/index.md, "A video passes safety lint before voice and QA before publishing"
 module t {
   import { execFile } from "node:child_process";
-  import { lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+  import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { promisify } from "node:util";
   import { expect, it } from "vitest";
   import { Workspace } from "../src/engine.vibe";
   import {
-    buildTranscodeArgs, generateVideoAsset, MAX_VIDEO_BYTES, resolveFfmpegTools,
-    type VideoExecRunner,
+    ASPECT_DIMENSIONS, buildTranscodeArgs, generateVideoAsset, MAX_VIDEO_BYTES,
+    resolveAspectDimensions, resolveFfmpegTools, type VideoExecRunner,
   } from "../src/video-generate.vibe";
 
   const execFileAsync = promisify(execFile);
@@ -22,10 +22,10 @@ module t {
     return buf;
   }
 
-  function createWorkspace() {
+  function createWorkspace(simulated = true) {
     const dir = mkdtempSync(join(tmpdir(), "autogtm-vidgen-"));
-    const w = new Workspace(join(dir, "sim.sqlite"), true);
-    w.startClock(1_760_000_000_000);
+    const w = new Workspace(join(dir, "sim.sqlite"), simulated);
+    if (simulated) w.startClock(1_760_000_000_000);
     w.create({
       brief: {
         id: "vid-prod",
@@ -258,6 +258,67 @@ module t {
   }, 60_000);
 
   // spec/engine/index.md, "Story: Produce videos"
+  it("registers a rehearsed asset in the live ledger from the same media folder and leaves nothing behind when registration is refused", async () => {
+    const rehearsal = createWorkspace();
+    const live = createWorkspace(false);
+    const mediaDir = join(rehearsal.dir, "private-media");
+    const exportPath = join(rehearsal.dir, "source.mp4");
+    writeFileSync(exportPath, fakeMp4(512));
+    const tools = { ffmpeg: "/usr/bin/ffmpeg", ffprobe: "/usr/bin/ffprobe" };
+    const runner: VideoExecRunner = async (program, args) => {
+      if (!program.endsWith("ffprobe")) writeFileSync(args[args.length - 1], fakeMp4(444));
+      return { stderr: "", stdout: JSON.stringify({ streams: [
+        { codec_type: "video", codec_name: "h264", width: 720, height: 1280, avg_frame_rate: "30/1", duration: "4.0" },
+        { codec_type: "audio", codec_name: "aac", sample_rate: "48000", channels: 2, duration: "4.0" },
+      ], format: { duration: "4.0" } }) };
+    };
+    const generate = (w: Workspace, id: string) => generateVideoAsset(w, "vid-prod",
+      { id, description: "Launch reel", studio: "export", exportPath, mediaDir }, { runner, tools });
+    try {
+      const { privatePath, sha256 } = await generate(rehearsal.w, "reel-1");
+      const promoted = await generate(live.w, "reel-1");
+      expect(promoted).toMatchObject({ privatePath, sha256 });
+      expect(live.w.tables("vid-prod").media.get("reel-1").digest).toBe(sha256);
+      await expect(generate(live.w, "reel-1")).rejects.toThrow(/already exists in workspace/);
+      const kept = readdirSync(mediaDir);
+      expect(kept).toHaveLength(1);
+
+      for (const _ of ["first", "retry"]) await expect(generate(rehearsal.w, "reel-2")).rejects.toThrow(/original asset ID/);
+      expect(readdirSync(mediaDir)).toEqual(kept);
+
+      const { store } = rehearsal.w;
+      const locked = store.transaction.bind(store);
+      const visible: string[][] = [];
+      store.transaction = run => {
+        visible.push(readdirSync(mediaDir).filter(name => name.endsWith(".mp4")));
+        return locked(run);
+      };
+      await expect(generate(rehearsal.w, "reel-2")).rejects.toThrow(/original asset ID/);
+      expect(visible).toEqual([kept]);
+
+      const other = createWorkspace();
+      try {
+        const leftover = join(mediaDir, "reel-3-" + sha256.slice(0, 12) + ".mp4");
+        writeFileSync(leftover, readFileSync(privatePath), { mode: 0o600 });
+        await expect(generate(rehearsal.w, "reel-3")).rejects.toThrow(/original asset ID/);
+        expect(readdirSync(mediaDir)).toContain("reel-3-" + sha256.slice(0, 12) + ".mp4");
+        writeFileSync(leftover, "different bytes");
+        await expect(generate(other.w, "reel-3")).rejects.toThrow(/digest verification/);
+        expect(readFileSync(leftover, "utf8")).toBe("different bytes");
+        expect(other.w.tables("vid-prod").media.list()).toEqual([]);
+      } finally {
+        other.w.close();
+        rmSync(other.dir, { recursive: true, force: true });
+      }
+    } finally {
+      for (const { w, dir } of [rehearsal, live]) {
+        w.close();
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
+
+  // spec/engine/index.md, "Story: Produce videos"
   it("tolerates extra ffprobe top-level and stream metadata keys such as programs: [] from Linux ffprobe", async () => {
     const { dir, w } = createWorkspace();
     const mediaDir = join(dir, "private-media");
@@ -313,6 +374,147 @@ module t {
       expect(result.height).toBe(1280);
       expect(result.fps).toBe(30);
       expect(result.preservedAudio).toBe(true);
+    } finally {
+      w.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // spec/engine/index.md, "Story: Produce videos"
+  it("supports launch-videos Remotion studio, 16:9 and 4:3 aspect ratios, and Post Desk bundle metadata with zero live sends", async () => {
+    const { dir, w } = createWorkspace();
+    const mediaDir = join(dir, "private-media");
+    const launchVideosDir = join(dir, "launch-videos");
+    const projectDir = join(launchVideosDir, "alpha-demo");
+    mkdirSync(join(launchVideosDir, "node_modules/.bin"), { recursive: true });
+    mkdirSync(join(projectDir, "src"), { recursive: true });
+    writeFileSync(join(launchVideosDir, "node_modules/.bin/remotion"), "#!/bin/sh\n");
+    writeFileSync(join(projectDir, "src/index.ts"), "// mock remotion entry\n");
+
+    const captionedFile = join(dir, "alpha-demo-captioned.mp4");
+    const srtFile = join(dir, "alpha-demo.srt");
+    const posterFile = join(dir, "alpha-demo-poster.png");
+    const symPoster = join(dir, "poster-link.png");
+    const danglingSrt = join(dir, "dangling.srt");
+    writeFileSync(captionedFile, fakeMp4(512));
+    writeFileSync(srtFile, "1\n00:00:00,000 --> 00:00:02,000\nyou already own a phone\n");
+    writeFileSync(posterFile, Buffer.from("png-placeholder"));
+    symlinkSync(posterFile, symPoster);
+    symlinkSync(join(dir, "missing-subtitles.srt"), danglingSrt);
+
+    expect(resolveAspectDimensions("9:16")).toEqual({ width: 720, height: 1280 });
+    expect(resolveAspectDimensions("16:9")).toEqual({ width: 1280, height: 720 });
+    expect(resolveAspectDimensions("4:3")).toEqual({ width: 960, height: 720 });
+    expect(ASPECT_DIMENSIONS["4:3"]).toEqual({ width: 960, height: 720 });
+
+    const args16x9 = buildTranscodeArgs("in.mp4", "out.mp4", true, undefined, "16:9");
+    expect(args16x9.join(" ")).toContain("scale=1280:720");
+    const args4x3 = buildTranscodeArgs("in.mp4", "out.mp4", true, undefined, "4:3");
+    expect(args4x3.join(" ")).toContain("scale=960:720");
+
+    const calls: Array<{ program: string; args: readonly string[]; env?: Record<string, string> }> = [];
+    let currentDims = { width: 1280, height: 720 };
+    let encodeCount = 0;
+    const runner: VideoExecRunner = async (program, args, options) => {
+      calls.push({ program, args, env: options.env });
+      if (program.endsWith("remotion")) {
+        const outPath = args[3];
+        writeFileSync(outPath, fakeMp4(700 + encodeCount * 16));
+        return { stdout: "rendered remotion\n", stderr: "" };
+      }
+      if (program.endsWith("ffprobe")) {
+        return {
+          stdout: JSON.stringify({
+            streams: [
+              { codec_type: "video", codec_name: "h264", width: currentDims.width, height: currentDims.height, avg_frame_rate: "30/1", duration: "24.0" },
+              { codec_type: "audio", codec_name: "aac", sample_rate: "48000", channels: 2, duration: "24.0" },
+            ],
+            format: { duration: "24.0", size: "700" },
+          }),
+          stderr: "",
+        };
+      }
+      encodeCount++;
+      writeFileSync(args[args.length - 1], fakeMp4(520 + encodeCount * 64));
+      return { stdout: "", stderr: "" };
+    };
+
+    try {
+      const remotionRes = await generateVideoAsset(w, "vid-prod", {
+        id: "lv-alpha-16x9",
+        description: "Alpha launcher 16:9 Remotion walkthrough",
+        studio: "launch-videos",
+        aspect: "16:9",
+        studioDir: launchVideosDir,
+        project: "alpha-demo",
+        mediaDir,
+        firstReplyText: "mit licensed signed apk for stock android 10+ — source in repo releases",
+        soundOffCaptionedPath: captionedFile,
+        srtPath: srtFile,
+        posterPath: posterFile,
+      }, { runner, tools: { ffmpeg: "/usr/bin/ffmpeg", ffprobe: "/usr/bin/ffprobe" } });
+
+      expect(remotionRes.studio).toBe("launch-videos");
+      expect(remotionRes.aspect).toBe("16:9");
+      expect(remotionRes.studioInvoked).toBe(true);
+      expect(remotionRes.width).toBe(1280);
+      expect(remotionRes.height).toBe(720);
+      expect(remotionRes.firstReplyText).toContain("mit licensed signed apk");
+      expect(remotionRes.soundOffCaptionedPath).toBe(captionedFile);
+      expect(remotionRes.srtPath).toBe(srtFile);
+      expect(remotionRes.posterPath).toBe(posterFile);
+      expect(remotionRes.armed).toBe(false);
+      expect(remotionRes.autoSend).toBe(false);
+      expect(remotionRes.sends).toBe(0);
+
+      const remotionCall = calls.find(c => c.program.endsWith("remotion"));
+      expect(remotionCall?.args).toContain("MainLandscape");
+      expect(remotionCall?.env?.REMOTION_DISABLE_TELEMETRY).toBe("1");
+
+      currentDims = { width: 960, height: 720 };
+      const retroRes = await generateVideoAsset(w, "vid-prod", {
+        id: "lv-retro-4x3",
+        description: "Retro broadcast 4:3 viral cut",
+        studio: "launch-videos",
+        aspect: "4:3",
+        studioDir: launchVideosDir,
+        project: "alpha-demo",
+        mediaDir,
+      }, { runner, tools: { ffmpeg: "/usr/bin/ffmpeg", ffprobe: "/usr/bin/ffprobe" } });
+
+      expect(retroRes.aspect).toBe("4:3");
+      expect(retroRes.width).toBe(960);
+      expect(retroRes.height).toBe(720);
+      expect(calls.some(c => c.program.endsWith("remotion") && c.args.includes("MainRetro"))).toBe(true);
+
+      await expect(generateVideoAsset(w, "vid-prod", {
+        id: "sym-poster-cut",
+        description: "Reject symlink poster",
+        studio: "export",
+        exportPath: captionedFile,
+        posterPath: symPoster,
+        mediaDir,
+      }, { runner, tools: { ffmpeg: "/usr/bin/ffmpeg", ffprobe: "/usr/bin/ffprobe" } })).rejects.toThrow(/symlink/i);
+
+      await expect(generateVideoAsset(w, "vid-prod", {
+        id: "dangling-srt-cut",
+        description: "Reject dangling symlink srt",
+        studio: "export",
+        exportPath: captionedFile,
+        srtPath: danglingSrt,
+        mediaDir,
+      }, { runner, tools: { ffmpeg: "/usr/bin/ffmpeg", ffprobe: "/usr/bin/ffprobe" } })).rejects.toThrow(/symlink/i);
+
+      await expect(generateVideoAsset(w, "vid-prod", {
+        id: "missing-srt-cut",
+        description: "Require every declared companion file",
+        studio: "export",
+        aspect: "4:3",
+        exportPath: captionedFile,
+        srtPath: join(dir, "missing-subtitles.srt"),
+        mediaDir,
+      }, { runner, tools: { ffmpeg: "/usr/bin/ffmpeg", ffprobe: "/usr/bin/ffprobe" } })).rejects.toThrow(/srtPath/u);
+      expect(w.tables("vid-prod").media.find("missing-srt-cut")).toBeUndefined();
     } finally {
       w.close();
       rmSync(dir, { recursive: true, force: true });

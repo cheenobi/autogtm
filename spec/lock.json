@@ -1210,6 +1210,30 @@
       "Story: Rehearse the plan offline / A job search rehearsal previews one match without activity": [
         "87fc8f7f99a5",
         "e8f6d9a35ca1"
+      ],
+      "## Story: Run a local prospecting pipeline": [
+        "859037bc3b78"
+      ],
+      "Story: Run a local prospecting pipeline / Review an audience before working on its companies": [
+        "99637a07f819",
+        "28bb530f4b21"
+      ],
+      "Story: Run a local prospecting pipeline / Rank each company once and preserve the first pass": [
+        "dd8856c470d8",
+        "6f94f174b32c"
+      ],
+      "Story: Run a local prospecting pipeline / Keep paid discovery and social review separate from delivery": [
+        "04ebcbc25511",
+        "26371ec19676",
+        "a18570fe71eb"
+      ],
+      "Story: Run a local prospecting pipeline / Reconcile a mailbox within its project": [
+        "452298f7b9ff",
+        "6a3535cb8ddc"
+      ],
+      "Story: Run a local prospecting pipeline / Share progress without delegating dispatch": [
+        "b4aa22ce990b",
+        "fdb036567851"
       ]
     },
     "spec/engine/setup.md": {

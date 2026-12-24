@@ -18,6 +18,7 @@ module impl {
     index: overview,
     coverage: [...overview, "fields", "disclosure"],
     handoff: ["core", "buttons", "fields"],
+    prospecting: ["core", "buttons", "fields"],
     inspection: [...overview, "buttons", "fields", "disclosure"],
     pages: ["core", "fields"],
     lab: ["core", "table", "buttons", "fields"],

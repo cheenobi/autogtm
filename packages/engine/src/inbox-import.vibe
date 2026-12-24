@@ -2,11 +2,12 @@
 // spec/engine/index.md, "Count an owner export only on the confirmed conversation"
 module impl {
   import { Schema as S } from "effect";
-  import { humanReply, inboxContinuation, inboxContradiction, inboxDecision, inboxReady, inboxRepair } from "../gen/engine.ts";
+  import { freshObservation, humanReply, inboxContinuation, inboxContradiction, inboxDecision, inboxReady, inboxRepair, suppress } from "../gen/engine.ts";
   import { identity } from "./authority.vibe";
   import { block, canonical, counted, day, inboundDisposition, isSuppressed, ownsSender, receive, targetFor } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, requireThat, sha256Hex as hash } from "./ledger.vibe";
+  import { browserReadBinding } from "./native-mail-status.vibe";
   import { amount, id, inboxCredit, inboxWithdrawal, personAlias, type ownerMessage, label, text, type Action, type Tables } from "./records.vibe";
 
   const opt = S.optionalKey;
@@ -24,9 +25,14 @@ module impl {
     events:S.Array(event).check(S.isBetweenLength(1, 25)), proof:hash, preview:opt(hash),
     reviewer:opt(personAlias),
   });
+  const browserRead = S.Struct({
+    op:S.Literal("browser-read"), source:S.Literal("gmail-web"), permitted:S.Literal(true), simulated:S.Boolean, selection,
+    threadId:token, observedAt:amount, complete:S.Literal(true), messageIds:S.Array(token).check(S.isMaxLength(1000)),
+    proof:hash, preview:opt(hash), reviewer:opt(personAlias),
+  });
   const decode = S.decodeUnknownOption(S.Union([
     S.Struct({ op:opt(S.Literal("targets")), offset:opt(amount), limit:opt(S.Int.check(S.isBetween({minimum:1,maximum:25}))) }),
-    batch,
+    batch, browserRead,
   ]), { onExcessProperty:"error" });
 
   const claim = S.Union([hash, S.Struct({ commitment:hash, evidence:hash, reviewerHash:hash })]);
@@ -82,7 +88,7 @@ module impl {
       if (!delivery.ready) safetyOnly = true;
       if (parent.receipt) receipts.add(parent.receipt);
       const prior = parent.packet;
-      if (prior.contactId !== packet.contactId || prior.accountId !== packet.accountId || prior.accountHash !== packet.accountHash ||
+      if (prior.contactId !== packet.contactId || prior.accountId !== packet.accountId ||
         prior.campaign !== packet.campaign || prior.channel !== packet.channel || prior.sender !== packet.sender ||
         prior.target !== packet.target || prior.opportunityId !== packet.opportunityId) return;
       current = parent;
@@ -96,11 +102,11 @@ module impl {
     const { contactId, channel, campaign, accountHash } = packet;
     const delivery = manualDelivery(tables,productId,row,simulated);
     if (!delivery || !contactId) return;
-    const { reservedAt, ready } = delivery;
+    const { reservedAt, ready, confirmed } = delivery;
     const account = tables.accounts.find(packet.accountId);
     const contact = tables.contacts.find(contactId);
     if (!contact || !account || account.productId !== productId || account.channel !== channel || account.sender !== packet.sender ||
-      accountHash !== identity(account) || !ownsSender(tables,account) || targetFor(contact,channel) !== packet.target) return;
+      (!confirmed && accountHash !== identity(account)) || !ownsSender(tables,account) || targetFor(contact,channel) !== packet.target) return;
     const selection = { productId, actionId:packet.id, channel, campaign, accountHash, fingerprint:row.fingerprint,
       receiptHash:receipt ? fingerprint(receipt) : null };
     const path = originalMessage(tables,row,simulated);
@@ -184,8 +190,8 @@ module impl {
       const digest = fingerprint([binding,item]);
       const message = { id, actionId:root.packet.id, from, body, ...(subject ? {subject} : {}) };
       const incoming = automatic ? { ...message, headers:{ "Auto-Submitted":"auto-replied" } } : message;
-      const natural = inboundDisposition(channel,message);
-      const { type, stopped } = automatic && !natural.stopped ? inboundDisposition(channel,incoming) : natural;
+      const natural = inboundDisposition(channel,message,root.packet.subject);
+      const { type, stopped } = automatic && !natural.stopped ? inboundDisposition(channel,incoming,root.packet.subject) : natural;
       const direct = !!inReplyTo && inReplyTo === row.receipt;
       const parent = !direct && inReplyTo ? known.get(key(inReplyTo)) : undefined;
       const linked = direct || !!(parent?.matched && !held.has(parent.id) && parent.binding === binding &&
@@ -246,6 +252,57 @@ module impl {
     return { summary:{ events:summary, withdrawn }, commit:() => { for (const write of writes) write(); } };
   }
 
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  // spec/engine/index.md, "Reconcile a mailbox within its project"
+  // spec/engine/index.md, "Each product's Gmail runs in its own signed-in browser profile"
+  function attestBrowserRead(w:Workspace, productId:string, tables:Tables, db:Records, input:typeof browserRead.Type, now:number) {
+    const { preview:expected, reviewer, ...request } = input;
+    const { selection, proof, threadId, observedAt, messageIds } = request;
+    const action = tables.actions.get(selection.actionId);
+    const account = tables.accounts.get(action.packet.accountId);
+    const selected = target(tables,productId,action,w.simulated);
+    const mail = browserMail(tables,action);
+    requireThat(input.simulated === w.simulated && selected && !selected.card.safetyOnly &&
+      account.browser && !account.takeover && !account.suspended && selection.channel === "email" &&
+      fingerprint(selected.card.selection) === fingerprint(selection) && mail?.threadId === threadId &&
+      action.confirmation === "sent" && action.receipt === "gmail-web:" + threadId && action.verifiedAt !== undefined,
+      "Choose the confirmed browser Gmail thread and exact receipt on the original ledger");
+    const last = tables.gmailReads.find(action.fingerprint);
+    requireThat(observedAt >= action.verifiedAt && observedAt >= (last?.lastReadAt ?? 0) && freshObservation(observedAt,now,day),
+      "Use a current UTC observation after the confirmed Sent copy and previous read");
+    const owner = canonical("email",account.sender);
+    const thread = fingerprint([owner,threadId]);
+    const received = new Set(messageIds.map(message => "owner-" + fingerprint([owner,message])));
+    const replies = tables.deliveryHistory().filter(reply => (reply.deliveryId ?? reply.actionId) === selection.actionId);
+    requireThat(received.size === messageIds.length && replies.length === received.size && replies.every(reply => {
+      const entry = db.messages.find(reply.id);
+      return received.has(reply.id) && reply.origin === "owner-export" && reply.simulated === w.simulated &&
+        entry?.scope === action.fingerprint && entry.thread === thread && !entry.disputed && entry.receivedAt <= observedAt &&
+        (entry.matched || (suppress(reply.type) && isSuppressed(tables,selected.contact.profiles)));
+    }), "Import and reconcile every received message in this thread before attesting a complete read");
+    const binding = browserReadBinding(mail,action.receipt,replies);
+    requireThat(!!expected === !!reviewer && ![selection.fingerprint,selection.receiptHash,selection.accountHash,mail.digest,
+      fingerprint(threadId),thread,binding].includes(proof), "Review independent evidence and supply the exact preview and reviewer together");
+    const result = { source:input.source, simulated:w.simulated, providerVerified:false, outbound:false,
+      actionId:selection.actionId, observedAt, messages:replies.length };
+    const commitment = fingerprint([productId,input,binding]);
+    const key = fingerprint(["owner-export",proof]);
+    const prior = db.claims.find(key);
+    if (expected && prior === commitment && last?.binding === binding && last.lastReadAt === observedAt) {
+      return { ...result, committed:true, replay:true };
+    }
+    const { claims,proofKey } = w.store.reviewProofs();
+    const guard = proofKey(proof);
+    requireThat(!prior && !claims.find(guard), "Use independent evidence for this browser read");
+    const preview = fingerprint([productId,request,binding,w.store.verify().head]);
+    if (!expected) return { ...result, preview, committed:false };
+    requireThat(expected === preview && reviewer,"Browser thread or ledger changed. Refresh the preview");
+    tables.gmailReads.put(action.fingerprint,{binding,checkedAt:now,lastReadAt:observedAt,failed:false},now,"reviewed browser Gmail thread");
+    db.claims.put(key,commitment,now,"browser Gmail read reviewed by " + fingerprint(reviewer));
+    claims.put(guard,commitment,now,"private browser read evidence");
+    return { ...result, committed:true, replay:false };
+  }
+
   export function inboxImport(w:Workspace, productId:string, value:unknown) {
     requireThat(w.store.db.isTransaction, "Use inbox-import from the workspace");
     const parsed = decode(value);
@@ -254,6 +311,11 @@ module impl {
     const now = w.now();
     const tables = w.tables(productId);
     const db = records(w,productId);
+    // spec/engine/index.md, "Share progress without delegating dispatch"
+    if (input.op === "browser-read" || input.op === "import") {
+      requireThat(!tables.prospectObserver(),"Review private messages only on the original ledger");
+    }
+    if (input.op === "browser-read") return attestBrowserRead(w,productId,tables,db,input,now);
     const base = { source:"owner-export", simulated:w.simulated, providerVerified:false, outbound:false };
     if (input.op !== "import") {
       const { offset = 0, limit = 25 } = input;

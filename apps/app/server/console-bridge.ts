@@ -1,11 +1,14 @@
-import { execFile } from "node:child_process";
-import { createReadStream, existsSync, lstatSync, statSync } from "node:fs";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { createReadStream, lstatSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { Schema as S } from "effect";
 import {
   type AccountSummary,
   type AudienceSummary,
@@ -20,16 +23,22 @@ import {
   type ProviderCheck,
   type ProviderConnection,
   type ProviderSetting,
+  prospectingInput,
+  prospectingView,
+  prospectSocialInput,
+  prospectSocialItem,
+  prospectSocialQueue,
 } from "../src/console/types.ts";
 import {
   ID_PATTERN,
+  InvalidLedgerMode,
   SHA256_PATTERN,
   bool,
   isRecord,
   num,
   optNum,
   optStr,
-  readActionFingerprint,
+  readActionReview,
   readProductLedgerRecords,
   readRegisteredMediaAsset,
   readWorkspaceMeta,
@@ -37,6 +46,15 @@ import {
   str,
   strList,
 } from "./ledger-reader.ts";
+import { handleGojiberryGetRoute, handleGojiberryPostRoute, hqBridgeContext } from "./gojiberry-bridge.ts";
+import { readGojiberrySnapshot } from "./gojiberry-reader.ts";
+import { handleActivityGetRoute, handleActivityPostRoute } from "./hq-activity.ts";
+import {
+  createDomainAuditor,
+  readSyncedFounderMeetings,
+  type DomainAuditRunner,
+} from "./hq-domains-meetings.ts";
+import { handleTriageGetRoute, handleTriagePostRoute } from "./hq-triage.ts";
 import {
   handleMetaGetRoute,
   handleMetaPostRoute,
@@ -46,7 +64,8 @@ import {
 
 const execFileAsync = promisify(execFile);
 const MAX_BODY_BYTES = 64 * 1024;
-const LOOPBACK_ORIGIN = /^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d{1,5})?$/u;
+const MAX_ACTIVITY_BODY_BYTES = 512 * 1024;
+const MAX_IMPORT_BODY_BYTES = 2 * 1024 * 1024;
 const LOOPBACK_HOST = /^(?:127\.0\.0\.1|localhost)(?::\d{1,5})?$/u;
 const LABEL_PATTERN = /^[^\p{Cc}]{1,320}$/u;
 
@@ -64,36 +83,47 @@ export interface ConsoleBridgeOptions {
   mediaDir?: string;
   engineMainPath?: string;
   skillsDir?: string;
+  privateHqDir?: string;
+  localMeetingsDir?: string;
+  domainChecker?: DomainAuditRunner;
+  domainCacheTtlMs?: number;
 }
 
 export function defaultEngineMainPath(): string {
   return fileURLToPath(new URL("../../../packages/engine/src/main.vibe", import.meta.url));
 }
 
-export function resolveConsoleDbPath(explicitPath?: string): string {
-  const candidates = [
-    explicitPath,
-    process.env.AUTOGTM_DB,
-    join((process.env.AUTOGTM_HOME?.trim() || "~/.autogtm").replace(/^~(?=\/|$)/u, homedir()), "simulation.sqlite"),
-  ];
-  for (const candidate of candidates) {
-    if (!candidate || !candidate.trim()) continue;
-    const resolved = resolve(candidate.trim());
-    if (!existsSync(resolved)) continue;
-    const info = lstatSync(resolved);
-    if (!info.isFile()) {
-      throw new ConsoleBridgeError(400, "AUTOGTM_DB must point to a regular SQLite file");
-    }
-    return resolved;
+let cachedVibelangRegisterUrl: string | undefined;
+
+export function sharedNodeCompileCacheDir(): string {
+  const configured = process.env.NODE_COMPILE_CACHE?.trim();
+  return configured ? resolve(configured) : join(homedir(), ".cache", "autogtm", "node-compile-cache");
+}
+
+function engineChildEnv(): NodeJS.ProcessEnv {
+  return {
+    ...process.env,
+    NODE_COMPILE_CACHE: sharedNodeCompileCacheDir(),
+  };
+}
+
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
+export function resolveConsoleDbPath(explicitPath?: string, live = false): string {
+  const home = (process.env.AUTOGTM_HOME?.trim() || "~/.autogtm").replace(/^~(?=\/|$)/u, homedir());
+  const defaultFile = live ? "live.sqlite" : "simulation.sqlite";
+  const candidate = explicitPath ?? process.env.AUTOGTM_DB ?? join(home, defaultFile);
+  const path = resolve(candidate.trim());
+  const info = lstatSync(path, { throwIfNoEntry: false });
+  if (!info) throw new ConsoleBridgeError(404, "SQLite ledger not found. Check the selected --db PATH or AUTOGTM_DB.");
+  if (!info.isFile()) {
+    throw new ConsoleBridgeError(400, "AUTOGTM_DB must point to a regular SQLite file");
   }
-  throw new ConsoleBridgeError(
-    404,
-    "No SQLite ledger found. Set AUTOGTM_DB or pass --db PATH (default checks ~/.autogtm/simulation.sqlite).",
-  );
+  return path;
 }
 
 function resolveVibelangRegisterUrl(): string {
-  return pathToFileURL(createRequire(import.meta.url).resolve("vibelang/register")).href;
+  cachedVibelangRegisterUrl ??= pathToFileURL(createRequire(import.meta.url).resolve("vibelang/register")).href;
+  return cachedVibelangRegisterUrl;
 }
 
 function extractEngineErrorMessage(error: unknown): string {
@@ -110,23 +140,153 @@ function extractEngineErrorMessage(error: unknown): string {
   return "AutoGTM engine command failed";
 }
 
-async function runEngine(engineMainPath: string, args: readonly string[]): Promise<unknown> {
+async function runEngineOneShot(engineMainPath: string, args: readonly string[], input?: object): Promise<unknown> {
   const vibelangRegister = resolveVibelangRegisterUrl();
   try {
-    const { stdout } = await execFileAsync(
+    const execution = execFileAsync(
       process.execPath,
-      ["--import", vibelangRegister, engineMainPath, ...args],
+      ["--import", vibelangRegister, engineMainPath, ...args, ...(input ? ["-"] : [])],
       {
         encoding: "utf8",
         maxBuffer: 16 * 1024 * 1024,
+        env: engineChildEnv(),
       },
     );
+    const stdin = execution.child.stdin;
+    const [{ stdout }] = await Promise.all([
+      execution,
+      stdin && input ? pipeline(Readable.from([JSON.stringify(input)]), stdin) : undefined,
+    ]);
     const trimmed = stdout.trim();
     if (!trimmed) return {};
     return JSON.parse(trimmed);
   } catch (error) {
     throw new ConsoleBridgeError(400, extractEngineErrorMessage(error));
   }
+}
+
+interface EngineRunner {
+  run(args: readonly string[]): Promise<unknown>;
+  close(): void;
+}
+
+function createWarmWorkerScript(engineMainUrl: string): string {
+  return `
+    const { executeCli, formatCliError } = await import(${JSON.stringify(engineMainUrl)});
+    process.on("message", (msg) => {
+      if (!msg || typeof msg !== "object" || typeof msg.id !== "number" || !Array.isArray(msg.args)) return;
+      void (async () => {
+        try {
+          const raw = await executeCli(msg.args);
+          const result = raw === undefined ? {} : JSON.parse(JSON.stringify(raw));
+          process.send?.({ id: msg.id, ok: true, result });
+        } catch (error) {
+          process.send?.({ id: msg.id, ok: false, error: formatCliError(error) });
+        }
+      })();
+    });
+    process.on("disconnect", () => process.exit(0));
+  `;
+}
+
+function createEngineRunner(engineMainPath: string): EngineRunner {
+  const canUseWarmWorker = resolve(engineMainPath) === resolve(defaultEngineMainPath());
+  let worker: ChildProcess | null = null;
+  let nextId = 1;
+  let closed = false;
+  const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
+
+  const rejectAll = (message: string) => {
+    for (const [id, entry] of pending) {
+      pending.delete(id);
+      entry.reject(new ConsoleBridgeError(500, message));
+    }
+  };
+
+  const shutdownWorker = () => {
+    const current = worker;
+    worker = null;
+    if (!current) return;
+    rejectAll("Engine worker disconnected");
+    if (current.connected) current.disconnect();
+    current.kill();
+  };
+
+  const ensureWorker = (): ChildProcess => {
+    if (worker && worker.connected && !worker.killed && worker.exitCode === null) {
+      return worker;
+    }
+    shutdownWorker();
+    const vibelangRegister = resolveVibelangRegisterUrl();
+    const engineMainUrl = pathToFileURL(engineMainPath).href;
+    const child = spawn(
+      process.execPath,
+      ["--import", vibelangRegister, "--input-type=module", "-e", createWarmWorkerScript(engineMainUrl)],
+      {
+        stdio: ["ignore", "ignore", "pipe", "ipc"],
+        env: engineChildEnv(),
+      },
+    );
+    let stderrTail = "";
+    child.stderr?.on("data", (chunk: Buffer | string) => {
+      stderrTail = (stderrTail + (typeof chunk === "string" ? chunk : chunk.toString("utf8"))).slice(-1000);
+    });
+    child.on("message", (reply: unknown) => {
+      if (worker !== child || !isRecord(reply) || typeof reply.id !== "number") return;
+      const entry = pending.get(reply.id);
+      if (!entry) return;
+      pending.delete(reply.id);
+      if (pending.size === 0) child.unref();
+      if (reply.ok === true) {
+        entry.resolve(reply.result ?? {});
+      } else {
+        entry.reject(new ConsoleBridgeError(400, typeof reply.error === "string" ? reply.error : "AutoGTM engine command failed"));
+      }
+    });
+    const onDown = (reason: string) => {
+      if (worker !== child) return;
+      worker = null;
+      const detail = stderrTail.trim() ? `${reason}: ${stderrTail.trim().slice(0, 300)}` : reason;
+      rejectAll(detail);
+    };
+    child.once("error", (err) => onDown(err.message || "Engine worker error"));
+    child.once("disconnect", () => onDown("Engine worker disconnected"));
+    child.once("exit", (code, signal) => onDown(`Engine worker exited (${signal ?? String(code ?? "unknown")})`));
+    worker = child;
+    return child;
+  };
+
+  return {
+    async run(args: readonly string[]): Promise<unknown> {
+      if (closed) throw new ConsoleBridgeError(503, "Console bridge closed");
+      if (!canUseWarmWorker) {
+        return runEngineOneShot(engineMainPath, args);
+      }
+      const child = ensureWorker();
+      const id = nextId++;
+      child.ref();
+      return new Promise<unknown>((resolveReq, rejectReq) => {
+        pending.set(id, { resolve: resolveReq, reject: rejectReq });
+        try {
+          child.send({ id, args: [...args] }, (err) => {
+            if (!err) return;
+            pending.delete(id);
+            if (pending.size === 0) child.unref();
+            rejectReq(new ConsoleBridgeError(500, err.message || "Failed to dispatch engine request"));
+          });
+        } catch (err) {
+          pending.delete(id);
+          if (pending.size === 0) child.unref();
+          rejectReq(new ConsoleBridgeError(500, err instanceof Error ? err.message : "Failed to send engine request"));
+        }
+      });
+    },
+    close(): void {
+      closed = true;
+      rejectAll("Console bridge closed");
+      shutdownWorker();
+    },
+  };
 }
 
 function parsePortfolioRow(raw: unknown): PortfolioRow | null {
@@ -375,7 +535,7 @@ function validateFingerprint(value: unknown): string {
   return value;
 }
 
-function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+function readJsonBody(req: IncomingMessage, maxBytes = MAX_BODY_BYTES): Promise<Record<string, unknown>> {
   return new Promise((resolveBody, rejectBody) => {
     const chunks: Buffer[] = [];
     let total = 0;
@@ -384,7 +544,7 @@ function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
       if (settled) return;
       const buf = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk;
       total += buf.length;
-      if (total > MAX_BODY_BYTES) {
+      if (total > maxBytes) {
         settled = true;
         rejectBody(new ConsoleBridgeError(413, "Request payload too large"));
         return;
@@ -430,16 +590,16 @@ function sendJson(res: ServerResponse, status: number, payload: unknown): void {
 
 function checkLoopbackHeaders(req: IncomingMessage, isMutation: boolean): void {
   const host = req.headers.host;
-  if (typeof host === "string" && host.length > 0 && !LOOPBACK_HOST.test(host)) {
+  if (!host || !LOOPBACK_HOST.test(host)) {
     throw new ConsoleBridgeError(403, "Console API accepts loopback Host headers only");
   }
-  if (!isMutation) return;
   const origin = req.headers.origin;
-  if (typeof origin === "string" && origin.length > 0 && !LOOPBACK_ORIGIN.test(origin)) {
-    throw new ConsoleBridgeError(403, "Console mutations accept loopback origins only");
+  if (origin !== undefined && origin !== "http://" + host) {
+    throw new ConsoleBridgeError(403, "Console requests must come from the same loopback origin");
   }
+  if (!isMutation) return;
   const contentType = req.headers["content-type"];
-  if (typeof contentType !== "string" || !contentType.toLowerCase().includes("application/json")) {
+  if (typeof contentType !== "string" || contentType.split(";")[0].trim().toLowerCase() !== "application/json") {
     throw new ConsoleBridgeError(415, "Console mutations require application/json");
   }
 }
@@ -534,6 +694,7 @@ export interface ConsoleBridge {
   getProductDetail(productId: string): Promise<ProductDetail>;
   getConnections(): Promise<{ connections: ConnectionsReport; suppressions: ConsoleBootstrap["suppressions"] }>;
   handleRequest(req: IncomingMessage, res: ServerResponse): Promise<boolean>;
+  close(): void;
 }
 
 function assembleProductDetail(
@@ -598,6 +759,7 @@ function assembleProductDetail(
     suppressions: meta.suppressions,
     channelRules,
     metaCua,
+    gojiberry: readGojiberrySnapshot(dbPath, productId),
   };
 }
 
@@ -654,14 +816,131 @@ function handleStaticGetRoute(
   return Promise.resolve(false);
 }
 
-export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridge {
-  const dbPath = resolve(options.dbPath);
-  if (!existsSync(dbPath) || !statSync(dbPath).isFile()) {
-    throw new ConsoleBridgeError(404, `SQLite ledger not found: ${dbPath}`);
+async function handleCorePostRoute(
+  dbPath: string,
+  pathname: string,
+  body: Record<string, unknown>,
+  res: ServerResponse,
+  deps: {
+    dbArgs: (simulated: boolean) => string[];
+    runEngine: (args: readonly string[]) => Promise<unknown>;
+    enqueueMutation: <T>(work: () => Promise<T>) => Promise<T>;
+    buildMutationResult: (action: string, productId: string) => Promise<ConsoleMutationResponse>;
+    runMutation: (
+      action: string,
+      productId: string,
+      command: "approve" | "reconcile" | "pause" | "resume" | "lockdown" | "unlock",
+      payload: Record<string, unknown>,
+    ) => Promise<ConsoleMutationResponse>;
+  },
+): Promise<boolean> {
+  const approveMatch = /^\/api\/console\/products\/([^/]+)\/drafts\/([^/]+)\/approve$/u.exec(pathname);
+  if (approveMatch) {
+    const productId = decodeSegment(approveMatch[1], "product ID");
+    const actionId = decodeSegment(approveMatch[2], "action ID");
+    const fingerprint = validateFingerprint(body.fingerprint);
+    const reviewer = validateLabel(body.reviewer, "reviewer");
+    const result = await deps.runMutation("approve", productId, "approve", { id: actionId, fingerprint, reviewer });
+    sendJson(res, 200, result);
+    return true;
   }
+  const rejectMatch = /^\/api\/console\/products\/([^/]+)\/drafts\/([^/]+)\/reject$/u.exec(pathname);
+  if (rejectMatch) {
+    const productId = decodeSegment(rejectMatch[1], "product ID");
+    const actionId = decodeSegment(rejectMatch[2], "action ID");
+    const expectedFingerprint = validateFingerprint(body.fingerprint);
+    const reviewer = validateLabel(body.reviewer, "reviewer");
+    const reason = validateLabel(body.reason, "reason");
+    const result = await deps.enqueueMutation(async () => {
+      const current = readActionReview(dbPath, productId, actionId);
+      if (!current) throw new ConsoleBridgeError(404, `Unknown draft action: ${actionId}`);
+      if (current.fingerprint !== expectedFingerprint) {
+        throw new ConsoleBridgeError(409, "Draft fingerprint changed; refresh before rejecting");
+      }
+      // spec/engine/index.md, "Claim a reviewed action once and reconcile uncertainty"
+      if (current.phase !== "Draft" && current.phase !== "Approved") {
+        throw new ConsoleBridgeError(409, `This action is ${current.phase}. Refresh, then reconcile it with evidence of non-delivery`);
+      }
+      const meta = readWorkspaceMeta(dbPath);
+      await deps.runEngine([
+        ...deps.dbArgs(meta.mode.simulated),
+        "reconcile",
+        productId,
+        JSON.stringify({ id: actionId, outcome: "cancelled", evidence: reason, reviewer, fingerprint: expectedFingerprint }),
+      ]);
+      return deps.buildMutationResult("reject", productId);
+    });
+    sendJson(res, 200, result);
+    return true;
+  }
+  const pauseMatch = /^\/api\/console\/products\/([^/]+)\/(pause|resume)$/u.exec(pathname);
+  if (pauseMatch) {
+    const productId = decodeSegment(pauseMatch[1], "product ID");
+    const op = pauseMatch[2] === "pause" ? "pause" : "resume";
+    const reason = validateLabel(body.reason, "reason");
+    const result = await deps.runMutation(op, productId, op, { reason });
+    sendJson(res, 200, result);
+    return true;
+  }
+  if (pathname === "/api/console/lockdown" || pathname === "/api/console/unlock") {
+    const op = pathname === "/api/console/lockdown" ? "lockdown" : "unlock";
+    const reason = validateLabel(body.reason, "reason");
+    const reviewer = validateLabel(body.reviewer, "reviewer");
+    const meta = readWorkspaceMeta(dbPath);
+    const targetProduct = body.productId === undefined ? meta.productIds[0] : validateId(str(body.productId), "product ID");
+    if (targetProduct && !meta.productIds.includes(targetProduct)) throw new ConsoleBridgeError(404, "Unknown product");
+    if (!targetProduct) throw new ConsoleBridgeError(400, "No product exists in this workspace");
+    const result = await deps.runMutation(op, targetProduct, op, { reason, reviewer });
+    sendJson(res, 200, result);
+    return true;
+  }
+  return false;
+}
+
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
+const prospectPath = /^\/api\/console\/products\/([^/]+)\/(prospecting|prospect-social)$/u;
+
+async function prospectOperation(
+  engineMainPath: string,
+  context: MetaBridgeContext,
+  route: RegExpExecArray,
+  body?: Record<string, unknown>,
+) {
+  const productId = decodeSegment(route[1], "product ID");
+  const { productIds, mode } = readWorkspaceMeta(context.dbPath);
+  if (!productIds.includes(productId)) throw new ConsoleBridgeError(404, "Unknown product");
+  const social = route[2] === "prospect-social";
+  const command = social ? "prospect-social" : "prospecting";
+  const args = [...context.dbArgs(mode.simulated), command, productId];
+  const schema = social ? prospectSocialInput : prospectingInput;
+  const parsed = body && S.decodeUnknownOption(schema, { onExcessProperty: "error" })(body);
+  if (parsed?._tag === "None") throw new ConsoleBridgeError(400, "Invalid local review operation");
+  const raw = parsed ? await runEngineOneShot(engineMainPath, args, parsed.value) : await context.runEngine(args);
+  if (social && body) {
+    const item = S.decodeUnknownOption(prospectSocialItem)(raw);
+    if (item._tag !== "Some") throw new ConsoleBridgeError(502, "Refresh to check the social decision");
+    return { productId, item: item.value };
+  }
+  const result = S.decodeUnknownOption(social ? prospectSocialQueue : prospectingView)(raw);
+  if (result._tag !== "Some" || result.value.productId !== productId || result.value.simulated !== mode.simulated) {
+    throw new ConsoleBridgeError(502, "Unexpected prospecting response. Check the selected ledger and refresh.");
+  }
+  return result.value;
+}
+
+export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridge {
+  const dbPath = resolveConsoleDbPath(options.dbPath);
   const mediaDir = options.mediaDir ? resolve(options.mediaDir) : null;
   const engineMainPath = options.engineMainPath ? resolve(options.engineMainPath) : defaultEngineMainPath();
   const skillsDir = options.skillsDir ? resolve(options.skillsDir) : undefined;
+  const privateHqDir = options.privateHqDir;
+  const engineRunner = createEngineRunner(engineMainPath);
+  const runEngine = (args: readonly string[]): Promise<unknown> => engineRunner.run(args);
+  const domainAuditor = createDomainAuditor({
+    runEngine,
+    domainChecker: options.domainChecker,
+    ttlMs: options.domainCacheTtlMs,
+  });
   let cachedChannelRules: Promise<Record<string, string>> | undefined;
   let mutationChain: Promise<unknown> = Promise.resolve();
 
@@ -672,7 +951,7 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
   };
 
   const getChannelRules = (): Promise<Record<string, string>> => {
-    cachedChannelRules ??= runEngine(engineMainPath, ["channels"]).then(parseChannelRules).catch((error: unknown) => {
+    cachedChannelRules ??= runEngine(["channels"]).then(parseChannelRules).catch((error: unknown) => {
       cachedChannelRules = undefined;
       throw error;
     });
@@ -683,10 +962,10 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
     simulated ? ["--db", dbPath] : ["--live", "--db", dbPath];
 
   const getPortfolio = async (simulated: boolean): Promise<PortfolioSummary> =>
-    parsePortfolio(await runEngine(engineMainPath, [...dbArgs(simulated), "portfolio"]));
+    parsePortfolio(await runEngine([...dbArgs(simulated), "portfolio"]));
 
   const getConnectionsOnly = async (): Promise<ConnectionsReport> =>
-    parseConnections(await runEngine(engineMainPath, ["connections"]));
+    parseConnections(await runEngine(["connections"]));
 
   const getBootstrap = async (): Promise<ConsoleBootstrap> => {
     const meta = readWorkspaceMeta(dbPath);
@@ -717,7 +996,11 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
       loadConsoleDetail(metaContext, productId, meta.mode.simulated),
       getChannelRules(),
     ]);
-    return assembleProductDetail(dbPath, mediaDir, productId, meta, detail.status, detail.plan, channelRules, detail.metaCua);
+    const current = readWorkspaceMeta(dbPath);
+    if (current.mode.simulated !== meta.mode.simulated || !current.productIds.includes(productId)) {
+      throw new ConsoleBridgeError(409, "Selected ledger changed. Refresh before reviewing this product.");
+    }
+    return assembleProductDetail(dbPath, mediaDir, productId, current, detail.status, detail.plan, channelRules, detail.metaCua);
   };
 
   const buildMutationResult = async (action: string, productId: string): Promise<ConsoleMutationResponse> => {
@@ -740,7 +1023,7 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
     dbPath,
     skillsDir,
     dbArgs,
-    runEngine: (args) => runEngine(engineMainPath, args),
+    runEngine,
     enqueueMutation,
     buildMutationResult,
     sendJson,
@@ -755,7 +1038,7 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
   ): Promise<ConsoleMutationResponse> =>
     enqueueMutation(async () => {
       const meta = readWorkspaceMeta(dbPath);
-      await runEngine(engineMainPath, [...dbArgs(meta.mode.simulated), command, productId, JSON.stringify(payload)]);
+      await runEngine([...dbArgs(meta.mode.simulated), command, productId, JSON.stringify(payload)]);
       return buildMutationResult(action, productId);
     });
 
@@ -764,6 +1047,11 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
     res: ServerResponse,
     pathname: string,
   ): Promise<boolean> => {
+    const route = prospectPath.exec(pathname);
+    if (route) {
+      sendJson(res, 200, await prospectOperation(engineMainPath, metaContext, route));
+      return true;
+    }
     if (
       await handleStaticGetRoute(dbPath, mediaDir, req, res, pathname, {
         getBootstrap,
@@ -782,6 +1070,20 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
       sendJson(res, 200, await getProductDetail(productId));
       return true;
     }
+    const hq = hqBridgeContext(metaContext);
+    const [routePath, query] = pathname.split("?", 2);
+    if (routePath === "/api/console/domains") {
+      const refresh = new URLSearchParams(query).get("refresh");
+      sendJson(res, 200, await domainAuditor.listDomains({ refresh: refresh === "1" || refresh === "true" }));
+      return true;
+    }
+    if (pathname === "/api/console/meetings") {
+      sendJson(res, 200, readSyncedFounderMeetings(privateHqDir, options.localMeetingsDir));
+      return true;
+    }
+    if (handleActivityGetRoute(hq, pathname, res)) return true;
+    if (handleTriageGetRoute(hq, pathname, res)) return true;
+    if (await handleGojiberryGetRoute(hq, pathname, res, req)) return true;
     sendJson(res, 404, { error: "Unknown console endpoint" });
     return true;
   };
@@ -791,90 +1093,61 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
     res: ServerResponse,
     pathname: string,
   ): Promise<boolean> => {
-    const body = await readJsonBody(req);
-    const approveMatch = /^\/api\/console\/products\/([^/]+)\/drafts\/([^/]+)\/approve$/u.exec(pathname);
-    if (approveMatch) {
-      const productId = decodeSegment(approveMatch[1], "product ID");
-      const actionId = decodeSegment(approveMatch[2], "action ID");
-      const fingerprint = validateFingerprint(body.fingerprint);
-      const reviewer = validateLabel(body.reviewer, "reviewer");
-      const result = await runMutation("approve", productId, "approve", { id: actionId, fingerprint, reviewer });
-      sendJson(res, 200, result);
+    const maxBytes =
+      pathname === "/api/console/gojiberry/import"
+        ? MAX_IMPORT_BODY_BYTES
+        : pathname === "/api/console/activity"
+          ? MAX_ACTIVITY_BODY_BYTES
+          : MAX_BODY_BYTES;
+    const body = await readJsonBody(req, maxBytes);
+    const route = prospectPath.exec(pathname);
+    if (route) {
+      sendJson(res, 200, await enqueueMutation(() => prospectOperation(engineMainPath, metaContext, route, body)));
       return true;
     }
-    const rejectMatch = /^\/api\/console\/products\/([^/]+)\/drafts\/([^/]+)\/reject$/u.exec(pathname);
-    if (rejectMatch) {
-      const productId = decodeSegment(rejectMatch[1], "product ID");
-      const actionId = decodeSegment(rejectMatch[2], "action ID");
-      const expectedFingerprint = validateFingerprint(body.fingerprint);
-      const reviewer = validateLabel(body.reviewer, "reviewer");
-      const reason = validateLabel(body.reason, "reason");
-      const result = await enqueueMutation(async () => {
-        const currentFingerprint = readActionFingerprint(dbPath, productId, actionId);
-        if (!currentFingerprint) throw new ConsoleBridgeError(404, `Unknown draft action: ${actionId}`);
-        if (currentFingerprint !== expectedFingerprint) {
-          throw new ConsoleBridgeError(409, "Draft fingerprint changed; refresh before rejecting");
-        }
-        const meta = readWorkspaceMeta(dbPath);
-        await runEngine(engineMainPath, [
-          ...dbArgs(meta.mode.simulated),
-          "reconcile",
-          productId,
-          JSON.stringify({ id: actionId, outcome: "cancelled", evidence: reason, reviewer }),
-        ]);
-        return buildMutationResult("reject", productId);
-      });
-      sendJson(res, 200, result);
-      return true;
-    }
-    const pauseMatch = /^\/api\/console\/products\/([^/]+)\/(pause|resume)$/u.exec(pathname);
-    if (pauseMatch) {
-      const productId = decodeSegment(pauseMatch[1], "product ID");
-      const op = pauseMatch[2] === "pause" ? "pause" : "resume";
-      const reason = validateLabel(body.reason, "reason");
-      const result = await runMutation(op, productId, op, { reason });
-      sendJson(res, 200, result);
-      return true;
-    }
-    if (pathname === "/api/console/lockdown" || pathname === "/api/console/unlock") {
-      const op = pathname === "/api/console/lockdown" ? "lockdown" : "unlock";
-      const reason = validateLabel(body.reason, "reason");
-      const reviewer = validateLabel(body.reviewer, "reviewer");
-      const meta = readWorkspaceMeta(dbPath);
-      const targetProduct =
-        typeof body.productId === "string" && meta.productIds.includes(body.productId)
-          ? body.productId
-          : meta.productIds[0];
-      if (!targetProduct) throw new ConsoleBridgeError(400, "No product exists in this workspace");
-      const result = await runMutation(op, targetProduct, op, { reason, reviewer });
-      sendJson(res, 200, result);
+    if (
+      await handleCorePostRoute(dbPath, pathname, body, res, {
+        dbArgs,
+        runEngine,
+        enqueueMutation,
+        buildMutationResult,
+        runMutation,
+      })
+    ) {
       return true;
     }
     if (await handleMetaPostRoute(metaContext, pathname, body, res)) {
       return true;
     }
+    const hq = hqBridgeContext(metaContext);
+    if (pathname === "/api/console/domains/check") {
+      sendJson(res, 200, await domainAuditor.checkDomain(body, hq.makeError));
+      return true;
+    }
+    if (await handleActivityPostRoute(hq, pathname, body, res)) return true;
+    if (await handleTriagePostRoute(hq, pathname, body, res)) return true;
+    if (await handleGojiberryPostRoute(hq, pathname, body, res)) return true;
     sendJson(res, 404, { error: "Unknown console mutation endpoint" });
     return true;
   };
 
   const handleRequest = async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
     const rawUrl = req.url ?? "/";
-    const parsedUrl = new URL(rawUrl, "http://127.0.0.1");
-    if (!parsedUrl.pathname.startsWith("/api/console/")) return false;
+    if (!rawUrl.startsWith("/api/console/")) return false;
     const method = (req.method ?? "GET").toUpperCase();
     try {
       checkLoopbackHeaders(req, method === "POST");
       if (method === "GET" || method === "HEAD") {
-        return await handleGet(req, res, parsedUrl.pathname);
+        return await handleGet(req, res, rawUrl);
       }
       if (method === "POST") {
-        return await handlePost(req, res, parsedUrl.pathname);
+        return await handlePost(req, res, rawUrl);
       }
       sendJson(res, 405, { error: "Method not allowed" });
       return true;
     } catch (error) {
-      if (error instanceof ConsoleBridgeError) {
-        sendJson(res, error.status, { error: error.message });
+      if (error instanceof ConsoleBridgeError || error instanceof InvalidLedgerMode) {
+        sendJson(res, error instanceof InvalidLedgerMode ? 409 : error.status, { error: error.message });
         return true;
       }
       const message = error instanceof Error ? error.message.slice(0, 400) : "Unexpected console bridge error";
@@ -894,6 +1167,7 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
       return { connections, suppressions: meta.suppressions };
     },
     handleRequest,
+    close: () => engineRunner.close(),
   };
 }
 
@@ -928,6 +1202,7 @@ export async function startConsoleBridgeServer(
     bridge,
     close: () =>
       new Promise<void>((resolveClose) => {
+        bridge.close();
         server.close(() => resolveClose());
       }),
   };

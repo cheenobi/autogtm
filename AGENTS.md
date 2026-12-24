@@ -1,3 +1,19 @@
+# Using AutoGTM for marketing
+
+For a daily review, weekly review or campaign assignment, use the
+[autogtm operator skill](.agents/skills/autogtm/SKILL.md). Start in the
+requested product repository at `autogtm/projects/ID.json`. Confirm the
+product and domain, read its approved sources, check holds and resume its
+last private handoff. Keep brand instructions, customer records, offers and
+results in the product workspace. The shared engine contains examples only.
+
+Routine reviews are local. Never email, publish, spend or change permissions
+as part of a review. Return evidence, unknowns, the next decision, its owner
+and a review date. See [project setup](README.md#daily-and-weekly-marketing)
+for the folder structure and commands.
+
+The engineering procedure below applies when changing AutoGTM itself.
+
 <!-- vibestack:start -->
 # Operating procedure for agents
 

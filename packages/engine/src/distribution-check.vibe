@@ -15,6 +15,8 @@ module impl {
   import { placementPacket } from "./measurements.vibe";
   import { chargeable } from "./paid-guard.vibe";
   import { opportunityBinding } from "./opportunities.vibe";
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  import { prospectBinding, socialCapacity } from "./prospect-wave.vibe";
   import { pressChoices, pressSelection } from "./press-selection.vibe";
   import { amount, draft, id, label, text, type Action, type Tables } from "./records.vibe";
   import { checkSpend, reserved, summarizeCost } from "./spending.vibe";
@@ -290,7 +292,7 @@ module impl {
           && cost.monthly + pendingCents + plan.amountCents <= limits.monthly, "Pending placements exceed available daily or monthly headroom");
         paid = { amountCents: plan.amountCents, rights: approval.claim, review: proof.url + " • " + proof.observedOn };
       } else {
-        requireThat(used.filter(row => row.packet.contactId || row.packet.community).length < limits.sends, "Outreach cap reached");
+        requireThat(used.filter(row => row.packet.contactId || row.packet.community).length + socialCapacity(tables, at).total < limits.sends, "Outreach cap reached");
       }
       const revision = fingerprint({ productId, accountHash, sources, contact: pitch?.contact, media: media?.digest, qa: [creative?.lintEvidence, creative?.qaEvidence] });
       const encoded = JSON.stringify({ distribution: 1, plan, settings, revision });
@@ -306,7 +308,7 @@ module impl {
       const visible = plan.headline.claim + "\n" + input.body + "\n" + lines.map(row => row.claim).join("\n");
       requireThat(!/\brecord:/iu.test(visible) && !uncited(visible, copySources), "Remove private references or unsupported links from the copy");
       const opportunityHash = opportunityBinding(tables, productId, input, at);
-      const packet = { ...input, ...fitBinding(pitch?.contact), productId, briefHash, target, sender: account.sender, accountHash, ...(media ? { assetHash: media.digest } : {}),
+      const packet = { ...input, ...fitBinding(pitch?.contact), ...prospectBinding(tables, productId, input, at), productId, briefHash, target, sender: account.sender, accountHash, ...(media ? { assetHash: media.digest } : {}),
         ...(opportunityHash ? { opportunityHash } : {}) };
       const issue = validateAction(packet);
       requireThat(!issue, issue ?? "Invalid distribution action");

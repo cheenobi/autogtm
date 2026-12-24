@@ -12,6 +12,7 @@ module impl {
   import { jobWatch } from "./job-watch.vibe";
   import { fingerprint, parse, requireThat, type Ledger } from "./ledger.vibe";
   import { pressWatch } from "./press-watch.vibe";
+  import { areaActive, prospectingEnabled } from "./prospecting-gates.vibe";
   import { amount, id, label, type Tables } from "./records.vibe";
   import { trackPosts } from "./release-plan.vibe";
   import { runDue } from "./schedule.vibe";
@@ -30,6 +31,7 @@ module impl {
     mail:opt(S.Struct({intent:S.Literal("read-threads"),items:references})),
     comments:opt(S.Struct({intent:S.Literal("read-comments"),items:references})),
     pages:opt(S.Struct({ intent, urls:S.Array(label).check(S.isBetweenLength(1,10)) })),
+    market:opt(S.Struct({ segment:id, revision:amount })),
     press:opt(S.Struct({ intent, publisherUrl:label, feedUrl:label, topics:S.Array(label).check(S.isBetweenLength(1,12)) })),
     jobs:opt(S.Struct({ id, intent:S.Literals(["public-read","rehearse"]) })),
     agents:opt(assignment),
@@ -80,8 +82,16 @@ module impl {
     }
   }
 
+  // spec/engine/index.md, "Review an audience before working on its companies"
+  function marketActive(tables: Tables, { market, id, productId, pages }: Plan) {
+    if (!market) return !pages || !/^market-[a-f0-9]{64}-\d+$/u.test(id) || !prospectingEnabled(tables);
+    return !!pages && areaActive(tables, productId, market.segment) &&
+      tables.prospectSegments.get(market.segment).revision === market.revision;
+  }
+
   function routes(w:Workspace, input:Plan) {
     const tables = w.tables(input.productId);
+    requireThat(marketActive(tables, input), "Resume the market run for a current active prospecting segment");
     const steps = name.literals.filter(step => input[step] !== undefined);
     if (input.agents) checkAgentBudget(w,input.productId,input.agents);
     if (input.jobs) requireThat(input.jobs.intent === (w.simulated ? "rehearse" : "public-read"), "Choose the matching job board intent");
@@ -118,7 +128,8 @@ module impl {
     } else if (step === "pages" && pages) {
       // spec/engine/index.md, "Recheck every public read"
       if (!pages.urls.every(validResearchUrl)) return {name:step,completed,held:pages.urls.length};
-      const observed = await w.research(productId,pages);
+      const tables = w.tables(productId);
+      const observed = await w.research(productId,pages,() => marketActive(tables, input));
       completed = observed.filter(row => row.usable).length;
       held = pages.urls.length - completed;
     } else if (step === "press" && press) {
@@ -234,17 +245,20 @@ module impl {
     });
     if (started.op !== "started") return started;
     let current = started.row;
-    const check = () => {
+    // spec/engine/index.md, "Execute one bounded campaign cycle"
+    const renew = () => {
       const held = runs.get(key);
       requireThat(cycleCanContinue(active(tables,productId),fingerprint(tables.products.get(productId)) === current.version,
         held.status === "running" && held.leaseUntil > Date.now() && held.digest === current.digest,
         current.progress.every(stage => !stage.held)), "Cycle paused, superseded, incomplete or expired");
+      return runs.put(key,{...held,leaseUntil:Date.now()+leaseMs},w.now(),"campaign cycle lease");
     };
+    const check = () => { current = w.store.db.isTransaction ? renew() : w.store.transaction(renew); };
     const save = (row:Receipt) => w.store.transaction(() => runs.put(key,row,w.now(),"campaign cycle checkpoint"));
     for (const step of current.steps) {
       try {
         check();
-        current = save({...current,pending:step,leaseUntil:Date.now()+leaseMs});
+        current = save({...current,pending:step});
         const outcome = await perform(w,selection,step,check);
         check();
         const {pending,...rest} = current;

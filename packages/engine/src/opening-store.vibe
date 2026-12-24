@@ -28,7 +28,7 @@ module impl {
   export const opening = S.Struct({
     id, kind: S.Literals(["job", "gig"]), url: label, canonical: label, employer: label, role: label,
     requisition: opt(label), profile: opt(id), source: label, agency: opt(label), account: opt(S.Literals([...accountKinds, "linkedin"])), postedAt: opt(amount), relevance: amount,
-    state: openingState, reason: opt(label), payText: opt(label), payCents: opt(amount), sentAt: opt(amount),
+    state: openingState, reason: opt(label), payText: opt(label), payCents: opt(amount), sentAt: opt(amount), recordedAt: opt(amount),
     sentBy: opt(S.Literals(["agent", "owner"])), outcome: opt(label), failures: opt(amount),
     evidence: opt(S.Struct({ confirmation: opt(label), page: opt(label), answers: opt(S.Record(label, label)) })),
     created: amount, updated: amount,
@@ -53,6 +53,8 @@ module impl {
     lastTick: opt(amount),
   });
   export type Schedule = typeof schedule.Type;
+
+  const listed = S.Struct({ ids: S.Array(S.String) });
 
   const defaultSchedule: Schedule = { days: [], fromHour: 0, toHour: 24, everyMinutes: 240, timeZone: "UTC", sources: [], titles: [], minimum: 0 };
 
@@ -81,6 +83,7 @@ module impl {
     const settings = store.collection(productId, "opening-switches", switches);
     const plans = store.collection(productId, "opening-schedule", schedule);
     const readings = store.collection("workspace", "linkedin-reading", linkedInReading);
+    const listings = store.collection(productId, "opening-schedule-listed", listed);
     return {
       rows,
       switches: () => settings.find("switches") ?? defaultSwitches,
@@ -89,6 +92,8 @@ module impl {
       setSchedule: (value: Schedule, at: number, reason: string) => plans.put("schedule", value, at, reason),
       linkedIn: () => readings.find("reading"),
       setLinkedIn: (value: LinkedInReading, at: number) => readings.put("reading", value, at, "linkedin reading"),
+      listed: (key: string) => listings.find(key)?.ids,
+      setListed: (key: string, ids: readonly string[], at: number) => listings.put(key, { ids }, at, "scheduled reading"),
     };
   }
 
@@ -144,27 +149,79 @@ module impl {
   export const agencyOf = (canonical: string) => agencyLink(canonical.replace("https://", "")) ? agencyHosts[canonical.split("/")[2]] : undefined;
   export const linkOf = (row: { canonical: string }) => agencyLink(row.canonical.replace("https://", "")) ?? row.canonical;
 
+  function keptQuery(params: URLSearchParams) {
+    const kept = [...params.entries()].filter(([key]) => !tracking.test(key)).sort(([a], [b]) => a.localeCompare(b));
+    return kept.length ? "?" + new URLSearchParams(kept).toString() : "";
+  }
+
+  // spec/engine/applications.md, "The same listing from another source is the same opening"
   export function canonicalUrl(input: string): string {
     const url = URL.parse(input.trim());
     requireThat(url && (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password,
       "Use a public http or https link");
     const host = url.hostname.toLowerCase().replace(/^www\./u, "");
-    const kept = [...url.searchParams.entries()].filter(([key]) => !tracking.test(key)).sort(([a], [b]) => a.localeCompare(b));
     const upworkHost = "upwork.com";
     const upwork = (host === upworkHost || host.endsWith("." + upworkHost)) && /~0[0-9a-f]{10,}/u.exec(url.href)?.[0];
     if (upwork) return "https://" + upworkHost + "/jobs/" + upwork;
     const agencyJob = agencyLink(host + url.pathname);
     if (agencyJob) return agencyJob;
     const path = url.pathname.replace(/\/+$/u, "");
-    const query = kept.length ? "?" + new URLSearchParams(kept).toString() : "";
-    return "https://" + host + path + query;
+    const [, page = "", search] = /^#!?\/([^?]*?)\/*(?:\?(.*))?$/u.exec(url.hash) ?? [];
+    const route = page + keptQuery(new URLSearchParams(search));
+    return "https://" + host + path + keptQuery(url.searchParams) + (route ? "#/" + route : "");
   }
 
-  const placeWords = /\b(remote|hybrid|onsite|on-site|contract|full[- ]time|part[- ]time|temporary|us|usa|united states)\b/giu;
+  // spec/engine/applications.md, "The same listing from another source is the same opening"
+  export function postingLink(url: string): string {
+    return /^https?:/iu.test(url)
+      ? canonicalUrl(url).replace(/^(https:\/\/jobs\.(?:eu\.)?lever\.co\/.+)\/apply(?=$|\?)|^(https:\/\/jobs\.ashbyhq\.com\/.+)\/application(?=$|\?)/u, "$1$2") : url;
+  }
+
+  // spec/engine/applications.md, "The same listing from another source is the same opening"
+  export function sameLink(row: Pick<OpeningRow, "url" | "canonical">, link: string): boolean {
+    return [row.canonical, row.url].some(known => postingLink(known) === postingLink(link));
+  }
+
+  const placeWords = /\b(?:(?:fully |100 ?% ?)?(?:remote|hybrid|onsite|on-site|contract|full[- ]time|part[- ]time|temporary|us|usa|united states)(?:-first|[ -](?:only|based))?)\b/giu;
+  const genders = /\b(?:all genders|(?:[mfwdxhv]|nb)(?:\s*[/|]\s*(?:[mfwdxhv]|nb))+)\b/giu;
+  const brackets = /\([^)]*\)|\[[^\]]*\]/gu;
+
+  export function titleWords(text: string): string {
+    return (text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+(?:[+#]+(?![\p{L}\p{N}+#]))?/gu) ?? []).join(" ");
+  }
 
   export function roleKey(role: string): string {
-    return role.normalize("NFKC").toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/gu, " ").replace(placeWords, " ")
-      .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    return titleWords(role.normalize("NFKC").replace(brackets, part => part.replace(genders, " ")).replace(placeWords, " "));
+  }
+
+  export function roleBase(role: string): string {
+    return roleKey(role.normalize("NFKC").replace(brackets, " "));
+  }
+
+  const unaccented = (text: string) => titleWords(text).normalize("NFD").replace(/\p{M}/gu, "");
+  const letters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+  const countries = new Intl.DisplayNames("en", { type: "region", fallback: "none" });
+  const placesAndTerms = [
+    ...letters.flatMap(a => letters.map(b => countries.of(a + b) ?? "")), ...Intl.supportedValuesOf("timeZone").map(zone => zone.split("/").at(-1) ?? ""),
+    "EMEA", "APAC", "LATAM", "MENA", "DACH", "Nordics", "Benelux", "EU", "EEA", "Europe", "Asia", "Africa", "Oceania", "Americas", "Middle East",
+    "North America", "South America", "Latin America", "Central America", "U.S.", "UK", "U.K.", "UAE", "Great Britain", "England", "Scotland", "Wales",
+    "Hong Kong", "San Francisco", "Bay Area", "New York City", "NYC", "Boston", "Seattle", "Austin", "Atlanta", "Miami", "California", "Texas",
+    "Munich", "Hamburg", "Frankfurt", "Cologne", "Barcelona", "Milan", "Manchester", "Edinburgh", "Montreal", "Tel Aviv", "Kyiv",
+    "Bangalore", "Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Pune", "worldwide", "global", "anywhere",
+    "freelance", "freelancer", "contractor", "permanent", "fixed term", "temp", "to hire", "based", "only", "within", "in", "or", "and",
+  ].map(unaccented).filter(Boolean).sort((a, b) => b.length - a.length);
+  const placeOrTerm = new RegExp("(?<= )(?:" + placesAndTerms.join("|") + ")(?= )", "gu");
+
+  // spec/engine/applications.md, "The same listing from another source is the same opening"
+  export function roleDetail(role: string): string {
+    const inside = role.normalize("NFKC").match(brackets)?.join(" ") ?? "";
+    return titleWords((" " + unaccented(roleKey(inside)) + " ").replace(placeOrTerm, " "));
+  }
+
+  // spec/engine/applications.md, "The same listing from another source is the same opening"
+  export function sameRole(a: string, b: string): boolean {
+    const [one, two] = [roleDetail(a), roleDetail(b)];
+    return roleKey(a) === roleKey(b) || (roleBase(a) === roleBase(b) && (one === two || !one || !two));
   }
 
   export function employerKey(employer: string): string {
@@ -175,6 +232,7 @@ module impl {
 
 export {
   accountKind, accountOpen, agencyHosts, agencyOf, agencySources, boardScoped, boardSlug, canonicalUrl, defaultSwitches, employerKey, kindHandedOver, linkOf,
-  machineState, opening, openingSource, openingSources, openingState, openingStore, OpeningRefusal, ownerDay, ownState, readsLinkedIn, roleKey, sentToday, step, switches, type AgencySource, type LinkedInReading, type OpeningRow, type OpeningSource, type Schedule,
+  machineState, opening, openingSource, openingSources, openingState, openingStore, OpeningRefusal, ownerDay, ownState, postingLink, readsLinkedIn, roleBase, roleDetail,
+  roleKey, sameLink, sameRole, sentToday, step, switches, titleWords, type AgencySource, type LinkedInReading, type OpeningRow, type OpeningSource, type Schedule,
   type Switches,
 } from impl;

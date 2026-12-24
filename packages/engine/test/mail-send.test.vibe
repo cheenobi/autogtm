@@ -165,6 +165,18 @@ module t {
       expect(tables.actions.get(id).state.attempts).toBe(0);
     });
 
+    test("keeps a quota refusal distinct from a domain challenge and stops before submission", async () => {
+      for (const fault of ["quota", "domain"] as const) {
+        const { tables, service, send } = await setup();
+        service.profileFault = fault;
+        await expect(send()).rejects.toMatchObject({ state: fault === "quota" ? "rejected" : "takeover" });
+        expect(tables.accounts.get("studio").takeover).toBe(fault === "domain");
+        expect(tables.actions.get(id).state.attempts).toBe(0);
+        expect(service.calls).toEqual([profile]);
+        expect(service.messages).toEqual([]);
+      }
+    });
+
     test("accounts for a refusal, challenge or incomplete acknowledgement exactly once without redirects or retries", async () => {
       for (const fault of ["refused", "auth", "redirect", "malformed"] as const) {
         const { tables, service, send } = await setup();

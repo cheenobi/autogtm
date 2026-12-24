@@ -129,6 +129,28 @@ module t {
         latest: { metrics: { targetLinked: false, rank: null } } });
     });
 
+    it("finds the brand beside marks, footnotes, curly apostrophes and unspaced scripts but not inside another word", () => {
+      const observe = (name: string, texts: string[]) => {
+        const other = new Workspace(":memory:");
+        try {
+          const { brief } = w.tables(productId).products.get(productId);
+          other.create({ brief: { ...brief, name } });
+          visibility(other, productId, { op: "plan", queries: texts.map((_, index) => ({ ...query, id: "q" + String(index), query: "Query " + String(index) })) });
+          visibility(other, productId, { op: "capture", productId, observations: texts.map((text, index) => ({ ...answer, queryId: "q" + String(index), answer: text })) });
+          const result = visibility(other, productId, {});
+          if (result.op !== "report") throw new Error("Expected the visibility report");
+          return result.queries.map(row => row.latest?.metrics?.mentioned);
+        } finally { other.close(); }
+      };
+      expect(observe("Field Notes", ["Field Notes™ is good.", "Field Notes℠ is good.", "Field Notes® is good.", "The best is Field Notes¹.",
+        "おすすめはField Notesです。", "推荐Field Notes。", "Field Notes는 좋습니다."])).toEqual(new Array(7).fill(true));
+      expect(observe("Field Notes", ["FieldNotesPro is good.", "Field Notess is good.", "Field Notes2 is good.", "MyField Notes is good."]))
+        .toEqual(new Array(4).fill(false));
+      expect(observe("Levi's", ["Try Levi’s first.", "Try Levi's first.", "Try Levis first."])).toEqual([true, true, false]);
+      expect(observe("メモ帳", ["一番のおすすめはメモ帳です。", "一番のおすすめは手帳です。"])).toEqual([true, false]);
+      expect(observe("Area m2", ["Try Area m² today."])).toEqual([true]);
+    });
+
     it("only recommends from a matching usable page and reports when a later inspection fails", async () => {
       plan(query);
       await w.research(productId, { url: url + "/other", html: "<p>Guides for visitors</p>" });

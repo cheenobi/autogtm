@@ -76,7 +76,7 @@ async function check(name, probe, entry) {
 }
 
 async function main() {
-  const {entries} = json("../../emulators/manifest.json");
+  const {entries} = json("./manifest.json");
   const contracts = json("./.shared/qa/gtm-kit.json");
   const local = json("./contracts.json");
   const plan = { ...contracts.services, ...local.services };

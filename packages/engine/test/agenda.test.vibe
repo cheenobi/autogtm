@@ -15,9 +15,12 @@ module t {
   import { setupCommand } from "../src/setup-command.vibe";
   import { registerAsset } from "../src/assets.vibe";
   import { day } from "../src/contacts.vibe";
+  import { draftMail } from "../src/correspondence.vibe";
   import { reserve } from "../src/dispatch.vibe";
   import { distribution } from "../src/distribution.vibe";
   import { Workspace } from "../src/engine.vibe";
+  import { instantly } from "../src/instantly.vibe";
+  import { prospecting } from "../src/prospecting.vibe";
   import { fingerprint } from "../src/ledger.vibe";
   import { socialExamples } from "../src/social-input.vibe";
   import { rightsAudit } from "../src/rights-audit.vibe";
@@ -117,10 +120,87 @@ module t {
   });
 
   const inbox = { ...account, channel: "email", sender: "team@studio.example", postalAddress: "1 Studio Lane" };
+
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+  test("resumes private prospect tasks in due order, respects restrictions and preserves independent contact dates", () => {
+    const { w, run, next } = setup();
+    const due = (offset: number) => new Date(w.now() + offset * day).toISOString().slice(0,10);
+    const task = (contactId: string, offset: number, status = "open") => prospecting(w, product, {
+      op: "followup", contactId, owner: "private-sales", next: "Review private-notes", due: due(offset), status,
+      reviewer, revision: prospecting(w, product).revision,
+    });
+    run("contact", { ...contact("private-first"), nextOn: due(4) });
+    run("contact", { ...contact("private-second"), basis: "research" });
+    task("private-first", 0);
+    task("private-second", -1);
+    const audit = w.store.verify();
+    const rows = next({ group: "contacts" }).items;
+    expect(rows).toMatchObject([
+      { reason: "permission", timing: "overdue", followup: { command: "prospecting", pointer: "/followups/0" } },
+      { reason: "follow-up", timing: "due", next: { command: "prospecting", pointer: "/followups/1" } },
+      { reason: "follow-up", timing: "later", next: { command: "contacts" } },
+    ]);
+    expect(JSON.stringify(rows)).not.toMatch(/private-|@/iu);
+    expect(w.store.verify()).toEqual(audit);
+    task("private-first", 0, "done");
+    expect(next({ group: "contacts" }).items.map(row => row.timing)).toEqual(["overdue", "later"]);
+    run("stop", { contactId: "private-second", reason: "Private refusal" });
+    expect(next().items[0]).toMatchObject({ priority: 0, reason: "restricted",
+      next: { command: "prospecting", pointer: "/followups/0" } });
+    expect(next({ group: "contacts" }).items).toMatchObject([{ timing: "later" }]);
+    run("contact", { ...contact("private-third"), basis: "research", timeZone: "Pacific/Honolulu", nextOn: due(-3) });
+    task("private-third", 9);
+    expect(next({ group: "contacts" }).items[0]).toMatchObject({ reason: "permission", timing: "overdue", priority: 2, nextOn: due(-3),
+      timeZone: "Pacific/Honolulu", followup: { command: "prospecting" } });
+    task("private-third", -5);
+    expect(next({ group: "contacts" }).items[0]).toMatchObject({ reason: "permission", timing: "overdue", nextOn: due(-5) });
+    run("contact", { ...contact("private-fourth"), basis: "research", nextOn: "private bad date" });
+    task("private-fourth", -6);
+    expect(next({ group: "contacts" }).items[0]).toMatchObject({ reason: "permission", timing: "overdue", nextOn: due(-6) });
+  });
+
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  // spec/engine/index.md, "Reconcile a mailbox within its project"
+  test("prioritizes pending opt-outs from a simulated provider scan without exposing the sender", async () => {
+    const { w, run, next } = setup();
+    run("account", { ...inbox, sender: "studio@field-notes.example" });
+    await instantly(w, product, { op: "scan", permitted: true, simulated: true, accountId: inbox.id,
+      campaignId: "10000000-0000-4000-8000-000000000001", organizationId: "20000000-0000-4000-8000-000000000001" });
+    run("pause", { reason: "Private hold" });
+    const rows = next({ group: "safety" }).items;
+    expect(rows.find(item => item.reason === "suppression-review")).toMatchObject({ priority: 0, blocked: true,
+      gaps: 2, next: { command: "prospecting", input: {}, pointer: "/instantly/0" } });
+    expect(JSON.stringify(rows)).not.toMatch(/private-|@|field-notes|pine\.example/iu);
+  });
+
   const letter = (id: string) => ({
     id, accountId: inbox.id, channel: inbox.channel, kind: "message", contactId: id, campaign: "private-pilot", source: evidence,
     subject: "Private invitation", body: "Private message. 1 Studio Lane. Reply STOP to opt out.",
   });
+
+  // spec/engine/index.md, "Story: Run a local prospecting pipeline"
+  // spec/engine/index.md, "Reconcile a mailbox within its project"
+  test("flags an earlier Gmail thread without a successful poll when prospecting begins", async () => {
+    const { w, run, next, approve } = setup();
+    const id = "private-gmail";
+    const dir = mkdtempSync(join(tmpdir(), "agenda-mail-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    run("account", inbox);
+    run("contact", contact(id));
+    run("draft", letter(id));
+    await draftMail(w, product, { id, fingerprint: approve(id), destination: "rehearse", path: join(dir, "letter.eml") });
+    run("reconcile", { id, outcome: "confirmed", evidence: "sent1", reviewer });
+    expect(next({ group: "safety" }).items).toEqual([]);
+    const review = prospecting(w, product, { op: "segment", id: "studios", name: "Studios", problem: "Scheduling",
+      roles: ["Director"], pitch: "Plan a visit.", ask: "Could we meet?", evidence, reviewer,
+      revision: prospecting(w, product).revision });
+    expect(review.nativeMail.gmail).toMatchObject([{ status: "unknown", actionId: id }]);
+    expect(next({ group: "safety" }).items).toMatchObject([
+      { reason: "mail-review", blocked: true, next: { command: "prospecting", pointer: "/nativeMail/gmail/0" } },
+    ]);
+  });
+
   function confirmed(w: Workspace, id: string, overrides: object = {}, delay = 0) {
     const run = (command: string, value: unknown) => w.run(product, command, value);
     run("contact", { ...contact(id), ...overrides });
@@ -253,6 +333,26 @@ module t {
     w.run("other", "stop", { contactId: "private-intro", reason: "Do not contact" });
     expect(checks()).toEqual([]);
     expect(tables.actions.list()).toHaveLength(7);
+  });
+
+  // spec/engine/index.md, "Check a sole unanswered direct message after fourteen days"
+  test("a second thread through a route linked under an older spelling withdraws the sole thread reminder", () => {
+    const { w, run, next, tables } = setup();
+    run("account", inbox);
+    confirmed(w, "private-first");
+    run("advance", { milliseconds: 14 * day });
+    const checks = () => next({ group: "contacts" }).items.filter(item => item.reason === "thread-review");
+    w.create({ brief: { ...brief, id: "other", channels: ["telegram"] } });
+    w.run("other", "account", { ...account, id: "chat", channel: "telegram" });
+    w.run("other", "contact", { ...contact("same"), profiles: { telegram: "https://t.me/privateperson" } });
+    w.run("other", "draft", { ...letter("same"), accountId: "chat", channel: "telegram" });
+    expect(checks()).toHaveLength(1);
+    const keys = ["email:private-first@private.example", "telegram:t.me/privateperson"].map(fingerprint).sort();
+    w.store.transaction(() => {
+      tables.aliases.erase(fingerprint("telegram:privateperson"), w.now());
+      for (const key of keys) tables.aliases.put(key, { keys }, w.now(), "saved before the upgrade");
+    });
+    expect(checks()).toEqual([]);
   });
 
   // spec/engine/index.md, "Story: Plan a launch"
@@ -600,6 +700,13 @@ module t {
     const gig = <T,>(value: unknown) => gigs(w, product, value) as T;
     gig({ op: "catalog", services: [{ id: "audio-walk", category: "audio", name: "Audio walk", description: "A recorded walk with its script.",
       tags: ["audio", "walk"], faqs: [], packages: { basic: { priceCents: 20000, deliveryDays: 5, revisions: 1, includes: ["one walk"] } } }] });
+    const early = gig<{ gig: { id: string } }>({ op: "add", url: "https://fiverr.com/brief/0", text: "Record a short audio walk script.",
+      budget: 300, hourBreakdown: { production: 8, communication: 2 } }).gig;
+    expect(find("gig-low-profit")).toBeUndefined();
+    setupCommand(w, product, { op: "answer", id: "rate_floor", value: 100 });
+    expect(idAt(gigs(w, product, { op: "status" }), find("gig-low-profit")?.next.pointer ?? "")).toBe(early.id);
+    gig({ op: "update", id: early.id, status: "skipped" });
+    expect(find("gig-low-profit")).toBeUndefined();
     gig({ op: "settings", by: "owner", thresholds: { audio: 5000 } });
     gig({ op: "claim", by: "owner", text: "The studio recorded the Harbor Market audio walk.", source: "Portfolio page", engagement: "own_work", services: ["audio-walk"] });
     const low = gig<{ gig: { id: string } }>({ op: "add", url: "https://fiverr.com/brief/1", text: "Record a three-minute audio walk with field sound.",
@@ -647,6 +754,44 @@ module t {
     setupCommand(w, product, { op: "finish" });
     expect(find("setup-open")).toBeUndefined();
     expect(JSON.stringify(next({ limit: 100 }))).not.toMatch(/https:|Initech|Hooli|crypto|venue walk/iu);
+  });
+
+  // spec/engine/index.md, "The queue shows every application, gig and brand item waiting on the owner"
+  // spec/engine/setup.md, "A freelancer's marketplace profiles, rates and limits feed the gigs settings"
+  // spec/engine/gigs.md, "A score adds weighted criteria, counts the unknown as neutral and keeps red flags apart"
+  test("lists a low-profit gig whether the lowest rate or the catalog comes first, and drops it when the rate is cleared", () => {
+    const { w } = setup();
+    const service = { id: "audio-walk", category: "audio", name: "Audio walk", description: "A recorded walk.", tags: ["audio", "walk"], faqs: [], packages: {} };
+    const start = (id: string) => {
+      w.create({ brief: { ...brief, id, motion: "product" } });
+      setupCommand(w, id, { op: "answer", id: "channels", value: ["Upwork"] });
+      const rate = (value: string) => setupCommand(w, id, { op: "answer", id: "rate_floor", value });
+      const add = () => gigs(w, id, { op: "add", url: "https://contra.com/x/1", text: "Record a three-minute audio walk with field sound.", budget: 100, estHours: 10 });
+      const waits = () => agenda(w, id, { limit: 100 }).items.some(item => item.reason === "gig-low-profit");
+      return { rate, add, waits, catalog: () => gigs(w, id, { op: "catalog", services: [service] }) };
+    };
+    const rateLast = start("rate-last");
+    rateLast.catalog();
+    rateLast.add();
+    expect(rateLast.waits()).toBe(false);
+    rateLast.rate("50");
+    expect(rateLast.waits()).toBe(true);
+    rateLast.rate("5");
+    expect(rateLast.waits()).toBe(false);
+    rateLast.rate("50");
+    rateLast.rate("");
+    expect(rateLast.waits()).toBe(false);
+    const rateFirst = start("rate-first");
+    rateFirst.rate("50");
+    rateFirst.add();
+    expect(rateFirst.waits()).toBe(false);
+    rateFirst.catalog();
+    expect(rateFirst.waits()).toBe(true);
+    const named = start("named");
+    named.rate("50");
+    named.add();
+    setupCommand(w, "named", { op: "answer", id: "services", value: ["Audio walk"] });
+    expect(named.waits()).toBe(true);
   });
 
   export const __loaded = true;

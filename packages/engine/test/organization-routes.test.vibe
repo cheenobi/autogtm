@@ -206,6 +206,15 @@ module t {
     expect(network.get).not.toHaveBeenCalled();
   });
 
+  it("restricts a page for a US exclusion by country and never by the pronoun", async () => {
+    w.close();
+    w = new Workspace(":memory:", true, browser);
+    w.create({ ...launch, brief: { ...launch.brief, exclusions: ["US"] } });
+    const status = async (line: string) => (await inspect({ ...sample, html: sample.html.replace("</h1>", "</h1><p>" + line + "</p>") })).status;
+    for (const line of ["Contact us for a visit.", "CONTACT US"]) expect(await status(line), line).toBe("review");
+    for (const line of ["Based in the US.", "OFFICES IN US AND CANADA"]) expect(await status(line), line).toBe("restricted");
+  });
+
   it("holds an old choice on a failed refresh and refuses gates, indexing restrictions, cross-host bases and excess links", async () => {
     const first = choose(await inspect());
     for (const html of [
@@ -215,6 +224,11 @@ module t {
       '<link rel="canonical" href="https://foreign.example/">', '<a href="/press">Read</a>'.repeat(301),
     ]) await expect(inspect({ ...sample, html: html + heading })).rejects.toThrow(/bounded|restricts|Conflicting/);
     await expect(organizationRoutes(w, product, first)).rejects.toThrow("Inspect");
+    const directive = (value: string) => inspect({ ...sample, html: '<meta name="robots" content="' + value + '">' + sample.html });
+    for (const limit of ["0", " 0", "50"]) await expect(directive("index, max-snippet:" + limit)).rejects.toThrow("restricts");
+    for (const limit of ["-1", " -1"]) {
+      expect((await directive("index, follow, max-image-preview:large, max-snippet:" + limit)).routes).not.toEqual([]);
+    }
     expect(network.get).not.toHaveBeenCalled();
   });
 

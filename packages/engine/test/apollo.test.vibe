@@ -69,6 +69,22 @@ module t {
   // spec/engine/index.md, "Story: Qualify contacts"
   it("searches without spending, then returns a verified work address only for the selected ID", async () => {
     const { service, control } = await rehearsal();
+    const health = service.origin + "/api/v1/auth/health";
+    const account = service.origin + "/api/v1/users/api_profile";
+    const headers = { "x-api-key": apolloApiKey };
+    expect(await (await fetch(health)).json()).toEqual({ healthy: true, is_logged_in: false });
+    expect(await (await fetch(health, { headers })).json()).toEqual({ healthy: true, is_logged_in: true });
+    const missing = await fetch(account);
+    expect(missing.status).toBe(422);
+    expect(await missing.json()).toMatchObject({ error_details: { code: "AUTH.AUTHENTICATION.API_KEY_REQUIRED" },
+      deprecation: { replacement: "error_details" } });
+    expect(await (await fetch(account, { headers })).json()).toMatchObject({ email: "studio@field-notes.example" });
+    for (const path of [account, health]) {
+      expect((await fetch(path, { headers: { "x-api-key": "unexpected" } })).status).toBe(401);
+      expect((await fetch(path + "?unexpected=true", { headers })).status).toBe(400);
+      expect((await fetch(path, { method: "POST", headers })).status).toBe(405);
+    }
+    expect(await control.state()).toMatchObject({ searches: 0, matches: 0, credits: 0, receipts: [] });
     const rows = await apolloSearch(query, service);
     expect(rows).toEqual([{ ...expected, name: "Avery R***", domain: "", verified: false }]);
     expect(await control.state()).toMatchObject({ searches: 1, matches: 0, credits: 0, receipts: [] });

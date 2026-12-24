@@ -4,11 +4,149 @@ autogtm is an automatic go-to-market (GTM) engine built with [Vibestack](https:/
 
 Start with the [product overview](spec/index.md), the [campaign rules](spec/engine/index.md) and the [Vibestack documentation](https://vibestack.fun/docs). The workspace opens on the portfolio. Choose a product to inspect its dashboard and return to the overview.
 
+[Rehearse prospecting](#try-the-local-prospecting-pipeline) · [Research and market comparison](#local-sales-and-marketing-research) · [Implementation plan](#implementation-plan-for-the-local-pipeline) · [Second review](#second-review-of-implementation-boundaries)
+
 [Watch the narrated walkthrough](https://raw.githubusercontent.com/eliza-research/autogtm/archive-2026-12-16/presentation/AutoGTM.mp4) (7:42). The 23 chapters follow a campaign from its first goal through approval, delivery and measurement.
+
+## Try the local prospecting pipeline
+
+Run the [operator skill](.agents/skills/autogtm/SKILL.md) in a private product workspace for actual research. Run the commands below from a prepared AutoGTM checkout for a fictional handset rehearsal. Use Node 26 with the pinned workspace dependencies and the [shared simulator](#emulator-evidence). A new temporary directory keeps the exercise separate from customer data.
+
+```sh
+umask 077
+DB="$(mktemp -d)/practice.sqlite"
+PRODUCT=alpha-phone
+SKILL=.agents/skills/autogtm/scripts/pipeline.mjs
+node "$SKILL" list
+node "$SKILL" show rehearsal
+pnpm -s gtm --db "$DB" create @packages/engine/fixtures/launch/alpha-phone.json
+pnpm -s gtm --db "$DB" prospecting "$PRODUCT"
+pnpm console --db "$DB"
+```
+
+Open the loopback address printed by the console, choose the handset project and open Prospecting. Propose a segment and review it before adding an employer. Try disabling it in a second tab before saving a buyer in the first tab. Refresh to see the hold. The standalone [prototype](prototype/prospecting.html) uses fictional local data. The running console uses the selected SQLite file. Neither action sends a message.
+
+Use `node "$SKILL" example` for the JSON inputs. To continue in another shell, carry over the exact `DB`, `PRODUCT` and `SKILL` values. With `jq` available, the following procedure makes the six decisions from the rehearsal on a fresh ledger created as above. Review each example first. In a real review the person or agent must use the revision they actually reviewed. Never respond to a stale decision by automatically retrying it with a new revision.
+
+```sh
+set -e
+example=$(node "$SKILL" example)
+for step in segment decision company contact buyer signal followup
+do
+  if [ "$step" = contact ]; then
+    printf '%s' "$example" | jq -ce '.contact' | pnpm -s gtm --db "$DB" contact "$PRODUCT" -
+  else
+    revision=$(pnpm -s gtm --db "$DB" prospecting "$PRODUCT" | jq -er .revision)
+    printf '%s' "$example" | jq -ce --arg step "$step" --arg rev "$revision" \
+      '.[$step] + {reviewer:"demo-owner",revision:$rev}' |
+      pnpm -s gtm --db "$DB" prospecting "$PRODUCT" -
+  fi
+done
+```
+
+The practice buyer should be held. A company match and a high score cannot grant consent. The historical signal has expired and the open task needs attention. For the delivery rehearsal, run `pnpm -s gtm demo-launch` separately. The integrated test in [prospect-pilot.test.vibe](packages/engine/test/prospect-pilot.test.vibe) exercises the path from a proposed segment through a first delivery, a reply, a withdrawal and expansion. Run `pnpm qa:offline packages/emulators/scenarios/qa-prospecting.json` for the two-ledger scenario with Apollo, social review, mail eligibility and Instantly. Run `pnpm qa:full` for the shared offline scenarios.
+
+### Local agent connection
+
+For a trusted local MCP client, start `pnpm -s gtm --db "$DB" prospecting-tools "$PRODUCT"` over stdio in the checkout. Supply the full path and product ID as literal arguments when configuring a client without a shell. Call `gtm_prospecting_status` with an empty object. Inspect the mode, ID, observer flag, revision and next decision. The six simulation tools use that revision. A live session is read-only. Leave the local server private. The separate HTTP assistant does not expose these tools.
+
+| Command after choosing the ledger | Read or review |
+| --- | --- |
+| `prospecting PRODUCT` | Shows effective segments, reviewed employers and people, evidence, signals, ranked prospects, social activity, inbox coverage, receipts and next steps. Submit one of `segment`, `decide`, `company`, `buyer`, `signal` or `followup` through stdin with a reviewer and matching revision. |
+| `apollo-companies PRODUCT -` | Preview a page for an active segment using keyword, geography, industry or employee filters. Inspect the exact proposed cost. Only a matching reviewed request may spend a credit. Check held results, paging and partial responses before using the separate people search and match steps. |
+| `prospect-social PRODUCT` | Review, edit or skip a proposed follow, connection, like or short comment with the profile, relevant source and observation time. Simulate a reviewed action or recover an uncertain receipt. Record evidence of a separately permitted manual action on a real account. |
+| `instantly PRODUCT -` | Read permitted replies scoped by organization, sending account, campaign and simulation mode. Review against an existing delivery and verified parent headers. Scans cannot enroll, send or infer a delivery. Resolve stale, missing or uncertain mailbox evidence before starting the next wave. |
+| `prospect-sync PRODUCT` | Inspect the last shared checkpoint. Follow the [private handoff procedure](#share-progress-through-a-private-project-repository) to exchange redacted progress. |
+| `agenda PRODUCT`, `pipeline PRODUCT` | Check overdue work and opportunities. Keep discovery, demos, a bounded pilot, written terms, acceptance, onboarding and renewal tied to evidence and a next owner. |
+
+For private command inputs append `-` for stdin or supply an owner-only `@file`. Do not paste a contact list, email body, session token or credentials into command arguments. Keep a separate browser profile for each project and account. Browser sign-in and any challenges belong to the operator. Never share the profile directory or expose a remote debugging port to collaborators.
+
+### Rehearse a multi-project pipeline in HQ
+
+Use a separate, empty simulation ledger for the five example projects. The example names, audiences, contact details, accounts and claims are test inputs. Keep them away from real profiles, inboxes and outreach. From the checkout, run the following commands.
+
+```sh
+umask 077
+HQ_DB="$(mktemp -d)/hq.sqlite"
+pnpm -s gtm --db "$HQ_DB" projects '{"op":"seed-v2"}'
+pnpm -s gtm --db "$HQ_DB" waves alpha-phone '{"op":"status"}'
+pnpm console --db "$HQ_DB"
+```
+
+In HQ, inspect a company, its signals and the approval queue. Campaigns includes Post Desk for reviewing generated cuts. Choose **Audit → Prospecting** to open the supervised workflow. Keep prospecting decisions on the separate practice ledger. Creating a segment there makes the supervised wave checks authoritative for that project, including while the segment is disabled. To run the full mail, wave, tracking and STOP scenario instead of seeding the examples, use `pnpm -s gtm --db "$(mktemp -d)/practice.sqlite" simulate-e2e` on another fresh ledger.
+
+The [rehearsal guide](.agents/skills/cua/SKILL.md) covers the 12 tools exposed by `pnpm -s gtm --db "$HQ_DB" mcp`. This session can read and modify multiple simulated projects. The CLI and MCP server reject live ledgers for these commands. A rehearsal outcome gives no permission to use a real account. Domain checks can make public DNS queries. Use `checkMx: false` for offline email syntax checks and leave domain audits off when offline.
+
+HQ exports can contain simulated contacts, drafts, and account references. Keep them private. On an existing ledger, **Agent & Sync → Import JSON** verifies an unchanged snapshot. The command refuses to overwrite changed projects. To review a different snapshot, save the HQ export in a private file and use a fresh simulation for the import. For collaboration on actual projects use [prospect-sync](#share-progress-through-a-private-project-repository) and the project-scoped agent connection above.
+
+The following commands take a raw HQ snapshot from `$HQ_EXPORT`, wrap it in the import request, and open a second local ledger. Treat all imported data as untrusted. Never use a snapshot to grant dispatch authority.
+
+```sh
+umask 077
+REVIEW="$(mktemp -d)"
+jq -e '{op:"import",snapshot:.}' "$HQ_EXPORT" > "$REVIEW/import.json"
+pnpm -s gtm --db "$REVIEW/hq.sqlite" projects "@$REVIEW/import.json"
+pnpm -s gtm --db "$REVIEW/hq.sqlite" projects
+```
+
+### Skills for each decision
+
+The [stage catalog](.agents/skills/autogtm/assets/pipeline.json) contains the instructions, expected handoff and restart procedure. Read one stage with `node "$SKILL" show research`. To install all stages in an existing private local skills directory, use `node "$SKILL" install "$HOME/.claude/skills"`. Append a single stage name to install only that stage. Existing folders are protected. Installation is optional and does not change application permissions.
+
+| Stage | When to run it | Return to the operator |
+| --- | --- | --- |
+| `resume` | Start or resume one AutoGTM project from a product brief, local dashboard or private agent session. Use to establish the next safe step. | Return the verified product, mode, selected audience and owner, coverage gaps, outstanding work and the next stage. If there is no ledger, give a sourced proposal with no assumed execution state. |
+| `research` | Identify AutoGTM markets, buying groups, proof and concise offers. Use to propose, edit, focus, approve or disable a segment. | Give a short comparison by segment, including the proposed copy, proof, disqualifier, target role, success event and current decision. Identify the first active segment for company discovery. |
+| `discovery` | Find companies, teams and projects for an approved AutoGTM segment. Use for account fit, intent signals, exclusions or an Apollo company search. | Return the reviewed accounts in priority order, company-level holds and the evidence behind each current signal. Identify a proposed role and permitted source for the next search. |
+| `enrichment` | Enrich AutoGTM prospects with Apollo or reviewed exports and identify the people who own a decision. Use before assigning buyers to a wave. | Return the role map, missing data, verification status, reviewed spend and wave hold reasons. Escalate identity conflicts instead of silently substituting another person. |
+| `introductions` | Find appropriate warm introductions and referrals for an AutoGTM project from a specifically authorized relationship source. | Give one proposed ask, the relationship owner, evidence of fit, any conflict with cold work and what would establish that an introduction or trial happened. |
+| `social` | Propose and edit a relevant AutoGTM follow, connection, like or comment. Rehearse with synthetic accounts or record a verified human action. | Return a short queue of proposals or reasons to skip, flagged conflicts and the current review or confirmation state. Separate emulator outcomes from human receipts and actual replies. |
+| `publishing` | Plan and evaluate official AutoGTM content across social posts, educational videos, creator collaborations, blog articles and launch waitlists. | Deliver one channel-ready private draft or storyboard, proof and limitations, required approvals, success event, measurement window and next community review. |
+| `waves` | Review AutoGTM first-contact eligibility and prepare one controlled draft per organization. Use for cold email planning, pacing and duplicate prevention. | Return the ordered eligible count, one reason per held category, the exact private draft review state and the next eligible review time or unresolved dependency. Distinguish confirmed submission from inbox placement. |
+| `inbox` | Review AutoGTM email responses, Instantly threads, DMs and social comments. Use to resolve opt-outs, uncertain deliveries or overdue replies. | Report coverage by sender and source, duplicate or withheld counts, urgent holds, unanswered human requests, proposed actions and due dates. Avoid quoting private messages in the summary. |
+| `sales` | Review the next AutoGTM sales, hiring, investor or partnership milestone. Use for discovery, scoped pilots, proposals, close, onboarding, renewal or referral. | Summarize the last evidenced stage, largest unresolved risk, one useful discovery or objection question, the next proof required and when to revisit the decision. |
+| `growth` | Assess AutoGTM conversion and adoption by audience. Use after a wave or weekly review to expand research, revise the offer or stop. | Return continue, revise, stop or hold with evidence, contrary findings, one change, success and stop thresholds and a date to reassess. Carry unresolved holds and expiring lessons to the next review. |
+| `sync` | Prepare or verify a redacted AutoGTM project snapshot for private GitHub collaboration between one dispatch ledger and local observers. | Report role, sequence, change status, continuity, missing approvals and the next owner. Keep any proposed export local until authorization to share it is clear. |
+| `rehearsal` | Practice AutoGTM audience decisions and buyer review with synthetic data in a disposable simulation. Use to verify saved state and refusal paths. | Record simulation mode, successful steps, the stale-decision refusal and the reason the buyer is held. Distinguish the additional rehearsal you actually ran from optional checks and any live behavior left untested. |
+
+## Daily and weekly marketing
+
+Open the **private product repository** in your agent. Ask “Use AutoGTM for the daily review of PRODUCT. Give me one useful draft or decision and save the private handoff.” For a weekly run, ask “Compare the last seven complete days for PRODUCT with the previous week. Show gaps and recommend one test.” Use the product name or exact ID. With several brands in one repository, choose one per run.
+
+The [operator skill](.agents/skills/autogtm/SKILL.md) tells the agent how to read local evidence, respect holds and leave work for the next agent. The helper prepares the review. The agent reads the sources, checks claims, interprets numbers and writes the result. A review never sends mail, schedules content, buys anything, opens a provider account or updates the engine ledger.
+
+### Set up a product
+
+Keep the following in the product repository. Use a stable lowercase ID such as `field-notes`.
+
+```text
+AGENTS.md                             product selection and local rules
+CLAUDE.md                             point to AGENTS.md
+autogtm/projects/field-notes.json     tracked project manifest
+autogtm/runs/field-notes/daily/       private YYYY-MM-DD.json handoffs
+autogtm/runs/field-notes/weekly/      private YYYY-MM-DD.json handoffs
+```
+
+1. Copy [the version 1 example](.agents/skills/autogtm/assets/project.json) to `autogtm/projects/ID.json`. Replace the example fields, including the ID, domain, owner role, goal, voice, audiences, daily and weekly steps, and guardrails. Keep the offer, claims, evidence and original records in the product repository.
+2. Map `sources` keys to existing files relative to the repository root, or to directories ending in `/`. Avoid symlinks and secrets. List the essential keys in reading order in `readFirst`. Give each metric a stable ID, definition with units and exclusions, and the key of the source that contains observations. A definition alone cannot prove a result.
+3. Add `/autogtm/runs/` to the root `.gitignore`. In the product's AGENTS.md, name the manifest and domain, point to the installed `autogtm` skill and summarize local boundaries. Route Claude to the same instructions. Retain existing project rules.
+4. Preview both routines from the product root with Node 26. Set `AUTOGTM_DIR` to the trusted AutoGTM checkout or use your installed skill directory. No package install or account is needed for the helper.
+
+```sh
+SKILL_DIR="$AUTOGTM_DIR/.agents/skills/autogtm"
+ID=field-notes
+DATE=$(date -u +%F)
+node "$SKILL_DIR/scripts/brief.mjs" "$PWD" "$ID" daily "$DATE"
+node "$SKILL_DIR/scripts/brief.mjs" "$PWD" "$ID" weekly "$DATE"
+```
+
+The preview prints the selected project, UTC window, prior handoff paths, field examples and a blank `handoff`. It makes no writes. Daily uses DATE. Weekly covers DATE minus seven through DATE minus one. Check missing days before comparing periods. Record unknowns as null. Use grouped values for distinct audiences, stages or pipelines.
+
+Pass only the completed `handoff` object on standard input to the same command. Append `--validate` after the explicit date to check the format without writing. Use `--record` to save. Check the returned path. The helper rejects a different project, a changed manifest, an unignored destination or an attempt to replace a saved result. Identical repeats leave the original intact. Reports stay on this checkout. An agent elsewhere needs a sanitized handoff to resume. Without the helper, return the review in chat and leave the files alone.
 
 ## Add your own projects
 
-Your projects live in `~/.autogtm`, never in this codebase. Set `AUTOGTM_HOME` to keep them elsewhere. Add as many as you like, each with its own Gmail:
+The optional engine stores its workspace in `~/.autogtm`. Set `AUTOGTM_HOME` to keep the ledger elsewhere. Project manifests above are for planning and do not enroll accounts or grant permission. Only for separately authorized live setup, add a project with its own Gmail:
 
 ```sh
 pnpm -s gtm --live create '{"name":"Field Notes","url":"https://field-notes.example/","offer":"A self-guided audio walk.","audience":"Independent venue operators","goal":"Book a venue pilot","markets":["Brooklyn"],"gmail":"studio@field-notes.example","postalAddress":"100 Example Plaza, Brooklyn NY 11201"}'
@@ -67,20 +205,20 @@ queries. Website reads, outreach and purchases require separate decisions.
 
 ### Use AutoGTM from Codex or Claude
 
-Run `pnpm -s gtm agent-skill` to inspect the portable skill. It reads the
-published playbooks and prints one `SKILL.md` to standard output.
-It leaves workspaces and installed skills unchanged. Save the output as
-`autogtm/SKILL.md` under the agent’s skills directory.
-[Codex](https://developers.openai.com/codex/skills/) supports
-`$HOME/.agents/skills` and [Claude Code](https://code.claude.com/docs/en/skills)
-supports `$HOME/.claude/skills`. Keep any existing version until you
-have reviewed the new one.
+This checkout includes the [operator skill](.agents/skills/autogtm/SKILL.md). To make it available from product repositories, link the entire folder from a trusted AutoGTM checkout. The following commands leave any existing installation alone.
 
-Start the agent in your AutoGTM checkout. For example, ask it to
-“Use AutoGTM to identify two segments for my GPU capacity and prepare
-a private research plan. Do not contact anyone or spend credits.”
-The skill points to the appropriate commands. Each workspace continues
-to enforce its own approvals, budgets, contact permissions and holds.
+```sh
+for base in "$HOME/.agents/skills" "$HOME/.claude/skills"; do
+  mkdir -p "$base"
+  if [ ! -e "$base/autogtm" ] && [ ! -L "$base/autogtm" ]; then
+    ln -s "$PWD/.agents/skills/autogtm" "$base/autogtm"
+  fi
+done
+```
+
+Open a new session in the product repository. Follow [daily and weekly marketing](#daily-and-weekly-marketing). A linked skill changes when the trusted checkout changes. To pin a version, copy the reviewed folder instead.
+
+For a text-only assistant, use the skill text with a sanitized project brief, approved claims and aggregate evidence. Omit customer records and credentials. `pnpm -s gtm agent-skill` prints the same instructions plus the extended engine command reference. This export does not install scripts or provide access to local files. Live operations require separate authorization.
 
 ### Choose an interface and verify a result
 
@@ -97,7 +235,7 @@ Run `pnpm -s gtm connections` in the environment where you will run AutoGTM. To 
 Start with Node 26, pnpm 10.24, Chromium and FFmpeg with ffprobe, libx264, drawtext and a TrueType font. On a fresh checkout run the following from the repository root.
 
 ```sh
-pnpm install --frozen-lockfile
+pnpm install --frozen-lockfile --strict-peer-dependencies
 pnpm exec vibestack doctor --install
 pnpm gen
 mkdir -p -m 700 .autogtm
@@ -106,11 +244,11 @@ pnpm -s gtm demo
 
 The demo creates a private rehearsal directory under `.autogtm/`. It runs Chromium, an Apollo match against a local service, one positive reply, a STOP, a social post, a paid placement, a video, an attributed sale and a signup. Open the returned `overview` offline: it is the one demo workspace, five fictional products with Field Notes' dashboard, [growth](prototype/growth.html), [research](prototype/research.html), [buyers](prototype/buyers.html) and [drafts](prototype/drafts.html) tabs and Paper Trail's [roles](prototype/roles.html), that the app and the prototypes show too, from `packages/engine/src/demo-workspace.vibe`. The MP4 and editable EffectCraft project sit beside the SQLite ledger, and `pnpm -s gtm --db PATH_FROM_DEMO dashboard field-notes --out rehearsal.html` shows what the rehearsal itself recorded. Every person, receipt and financial outcome in this example is fictional. `pnpm -s gtm demo --out /existing/directory` keeps the outputs elsewhere.
 
-Use `pnpm -s gtm --help` for commands. Most commands accept inline JSON, `@file.json` or `-` for stdin. Use files for `economics`, `continue-reel` and any `inbox-import` payload. These three commands refuse `--out`. Use a private file or stdin for sensitive inputs. Specifying `--db` selects an existing ledger or creates one. Output paths must be new. The examples below use the default simulation ledger in `~/.autogtm`, separate from the demo. Use a new ledger for each independent rehearsal.
+Use `pnpm -s gtm --help` for commands. Most commands accept inline JSON, `@file.json` or `-` for stdin. Use files for `economics`, `continue-reel` and any `inbox-import` payload. A command that only prints its result refuses `--out`. Use a private file or stdin for sensitive inputs. Specifying `--db` selects an existing ledger or creates one. Output paths must be new. The examples below use the default simulation ledger in `~/.autogtm`, separate from the demo. Use a new ledger for each independent rehearsal.
 
 ### Rehearse in shared websites
 
-Run `pnpm install --frozen-lockfile` once, then `pnpm qa:twins` to start the pinned [Vibestack Emulators](https://github.com/lalalune/vibestack-emulators) catalogue at `http://127.0.0.1:4319`. In another terminal on the same machine or box, run
+Run `pnpm install --frozen-lockfile --strict-peer-dependencies` once, then `pnpm qa:twins` to start the pinned [Vibestack Emulators](https://github.com/SlopDotCash/vibestack-emulators) catalogue at `http://127.0.0.1:4319`. In another terminal on the same machine or box, run
 
 ```sh
 pnpm -s qa:handoff
@@ -386,12 +524,28 @@ Run `agenda PRODUCT` after polling a mailbox. Each pending human conversation po
 
 ### Review replies outside Gmail
 
-For direct outreach sent manually, inspect the original conversation in the provider account. Keep Gmail threads on `mail-poll`. Use `inbox-import PRODUCT` in the same workspace to list redacted selections for manual messages. A delivery needs separate confirmation with its stable outbound message ID before replies can count. An uncertain reservation can still receive a stop request.
+For direct outreach sent manually, inspect the original conversation in the provider account. Keep Gmail API threads on `mail-poll`. Use the owner export for Gmail in Chrome. Use `inbox-import PRODUCT` in the same workspace to list redacted selections for manual messages. A delivery needs separate confirmation with its stable outbound message ID before replies can count. An uncertain reservation can still receive a stop request.
 
 1. Copy the [owner export template](packages/engine/fixtures/launch/inbox-import.json) to a private file outside the checkout. Limit file access to the owner. Use the complete selection from the listing. Set the actual workspace mode, sender, recipient, thread, sent time, observation time and SHA-256 digest of the source export. Keep the original file private.
 2. Include up to 25 permitted events from one author. Enter the actual message IDs, parent links, timestamps in Unix milliseconds, automatic flags and text. A follow-up sent from the same conversation has its own selection.
 3. Run `inbox-import PRODUCT @private.json`. Inspect each match, hold, suppression and withdrawn reply. To commit, add the returned `preview` and a reviewer alias such as `desk` to that file and repeat the command. Keep the same ledger and mode throughout. Recheck any changed preview.
 4. Inspect `totals.humanReplySources` in `status PRODUCT`. These counts separate self-reported owner exports, provider reads, manual entries and rehearsals. Two human messages from one contact count as one responder. Use `totals.measuredResponseBps` for the rate. A null value means there are no eligible recipients or a reply is ambiguous. A competing approved answer or a newer human reply blocks a stale handoff. For an outstanding attempt, inspect the provider before reconciling it.
+
+#### Record a Gmail thread checked in Chrome
+
+For a confirmed browser delivery, open the project profile, check the sender against the account and inspect the complete conversation. Import any replies using the steps above. Then list `inbox-import PRODUCT` again. Copy the current `selection`, including its receipt hash, into a separate owner-only file. Use the same ledger and the same simulation mode. Set the following fields alongside that selection.
+
+| Field | Value |
+| --- | --- |
+| `op`, `source` | `browser-read` and `gmail-web` |
+| `permitted`, `complete`, `simulated` | Confirm the first two only when authorized and finished. Set the third to the actual workspace mode. |
+| `threadId`, `observedAt` | The thread after the `gmail-web:` receipt prefix and the time actually inspected in Unix milliseconds. Use an observation after delivery, at least as recent as the previous read and less than 24 hours old. |
+| `messageIds` | Every reviewed incoming Message-ID for this delivery, up to 1,000 distinct values. An empty array records a verified check with no replies. Never use it to dismiss a missing message. |
+| `proof` | Lowercase SHA-256 digest of the separate private evidence for this read. Keep the evidence outside Git. |
+
+Run `inbox-import PRODUCT @private.json`, inspect the preview and verify the evidence. To record the read, repeat the same request with the exact `preview` and a `reviewer` alias. Check `nativeMail.gmail` in `prospecting PRODUCT`. This is an operator attestation. It does not create a verified provider read, response credit or permission to send. Changed, incomplete or stale evidence holds the wave.
+
+#### Resolve ambiguous replies
 
 A held human reply needs a fresh review after a missing parent or thread is supplied. A dispute stays closed. For a pending proof, retry the identical evidence only after the exact receipt is confirmed. Refresh the selection and preview, then have the original reviewer check it. A conflicting opt-out on a later delivery can withdraw earlier response credit while preserving suppression.
 
@@ -638,7 +792,7 @@ Select up to 20 named domains, an exact goal, markets, phrases and job titles. R
 - Run `apollo-search field-notes @packages/engine/fixtures/launch/apollo.json`. Review the business and adult identity. For a deliberate match arm billing with positive Apollo limits and call `apollo-match` with `id, fingerprint, reviewer, adultConfirmed:true` from a result under a day old. `credits` shows reservations. If a response is lost, use the provider record to reconcile with `apollo-reconcile` after ten minutes, supplying `fingerprint, charged, evidence, reviewer`. One local unit is reserved per match. Actual provider pricing and plan entitlements may differ. Live calls need `APOLLO_API_KEY` and may cost money. See [People Search](https://docs.apollo.io/reference/people-api-search) and [People Enrichment](https://docs.apollo.io/reference/people-enrichment).
 - `apollo-profile` with `{"id":"PERSON_ID"}` returns a verified business route from a fresh match. Add the missing fields from the sample prospect and keep `basis:"research"`. Use `contact-review` to review a separate permission or introduction. Pass `id, source, permission, basis, adultConfirmed:true`, optionally `profiles` for additional verified routes and `introduction` for a personal introduction. Inspect the preview, then include its hash as `preview` and add `reviewer`. No change can remove a suppression.
 - Use `campaign-preview` after the channel preparation task is ready. An email example is `{"id":"spring","accountId":"pilot","segment":"Independent venues","taskId":"prepare-email","deliverable":"message-preview","subject":"A pilot for {{company}}","limit":3}`. Inspect who is held back, citations, pacing and copy. Add the preview hash under `preview` to the same input for `campaign-draft`. This produces individually reviewable drafts.
-- `stop` takes `contactId, reason`. `forget` takes `id`. Resolve outstanding attempts first. The ledger retains suppression hashes and redacted records for aggregate attribution. Remove exported files and review independently entered evidence separately. Never use the ledger as a secrets store.
+- `stop` takes `contactId, reason`. `forget` takes `id`. Its `remaining` list names other records of the same person: run `forget` in that product with each `contactId`, including imported network contacts marked `network`. Resolve outstanding attempts first. The ledger retains suppression hashes and redacted records for aggregate attribution. Remove exported files and review independently entered evidence separately. Never use the ledger as a secrets store.
 
 **Verify a shortlisted employer before buying a match.** Keep the saved run’s
 `next.resume.input` in an owner-only file. Run
@@ -865,7 +1019,7 @@ printf '%s' '{"op":"answer","id":"legal_first","value":"Sam"}' > answer.json
 pnpm -s gtm setup sample-search @answer.json
 ```
 
-Setup refuses anything that looks like a password, card or government number, and an inline `answer` is refused before anything is saved. The same holds for `answers` profiles and answers, `apply` `mail` and `history`, and `acquisition` `import` rows. Find openings with `openings`, or add one you found yourself: `apply sample-search '{"op":"add","id":"acme-writer","kind":"job","url":"https://boards.example/acme/1","employer":"Acme","role":"Technical Writer","source":"greenhouse","titleBps":9000,"descriptionBps":8000,"resumeBps":7000}'`. The three scores, from 0 to 10000, say how well the title, the description and your resume fit; a scheduled `tick` computes them for you. One opening is stored once however its link is written. A role at the same employer within 60 days is held as a possible duplicate.
+Setup refuses anything that looks like a password, card or government number, and an inline `answer` is refused before anything is saved. The same holds for `answers` profiles and answers, `apply` `mail` and `history`, and `acquisition` `import` rows. Find openings with `openings`, or add one you found yourself: `apply sample-search '{"op":"add","id":"acme-writer","kind":"job","url":"https://boards.example/acme/1","employer":"Acme","role":"Technical Writer","source":"greenhouse","titleBps":9000,"descriptionBps":8000,"resumeBps":7000}'`. The three scores, from 0 to 10000, say how well the title, the description and your resume fit; a scheduled `tick` computes them for you. One opening is stored once however its link is written. The same role at the same employer within 60 days, or at any age once an application went out or may have, is the same opening and is not added again. Another role there is held as a possible duplicate when, in the last 30 days, two applications to that employer went out or may have, or one did that names no role.
 
 `apply sample-search '{"op":"run"}'` claims each queued opening, reads its form and fills it from your records with `answers`. Missing facts are listed and never invented. LinkedIn Easy Apply and sites that ask for a captcha or emailed code go to you. Until you import earlier applications with `{"op":"history","csv":...}` from an owner-only file and type `{"op":"switch","live":"SUBMIT LIVE"}`, a run stops at a prepared form. `{"op":"switch","limit":N}` sets the daily limit (2 by default), and `{"op":"switch","pause":true}` stops every agent. A simulated workspace submits only to local forms. Record applications you made elsewhere with `report`, and confirmations, interviews, offers and rejections with `confirm` or `mail`.
 
@@ -905,7 +1059,7 @@ AutoGTM only opens and scrolls LinkedIn's pages: it never clicks, types, applies
 
 ### Find and win gigs
 
-Create a product for the studio first, for example `pnpm -s gtm create @packages/engine/fixtures/launch/studio.json` (fictional, product `sample-studio`). `pnpm -s gtm gigs sample-studio '{"op":"add","url":"https://upwork.com/jobs/~01aa00000000000001","title":"Venue audio walk","text":"Record a three-minute audio walk with field sound.","budget":300}'` stores a gig once, scores it by the weights in `settings` and shows the hourly rate after platform fees. Keep the services you sell in one catalog (`catalog`, `edit`) and derive each marketplace listing from it (`listing`, `ready`, `publish`). A proposal (`propose`, `revise`, `send`) may say only what your claims library (`claim`, `evidence`) supports: a sentence stating past work, a result, a client, an employer or a credential needs a claim unless it offers future work ("I will…", "I can…", "Get…"), and package changes need your `approve`. Record `response`, `payment`, `expense` and `hours`; `revenue` counts only verified payments. Owner-only steps (`settings`, `claim`, `approve`, `decline`, `publish`, `send`, and `update` accepting low profit) take `"by":"owner"` and are refused without it or from anyone but the workspace operator; the caller declares `by`, so an agent running under the operator's sign-in is trusted to declare itself truthfully. `agenda sample-studio` lists what waits for you: package changes to approve, drafted proposals, low-profit gigs to accept or skip, flagged gigs and payments without proof.
+Create a product for the studio first, for example `pnpm -s gtm create @packages/engine/fixtures/launch/studio.json` (fictional, product `sample-studio`). `pnpm -s gtm gigs sample-studio '{"op":"add","url":"https://upwork.com/jobs/~01aa00000000000001","title":"Venue audio walk","text":"Record a three-minute audio walk with field sound.","budget":300}'` stores a gig once, scores it by the weights in `settings` and shows the hourly rate after platform fees. Keep the services you sell in one catalog (`catalog`, `edit`) and derive each marketplace listing from it (`listing`, `ready`, `publish`). A proposal (`propose`, `revise`, `send`) may say only what your claims library (`claim`, `evidence`) supports: a sentence stating past work, a result, a client, an employer or a credential needs a claim unless it offers future work ("I will…", "I can…", "Get…"), and package changes need your `approve`. Record `response`, `payment`, `expense` and `hours`; `revenue` counts only payments received, and shows those without a platform payment id or source link apart as unverified. Owner-only steps (`settings`, `claim`, `approve`, `decline`, `publish`, `send`, and `update` accepting low profit) take `"by":"owner"` and are refused without it or from anyone but the workspace operator; the caller declares `by`, so an agent running under the operator's sign-in is trusted to declare itself truthfully. `agenda sample-studio` lists what waits for you: package changes to approve, drafted proposals, low-profit gigs to accept or skip, flagged gigs and payments without proof.
 
 ### Grow a brand
 
@@ -1608,28 +1762,30 @@ The [offline lab](prototype/lab.html) runs a disposable campaign with synthetic 
 
 ### Install the shared simulations
 
-[Vibestack Emulators](https://github.com/lalalune/vibestack-emulators) owns the website servers, layouts, assets, provider implementations, synthetic responses and worker doubles. AutoGTM supplies campaign policies, brand assets, client calls, test drivers and evidence. The [shared lock](packages/emulators/shared.lock.json) fixes a single Git revision and two SHA-256 digests. On first install `pnpm install --frozen-lockfile` fetches the public source, verifies the download, generates the site models and checks the installed tree under ignored `packages/emulators/.shared/`. The installer uses the upstream [GTM kit](https://github.com/lalalune/vibestack-emulators/blob/main/qa/gtm-kit.json) and registry to extract only the website service, ten GTM services and their supporting files from the archive. The same installation generates AutoGTM’s campaign models so `pnpm qa:plan` works on a fresh checkout. Keep that directory available on the test machine for offline use. A new machine needs network access during setup.
+[Vibestack Emulators](https://github.com/SlopDotCash/vibestack-emulators) owns the website servers, layouts, assets, provider implementations, synthetic responses and worker doubles. AutoGTM supplies campaign policies, brand assets, client calls, test drivers and evidence. The [shared lock](packages/emulators/shared.lock.json) fixes a single Git revision and two SHA-256 digests. On first install `pnpm install --frozen-lockfile --strict-peer-dependencies` fetches the public source, verifies the download, generates the site models and checks the installed tree under ignored `packages/emulators/.shared/`. The installer uses the upstream [GTM kit](https://github.com/SlopDotCash/vibestack-emulators/blob/main/qa/gtm-kit.json) and registry to extract only the website service, ten GTM services and their supporting files from the archive. The same installation generates AutoGTM’s campaign models so `pnpm qa:plan` works on a fresh checkout. Keep that directory available on the test machine for offline use. A new machine needs network access during setup.
 
 ```sh
 pnpm qa:sync --check
 pnpm qa:full
 ```
 
-`pnpm qa:sync --check` verifies the installed source offline. Missing or changed files stop the rehearsal. The [registry](emulators/manifest.json) sits at the fixed path Vibestack reads when it fingerprints QA runs. Use `pnpm cli emulate` for registry operations. Run `pnpm qa:sync` during setup to restore the pinned files. The same installation drives the [interactive handoff](#rehearse-in-shared-websites) and `pnpm qa:sites`. The full suite searches all 17 sites in Chromium and checks that Craigslist writes fail even through the API. Each run uses a fresh home.
+`pnpm qa:sync --check` verifies the installed source offline. Missing or changed files stop the rehearsal. The [registry](packages/emulators/manifest.json) sits beside the scripts that maintain it. Use `pnpm cli emulate` for registry operations. Run `pnpm qa:sync` during setup to restore the pinned files. It also writes an ignored copy of the registry to `emulators/manifest.json`, the fixed path Vibestack reads when it fingerprints QA runs. The same installation drives the [interactive handoff](#rehearse-in-shared-websites) and `pnpm qa:sites`. The full suite searches all 17 sites in Chromium and checks that Craigslist writes fail even through the API. Each run uses a fresh home.
 
-The [provider HTTP probes](https://github.com/lalalune/vibestack-emulators/blob/main/emulators/gtm/fixtures/provider-http.vibe) serve the shared provider responses. They cover malformed Apollo replies, uncertain publication, comment pagination, video upload redirects, Threads errors and job feeds. A gateway in front of the shared board service can also interrupt a paginated scan. AutoGTM tests drive the real clients and check requests, receipts, refusals and persisted state. Vibestack owns the provider responses, probes, traffic recorder, mailbox fixtures and service lifecycle. AutoGTM keeps client expectations, its lab pages, campaign scenarios and the X text retention policy. The lab calls the shared startGtmSuite function with that policy and closes all ten services on shutdown.
+The [provider HTTP probes](https://github.com/SlopDotCash/vibestack-emulators/blob/main/emulators/gtm/fixtures/provider-http.vibe) serve the shared provider responses. They cover malformed Apollo replies, uncertain publication, comment pagination, video upload redirects, Threads errors and job feeds. A gateway in front of the shared board service can also interrupt a paginated scan. AutoGTM tests drive the real clients and check requests, receipts, refusals and persisted state. Vibestack owns the provider responses, probes, traffic recorder, mailbox fixtures and service lifecycle. AutoGTM keeps client expectations, its lab pages, campaign scenarios and the X text retention policy. The lab calls the shared startGtmSuite function with that policy and closes all thirteen services on shutdown.
 
 The provider probes replay the saved Bluesky and Mastodon counters and invalid responses. AutoGTM checks the result, request order and number of attempts for each case.
 
 CI checks each listener call in the engine and rehearsal tools against the reviewed calls for analytics, the assistant, the browser and dashboard tests, and the local contract and traffic probes. The campaign lab and provider fixtures use the shared listeners.
 
-Make changes to website behavior in the shared repository. Run `pnpm manifest`, `pnpm gtm:test` and `pnpm check --frozen` there. After reviewing and publishing the shared commit, update AutoGTM from its repository root with `REVIEWED_COMMIT` set to its full 40-character ID. The standalone [browser archive](prototype/pages.html) contains two inert responses captured from the shared server by `pnpm prototypes`. Tests compare the sign-in and feed HTML and both digests with a fresh browser journey. Review the new lock, previews and contract changes together. The board check uses the saved public response shapes.
+A VibeStack upgrade can change the generated test helper in the shared tree. Rebuild the same reviewed revision with the new compiler in an isolated checkout. Compare it with the previous tree and verify that the revision, archive digest and provider sources are unchanged before accepting a new tree digest. Confirm a clean install can reproduce it.
+
+Make changes to website behavior in the shared repository. Run `pnpm manifest`, `pnpm gtm:test` and `pnpm check --frozen` there. After reviewing and publishing the shared commit, update AutoGTM from its repository root with `REVIEWED_COMMIT` set to its full 40-character ID. The standalone [browser archive](prototype/pages.html) contains two inert responses captured from the shared server by `pnpm prototypes`. Tests compare the sign-in and feed HTML and both digests with a fresh browser journey. Review the new lock, previews and contract changes together. The public read check replays the saved job feeds, social responses and anonymous diagnostics.
 
 ```sh
 pnpm qa:sync pin "$REVIEWED_COMMIT"
 pnpm prototypes
 pnpm exec node --import vibelang/register packages/emulators/register.mjs
-pnpm exec node --import vibelang/register packages/emulators/verify-boards.mjs
+pnpm exec node packages/emulators/public-reads.mjs --verify
 pnpm qa:full
 ```
 
@@ -1660,7 +1816,7 @@ The browser export records HTML and media from the test server only. It excludes
 
 The directory has three launch pages, 45 channel workspaces, Apollo and three public job board workspaces. Some briefs share a destination, including eight Gmail workflows. Use a fresh browser context. Choose **Use fixture account**, approve or refuse the second-device challenge and authorize the fictional app. Access and pending reviews belong to that browser and site. Authorized sessions for the same fictional account see its activity until the lab stops. Open Activity to revise or archive a confirmed browser post on GitHub, Reddit, Telegram or the newsletter workspace, or to update a CRM record. Only the current version can change. Archiving a test ad leaves its spend intact. A refund requires its own action. Test a decline, a missing acknowledgement followed by receipt lookup, a refund, an opt-out and a pending creator upload. No input needs a real password, verification code, card or payment token.
 
-In Alpha Phone or The Network choose **Open page reference** for the captured layouts in `packages/engine/data/lab/reference-pages.json`. Alpha includes 18 public product views with original metadata, seven sections, local navigation, the data dialog and a read-only project form. The Network uses a local prerender with all nine invitation handoffs. **Tags and controls** in the archive shows how the tag counts differ from each source. The capture includes input digests and sanitized markup hashes. Device illustrations use stills at two sizes. Typography falls back to local fonts. External resources, executable scripts and submission targets are removed. The lab substitutes fictional data and routes inquiries to local review. The device stills are in `packages/engine/data/lab/reference-scenes/`, and the file records each capture’s provenance.
+In Alpha Phone or Supper Club choose **Open page reference** for the captured layouts in `packages/engine/data/lab/reference-pages.json`. Alpha includes 18 public product views with original metadata, seven sections, local navigation, the data dialog and a read-only project form. Supper Club uses a fictional sample page with all nine invitation handoffs. **Tags and controls** in the archive shows how the tag counts differ from each source. The capture includes input digests and sanitized markup hashes. Device illustrations use stills at two sizes. Typography falls back to local fonts. External resources, executable scripts and submission targets are removed. The lab substitutes fictional data and routes inquiries to local review. The device stills are in `packages/engine/data/lab/reference-scenes/`, and the file records each capture’s provenance.
 
 #### Output review
 
@@ -1669,13 +1825,13 @@ In Alpha Phone or The Network choose **Open page reference** for the captured la
 | Alpha Phone contributors | GitHub, Discord, email | 14 | 28 | First reproducible build, recorded as activation |
 | Alpha Phone enthusiasts | YouTube, X, email | 16 | 32 | Completed trial signup |
 | Alpha Phone enterprise | Sales, LinkedIn, email | 15 | 30 | Qualified evaluation meeting |
-| The Network gatherings | Email, events | 14 | 29 | Confirmed, requested invitation |
-| The Network introductions | Email, referral | 13 | 27 | Confirmed, requested invitation. Mutual agreement for an introduction is separate. |
+| Supper Club gatherings | Email, events | 14 | 29 | Confirmed, requested invitation |
+| Supper Club introductions | Email, referral | 13 | 27 | Confirmed, requested invitation. Mutual agreement for an introduction is separate. |
 | Field Notes | 13 channels including research, outreach, video, search and paid distribution | 29 | 58 | The brief names a venue pilot and a paid walk. Meeting and sale are illustrative events pending a metric choice. |
 
 The three briefs use 18 distinct channels. Their 101 tasks require 204 deliverable slots, including repeated evidence, planning, review and measurement work per audience. A slot can be a storyboard, review or checklist. It does not imply a post, a send or a conversion. Across all 45 channel briefs there are 90 assigned outputs with 86 distinct names.
 
-The product-wide daily limits are 100, 50 and 100 worker turns respectively and ten direct sends per product. Actual account health, daily caps, permission and reservations can reduce capacity. All three products have paid spend disarmed. Alpha Phone and The Network have zero paid budgets. Field Notes has conditional caps of $15 per task, $30 per day and $50 per month. None of the three briefs specifies a model budget. The worker tests apply a disposable budget to fictional usage. Synthetic checkout amounts in the lab never arm a launch budget.
+The product-wide daily limits are 100, 50 and 100 worker turns respectively and ten direct sends per product. Actual account health, daily caps, permission and reservations can reduce capacity. All three products have paid spend disarmed. Alpha Phone and Supper Club have zero paid budgets. Field Notes has conditional caps of $15 per task, $30 per day and $50 per month. None of the three briefs specifies a model budget. The worker tests apply a disposable budget to fictional usage. Synthetic checkout amounts in the lab never arm a launch budget.
 
 [Bench Notes](packages/engine/fixtures/launch/demo-launch.json) is a separate end-to-end exercise. Run `pnpm qa:plan packages/engine/fixtures/launch/demo-launch.json` to inspect its ten tasks and twenty outputs. The isolated suite covers a directory search, one simulated Apollo credit, one reviewed email, a positive reply, opt-out, meeting and $450 pilot receipt. That receipt is fictional and excluded from the totals above.
 
@@ -1689,17 +1845,17 @@ Before a pilot, set a denominator, target value, time window and stop condition 
 
 Event pages use `https://schema.org` as the JSON-LD vocabulary for local event data. The lab makes no request to that host, so the service audit excludes that exact hostname.
 
-The launch page data in `packages/engine/data/lab/launch-pages.json` records provenance and source hashes where available. The observed [Alpha homepage](https://alphaphone.dev/) led with Enterprise Edition and exposed an open source route and a project inquiry. The trial signup in the lab is a proposed test path. Count a first build and a booked meeting only with separate evidence. The Network page uses a sanitized local prerender with assistant and SMS links redirected to the lab. Invitation tests require fictional adult eligibility in NYC and current permission, then walk through requested, invited and confirmed. Field Notes is fictional.
+The launch page data in `packages/engine/data/lab/launch-pages.json` records provenance and source hashes where available. The observed [Alpha homepage](https://alphaphone.dev/) led with Enterprise Edition and exposed an open source route and a project inquiry. The trial signup in the lab is a proposed test path. Count a first build and a booked meeting only with separate evidence. The Supper Club page is a fictional sample with assistant and SMS links redirected to the lab. Invitation tests require fictional adult eligibility in NYC and current permission, then walk through requested, invited and confirmed. Field Notes is fictional.
 
-The inventory in `packages/emulators/.shared/emulators/gtm/web/public-elements.json` selects evidence from [Vibestack Emulators](https://github.com/lalalune/vibestack-emulators) at the [installed revision](packages/emulators/shared.lock.json). The shared emulators are under their [license](https://github.com/lalalune/vibestack-emulators/blob/70c664e6ab141c0ecc6993874d3c5e82044dfd87/LICENSE). The browser tests check selected search or navigation elements for Google, YouTube, Craigslist, LinkedIn and TikTok. The references for Gmail, Instagram, Facebook and X contribute no selectors. The inventory contains no authenticated page data. A few matching elements do not establish layout or flow parity.
+The inventory in `packages/emulators/.shared/emulators/gtm/web/public-elements.json` selects evidence from [Vibestack Emulators](https://github.com/SlopDotCash/vibestack-emulators) at the [installed revision](packages/emulators/shared.lock.json). The shared emulators are under their [license](https://github.com/SlopDotCash/vibestack-emulators/blob/70c664e6ab141c0ecc6993874d3c5e82044dfd87/LICENSE). The browser tests check selected search or navigation elements for Google, YouTube, Craigslist, LinkedIn and TikTok. The references for Gmail, Instagram, Facebook and X contribute no selectors. The inventory contains no authenticated page data. A few matching elements do not establish layout or flow parity.
 
 The file `packages/emulators/.shared/emulators/gtm/web/social-feeds.json` holds the fictional feeds for Instagram, Facebook and YouTube.
 
 From a signed-in Instagram, Facebook or YouTube workspace choose **Open Grace layout** to use the 32 views in `packages/emulators/.shared/emulators/gtm/web/social-views.json`. They are pre-rendered from the pinned mock feeds, profiles, post pages, search drawer, category lists and watch pages, and keep the fixture markup, CSS and local SVGs. Search, links, comments, saves and reactions use local routes, with a separate review before writes. Each watch page offers **Open local video** for playback of the rendered campaign MP4 under the original still. The lab adds a navigation bar and responsive styles, removes scripts and disables unsupported controls. The archive counts tags before and after those changes. These are Grace fixtures, with no claim of matching current vendor pages.
 
-The mail and event markup also adapts fictional Gmail and event fixtures from The Network at `6ebc064c7baeeb648bf6e16cba290ab13761fc37` under the emulators’ [license](https://github.com/lalalune/vibestack-emulators/blob/70c664e6ab141c0ecc6993874d3c5e82044dfd87/LICENSE). No external checkout, saved login, private inbox, third-party script or live browser session is required at runtime. Browser routes and controls are local adaptations. Exact provider DOM, layout, mobile variants, current authenticated behavior and future changes remain unverified.
+The mail and event markup also adapts fictional Gmail and event fixtures from The Network at `6ebc064c7baeeb648bf6e16cba290ab13761fc37` under the emulators’ [license](https://github.com/SlopDotCash/vibestack-emulators/blob/70c664e6ab141c0ecc6993874d3c5e82044dfd87/LICENSE). No external checkout, saved login, private inbox, third-party script or live browser session is required at runtime. Browser routes and controls are local adaptations. Exact provider DOM, layout, mobile variants, current authenticated behavior and future changes remain unverified.
 
-After local sign-in use **Open professional network** on LinkedIn, **Open X search**, **Open repository discussions** on GitHub or **Open build room** on Discord. The [conversation fixtures](https://github.com/lalalune/vibestack-emulators/blob/70c664e6ab141c0ecc6993874d3c5e82044dfd87/emulators/gtm/web/lab-conversations.vibe) add community searches, profile and inbox pages. LinkedIn and X adapt public-facing field shapes from The Network’s fictional professional fixtures under the same MIT notice. The other views are original. Only Maya has requested a direct response. A post, comment or message opens the existing review screen and must be confirmed separately. Verify the result after a reload. An opt-out closes the composer even if a second browser holds an older page.
+After local sign-in use **Open professional network** on LinkedIn, **Open X search**, **Open repository discussions** on GitHub or **Open build room** on Discord. The [conversation fixtures](https://github.com/SlopDotCash/vibestack-emulators/blob/70c664e6ab141c0ecc6993874d3c5e82044dfd87/emulators/gtm/web/lab-conversations.vibe) add community searches, profile and inbox pages. LinkedIn and X adapt public-facing field shapes from The Network’s fictional professional fixtures under the same MIT notice. The other views are original. Only Maya has requested a direct response. A post, comment or message opens the existing review screen and must be confirmed separately. Verify the result after a reload. An opt-out closes the composer even if a second browser holds an older page.
 
 The 251 HTTP exchanges include 206 client calls to nine provider fixture groups, 12 direct fixture probes and 33 calls to the application itself. [Additional failure cases](packages/emulators/.shared/emulators/gtm/fixtures/traffic-failures.json) cover 19 transactions and 68 exchanges, including role and ownership mismatches, rate limits, an unavailable read after an accepted write, pending or expired media, and failed upload steps. A transaction outcome applies to the entire operation. For example, a successful creation and a failed read can leave a receipt uncertain. Check the original receipt before any new attempt. The assistant cases exercise discovery, authorization, research, feedback, duplicate submissions and a closed session against a real local MCP endpoint using a throwaway key. The analytics cases check opt-in, withdrawal, repeat views, CTA clicks, conversion signals, a GIF response and a redirect that the client never follows. An open before delivery and a hit after an opt-out cannot add to reported opens.
 
@@ -1729,7 +1885,7 @@ supplied observations and cannot attest the physical identity of a device.
 
 ### Emulator evidence
 
-`pnpm cli emulate audit` checks the [current registry](emulators/manifest.json). Regenerate it with `node packages/emulators/register.mjs` after editing adapter references. Keep a managed service running across commands that need shared receipts. For example, start `pnpm exec vibestack emulate start social` and set `SOCIAL_BASE_URL=http://127.0.0.1:47835` in the shell running the CLI.
+`pnpm cli emulate audit` checks the [current registry](packages/emulators/manifest.json). Regenerate it with `node packages/emulators/register.mjs` after editing adapter references. Keep a managed service running across commands that need shared receipts. For example, start `pnpm exec vibestack emulate start social` and set `SOCIAL_BASE_URL=http://127.0.0.1:47835` in the shell running the CLI.
 
 | Managed service | Local variable | Default port |
 | --- | --- | --- |
@@ -1743,9 +1899,36 @@ supplied observations and cannot attest the physical identity of a device.
 | threads | THREADS_BASE_URL | 47841 |
 | pinterest | PINS_BASE_URL | 47842 |
 | page-reels | PAGE_REELS_BASE_URL | 47843 |
+| instantly | INSTANTLY_BASE_URL | 47844 |
+| outreach | OUTREACH_BASE_URL | 47845 |
+| engagement | ENGAGEMENT_BASE_URL | 47846 |
 | lab | LAB_BASE_URL | 47850 |
 
-Run `node packages/emulators/contract-check.mjs` to exercise the [shared contracts](https://github.com/lalalune/vibestack-emulators/blob/main/qa/gtm-kit.json) and [local lab and client checks](packages/emulators/contracts.json) against isolated instances. Each process binds its own loopback port and reports it to the checker. A managed service keeps synthetic state in memory until stopped. The CLI can create disposable services for single calls. Local journeys prove behavior against these contracts. They cannot establish live API parity, actual inbox placement, ranking, auction results or customer demand. See the [emulator review](packages/emulators/research.json).
+Run `node packages/emulators/contract-check.mjs` to exercise the [shared contracts](https://github.com/SlopDotCash/vibestack-emulators/blob/main/qa/gtm-kit.json) and [local lab and client checks](packages/emulators/contracts.json) against isolated instances. Each process binds its own loopback port and reports it to the checker. A managed service keeps synthetic state in memory until stopped. The CLI can create disposable services for single calls. Local journeys prove behavior against these contracts. They cannot establish live API parity, actual inbox placement, ranking, auction results or customer demand. See the [emulator review](packages/emulators/research.json).
+
+### What the provider checks establish
+
+The [provider review](packages/emulators/provider-review.json) accounts for each of the 61 [registry entries](packages/emulators/manifest.json) on December 23, 2026. Of the 58 previously unverified entries, nine supplied successful public responses that could be compared directly with the corresponding emulator. A verified entry covers only its named GET routes. The observation timestamp dates the upstream response. The registry timestamp dates a local replay. Neither one establishes an account grant, delivery, an application or permission to publish.
+
+| Primary evidence | Entries | What we checked |
+| --- | ---: | --- |
+| Public response replay | 12 | Ten job feeds and two networks. The 14 captures contain response shapes for the first feed page or for a public post and its author. The RSS check also compares channel and item elements. |
+| Access refusal | 15 | Provider-specific errors from anonymous reads. The shared diagnostic suite covers 22 refusals across these entries plus the two public networks, and a signed-out Apollo health check. An error alone establishes no successful operation. |
+| Rate limit | 1 | The public lu.ma calendar returned 429. No immediate retry. |
+| Browser entry point | 22 | Public HTML, redirects or blocks. A working landing page gives no evidence about a logged-in control. Related API metadata appears separately. |
+| Bot reference | 3 | Discord and Slack schemas and the Telegram Bot API documentation. No webhook, message or token-bearing route was contacted. |
+| Local protocol, router or link | 8 | Boards, openings, outreach, social, engagement, marketing, the lab and the t.co placeholder have no single matching upstream contract. See individual providers for constituent evidence. |
+
+Use `pnpm exec node packages/emulators/public-reads.mjs` for an offline replay. It starts fresh loopback servers, compares the public shapes and anonymous error signatures, then checks the review against every registered route, source hash and evidence directory. Error fixtures contain field types and selected codes. No personal messages, credentials, profile contents or raw feed bodies are needed. Use `pnpm exec node packages/emulators/register.mjs` after an adapter or shared pin change, followed by `pnpm exec node packages/emulators/public-reads.mjs --verify`. The latter builds a candidate manifest and replaces the original only after all 14 paths and all other entries pass. Repeating verification never refreshes an observation date.
+
+For a new observation, use the shared repository’s [opening feeds](https://github.com/SlopDotCash/vibestack-emulators/blob/main/qa/openings-parity.mjs), [public social reads](https://github.com/SlopDotCash/vibestack-emulators/blob/main/qa/posts-parity.mjs) and [anonymous diagnostics](https://github.com/SlopDotCash/vibestack-emulators/blob/main/qa/anonymous-reads.mjs). The feed and post scripts require `--capture-public SERVICE` to refresh a single service. The diagnostic script prints candidate evidence only with `--observe-public`. These are fixed anonymous destinations with no redirects. Respect provider request intervals. Review candidates, update the shared revision and mirror observation dates in the review before rerunning verification. Leave live flags out of CI.
+
+The review changed these adapter behaviors.
+
+- [Jobicy](https://jobicy.com/jobs-rss-feed) and [Himalayas](https://himalayas.app/api) use cursors. Both returned distinct second pages. A repeated cursor, malformed continuation or partial scan prevents removal of previously seen jobs. [Workable](https://workable.readme.io/reference/jobs-1) supplied descriptions only with details requested. Salary periods, expiry and RSS escaping are covered by regression cases.
+- The [managed Luma calendar](https://docs.luma.com/reference/get_v1-calendars-events-list) uses key-scoped access. AutoGTM checks the selected calendar, follows bounded continuations and excludes restricted addresses. [Eventbrite](https://www.eventbrite.com/platform/new/api) also checks listing pagination, event identity and visibility. Public reads never fall back to a private key.
+- Gmail separates [quota limits from account challenges](https://developers.google.com/workspace/gmail/api/guides/handle-errors). The shared services cover the unauthenticated paths of Gmail, Instantly and Apollo. Search, matching, billing and private inbox success remain unverified.
+- Meta account challenges can arrive as HTTP 400. The X [OpenAPI definition](https://api.x.com/2/openapi.json) and [field documentation](https://docs.x.com/x-api/fundamentals/data-dictionary) use different names for reposts. The reader accepts either counter and refuses disagreement. Discord distinguishes creation from independent readback, Telegram uses the documented preview options, and a partial Slack reply stays unresolved.
 
 Run `pnpm qa:social` to check both public samples with outbound networking blocked. Each script replays a small projection through the production metric decoder and exercises the local publishing emulator. Leave the `--public` option off in CI. Neither projection contains post text, account tokens or a list of people.
 
@@ -1792,20 +1975,393 @@ Prioritize the problem that is constraining growth. The first review includes 12
 - Use [Google's AI search guidance](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide) to assess useful, accessible original pages. Track citations by engine, date, query and cited URL. A crawlability check cannot predict inclusion in a generated answer.
 - [Mailpit](https://mailpit.axllent.org/docs/integration/) can exercise SMTP delivery and failures. It cannot verify signed-in Gmail web review. [Google Ads test accounts](https://developers.google.com/google-ads/api/docs/best-practices/test-accounts) are useful for campaign setup but cannot establish actual auction outcomes. Measure those separately from emulator fixtures.
 
-## Vibestack development
+## Local sales and marketing research
 
-Use Node 26+ and pnpm 10.24.0. The doctor command checks for Dafny 4.11, Quint's evaluator and Chromium and installs any missing tools.
+### Decision and evidence
+
+The expensive failure for a small team is a second agent contacting the same buyer from another account or promising an unsupported capability. Make one local ledger authoritative per product. Keep a private Git repository for the team's project materials and a minimal, reviewable handoff. Give the agent the next decision and the evidence behind it. The person operating the project must be able to change priorities, veto a company, stop a conversation and check outcomes without editing a database.
+
+Sources for this review include the 1,250-line planning transcript, the explicit six-stage request, five named workspaces, local product manifests, the public vendor materials linked below, AutoGTM baseline 4670cc4a and the shared simulation kit. The explicit request settles the infrastructure choice. Use local tools, a local console and GitHub collaboration. A hosted product, extension, headless sign-in service, alternate agent to circumvent a platform refusal and speculative phone agent would increase scope without resolving the coordination problem.
+
+### What exists and where the work belongs
+
+| Task | Starting point in this checkout | Missing connection |
+| --- | --- | --- |
+| Choose a project and resume | `project.vibe`, `launch-kit`, `launch-run`, `agenda`, `portfolio`, operator helper | Make approved source, sender, owner, holds, profile and review date part of every handoff. Keep multiple products and multiple audiences distinct. |
+| Research fit | `market-run`, `company-scout`, `signal-watch`, `problem-study`, first-party captures, `audiences` | An editable queue of segment hypotheses with evidence, pitch, call to action and approval. A disabled area must stop downstream work. |
+| Find accounts and people | Apollo search, reviewed matches, verification, CRM import, `buyer-queue` and suppression | Company discovery, explicit organization decisions, signals with freshness, buyer authority and a reason for each priority. A missing email stays missing. |
+| Social awareness | Browser profiles, platform guides, CUA handoff, publishing, community inbox, creator and asset review | Candidate-specific review, low-volume, relevant and editable suggestions. A simulation may exercise interaction, live activity follows each platform's rules. |
+| Mail | `campaign.vibe`, `dispatch.vibe`, `contacts.vibe`, Gmail API and profile, unsubscribe, tracking | Cross-campaign first pass, employer spacing, alias-aware queue and a final transaction check. Current consent, evidence, budget, quiet hours and review remain binding. |
+| Conversations and sales | Gmail poll, `inbox-import`, community and social triage, `opportunity`, `meeting-review`, `pipeline` | Reconcile Instantly observations, surface unanswered and uncertain threads together, distinguish incoming questions from permission for another pitch. |
+| Improve and repeat | `growth`, `reply-window`, `retention`, `experiment`, `outcomes`, local reviews | Carry the research backlog forward when qualified names run out. Track the actual business event by audience and source. |
+| Team and tests | Local operator console, stdio/HTTP assistant, SQLite transactions, shared site twins, `demo-launch` | A local project-scoped command shared by human and agent, conflict-safe review, private Git handoffs, simulation of new provider surfaces and repeatable refusal cases. |
+
+### Evaluation criteria
+
+Start with a narrow, observable outcome. Use a single testable offer per segment. Record the audience, why now, positive and contrary evidence, decision roles, approved route, success event and what would stop the experiment. Use introductions when someone has agreed to make one. Treat grants, events, design partners, referrals, partnerships, educational content, directories and product-led trials as different acquisition routes with their own evidence and costs. Select the route based on the market rather than sending a generic pitch to every address. A referral request needs its own review and a person who agrees to refer.
+
+Report the denominator at each step. Show organizations researched, reviewed people, eligible people, attempted messages, confirmed submissions, unique human responders, qualified meetings held, proposals, wins, time to next stage, cost per won customer, activation and retention. An undefined denominator is unknown. Use separate cohorts for recipients old enough to reply. Do not estimate delivered mail from a Sent copy, a human from a pixel, or realized revenue from a commitment. In a purely hypothetical two-step funnel, a 3% response rate followed by 3% conversion gives 0.09% overall, or about 27 customers for 30,000 distinct attempts. Neither the example nor an emulator predicts demand.
+
+### Differentiators worth keeping
+
+[GojiBerry](https://gojiberry.ai/) presents a continuous loop of website research, signal detection, prioritization, multichannel engagement, replies and conversion feedback. Treat its claims as design inputs. Reproduce the useful decisions locally, using dated first-party facts and permitted exports when a proprietary feed is unavailable. Competitor engagement, job changes, inbound requests and hiring are hypotheses of different strength. Record what was observed, when, and which person or organization it actually identifies. Never infer the identity of a site visitor from a company match.
+
+[Apollo Company Search](https://docs.apollo.io/reference/organization-search) bills by page. Budget that separately from free masked people search and chargeable matches while preserving a shared cap. [Instantly's API](https://api.instantly.ai/openapi/api_v2.json) provides an inbox read path. An enrollment is not a send acknowledgement. Keep Gmail as the controlled send path, with an explicit review of each packet. [X automation rules](https://help.x.com/en/rules-and-policies/x-automation) and [LinkedIn's software restrictions](https://www.linkedin.com/help/linkedin/answer/a1341387/prohibited-software-and-extensions) constrain what can be delegated. Build local suggestions and emulator interactions with a human final step on restricted platforms. Do not use a browser profile to bypass a service refusal.
+
+### What the local implementation covers
+
+Use this table to separate the working path from the vendor research below. A provider feature in the comparison is not a claim that the provider is connected or that a measured outcome transfers to a new market.
+
+| Decision | Working path | What still requires an operator or another source |
+| --- | --- | --- |
+| What can this company offer? | The agent reads the product manifest, approved sources and previous decisions. Segment review stores the problem, buying roles, proof, pitch and ask. A brief or pitch change invalidates the previous approval. | Check product claims against actual releases. Decide which use case to pursue. Agree on pricing, positioning and pilot terms. |
+| Why this organization now? | Directory and market research, approved Apollo company pages, public evidence, local imports and nine dated signal categories. Record hiring, funding, competitor activity, inbound interest, engagement, events, changes, referrals or visits. An observation adds priority for 30 UTC days. | Provide permitted source material. No proprietary intent feed, tracking pixel for identifying anonymous people, purchased social graph or always-on LinkedIn crawler is bundled. A visit is a company signal only when the company is known. |
+| Who can act? | Apollo people search and reviewed matches, CSV and CRM contacts, employer review, exclusions, role evidence and cross-channel aliases. Reuse existing customer records and suppression history. | Check conflicting domains and identities. A masked result or inferred employer is insufficient. Use an introduction or an opt-in path for people without a verifiable business identity. |
+| How do we approach them? | Calculate ordering points as three times contact fit, twice business value, urgency, role points and 40 points for a current signal. Buyers earn 160, approvers 140, champions and contributors 100, others 40. A blocker cannot lead a wave. The actual release checks permission, account, quota, timing and unchanged evidence again. | These are initial ordering weights, with no probability interpretation. One reviewed decision maker per employer is eligible at a time. The 48-hour wait is a floor. At exhaustion, expand research. A second unsolicited pass is never automatic. |
+| Which account and channel? | Edit, skip, review, rehearse and recover social suggestions. Use a separate profile and evidence for a permitted manual outcome. The existing Gmail flow controls actual mail. The simulated provider records synthetic actions only. | Select the verified profile and approved copy. No automatic public likes, follows, connection requests, multi-account rotation, or live enrollment in a third-party sequence. Unsolicited work never bypasses existing sender and recipient rules. |
+| Did anyone reply? | Gmail thread checks, scoped Instantly inbox reads, the existing inbox import and social triage feed local review. Uncertainty holds new work. Distinguish verified replies, reviewed opt-outs, unknown coverage and overdue next steps. | Connect only authorized accounts. Instantly list reads need independently verified parent headers for attribution. A reviewed unmatched withdrawal can suppress an address without creating a reply credit. Use `inbox-import` with `browser-read` for inspected Gmail threads in Chrome, including confirmed reads with no replies. Use exports or the existing inbox procedures for other services. |
+| What changed for the business? | Keep next owner, date, discovery, opportunity, meetings, actual outcomes, experiment and retention evidence in the project. Check the agenda before the next pass. | A person verifies attendance, payment, deployment and renewal. Product events and revenue need first-party data. No sales forecast is implied by an emulator run. |
+| What can teammates see? | The console, CLI and local MCP client use the same product. One dispatch ledger exports redacted progress. A fresh observer imports ordered snapshots through a private project Git history. | Choose the authoritative machine. Review Git authors and each change. Observers return suggestions separately. There is no hosted service, automatic multiwriter merge, distributed lock across independent databases or exchange of raw contacts. |
+
+### Starting the first pilot
+
+1. Use the fictional handset exercise. Confirm that research creates one held buyer and that closing a task changes no delivery counts. Run the two-ledger rehearsal. Compare the dispatcher with the observer after each change.
+2. In a private project, select one current offer, one audience and one meaningful result. Interview the owner about existing business relationships, excluded organizations, approved claims, counterexamples and acceptable cost. Put unresolved issues in the private handoff. Do not migrate a spreadsheet into a launch queue.
+3. Start with a small reviewed sample. For each person, record the role, source, employer, reason to act, introduction path and disqualifier. Review a second company with a similar name and two contacts under one company. Resolve aliases, permissions, pauses, prior activity and all inboxes first.
+4. Review the exact first message and follow-up responsibility in simulation. Compare the preview with the final packet. Verify that a withdrawal, pending receipt, changed brief, failed mailbox check and concurrent edit each stop work. Keep the first real decision separate from this rehearsal.
+5. In the weekly review, compare complete cohorts. If no one qualifies, revise the market or evidence. If qualified people do not reply, review relevance, channel and copy. If meetings do not turn into paid or active use, examine scope, proof and onboarding before buying more data.
+
+### What the operator needs from the pipeline
+
+The goal is to find a repeatable path from a product idea to a person using it, paying for it or contributing to it. A fresh local agent should be able to answer “Where were we?” and continue one project without reading the operator’s other inboxes. A second operator should see the same outstanding commitments and know which actions still need a decision.
+
+The numbers below refer to lines in the original conversation, including speaker headings and blank lines. They locate evidence for the design. The conversation is private and stays outside the repository. The written six-stage brief takes precedence where the discussion explored alternatives. These are requirements and proposed acceptance cases. A passing check needs separate evidence.
+
+#### Decisions and dependencies
+
+| Stage and source | Required decision and output | Boundary to exercise |
+| --- | --- | --- |
+| Start or resume, lines 218–302, 1082–1154, 1232–1250 | Choose the project, verify its domain, goal, account, operator and last recorded work. Summarize holds, due responses, unused opportunities and the next owner. Offer a project overview from the same workspace. | Switch between two products using identical segment labels. Neither can inherit the other's draft, identity, approval or provider credentials. Resume after a restart. |
+| 1. Research, lines 2–14, 368–404 | Inspect the product, company and dated evidence. Split paying organizations, users, contributors, creators and partners when their motivation or ask differs. For each audience record the problem, trigger, exclusions, relevant roles, proof, offer, call to action and intended outcome. Surface uncertain claims and contrary evidence. | Two sides of a marketplace have different calls to action. A person interested in contributing is a poor default recipient for a procurement offer. |
+| 1. Review, lines 2–8, 218–224 | Show proposed markets to the operator. Allow edits, approval, explicit focus and disabling. Focus determines where to spend the next unit of work. Keep earlier decisions visible. | Disable an audience after queueing work. Recheck eligibility before research, paid lookup or outreach. Reconsider any approval bound to changed claims or copy. |
+| 2. Discover accounts, lines 2–8, 110, 1232 | Search for companies, projects, communities or employers in approved areas. Capture stable identity, source, date, reason for fit, size, value, urgency and existing relationships. Merge overlap across lists. A “do not research” decision precedes costly enrichment. | An imported alias of an excluded company stays excluded. Existing business or prior outreach goes to its owner for review. A new segment cannot silently create a second sales path. |
+| 2. Enrich people, lines 2–14, 110 | Inventory usable sources. Start with prior evidence and permitted public research, then a configured provider such as Apollo within approved limits. Rank the actual buyer, approver, user, blocker or relevant contributor. Preserve the source and confidence of each business address, phone and social handle. | Missing provider access should yield a precise setup request or an unpriced research path. Treat guessed addresses as unverified leads. Conflicting employers, stale titles, shared mailboxes and ambiguous social handles need resolution. |
+| 3. Prepare social contact, lines 14, 92–98, 110, 188–212 | Identify the right organization or person on each relevant network. Check existing connections and recent posts. Propose a follow, connection, relevant like or editable comment with its source and purpose. Allow a skip when nothing useful can be added. | A previous interaction, wrong Chrome profile, uncertain identity, unsuitable topic, unsupported action or platform restriction must be visible before execution. A like is weak evidence of buying interest. |
+| 4. Agree on copy, lines 8–14, 509–530 | Have an operator craft and review a concise pitch for each distinct audience and offer. Three sentences is a useful starting point. Keep the exact revision, allowed substitutions, destination and approval with the draft. | A new generated promise, changed link, changed identity or changed offer must return to review. Avoid invented personal details. |
+| 4. Rank and pace, lines 14–26, 110 | Explain ordering using relevance, authority, likelihood, timing, size and potential value. Pick one eligible person at each organization at a time. Record an attempt before dispatch and reconcile its outcome before moving on. | Two operators, two senders, a second campaign or multiple addresses for one buyer cannot justify repeated first contact. Keep the company waiting between attempts. A timeout after a possible send requires reconciliation. |
+| 5. Reconcile, lines 104–110, 305–350, 908, 1088–1148 | Bring email replies, DMs, comments and other inbox events into one project queue. Show source account, thread, last successful read and missing coverage. Deduplicate repeated reads. Assign an owner, due date and next action. Track draft, submission and confirmation separately. | A reply on another account must reach the owner. Pause cold contact on an active conversation. Handle referrals, bounces, out-of-office messages, objections and opt-outs separately. Surface unmatched replies and overdue items. |
+| 5. Assess impact, lines 104–110, 572–635, 686–704, 1004–1022 | Separate noisy opens, repeat clicks and suspected automated traffic from responses and downstream actions. Connect the first relevant contact to meetings, pilots, accepted contributions, activated users, retention and realized revenue as appropriate. | A tracking event alone cannot establish a human read or a sale. Replayed receipts count once. Missing evidence stays unknown. Keep simulated conversions out of real reports. |
+| 6. Expand, lines 110, 218, 458–470, 746–800, 1232–1250 | Review remaining accounts and people, losses, quality and actual use. Recommend revising the offer, adding evidence, exploring an adjacent audience, finding more buyers at a company, or stopping. Carry forward exclusions, ownership, prior attempts and the reason for each decision. | A rerun can add a newly discovered buyer without resetting the prior list. A quiet week is a reason to reconsider fit and value before increasing volume. |
+
+#### What counts as an exhausted list
+
+The written brief sets two independent constraints. Only one decision maker at an organization can be in active cold outreach at a time. No decision maker gets a second unsolicited email while the first pass across the project is incomplete. Treat the project as the default scope across campaigns, providers, aliases, operators and sending accounts. Keep independent products isolated, subject to any broader suppression already in force.
+
+For example, consider two companies with two eligible buyers each. The first wave can include the highest-ranked person at each. The next wave can include their colleagues only once each organization is clear and its spacing interval has elapsed. A new eligible person found during that pass belongs ahead of any repeat. Waiting for a cooldown, a missing inbox read or an uncertain send is different from reaching the end of a list. Record exclusions and unresolved holds explicitly so an empty ready queue cannot masquerade as completion. A verified response starts a conversation with its own next action. A suppression continues to apply after the list is exhausted. Exhaustion is a review point for expansion or a separately authorized follow-up.
+
+#### Other routes that share the same records
+
+| Route and source | What changes | Outcome worth recording |
+| --- | --- | --- |
+| Warm introductions, lines 719–752 | With permission for a specific account and scope, review prior email, X conversations or messages such as iMessage. Identify a reason to reconnect. Let the relationship owner request feedback, a trial or a specific introduction. Keep private conversations local. | A useful response, accepted introduction or completed trial. Link a referral to the original request and resolve duplicate cold prospects. |
+| Owned media and communities, lines 29–98, 188–212, 854–938 | Inventory official X, Instagram, TikTok, Facebook and LinkedIn identities. Prepare launch videos, creator clips, explainers, technical tutorials, news updates or blog posts. Adapt to each channel, including relevant Reddit or Hacker News discussions. Review claims, affiliation and the final rendered post. | A published item with a receipt, followed by a meaningful comment, visit, signup or activation. An approved draft is a separate milestone. |
+| Job search and studio sales, lines 368–380, 440 | A candidate can be the product. Match skills to openings and hiring managers. For a studio, split direct clients from agency or studio partners needing complementary capabilities. Apply the project's minimum deal size where known. | Interview, accepted offer, qualified brief, pilot or signed project. |
+| Open source and two-sided markets, lines 2, 386–404, 572–635, 746–800 | Distinguish maintainers seeking help, contributors seeking useful work, organizations funding research, and founders seeking real adoption. Separate builders and designers from people who teach an audience to build. | A funded task, accepted contribution, successful deployment or returning user. Measure both sides independently. |
+| Consumer launches, creators and crowdfunding, lines 2, 386–392, 464–470 | Separate institutional buyers from backers, writers, streamers and end users. Use appropriate opt-in channels for broad consumer interest. Test a concept with a truthful demonstration and waitlist before committing to build. | A qualified signup, pledge, collaboration or repeat use. Agree on a threshold and decision date per experiment. |
+| Introductions, fundraising and events, lines 440–464 | Separate member invitations from capital partnerships and customer sales. Match the relevant peer group or investment stage. For an event, verify dates and attendance evidence, propose a meeting, then record the actual result. | Mutual interest, a qualified investor conversation, a confirmed meeting or an agreed next step. Track invitations, attendance and commitments separately. |
+| Enterprise services and extensions, lines 2–14, 464, 1244 | Separate product sales, integration work, confidential infrastructure and capital partners. The optional sales outline adds discovery, demo, scoped pilot, proposal, objections, procurement, close, onboarding, renewal and referral. Use applicable steps only. | An agreed success criterion and date, a signed engagement, an activated customer, expansion or renewal. Distinguish contracted value from collections. |
+
+#### Scope decisions and second-pass corrections
+
+- **Local operation.** Lines 218–302 and 1148–1154 favor a reusable workspace with multiple project references, a headless interface for local agents and a dashboard for inspection and decisions. The written brief selects private GitHub collaboration over a hosted project service. Share deliberately selected project state. Keep credentials, Chrome sessions, raw inboxes and private ledgers on the operator's machine. Git alone cannot serialize concurrent sends. A shared project needs one dispatch owner or an acknowledged reservation before a second machine can act.
+- **Connectors.** Lines 116–182 and 302–365 explore alternative models, browser extensions and browser control. Use a project-specific signed-in Chrome profile and a service guide where appropriate. Keep API integrations for structured discovery and receipts. Route unavailable or restricted actions to a human. An extra browser extension, hosted model service and new computer-use app are optional.
+- **Identity.** Lines 854–956 include proposals for a spokesperson and account setup. An official organization account can use a clearly disclosed virtual mascot and route genuine questions to a named human role. Keep credentials in local account management. The conversation grants no permission to create accounts, impersonate staff, share passwords or make live posts.
+- **Expansion and proof.** Lines 110, 386–434 and 746–800 discuss broader audiences, alternate positioning and engagement. Broaden the role only when there is a credible reason for that person to care. Count genuine participation. Keep speculative variants, incentives, platform availability, revenue examples, conversion rates and waitlist thresholds as hypotheses until verified. For illustration, a 3% reply rate followed by 3% of replies converting implies 0.09% overall, about one conversion per 1,111 contacts. It is an arithmetic example, never a sending target.
+- **Deferred work.** Lines 188, 452–458, 566–578 and 1250 discuss voice agents, autonomous meetings and commercializing the tool. Record a human handoff or scheduled next step now. Calling, attending meetings autonomously, billing and public SaaS onboarding can be evaluated separately. Optional paid ads, formal bids and partnership channels should be selected only when they suit the project.
+- **Verification.** Lines 338–350 and 1088–1172 call for repeatability on emulated services first. Use synthetic accounts and independently inspect the resulting mailbox, social state, provider history and local ledger. Test login and account selection, approval withdrawal, replay, a crash after submission, concurrent operators, a late reply, an opt-out and a fresh agent resuming across projects. Report untested service behavior and any remaining human steps separately.
+
+### Which markets need different decisions?
+
+The operator may start with one product and discover several distinct offers. A segment deserves its own decision when the person, problem, proof, request or success event changes. Keep the organization once and use separate offers, owners and outcomes. A publication, open-source project, employer, fund, local group or event organizer can fill the account role. Solo creators need a stable identity even without a corporate domain.
+
+These are reusable rehearsal cases. The requests illustrate what a reviewer could test. They confer no approval, and the examples make no claim that a particular product has shipped.
+
+| Market and trigger | Who decides or can stop it | Evidence, route and one proposed request | What counts and when to hold |
+| --- | --- | --- | --- |
+| Open-source mobile platform with an issue ready for review | Maintainer accepts work. Android developers and OS enthusiasts test it | Cite an actual issue, contributing policy and reproducible build. Use a permitted discussion or technical tutorial. Ask for one reproduction | Count independently reproduced defects and accepted changes separately. Pause if installation is unavailable or nobody can review |
+| Consumer launcher with a demonstrable everyday use | Adult users choose it. A reviewer or creator decides coverage | Record device, build, mode and limitations. Offer an educational walkthrough for reviewers and an opt-in demo for consumers | Distinguish downloads, installs, first task and return use. An emulator cannot validate a claim about a physical phone |
+| Fleet software or bespoke agent integration with a costly recurring task | Field staff use it. Operations owns the problem. IT, security and procurement approve | Show the process, data boundary and measurable baseline. Ask a fleet lead through a warm introduction or public business route to scope one workflow | A scoped discovery, signed pilot, active deployment and expansion each need their own evidence. Hold unsupported certifications and integrations |
+| Open-source marketplace with a backlog | Project owner and reviewers define acceptable work | Find a public issue with a responsive reviewer. Invite the owner through an allowed channel to define one verifiable outcome | Track listing, review and first accepted outside change separately. Stop if nobody can review |
+| Open-source contributors and community builders seeking a useful project | Contributor chooses work. Maintainer reviews it | Publish a permitted project walkthrough or creator session explaining acceptance criteria. Ask for one bounded contribution | Track repeat participation and accepted work. Do not count manufactured engagement or promise compensation |
+| Research bounties, project sponsors and startups seeking adoption | Research lead or founder owns the outcome. Finance and maintainers approve | Check scope, funding evidence and review capacity. Ask for a brief defining an actual task or pilot | Distinguish expressed interest, approved budget, verified funding and accepted output. Hold unsupported payment or security claims |
+| App builders facing a gap between an idea and release | Beginner or developer evaluates. Studio lead and client approve a deliverable | Test one path from a brief to prototype review and publication on a named platform. Use a tutorial, design partner or creator collaboration | Count reviewed prototypes, successful deployments and returning builders separately. Require evidence on each platform before naming it |
+| Assistive consumer device and crowdfunding | Older adult chooses. Family may assist. A provider or distributor decides organizational pilots | Demonstrate one task with clear user control. Ask for an explicit launch opt-in or a design-partner conversation through distinct routes | Count launch opt-ins, net reservations, pledges and pilots separately. Keep pilot and household records outside prospecting |
+| Capacity buyers versus sensitive-workload buyers | Infrastructure lead buys capacity. A data owner, security lead and risk team decide whether a workload qualifies | Qualify capacity, region and delivery date for one pitch. For the other, document workload, data class and assurance requirements. Ask for the appropriate technical review | Require current inventory or security evidence. An account already in discussion goes to its owner even when a second pitch fits |
+| Fundraising, project finance and grants | Fund partner, credit lead or program officer evaluates. The applicant owns final submissions | Match stage, geography, mandate, size and conflicts. Check introduction requirements or eligibility and time zone. Ask for a fit review | Track introductions, applications, diligence, commitments and receipts separately. No offer without required approvals |
+| Events, associations and formal opportunities | Organizer controls access. Partner or proposal lead owns the meeting or bid | Verify a dated event, public speaker role or notice. Prepare one meeting request or a bid decision and assign an owner | Expected dates are provisional. Require booking evidence, then attendance. A speaker listing never implies permission to message attendees |
+| Local communities and curated introductions | Adult participant and host each decide. Trust and safety may stop the interaction | Use a public project, concrete shared interest and a relevant city. Invite someone to express interest in one gathering | Separate opt-in, bilateral agreement, attendance and a second interaction. Keep membership, private preferences and acquisition data separate |
+| Job search, recruiting, freelance and studio services | Hiring manager, recruiter, client or agency partner decides. Candidate owns their application | Match one live opening or brief with documented skills, portfolio, delivery capacity and any minimum project value. Ask for one interview or scoping call | Deduplicate reposts. Separate applications, interviews, signed scope and actual receipts. Hold false experience or unclear representation |
+| Prelaunch validation and internal adoption | Founder sets a decision threshold. A real user confirms the result | Pre-register a segment, demo, one opt-in request, review date and stopping condition. Compare warm introductions and inbound interest with cold discovery | Count unique, confirmed signups and downstream activation. Keep hypothetical conversion rates, simulated wins and real outcomes in separate reports |
+
+#### What a second review should catch
+
+1. **Duplicate sources.** Import an archived target sheet and its current campaign row into a synthetic workspace. The current owner, parked status and claim restrictions must survive. A second source can improve evidence without creating another opportunity to contact the same person.
+2. **A shared company.** Give one account a technical opportunity and a funding conversation. The two buying groups need different requests. A scheduled message without a confirmed outcome blocks another attempt, including from a different mailbox. A verified work email does not remove the block.
+3. **One domain, several purposes.** A pilot, public waitlist, grant application and investor introduction can point to the same site. Keep their permissions, owners, proof and review dates separate. Suppressions must still apply at their recorded scope.
+4. **A warm route appears mid-wave.** Route it to the relationship owner before assigning another cold touch. Record whether the introduction was offered, accepted and made. A referral does not consent on behalf of its recipient.
+5. **The first list ends.** Identify eligible untouched people, accounts cooling down, unresolved attempts and excluded records separately. Finish available first touches, resolve holds with their owners and research another market. Exhaustion alone gives no authority to repeat contact.
+6. **Interest fails to become use.** Trace the step from a click or reply to a completed task. Check whether a device gate, missing reviewer, broken signup or unavailable deployment path caused the drop. Change one assumption, then remeasure comparable cohorts.
+
+### GojiBerry from first signal to reply
+
+Public product and help pages checked 23 December 2026. This is a comparison of documented behavior with the AutoGTM baseline at `4670cc4a`. The local design column gives requirements for the implementation and its tests. No vendor account, paid data, sender or claimed conversion result was tested.
+
+**The useful part to reproduce is the connection between decisions.** Start with the evidence that makes an account relevant today. Keep it attached to the selected buyer, the exact message, the reply and the outcome. A reviewer should be able to open a delayed action and see why it is waiting, which person owns it and what would release it. No GojiBerry subscription, API key or hosted agent is needed for this design.
+
+| Area | What the vendor documents | AutoGTM baseline and local design |
+| --- | --- | --- |
+| Product knowledge | Website and document imports propose a company description, products, proof and target profile. The guide says agents currently use the first product. [Company knowledge](https://help.gojiberry.ai/en/articles/18697660-how-to-set-up-your-company-knowledge) | Start with the selected product manifest, `research-review` and `brief-review`. Bind each market to an offer, exclusions, current evidence and a success measure. Retain separate pitches for each side of a marketplace. Never fall back to the first product or another brand's proof. |
+| Agent jobs | The [public skill library](https://gojiberry.ai/skills) covers prospect discovery, dated buying events, similar companies, account priority and outbound campaigns. A recurring source and a campaign share a list. [Product overview](https://gojiberry.ai/llm) | Use the existing local skill, `plan-tools` and the project’s stdio MCP session. Skills describe work. The ledger owns identity, claims, permissions, holds, progress and results. Separate finding companies from spending credits or contacting people. |
+| Reasons to look now | Sources include activity around competitors, keywords, experts and the seller, role changes, active profiles, hiring, funding, installed technologies, site visits and similar customers. The source guide describes 3–4 runs daily across up to 15 configured signals. Low volume can trigger lookalike sourcing. [Source guide](https://help.gojiberry.ai/en/articles/12953163-how-your-ai-agent-finds-leads-automatically) | Extend `signal-watch`, `company-scout` and `market-run` with permitted observations. Retain source, subject, observation time, expiry, contrary evidence and the discovery query. Label similarity separately from observed intent. A quiet week should prompt a proposed expansion for review. |
+| Search and lists | [AI Search](https://help.gojiberry.ai/en/articles/16917544-finding-leads-with-ai-search) combines a directory, structured filters and web research. [Smart CSV](https://help.gojiberry.ai/en/articles/19013271-how-to-use-smart-csv-upload-find-leads-in-specific-company-list) can select one matching person per company. Other sources include saved contacts and [LinkedIn imports](https://help.gojiberry.ai/en/articles/12960284-how-to-use-a-list-as-a-campaign-source). | Use owned lists, licensed search or permitted public research. Group aliases under one verified employer, then record several candidates with their roles and evidence. Selecting one initial candidate during import alone cannot prevent concurrent outreach across campaigns. |
+| Qualification and review | Firmographics, titles, keywords, competitor exclusions and a fit threshold narrow results. [Additional company checks](https://help.gojiberry.ai/en/articles/18594771-how-to-use-advanced-qualification-in-gojiberry) preserve unconfirmed matches. [Review mode](https://help.gojiberry.ai/en/articles/16544532-what-is-review-mode) can hold individual leads before enrollment. | Use `market-map`, the buyer queue and `contact-review`. Keep unknowns visible. Hold when a required fact is missing. Explain fit, urgency and value separately. Reviewing a market, verifying a person and authorizing an exact action are independent decisions. |
+| Site interest | The [visitor script](https://help.gojiberry.ai/en/articles/17359579-how-website-visitors-works) identifies organizations, then suggests matching employees. Each new organization costs four credits. Returning visits refresh the signal at no charge. It cannot say which employee visited. | The opt-in analytics collector and `inquiry` provide first-party evidence. Keep an organization observation at organization level. Only a supported individual event belongs on a person. No covert visitor identification or implied consent. |
+| Enrichment | [Enrichment](https://help.gojiberry.ai/en/articles/15937023-gojiberry-enrichment-system) can run on new leads or selected rows. The vendor claims a sequence of 15+ providers and verification of work addresses. [Email-only campaigns](https://help.gojiberry.ai/en/articles/15951711-how-to-create-an-email-only-agent) skip misses. | Start with `apollo-search`, `apollo-match`, `apollo-reconcile` and `apollo-import`. Show provider availability, proposed charge, ownership and provenance. Distinguish miss, conflicting match, throttling and uncertain charge. Require reconciliation before another paid attempt. A verified address establishes neither authority nor consent. |
+| Social sequences | The vendor describes profile visits, post likes, invitations, direct messages, [recorded or generated voice](https://help.gojiberry.ai/en/articles/17632431-ai-voice-messages-a-personal-voice-note-for-every-lead-in-your-own-voice), acceptance-dependent steps and [Sales Navigator InMail](https://help.gojiberry.ai/en/articles/18792536-using-campaign-branching-and-inmail-for-unaccepted-invitations). | Extend `acquisition`, social review and browser handoffs with a specific post, relevance, draft, account, prior interaction and a skip reason. Track invitation state. An unanswered invitation confers no extra permission. Keep unsupported actions human-operated. |
+| Email and timing | [Mixed sequences](https://help.gojiberry.ai/en/articles/15083428-how-to-use-the-send-email-step-in-campaigns) use one mailbox, with Gmail, Microsoft or IMAP/SMTP options. Email-only campaigns can distribute first touches across mailboxes. [Templates](https://help.gojiberry.ai/en/articles/15964851-how-to-use-ai-templates) guide tone and fields. [Scheduling](https://help.gojiberry.ai/en/articles/12960296-when-and-how-do-campaigns-run-in-gojiberry) uses sender time and shared limits. | Keep the existing approval and delivery checks across providers. Freeze exact draft and sender, respect quiet hours, claim one decision maker per employer and rank across the whole eligible list. Show deferred rows and remaining capacity. A new sender cannot reset prior contact. Keep replies on the original thread. |
+| Inbox and handoff | A [combined inbox](https://help.gojiberry.ai/en/articles/12953203-how-does-the-inbox-work) filters by account, unread status and inferred interest. [Replies end automation](https://help.gojiberry.ai/en/articles/16101166-what-happens-when-a-lead-replies-to-a-campaign). Suggested responses support [editing, instructions and a calendar link](https://help.gojiberry.ai/en/articles/16664908-let-ai-draft-your-replies-you-stay-in-control). | Connect `mail-poll`, `inbox-import`, social triage and `agenda`. Show each account's last successful read and any gaps. Route STOP, bounce, absence, ordinary reply, objection, request and disputed receipt separately. Record the owner, next step and due date. Check for newer replies before sending an approved answer. |
+| Suppression and deletion | [Blocklists](https://help.gojiberry.ai/en/articles/15935511-how-to-use-the-blocklist) cover domains and people. [Deletion](https://help.gojiberry.ai/en/articles/17043953-api-data-management-contact-deletion) adds exclusions. Removing a list membership leaves the contact intact. | Use `suppression-import`, linked routes, employer stops and `forget`. Preserve minimum suppression evidence across re-imports. Keep private identifiers and conversation content out of Git history, including prior snapshots. |
+| Reporting | [Insights](https://help.gojiberry.ai/en/articles/19021639-how-insights-can-help-you-improve-your-results) compares agents, signals and messages over selectable periods. Replies use contacted people as the denominator. Interest uses replies. | Extend `reply-window`, `pipeline`, meeting, outcome and retention reports. Separate proposed, accepted, sent, delivered where known, unique responders, interested people, booked and attended meetings, wins, cash and refunds. Show missing coverage and undefined rates. A provider receipt alone cannot establish inbox placement. |
+| Integration and team | [Integrations](https://gojiberry.ai/integrations) include CRM sync, external sequencers, Slack and Zapier. [REST](https://gojiberry.ai/api), [MCP](https://help.gojiberry.ai/en/articles/14540015-using-the-gojiberry-mcp-server), [webhooks](https://help.gojiberry.ai/en/articles/14067571-webhooks) and a [browser extension](https://help.gojiberry.ai/en/articles/18297277-using-the-gojiberry-chrome-extension) expose different portions of the workflow. | One local project and ledger should answer dashboard, CLI and MCP requests. Separate Chrome profiles by project and verify the active account before handoff. Sync reviewed project artifacts through private Git. Two offline clones cannot safely coordinate live dispatch through a later merge. Designate one authoritative sending ledger. |
+
+#### Limits that change the design
+
+- **Duplicate contact is a documented failure mode.** The vendor’s [troubleshooting guide](https://help.gojiberry.ai/en/articles/14196077-why-did-my-contact-receive-the-same-message-multiple-times) describes re-entry after list moves and apparent duplicates in the inbox. Test the same person under two lists, two mailboxes and a changed draft after a lost acknowledgment. Require one provider action, a visible hold and receipt reconciliation. Keep unanswered cold follow-ups distinct from requested replies. Exhaustion of the first pass should open a review, never schedule an automatic second pass.
+- **Account capacity is shared.** High-ranked leads can consume the entire allowance across [competing campaigns](https://help.gojiberry.ai/en/articles/16056633-what-is-campaign-cannibalization). Reveal why another campaign stalled. Keep capacity limits separate from [synthetic warm-up exchanges](https://help.gojiberry.ai/en/articles/17645301-smart-warm-up), which would distort response measures and require external activity.
+- **A platform feature does not establish permission.** [LinkedIn](https://www.linkedin.com/help/linkedin/answer/a1340567/automated-activity-on-linkedin?lang=en) prohibits third-party website automation. [X](https://help.x.com/en/rules-and-policies/x-automation) prohibits scripted website actions and automatic likes, restricts following and requires explicit written approval for AI reply bots. [Meta’s documented comment flow](https://developers.facebook.com/docs/business-sdk/common-scenarios/instagram-management) covers replies on the connected professional account’s own media. Use a human for unsupported live actions and synthetic profiles for automation rehearsals.
+- **Commercial terms are reference points.** [Pro](https://gojiberry.ai/demo) advertises $99 per month for two agents and up to 1,800 prospects contacted. [Billing](https://help.gojiberry.ai/en/articles/16863374-managing-your-billing-billing-tab) lists $59 per extra agent and $99 per extra member. The [plan guide](https://help.gojiberry.ai/en/articles/12960396-gojiberry-pricing-explained) lists two LinkedIn seats, three free guests, 200 monthly credits, one credit per email found and ten per phone found. It prices search reveals at half a credit while the [search guide](https://help.gojiberry.ai/en/articles/16917544-finding-leads-with-ai-search) describes free results within daily limits of 10,000 new prospects and 20 AI searches for paid users. Treat pricing and quotas as provider-specific inputs. The advertised contact volume cannot be inferred from the included enrichment budget.
+
+The [homepage](https://gojiberry.ai/) promotes continual optimization and benchmarking. Public documentation cannot establish conversion lift for these projects, proprietary ranking quality, complete underlying data coverage or the behavior of connected accounts under failure. Grade local coverage by observed workflows, negative cases and receipts. Report each unimplemented provider or unsupported action separately.
+
+### What nine alternatives teach us about the local pipeline
+
+**Keep the outreach decision in one project ledger.** A vendor can find a likely buyer, process a list or report a reply. None of the controls reviewed establishes both one active buyer per company before the first email and a full first pass across the project's eligible list before any cold repeat. An agent using Chrome, a second sender and an MCP client must see the same decision.
+
+These are vendor descriptions and public USD list prices observed 2026-12-23. The units differ. A search result, an enrichment credit, a seat, a resolved visitor and a delivered email measure different things. These comparisons describe design requirements. They imply no subscription, deployed integration, accuracy guarantee or permission to use a channel.
+
+| Research and qualification | Vendor offering and boundary | AutoGTM design consequence |
+| --- | --- | --- |
+| [Clay](https://www.clay.com/pricing) | Company and person searches, web research agents, customer API keys, intent signals, email sequences and [sequential provider lookup](https://www.clay.com/waterfall-enrichment). Flex lists $50/month for 3,000 actions and 500 data credits. Its 50,000 results per rolling 30 days are a separate limit. | Check approved local records first. Retrieve only missing fields. Stop on a verified result, record provider and cost per field, and cap paid attempts separately from result count. |
+| [Common Room](https://www.commonroom.io/pricing/) | [Combines identity evidence](https://www.commonroom.io/product/person-360/) and [shows missing buyers and inactive stakeholders](https://www.commonroom.io/docs/using-common-room/accounts/account-profiles/). Essential lists $2,500/month billed annually for five seats and up to 100,000 contacts. [Export IDs may change after merges](https://www.commonroom.io/docs/using-common-room/reporting-page/exporting-data-to-cloud-storage/). | Store stable local identities, provider aliases and separate roles for user, champion, buyer, approver and blocker. Carry opt-outs through merges. Ask a reviewer about collisions. |
+| [Unify](https://www.unifygtm.com/pricing) | [Concurrent enrollment controls](https://docs.unifygtm.com/reference/sequences/rulesets), [evolving person and company exclusions](https://docs.unifygtm.com/reference/sequences/exclusions) and [automatic absence holds](https://docs.unifygtm.com/reference/sequences/replies). Base lists $20 per seat/month and 800 credits. Signal-triggered automations appear under custom Business pricing. | A background update can arrive late. Recheck eligibility before each action and distinguish a return date from a buying signal. A cooldown alone cannot prove list coverage. |
+| [Warmly](https://www.warmly.ai/p/pricing) | Web identification starts at $10,000/year. Tiers add inbound chat and qualification. [Its data guide](https://help.warmly.ai/articles/5643444357-overview-of-warmly-s-data-data-quality) explains how the service can suggest a likely person from a company-only visit. | A visit can raise an account's research priority. Keep suggested contacts distinct from the observed visitor. Never personalize a message by attributing that visit to a suggested person. |
+| [RB2B](https://www.rb2b.com/pricing) | Global company matching and US-only person matching. Free covers 150 company resolutions/month. Pro starts at $149/month for 600 resolutions and includes business email, page intent, customer-fit filters, exclusions and webhooks. | Prefer approved first-party events. Preserve geographic and identity scope, exclude internal traffic and keep unresolved visits in the denominator. A match supplies no contact permission. |
+
+| Engagement and handoff | Vendor offering and boundary | AutoGTM design consequence |
+| --- | --- | --- |
+| [Artisan](https://www.artisan.co/pricing) | Quote-based. Ava researches buyers, runs cold and warm campaigns, handles replies and books meetings. Aaron qualifies inbound visitors. Both share account context, do-not-contact rules, CRM sync, API access and webhooks. | Route inbound and outbound to the same account history. Surface an active conversation ahead of a queued pitch. Give each unresolved question a human owner and a due date. |
+| [lemlist](https://www.lemlist.com/pricing) | Email starts at $69/month. Multichannel at $109/user/month adds LinkedIn, SMS and calling. [Company pauses](https://help.lemlist.com/en/articles/13338246-how-to-pause-a-campaign-when-one-lead-from-a-company-engages) rely on identical company names. [Booking triggers](https://help.lemlist.com/en/articles/4452697-stop-campaigns-when-a-meeting-is-booked) can be campaign-specific and link clicks can precede abandonment. | Resolve name variants before reserving an account. Pause related work across campaigns. Count bookings from confirmed calendar events and attendance separately. |
+| [HeyReach](https://www.heyreach.io/pricing) | Growth lists $79 per sender/month for LinkedIn workflows with a shared inbox. [Cross-sender exclusions](https://help.heyreach.io/en/articles/9877952-how-to-launch-your-first-campaign-in-heyreach) depend on which conversations the inbox sees. [Suppression lists](https://help.heyreach.io/en/articles/16945555-how-to-use-the-blacklist-in-heyreach) cap each workspace at 1,000 people and 1,000 companies. | Track synchronization per account. A missing sender history is a coverage gap. Keep durable local stops even when a provider cannot import them all. Require an allowed action and a reviewed, relevant contribution before social engagement. |
+| [Smartlead](https://www.smartlead.ai/pricing) | Base lists $39/month for 2,000 contacts and 6,000 sends. [Inbox visibility](https://helpcenter.smartlead.ai/en/articles/168-how-to-find-and-filter-replies-in-master-inbox) can lag by one to two hours on Base. [Company pauses](https://helpcenter.smartlead.ai/en/articles/472-company-level-auto-pause-choose-which-replies-pause-a-company) use reply categories within a campaign and omit personal domains. | Reconcile each mailbox before dispatch. Never group everyone on a public email domain as one employer. Route a referral to review, an objection to its owner and a stop request to suppression. |
+
+**Provider choice and exit.** For example, [People Data Labs](https://docs.peopledatalabs.com/docs/reference-person-enrichment-api) returns a best-match profile with identity confidence from 1 to 10. It supports required fields, a minimum confidence and a restricted field set. Treat a missing match, incomplete profile and provider failure differently. A high identity score cannot verify deliverability. A guessed email pattern stays a research lead. [Trigify's retirement notice](https://www.trigify.io/) sets 22 October 2026 as the standard end of monitoring and API access, subject to contractual exceptions. Keep source references, last successful import and local decisions independent of provider availability. Surface stale evidence when a feed goes away.
+
+**Acceptance scenario for the emulator.** Load the same organization under two names from two sources. Give its buyer two addresses and a second stakeholder. Let two operators prepare different campaigns simultaneously. Only one first touch may win. Replay the receipt, then deliver an opt-out on a different connected account while the provider inbox is stale. Reconcile before the next step. Verify the stop survives a contact merge, reimport, service restart and project handoff. Confirm that an unrelated account with a different buyer on the same public mail service remains eligible. Track the attempted send, unique receipt, reply and confirmed outcome separately.
+
+### Buying data and reconciling mail
+
+Keep the research, budget, decisions and contact history on the operator's machine. A live enrichment request still sends a query outside the machine. A hosted campaign can keep sending while every local agent is offline. That distinction determines which provider operations to enable. The following is a comparison of public contracts and the starting implementation. A documented endpoint is neither an enabled connector nor a successful live test.
+
+#### Apollo and the cost of finding a buyer
+
+The starting engine already has `apollo.vibe`, `enrichment.vibe` and `apollo-import.vibe`. They provide restricted search filters, a one-day search record, a reviewed match, credit reservation, employer and identity checks, a 30-day match cache and a separate CRM import. Prefer `shortlist-match` for a saved employer. A stand-alone `apollo-match` lacks that shortlist binding. Use the existing `contact-review` after importing. A verified business address establishes a possible route. It confers no permission.
+
+| Decision | Provider contract | What the operator should see |
+| --- | --- | --- |
+| Find companies | [Company Search](https://docs.apollo.io/reference/organization-search) uses `POST /api/v1/mixed_companies/search`. Filter by headquarters, size, industry or domain. One credit buys a page of up to 100. | Record the query, page, cost ceiling, new domains and exclusions. Check existing accounts as well. This search targets net-new companies. A headquarters filter can miss a local branch. |
+| Identify buyers | [People Search](https://docs.apollo.io/reference/people-api-search) uses `POST /api/v1/mixed_people/api_search`. It costs zero credits and omits email and phone. Both searches cap the displayed set at 500 pages of 100. | Show employer, title, seniority, scope, role evidence and masked identity. Split broad searches and label truncation. A title match alone cannot establish purchasing authority. |
+| Buy one match | [People Enrichment](https://docs.apollo.io/reference/people-enrichment) uses `POST /api/v1/people/match`. A successful HTTP response may contain no match. Standard demographic or email data can cost one credit, with eight extra for a returned mobile number. | Reserve before calling. Compare the approved ID, current employer, requested domain, high match confidence and verified work route. Withhold personal, shared, unsubscribed or ambiguous results. Preserve an uncertain reservation for `apollo-reconcile` against provider evidence. |
+
+For example, two paid company pages and ten single-person lookups with mobile and additional vendors disabled budget up to 12 standard credits. Reviewing 50 masked people first adds no search credits. The local one-unit match reservation does not cover phone or waterfall lookups. Confirm [workspace pricing](https://docs.apollo.io/docs/api-pricing) and [team limits](https://docs.apollo.io/reference/rate-limits) before spending. Rate windows and balances are separate. Multiple keys and MCP clients can draw on the same allowance. Respect `Retry-After` on quota errors. A timeout after submitting a paid request calls for reconciliation before another request.
+
+Keep phone and waterfall access separate. Apollo supports [polling an asynchronous match](https://docs.apollo.io/reference/people-enrichment) with `poll_only=true` and the top-level `request_id_str` for a pending job. A skipped phone lookup has no job to poll. Public callbacks require HTTPS and can repeat. Local polling avoids exposing an inbound server. A direct number still needs an independent review before any call.
+
+#### Instantly as an optional source and mailbox
+
+[API v2](https://help.instantly.ai/en/articles/10432807-api-v2) uses scoped bearer keys on paid outbound and bundle plans. The [standalone monthly prices](https://instantly.ai/pricing) list Growth at $47 for 1,000 uploaded contacts and 5,000 emails per month and Hypergrowth at $107 for 25,000 and 125,000. The [plan matrix](https://help.instantly.ai/en/articles/7920548-outbound-plans-comparison) puts webhooks and Unibox replies on Hypergrowth or higher. Uploaded contacts occupy capacity across months. Enrichment and verification can consume separate data credits. Confirm actual entitlements and quota before connecting.
+
+1. **Discover without enrolling.** Under `/api/v2/supersearch-enrichment/`, use [count](https://developer.instantly.ai/api-reference/supersearchenrichment/count-leads-from-supersearch) and [preview](https://developer.instantly.ai/api-reference/supersearchenrichment/preview-leads-from-supersearch) with the same reviewed filters. Exclude owned leads and companies and request one example per company. Inspect the [provider registry](https://developer.instantly.ai/api-reference/supersearchenrichment/returns-the-full-integration-provider-registry) for whose key is billed. Zero Instantly credits may still mean third-party spend. [Enrich](https://developer.instantly.ai/api-reference/supersearchenrichment/enrich-leads-from-supersearch) writes to a list and can create one. Require explicit approval for that transfer and its cost.
+2. **Check the sender and campaign.** Inspect the [account](https://developer.instantly.ai/api-reference/schemas/account), [campaign](https://developer.instantly.ai/api-reference/schemas/campaign) and [existing leads](https://developer.instantly.ai/api-reference/lead/list-leads). A [lead creation](https://developer.instantly.ai/api-reference/lead/create-lead) can place someone in an active sequence. Treat enrollment as an external action. Workspace duplicate checks and company reply stops cannot enforce a first pass across projects or providers. Keep one dispatcher. A remote sequence with subsequent steps, an autonomous reply agent or sender failover can break that guarantee.
+3. **Poll every authorized account.** [List mail](https://developer.instantly.ai/api-reference/email/list-email) via `GET /api/v2/emails` with `emails:read`. Scope by `eaccount` and campaign where applicable, include all folders supported by `emode_all`, and retain earlier replies in each thread. Also reconcile manual mail without a campaign ID. Page using `next_starting_after` as `starting_after`, up to 100 rows per page. The list limit of 20 calls per minute takes precedence over the [general workspace limits](https://developer.instantly.ai/getting-started/rate-limit). Bulk body reads can face additional hourly and daily limits.
+4. **Reconcile before advancing.** Use [email fields](https://developer.instantly.ai/api-reference/schemas/email) to bind workspace, actual mailbox, campaign, thread, provider ID and mail-server Message-ID. Do not equate those IDs. Correlate a second observation of the same message from Gmail. Keep ambiguous matches pending. Fetch a missing or truncated body by ID before classifying. Persist observations and the completed page cursor atomically. Re-read an overlapping time window by provider creation time to catch late arrivals. Show a stale account separately from a checked, empty one.
+5. **Distinguish signals.** [Webhook events](https://developer.instantly.ai/guides/webhook-events) separate replies, automatic replies, hard and soft bounces, unsubscribes, account errors and meetings. [Webhook history](https://developer.instantly.ai/api-reference/webhookevent/list-webhook-event) reports delivery attempts to configured destinations. It cannot backfill events for a webhook never configured. Poll or reconcile independent suppression and campaign records before the next release. A missing event stream means incomplete coverage. Preserve a stop even if an older positive reply arrives later.
+6. **Recover without sending twice.** [Reply](https://developer.instantly.ai/api-reference/email/reply-to-an-email) uses `POST /api/v2/emails/reply` with `reply_to_uuid`, `eaccount`, subject and body. It requires an existing message. Even HTTP 400 can carry `send_outcome_unknown`. Hold the person and company while checking Sent against the returned `email_id`, sender, recipient and original action. Enrollment, queued, sent, delivered, replied and booked remain separate counts.
+
+#### Alternatives and simulator requirements
+
+- **Local evidence first.** Reuse permitted employer pages, the private CRM and reviewed `prospect-import` data. A pattern inferred from coworkers is a hypothesis. Keep it out of the verified route set. A missing connector should produce a specific setup choice or a manual research task. Never silently forward the same person to another vendor.
+- **People Data Labs** offers [one-person matching](https://docs.peopledatalabs.com/docs/reference-person-enrichment-api) at `/v5/person/enrich` billed per match. A miss returns 404. The [default likelihood floor](https://docs.peopledatalabs.com/docs/input-parameters-person-enrichment-api) is only 2 of 10. Require corroborating employment evidence and minimize returned fields. [Person plans](https://www.peopledatalabs.com/pricing/person) list up to 100 monthly free credits and Pro from $98 per month. Confirm coverage of the fields needed.
+- **Hunter** exposes [domain search, finder and verifier](https://hunter.io/api-documentation/v2). Search results include sources. Verification can be cached, and a catch-all domain can accept an invalid address. Record the verification date and the `X-Credits-Used` and `X-Credits-Unit` headers. In a unified pool, a found address via Finder typically costs one credit and a chargeable verification half a credit.
+- **Gmail** already has reviewed sender, draft, send, Sent recovery and known-thread reads in `mail.vibe`, `mail-send.vibe` and `mail-replies.vibe`. Known threads miss new conversations. For broader coverage, [mailbox synchronization](https://developers.google.com/workspace/gmail/api/guides/sync) starts with a bounded full read. Advance [history](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.history/list) per mailbox after all pages succeed. A stale history ID returning 404 requires a fresh baseline.
+
+For each supported transport, the simulator should test a normal response, wrong account, revoked scope, exhausted quota, stale data, malformed or partial pages, repeated cursors, duplicate and reordered events, restart after a committed write with a lost receipt, and suppression during an in-flight operation. Assert the durable ledger, receipts and number of provider calls. Provider contracts above describe design targets. Only exercised scenarios establish simulator coverage.
+
+### Where automation should stop
+
+This is a design review. The implementation and test results determine which controls are enforced. Review the recipient’s jurisdiction, sender’s jurisdiction, provider terms and account permissions before any live release. The most restrictive applicable condition wins. A high fit score, a public profile, a provider’s verified address, a signal, a warmed mailbox or a manager approving a market supplies no individual permission.
+
+#### Social engagement
+
+Automate the shortlist. Give the reviewer one recent, permitted source, a reason the interaction could be useful, the exact account, an editable suggestion, prior activity and a skip option. Discard stale suggestions when the post changes or disappears. Record a human action only against a verified target and outcome. Edits invalidate any earlier approval. Use a supported, authorized API only within its scope. For unsupported interactions, the person makes the decision and performs the action directly on the platform. A browser under computer control is still automation.
+
+| Surface | Practical consequence |
+| --- | --- |
+| [X automation rules](https://help.x.com/en/rules-and-policies/x-automation) and [following rules](https://help.x.com/en/rules-and-policies/x-rules-and-best-practices) | Exclude scripted website actions, automatic likes and proactive automated following. A follow alone cannot authorize an automated reply. AI reply bots need prior written platform approval. Keep a cold comment as a suggestion. |
+| [LinkedIn prohibited software](https://www.linkedin.com/help/linkedin/answer/a1341387/prohibited-software-and-extensions) | Keep connection requests, profile visits, likes, comments and cold messages out of browser automation. No scraping, account rotation or extension that automates the site. A lower rate does not change the restriction. |
+| [Instagram terms](https://srt.facebook.com/help/instagram/581066165581870) and [inauthentic activity](https://srt.facebook.com/help/instagram/572730176521116/) | Automated access or collection needs express permission. Exclude manufactured follows, likes and comments. Treat reactions as evidence of activity only. Restrict inbox suggestions to legitimate inbound conversations. |
+| [GitHub acceptable use](https://docs.github.com/en/site-policy/acceptable-use-policies/github-acceptable-use-policies) | Never mine commit addresses or API data for unsolicited email, manufacture stars or exchange rewards for engagement. For a developer campaign use the project’s stated contribution or sponsorship process. Keep bounty outcomes tied to actual work. |
+
+AutoGTM already documents isolated accounts, incident pauses, exact copy, one submission and uncertain-result recovery in [the computer-use guide](.agents/skills/cua/README.md). Treat that guide as a second check after platform eligibility. Where website automation is unavailable, hand the private draft to the person without a browser submission command.
+
+#### Permission, sender reputation and withdrawals
+
+| Decision | Evidence the owner needs |
+| --- | --- |
+| Can this person be considered? | Provenance and collection date, employer and role match, identity confidence, adult review, jurisdiction, data-use rights, applicable notice, retention and suppression check. For care, health or private-community projects use permitted organizational records. Exclude patient, family, resident and private member lists. |
+| Can this route be used? | Record purpose, channel, campaign, expiry, source and reviewer. In the US, [FTC commercial email guidance](https://www.ftc.gov/business-guidance/resources/can-spam-act-compliance-guide-business) covers B2B too. Use truthful headers and subject, clear advertising disclosure, a valid physical postal address and a simple opt-out. Keep it operable for at least 30 days and honor requests within 10 business days. AutoGTM should stop immediately. |
+| Is a business address enough? | In the UK, [ICO guidance](https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/business-to-business-marketing/) distinguishes corporate recipients from sole traders and some partnerships. Named contacts can still be personal data. Private social messages can count as electronic mail. In the EU, [Commission guidance on third-party lists](https://commission.europa.eu/law/law-topic/data-protection/information-business-and-organisations/legal-grounds-processing-data/can-data-received-third-party-be-used-marketing_en) calls for lawful sourcing, notice, objections and applicable electronic marketing rules. In Canada, [CRTC guidance](https://crtc.gc.ca/eng/com500/guide.htm) addresses proof of express or qualifying implied consent, identification and unsubscribe. Hold unresolved jurisdictions or exceptions for review. |
+| Will the sender allow it? | [Gmail policy](https://support.google.com/mail/answer/16734397?hl=en) prohibits unsolicited commercial mail. [Instantly’s sending policy](https://instantly.ai/instantly-sending-policy) retains Gmail rules for Gmail senders, requires a clear opt-out and immediate action on withdrawals, and sets sender-domain requirements. Verify the actual underlying mailbox. Never route a blocked message through a different sender. |
+| Is the domain ready? | Check SPF, DKIM, aligned DMARC, forward and reverse DNS, TLS, reply handling and complaints before scaling. [Gmail](https://support.google.com/mail/answer/81126) sets a spam-rate ceiling below 0.3% and stronger bulk rules around 5,000 daily messages to personal Gmail. [Yahoo](https://senders.yahooinc.com/best-practices/) requires bulk senders to handle unsubscribes within two days. [Outlook.com](https://techcommunity.microsoft.com/blog/microsoftthreatprotectionblog/strengthening-email-ecosystem-outlook%E2%80%99s-new-requirements-for-high%E2%80%90volume-senders/4399730) enforces authentication for high-volume domains. Provider thresholds are ceilings. Stop on rising bounces, complaints, blocks or unknown sender health. |
+
+Keep the distinction in [the engine specification](spec/engine/index.md) between contact policy and direct release. Cold limits restrict recipient-local hours to 09:00 through just before 18:00, require 14 days between cold touches, and stop at two in 30 days or two unanswered. The requested full-list rule further restricts repeat contact. A reply is a separate inbound task. It pauses prospecting for that company. A delayed or missing poll cannot establish silence. A lost response after submission holds the attempt for reconciliation. A Sent copy establishes submission only.
+
+[Direct Gmail release](packages/engine/src/mail-send.vibe) requires one expected, specifically opted-in, reviewed, allowlisted message from a recently verified sender. Keep list ordering and rehearsal separate from that release. For registered campaigns [the existing opt-out binding](packages/engine/src/unsubscribe.vibe) ties a recipient token to one submitted message. [RFC 8058](https://datatracker.ietf.org/doc/html/rfc8058) calls for signed list headers and an HTTPS POST without login or redirect. Verify signer coverage and first-party reachability independently. A localhost-only endpoint cannot serve a recipient’s mailbox provider. Keep the dashboard private. Hold any campaign requiring one-click until an authorized recipient-facing service can receive opt-outs continuously and reconcile them before the next send.
+
+#### Local collaboration and simulation
+
+- Keep project briefs and scoped, reviewed handoffs in the authorized private repository. Exclude SQLite, exports, raw messages, contact rows, provider keys, individual opt-out URLs, profile data and browser screenshots from Git, shared prompts and simulator fixtures. [GitHub’s removal guide](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository) explains why deleting a file leaves copies behind. Rotate exposed credentials immediately.
+- Use one private Chrome directory per project, platform and enrolled sender. Verify exactly one matching account before acting and when recording a result. Let the owner handle login and challenges. Disable inappropriate sync. [Chrome profiles](https://support.google.com/chrome/answer/2364824?hl=en) separate everyday browsing state, but anyone with device access may switch profiles. Use individual OS accounts and local credential stores. Do not exchange credentials in project files.
+- Git cannot serialize simultaneous offline sends. Assign one authoritative sending ledger and one releasing operator per shared campaign. Other collaborators can propose and review. Refresh handoffs and reconcile unresolved attempts and all connected inboxes before release. Preserve refusals across imports, aliases and workspaces. A stale, conflicting or missing suppression feed blocks release. A Git merge cannot confirm delivery.
+- In disposable simulators, exercise wrong profiles, changed targets, challenge screens, revoked access, two agents racing for one company, stale lists, duplicate identities across channels, throttling, acknowledgement loss, paused inbox recovery and late opt-outs. A GET must never unsubscribe. Replay a valid POST during a pause and verify one durable block across aliases, with no extra delivery credit. Reject unknown tokens and ambiguous attribution. Check suppression after contact erasure. Use only invented identities and loopback endpoints with external egress denied.
+- Keep a separate live-readiness checklist. Synthetic success cannot verify platform approval, account entitlement, externally reachable unsubscribe service, real DNS or DKIM configuration, inbox placement, provider billing or a lawful basis for a specific person.
+
+## Implementation plan for the local pipeline
+
+| Order | Deliverable and owner | Acceptance check |
+| --- | --- | --- |
+| 1 | Engine owner adds a review layer over existing product, experiment and contact records. A segment carries a pitch, buying roles, call to action and evidence. An organization can be a prospect, an existing relationship or excluded. Bind review to the current brief, revision and product. | New or edited proposals wait for review. Prior experiments remain intact. A stale console cannot undo a newer decision. Focus narrows selection. |
+| 2 | Sales owner verifies employer identity, role, value and time-sensitive signals, then reviews one ranked person per eligible organization. Recheck program membership, outreach history and employer holds at every action boundary. | Two senders, alias records and campaign changes cannot duplicate first contact. Space colleagues by at least two days. Pending attempts, responses and uncertainty stop cold work. Reopening or extending research preserves history. |
+| 3 | Connector owner extends Apollo discovery using existing credit reservations, implements read-only Instantly v2 inbox retrieval, and ties reviewed messages to existing delivery references. | Simulation uses synthetic loopback credentials, with wrong-account, stale, pagination, bad response, credit and replay tests. No provider enrollments, speculative recipients, blind retries or automatic authority. |
+| 4 | Community owner records sourced recent signals, a per-contact social proposal, review, skip or confirmed outcome. Practice follows, likes and comments locally. Inbox owner records coverage and next action across sender accounts. | Missing permission, wrong identity, changed content and duplicates stay held. A social acknowledgement is never a sales conversion. A missing scan cannot imply zero replies. |
+| 5 | Console owner adds a local review surface with status, counts, decisions and next actions, through allowlisted routes. Agent owner exposes a product-bound stdio tool and JSON commands. | Compare two isolated products, direct CLI, local agent and browser after a restart. No new authority for remote sessions. Refuse an unknown database instead of choosing a fallback. |
+| 6 | Collaboration owner exports reviewable project progress for private Git, excluding personal records, message content, profiles, secrets and raw evidence. One local ledger remains the execution authority. | Compare deterministic handoffs and detect divergence, stale inputs and wrong project. Imported work never grants consent, overwrites receipts or dispatches. |
+| 7 | Operator owner packages reusable procedures for research, enrichment, social review, warm introductions, waves, inbox, growth and repeatable simulation. | A fresh local agent can run a synthetic project, distinguish unverified demand from real outcomes and resume without guessing a provider or selecting a new ledger. |
+| 8 | Simulation owner moves service behavior into the shared emulator kit and pins its reviewed revision in AutoGTM. QA owner runs focused, changed-path and full checks, audits the result and repairs gaps before publishing to main. | Inspect the real persisted state, provider logs and refusal paths. Record separately what is covered by unit, browser, contract, full simulation, hosted CI and live testing. No real audience data in the engine. |
+
+### Review of the first design
+
+The first design treated the campaign as the boundary for duplicate detection. The transcript and the vendor support evidence require a product-wide person and employer history. Count pending contacts and ambiguous receipts even when they came from another account. Do not reset the list after a marketing edit. Reserve under the same ledger transaction as a draft or dispatch. Preserve the normal response path. Spacing is an additional constraint and never shortens a longer existing restriction.
+
+The initial dashboard design also conflated permission to research an audience with authority to use a channel. Separate those decisions, and invalidate review when the offer changes. Keep the legacy HTTP assistant scope unchanged. Bind new local tools to a selected product. A browser session, CRM import, new copy or collaborator pull confers no permission to post, spend or send. For the first rehearsal, choose a fictional handset team with two distinct audiences, two buyers in one organization and an unrelated employer. Require a negative case after each successful step. Only move to a real pilot after the product owner confirms the evidence, audience, account, route, copy and outstanding holds.
+
+### First design review
+
+The source audit changed the implementation plan in several places. The acceptance cases below are a checklist for engineering. They do not describe completed tests.
+
+| Risk found in the existing paths | Implementation decision and acceptance case |
+| --- | --- |
+| Changing an audience could silently repurpose historical results. `revisions.vibe` keeps previous experiments immutable and `targets.vibe` scopes them to a campaign and channel. | Keep review state beside the original brief. Bind a saved decision to the exact version and clear stale approval when its pitch changes. Use a fresh audience and campaign through brief review for a changed hypothesis. A stale tab must fail before it can overwrite a newer decision. |
+| Checking a ranked view alone leaves several ways to send around the queue. `campaign.vibe` prepares the whole list before creating any drafts. `dispatch.vibe` has distinct proposal, approval and reservation paths. Browser Gmail also rechecks before sending. | Select at most one eligible person per employer within a preview. Recheck pending drafts, approvals, reservations, ambiguous attempts, confirmations and responses under the ledger write lock. Exclude the exact action under review. Try two senders, two campaigns, parallel writers, scheduled work, Gmail confirmation and a direct draft against the same employer. |
+| A blocked company could still be enriched using a previously cached search, or counted as two employers after a name change. | Prefer reviewed employer domains and stable aliases. Require a decision when the employer is ambiguous. Recheck the current organization decision at discovery, selection, enrichment and draft time. A relationship or do-not-research hold overrides a high score. Test a subdomain, alternate name, shared personal mail provider and old shortlist. |
+| Existing person-level contact limits do not by themselves define a wave. | Track first attempts across all audiences, senders and campaign revisions in the product. Keep alias-level suppression across the workspace. Separate untouched, deferred, pending, held, answered and exhausted. A delayed or uncertain first pass cannot justify a repeat. A later expansion should expose only new prospects. A human response can justify a reviewed answer on its original thread. |
+| An Apollo company search can spend credits while a person search may only identify candidates. `enrichment.vibe` already reserves match credits. | Count paid requests against the same reviewed budget. Preview the maximum cost, reserve before the request and recheck on return. An unknown result remains reserved until reconciliation. Test a stale selection, concurrent requests at the last credit, a denied key, rate limiting, timeout, duplicate page and changed employer. |
+| An inbox poll can mix organizations, accounts, campaigns or threads. `inbox-import.vibe` already distinguishes uncredited evidence, contradictions and verified deliveries. | Keep separate cursors and stable event keys for each source and account. Bind every credited reply to its exact delivery, sender, product and recipient. Preserve uncertain messages for review and handle withdrawals before new work. Test replayed pages, a missing page, automatic replies, conflicting thread IDs, STOP, a late reply and a failed poll. Surface the next owner, deadline and unavailable sources. |
+| A local tool listed in the wrong session could expose private records. `assistant-tools.vibe` shares a session implementation between transports, and call handling is independent of listing. | Scope local tools to a selected product and reject direct calls outside the allowed session, including hidden names and injected product IDs. Keep connected review and HTTP tools narrow. Reuse the surrounding transaction. Keep operator approval and paid actions separate from routine review. |
+| The console may silently open the default ledger when an explicit file is absent. Remote package scripts also run outside the owner's computer by default. | Fail closed on a missing named ledger. Start the operator console locally with an explicit path, confirm simulation or live mode, keep it on loopback and allow only named review operations. Send private inputs through stdin or protected files. Test wrong mode, mismatched product, stale revision, oversized requests and forbidden release operations. |
+| A Git merge has no relationship to a provider receipt. Two clones can each believe a contact is available. | Use one designated dispatch ledger for a shared project. Share only reviewed project material, decisions and redacted progress through a private repository. Reject conflicting revisions and mismatched products. Keep raw contact data, browser profiles, tokens, private handoffs and SQLite files outside Git. A collaborator's import cannot create release authority. |
+| The runtime can receive new private associations that the existing forget operation does not know about. | Check erasure and suppression for every new collection. Test that an erased prospect and matching aliases stay blocked after resuming, reimporting and extending a list. |
+| A provider fixture can pass a unit test without exercising the client. The CI workflow checks shared listeners, the service registry, contract probes and frozen review. | Use the shared service over loopback, pin the exact tested revision, and reconcile declared services with probes, registration and client scenarios. Exercise malformed responses and recovery. Distinguish linked journeys, simulator receipts, cached checks, skips and actual provider evidence. |
+
+The operator needs a single next decision after each step. A paused audience, missing permission, uncertain attempt, unread reply or incomplete source scan must be visible with the reason and its owner. Campaign completion means the reviewed list is exhausted or held. Outcomes require separate evidence of qualified conversations, meetings, retained users or payments.
+
+### Share progress through a private project repository
+
+Choose one dispatcher and one original ledger for the project. Each collaborator creates an unarmed observer project with the identical initial brief and no accounts, contacts, drafts or other work. A separate Git repository can hold the team's deliberately selected project materials. Never commit a ledger, private handoffs, inbox exports, personal details, browser profiles, keys, license tokens or the operator key file. Use one history per project and mode. A fresh ledger cannot tell which other machines exist.
+
+The example below requires `jq`, an existing simulation ledger and a private Git checkout you have already verified. Set `DB`, `PRODUCT` and `TEAM` to the sender's database path, project ID and private checkout path. Use a new file for each update. Start with a clean, up-to-date checkout and a reviewed project. Check that the private checkout's latest digest agrees with the ledger before advancing. On the first export both are absent.
 
 ```sh
-pnpm install --frozen-lockfile
+umask 077
+set -e
+state=$(pnpm -s gtm --db "$DB" prospect-sync "$PRODUCT")
+base=$(printf '%s' "$state" | jq -c '.digest')
+request=$(jq -nc --argjson base "$base" '{op:"export", base:$base, reviewer:"dispatcher"}')
+result=$(printf '%s' "$request" | pnpm -s gtm --db "$DB" prospect-sync "$PRODUCT" -)
+sequence=$(printf '%s' "$result" | jq -er '.snapshot.sequence')
+file=$(printf 'handoffs/%08d.json' "$sequence")
+mkdir -p "$TEAM/handoffs"
+(set -C && printf '%s' "$result" | jq -e '.snapshot' > "$TEAM/$file")
+cat "$TEAM/$file"
+```
+
+Review the exact diff and destination before staging the one file with `git -C "$TEAM" add -- "$file"`. Separately commit and push through the team's private GitHub workflow. If the export was interrupted, recover the last snapshot from the status command before exporting again. An unchanged summary returns the same snapshot. To recover an earlier numbered file, supply `{"op":"read","digest":"PREVIOUS_DIGEST"}` on stdin using the next snapshot’s `parent`. Reading history leaves the current digest alone. Never overwrite a numbered file.
+
+The receiving operator verifies the Git remote, author and file, pulls with fast-forward only, selects the matching observer ledger as `DB`, and sets `file` to the next relative path. Read each numbered file in order, beginning at `handoffs/00000001.json`.
+
+```sh
+state=$(pnpm -s gtm --db "$DB" prospect-sync "$PRODUCT")
+base=$(printf '%s' "$state" | jq -c '.digest')
+jq -ce --argjson base "$base" '{op:"import", base:$base, reviewer:"observer", snapshot:.}' "$TEAM/$file" |
+  pnpm -s gtm --db "$DB" prospect-sync "$PRODUCT" -
+```
+
+Read `prospect-sync PRODUCT` to see the last reviewed update, its observation time, segment decisions by opaque key, company and signal counts, hold flags and the next decision. No imported decision grants permission or enrolls a contact. A later brief revision can leave `briefMatches` false. Review the changed materials separately. The digest checks continuity. Authenticate the Git source separately. Reject hand-edited merges or conflicting histories. Resolve missing versions against the dispatcher's original Git history. A copy or move of a designated dispatch ledger blocks operation until the original file is restored. Keep one secure, authoritative ledger in place. This handoff is a one-way progress report. A collaborator with an observation should return it for the dispatcher's review through the team's existing private project workflow.
+
+### Second review of implementation boundaries
+
+The independent source review followed old drafts, new decisions, delivery evidence, subscriber withdrawals and copied databases across the engine, CLI, MCP and console. These findings describe the implementation at review time. Use the final tests to distinguish repairs from items that still need verification.
+
+| Priority | Finding and required regression |
+| --- | --- |
+| High | Employer verification fell back to a first-party page even for a conflicting corporate mailbox. Refuse mismatched work domains and restrict personal-address exceptions to evidence on the correct employer site. Reuse the existing public-employer rules to reject shared services, consumer mail and restricted domains. |
+| High | Generic contact messages and direct comments could miss a disabled audience or excluded company. Apply the same active-company and buyer checks at preview, review and release. Preserve the distinct route for replies to matched conversations. |
+| High | Social checks used exact contact IDs. Review linked identities, open follow-ups, earlier attempts and unresolved conversations before another interaction. Verify both social-to-mail and mail-to-social order and cross-project aliases in one local ledger. |
+| High | The prospecting inbox omitted ambiguous Gmail records held separately for manual review. Reconcile these with current delivery fingerprints. Show unanswered messages, uncertain attempts and missing or stale coverage in both local and shared status before another wave. |
+| High | Releasing an unused account after an Instantly scan could leave permanent stale coverage. Retire clean scans on release and hold an account with incomplete or unreviewed evidence. Test account-ID reuse and wrong-sender refusal. Unmatched evidence needs a reviewed resolution that never invents delivery credit or removes an opt-out. |
+| High | Erasing someone contacted before enrollment could erase the only known employer link. Preserve an anonymous employer reference so a campaign change, contact deletion or delayed response cannot reopen a cold approach. |
+| Medium | Shared status initially omitted inbox reviews and pending social receipts. A copied dispatch ledger could still skip or recover older social items. Check role at every mutation boundary and before emulator access. |
+| Boundary | A private Git import is a checkpoint, with one designated dispatch ledger per shared project. It cannot coordinate two independently initialized dispatch ledgers. A simulation never establishes live account permissions, vendor behavior or audience eligibility. |
+
+## VibeStack development
+
+Use Node 26 and pnpm 10.24.0. All five workspaces that run the CLI use [VibeStack 0.7.2](https://github.com/SlopDotCash/vibestack/releases/tag/v0.7.2). The root also pins Studio to that release. The doctor command checks for Dafny 4.11, the Quint evaluator and Chromium and installs missing tools.
+
+```sh
+pnpm install --frozen-lockfile --strict-peer-dependencies
 pnpm exec vibestack doctor --install
 pnpm check --frozen
 pnpm dev
 ```
 
-The [CI workflow](.github/workflows/check.yml) runs `pnpm check --frozen` on pushes and pull requests. After a spec change, run `pnpm check` and commit the resulting `spec/lock.json` with your changes.
+Start at [spec/index.md](spec/index.md). The app and engine write their models in checked English. VibeStack compiles the `rules` blocks into Quint for simulation, proofs and code generation. The [Vite patch](patches/vibelang-vite@0.0.16.patch) hands module text to the compiler as a file, because `vibelang-vite` 0.0.16 can hang on macOS when it pipes a large module. Keep it with the workspace lockfile and remove it once a release includes the fix.
 
-`pnpm dev` serves Vibestack Studio on http://localhost:4321 and the app on http://localhost:5173 (or the next free ports), and opens Studio in the browser. Studio is where you read and edit the stories, rules and state machines in `spec/`; `pnpm check` verifies the spec, code and tests, and records or asks for your sign-off.
+VibeStack 0.7.2 includes [the QA selection fix](https://github.com/SlopDotCash/vibestack/pull/502). A story citation above a VibeLang module covers every test in that file. After upgrading, run `pnpm exec vibestack qa run --all --no-cache` and check the trace for a passing automated journey on every story.
+
+The CLI now pins Vite 8.3.8 in the catalog. The [workspace overrides](pnpm-workspace.yaml) resolve Vite and its peers to [8.3.8](https://github.com/advisories/GHSA-p4f5-76q4-ffq7), Quint’s tar to 8.1.12 and ts-morph’s minimatch to 11.0.22. Keep these overrides until the next compatible release resolves patched versions on its own. Verify with `pnpm exec vite --version`, `pnpm audit` and a strict frozen install.
+
+A cold engine test run can exceed the checker’s 60-minute CPU limit. In that case, run the complete suites separately as CI does. The frozen check still verifies specs, proofs, citations, browser exploration and review records.
+
+```sh
+export VITEST_MAX_WORKERS=2 VIBESTACK_QA_TIMEOUT_MS=1800000
+pnpm exec vibestack qa run --changed
+pnpm exec spec tasks typecheck test test:browser test:deploy
+pnpm check --frozen --skip-tests
+pnpm lint
+```
+
+Inspect `pnpm exec vibestack qa trace --json` for missing links or stale results. The [CI workflow](.github/workflows/check.yml) checks frozen reviews and requires a passing automated journey for every story. Commit the review lock only when the checker records a reviewed change.
+
+`pnpm dev` serves VibeStack Studio on http://localhost:4321 and the app on http://localhost:5173 (or the next free ports), and opens Studio in the browser. Use Studio to read and edit the stories, rules and state machines in `spec/`.
 
 ## Workspace commands
 
@@ -1824,20 +2380,22 @@ The [CI workflow](.github/workflows/check.yml) runs `pnpm check --frozen` on pus
 | `pnpm accept` | With `"signOff": true` in `vibestack.json`, records reviewed rules in `spec/lock.json`; otherwise `pnpm check` records them |
 | `pnpm new <name>` | Scaffolds a new spec area |
 | `pnpm quick` | Fast local check: typecheck, unit tests, and lint |
-| `pnpm verify` | Full build, typecheck, tests, browser tests, `check`, and lint |
-| `pnpm exec vibestack upgrade` | Upgrades Vibestack and refreshes managed agent skills |
+| `pnpm verify` | Builds the workspace, checks types, runs the tests including browser and offline workerd checks, then verifies the spec and lint |
+| `pnpm exec vibestack upgrade --dry-run` | Previews updates to the CLI, Studio and managed files. Follow the [release preflight](https://github.com/SlopDotCash/vibestack/releases/tag/v0.7.2) before upgrading |
 | `pnpm exec vibestack doctor` | Checks Node, pnpm, Dafny, Quint, Chromium, and skill links; `--install` installs what is missing |
 
 ## Layout
 
 | Path | Role |
 | --- | --- |
-| `spec/` | Stories, rules, and Quint models (`spec/index.md` is the entry point) |
+| `spec/` | Stories and checked English rules compiled to Quint (`spec/index.md` is the entry point) |
 | `alchemy.run.ts` | Alchemy v2 Cloudflare deployment stack and post-deploy verification |
 | `apps/app/` | React + VibeLang workspace browser wired to `spec/app/` |
 | `apps/cli/` | Project CLI (`pnpm cli <command>`) for verification, inspection, and operational subcommands |
 | `packages/engine/` | Agent assignments, ledger, provider adapters, CLI and end-to-end journeys |
 | `packages/emulators/` | AutoGTM rehearsal scenarios, shared emulator pin and service registry |
+| `.agents/skills/` | Agent skills, including the `autogtm` operator and the `cua` computer-use guides |
 | `packages/engine/fixtures/` | Runnable launch, motion, target and video inputs |
+| `packages/engine/tools/` | OAuth refresh helper and the optional self-hosted companion services (`oss-gtm-stack.compose.yml`) |
 | `packages/engine/data/` | Channel contracts, operator guides, skills and research sources |
 | `packages/design-system/` | Design tokens (`tokens.json`) and generated CSS theme |

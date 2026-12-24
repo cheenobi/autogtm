@@ -1,3 +1,4 @@
+import { Schema as S } from "effect";
 import {
   type AccountSummary,
   type AssetGate,
@@ -21,7 +22,23 @@ import {
   type ProviderConnection,
   type ProviderSetting,
   type SuppressionEntry,
+  prospectingView,
+  prospectSocialItem,
+  prospectSocialQueue,
 } from "./types.ts";
+import {
+  decodeAccountRosterEntry,
+  decodeAccountRosterResponse,
+  decodeDomainCheckResponse,
+  decodeDomainsAuditResponse,
+  decodeGojiberrySnapshot,
+  decodeHqPlaybooksSnapshot,
+  decodeInboxTriageListResponse,
+  decodeInboxTriageMutationResponse,
+  decodeLiveActivityListResponse,
+  decodeLiveActivityMutationResponse,
+  decodeSyncedMeetingsResponse,
+} from "./gojiberry-client.ts";
 import { decodeMetaCuaSnapshot, decodeMetaHandoffResponse } from "./meta-client.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -58,9 +75,10 @@ function strList(value: unknown): string[] {
 
 function decodeMode(raw: unknown): ConsoleMode {
   const doc = isRecord(raw) ? raw : {};
+  if (typeof doc.simulated !== "boolean") throw new Error("Missing ledger mode.");
   return {
-    simulated: bool(doc.simulated, true),
-    principal: str(doc.principal, "simulation"),
+    simulated: doc.simulated,
+    principal: str(doc.principal),
     time: num(doc.time),
   };
 }
@@ -125,7 +143,7 @@ function decodePortfolio(raw: unknown): PortfolioSummary {
     : [];
   return {
     asOf: str(doc.asOf),
-    simulated: bool(doc.simulated, true),
+    simulated: bool(doc.simulated),
     selection: str(doc.selection, "all"),
     counts: {
       products: num(counts.products, rows.length),
@@ -309,6 +327,12 @@ function decodeAssets(raw: unknown): CreativeAsset[] {
       streamUrl: str(item.streamUrl),
       gates,
       linkedDraftIds: strList(item.linkedDraftIds),
+      studio: optStr(item.studio),
+      aspect: optStr(item.aspect),
+      firstReplyText: optStr(item.firstReplyText),
+      soundOffCaptionedPath: optStr(item.soundOffCaptionedPath),
+      srtPath: optStr(item.srtPath),
+      posterPath: optStr(item.posterPath),
     });
   }
   return assets;
@@ -450,6 +474,7 @@ function decodeProductDetail(raw: unknown): ProductDetail {
     suppressions: decodeSuppressions(doc.suppressions),
     channelRules: decodeChannelRules(doc.channelRules),
     metaCua: decodeMetaCuaSnapshot(doc.metaCua),
+    gojiberry: decodeGojiberrySnapshot(doc.gojiberry),
   };
 }
 
@@ -504,7 +529,17 @@ async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
   return raw;
 }
 
+// spec/engine/index.md, "Story: Run a local prospecting pipeline"
+function projection<T extends { productId: string }>(schema: S.Decoder<T>, productId: string, raw: unknown) {
+  const decoded = S.decodeUnknownOption(schema)(raw);
+  if (decoded._tag !== "Some" || decoded.value.productId !== productId) {
+    throw new Error("Unexpected prospecting response. Check the selected project and refresh.");
+  }
+  return decoded.value;
+}
+
 export function createHttpConsoleClient(baseUrl = ""): ConsoleClient {
+  const product = (productId: string) => `/api/console/products/${encodeURIComponent(productId)}`;
   const post = (path: string, body: Record<string, unknown>) =>
     fetchJson(baseUrl + path, {
       method: "POST",
@@ -517,7 +552,22 @@ export function createHttpConsoleClient(baseUrl = ""): ConsoleClient {
       return decodeBootstrap(await fetchJson(`${baseUrl}/api/console/bootstrap`));
     },
     async loadProduct(productId) {
-      return decodeProductDetail(await fetchJson(`${baseUrl}/api/console/products/${encodeURIComponent(productId)}`));
+      const detail = decodeProductDetail(await fetchJson(baseUrl + product(productId)));
+      if (detail.productId !== productId) throw new Error("The ledger returned a different project.");
+      return detail;
+    },
+    async loadProspecting(productId) {
+      return projection(prospectingView, productId, await fetchJson(baseUrl + product(productId) + "/prospecting"));
+    },
+    async updateProspecting(productId, input) {
+      return projection(prospectingView, productId, await post(product(productId) + "/prospecting", input));
+    },
+    async loadProspectSocial(productId) {
+      return projection(prospectSocialQueue, productId, await fetchJson(baseUrl + product(productId) + "/prospect-social"));
+    },
+    async updateProspectSocial(productId, input) {
+      const result = await post(product(productId) + "/prospect-social", input);
+      return projection(S.Struct({ productId: S.String, item: prospectSocialItem }), productId, result).item;
     },
     async loadConnections() {
       const raw = await fetchJson(`${baseUrl}/api/console/connections`);
@@ -543,11 +593,11 @@ export function createHttpConsoleClient(baseUrl = ""): ConsoleClient {
       const path = `/api/console/products/${encodeURIComponent(productId)}/resume`;
       return decodeMutation(await post(path, { reason }));
     },
-    async lockdownWorkspace(reason, reviewer) {
-      return decodeMutation(await post("/api/console/lockdown", { reason, reviewer }));
+    async lockdownWorkspace(reason, reviewer, productId) {
+      return decodeMutation(await post("/api/console/lockdown", { reason, reviewer, productId }));
     },
-    async unlockWorkspace(reason, reviewer) {
-      return decodeMutation(await post("/api/console/unlock", { reason, reviewer }));
+    async unlockWorkspace(reason, reviewer, productId) {
+      return decodeMutation(await post("/api/console/unlock", { reason, reviewer, productId }));
     },
     async approveMetaTriage(productId, triageId, input) {
       const path = `/api/console/products/${encodeURIComponent(productId)}/meta/triage/${encodeURIComponent(triageId)}/approve`;
@@ -560,6 +610,87 @@ export function createHttpConsoleClient(baseUrl = ""): ConsoleClient {
     async generateMetaHandoffLink(productId, input) {
       const path = `/api/console/products/${encodeURIComponent(productId)}/meta/handoff-link`;
       return decodeMetaHandoffResponse(await post(path, { ...input }));
+    },
+    async approveGojiberryItem(productId, kind, itemId, fingerprint, reviewer) {
+      const path = `/api/console/products/${encodeURIComponent(productId)}/gojiberry/approval/${encodeURIComponent(kind)}/${encodeURIComponent(itemId)}/approve`;
+      return decodeMutation(await post(path, { fingerprint, reviewer }));
+    },
+    async skipGojiberryItem(productId, kind, itemId, fingerprint, reviewer, reason) {
+      const path = `/api/console/products/${encodeURIComponent(productId)}/gojiberry/approval/${encodeURIComponent(kind)}/${encodeURIComponent(itemId)}/skip`;
+      return decodeMutation(await post(path, { fingerprint, reviewer, ...(reason ? { reason } : {}) }));
+    },
+    async loadAccounts(projectId) {
+      const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
+      return decodeAccountRosterResponse(await fetchJson(`${baseUrl}/api/console/accounts${query}`));
+    },
+    async upsertAccount(input) {
+      const raw = await post("/api/console/accounts", { op: "upsert", ...input });
+      const base = decodeAccountRosterResponse(raw);
+      const doc = isRecord(raw) ? raw : {};
+      const entry = decodeAccountRosterEntry(doc.entry);
+      if (!entry || entry.projectId !== input.projectId || base.projectId !== input.projectId ||
+          !base.accounts.some((account) => account.projectId === input.projectId && account.id === entry.id)) {
+        throw new Error("The ledger did not confirm this account for the selected project.");
+      }
+      return { ...base, entry };
+    },
+    async loadDomains(options) {
+      const query = options?.refresh ? "?refresh=1" : "";
+      return decodeDomainsAuditResponse(await fetchJson(`${baseUrl}/api/console/domains${query}`));
+    },
+    async checkDomain(domain) {
+      return decodeDomainCheckResponse(await post("/api/console/domains/check", { domain }));
+    },
+    async loadMeetings() {
+      return decodeSyncedMeetingsResponse(await fetchJson(`${baseUrl}/api/console/meetings`));
+    },
+    async loadTriage(options) {
+      const params = new URLSearchParams();
+      if (options?.projectId) params.set("projectId", options.projectId);
+      if (options?.platform) params.set("platform", options.platform);
+      if (options?.status) params.set("status", options.status);
+      if (options?.priority) params.set("priority", options.priority);
+      if (options?.query) params.set("q", options.query);
+      const qs = params.toString();
+      return decodeInboxTriageListResponse(await fetchJson(`${baseUrl}/api/console/triage${qs ? `?${qs}` : ""}`));
+    },
+    async mutateTriage(input) {
+      return decodeInboxTriageMutationResponse(await post("/api/console/triage", { ...input }));
+    },
+    async loadActivity(options) {
+      const params = new URLSearchParams();
+      if (options?.projectId) params.set("projectId", options.projectId);
+      if (options?.channel) params.set("channel", options.channel);
+      if (options?.accountType) params.set("accountType", options.accountType);
+      if (options?.direction) params.set("direction", options.direction);
+      if (options?.status) params.set("status", options.status);
+      if (options?.query) params.set("q", options.query);
+      const qs = params.toString();
+      return decodeLiveActivityListResponse(await fetchJson(`${baseUrl}/api/console/activity${qs ? `?${qs}` : ""}`));
+    },
+    async mutateActivity(input) {
+      return decodeLiveActivityMutationResponse(await post("/api/console/activity", { ...input }));
+    },
+    async loadPlaybooks() {
+      return decodeHqPlaybooksSnapshot(await fetchJson(`${baseUrl}/api/console/playbooks`));
+    },
+    async exportSharedState() {
+      const raw = await fetchJson(`${baseUrl}/api/console/gojiberry/export`);
+      return isRecord(raw) ? raw : {};
+    },
+    async importSharedState(snapshot) {
+      const raw = await post("/api/console/gojiberry/import", { snapshot });
+      const doc = isRecord(raw) ? raw : {};
+      return {
+        ok: true,
+        armed: false,
+        autoSend: false,
+        liveSends: 0,
+        projectsTotal: num(doc.projectsTotal),
+        projectsCreated: num(doc.projectsCreated),
+        signalsImported: num(doc.signalsImported),
+        portfolio: decodePortfolio(doc.portfolio),
+      };
     },
   };
 }

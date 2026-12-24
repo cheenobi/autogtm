@@ -13,6 +13,7 @@ import { watchDiscovery } from "./job-watch.vibe";
 import { fingerprint, requireThat, type Ledger } from "./ledger.vibe";
 import { marketQuery, selectedMarketMap, type MarketReader } from "./market-map.vibe";
 import { browserRequest, browserSources } from "./market-sources.vibe";
+import { sourceActive } from "./prospecting-gates.vibe";
 import { id, label, type Tables } from "./records.vibe";
 
 const scope = { id, productId: id };
@@ -42,7 +43,8 @@ async function prepare(w: Workspace, data: typeof start.Type, selection: string)
     urls: result.researchRequests[0].urls, query: result.marketMapRequests[0] };
 }
 
-function candidate(tables: Tables, company: MapResult["companies"][number], url: string, terms: readonly string[]) {
+// spec/engine/index.md, "Review an audience before working on its companies"
+function candidate(tables: Tables, company: MapResult["companies"][number], url: string, terms: readonly string[], revision?: number) {
   const source = company.observations.find(item => item.url === url);
   const row = tables.research.find(fingerprint(url));
   const direct = !!row && (row.origin === "document" ||
@@ -50,10 +52,11 @@ function candidate(tables: Tables, company: MapResult["companies"][number], url:
   const signals = company.signals.filter(hit => hit.url === url && !hit.negative);
   const has = (kind: string) => signals.filter(item => item.kind === kind).map(hit => hit.phrase);
   const fit = marketFit(has("company").length > 0, has("market").length, terms.length, has("term").length, false, false, false);
-  const state = marketRunState(suppressed(tables, new URL(url)), company.decision, !!source,
+  const state = marketRunState(!!company.held || suppressed(tables, new URL(url)), company.decision, !!source,
     direct && source?.status === "current", fit === "shortlist");
   const { name, domain, apolloSearch } = company;
-  const seal = fingerprint([domain, state, company.observations, apolloSearch]);
+  const review = revision ? [revision, tables.evidenceSequence("prospect-company", domain.replace(/^www\./u, ""))] : [];
+  const seal = fingerprint([domain, state, company.observations, apolloSearch, ...review]);
   const hidden = state === "withheld";
   const page = hidden ? { state } : { name, domain, url, source, state, markets: has("market"), terms: has("term") };
   const search = state === "eligible" && source && apolloSearch ? { domain, seal, capture: source.capture, apolloSearch } : null;
@@ -68,12 +71,16 @@ function candidate(tables: Tables, company: MapResult["companies"][number], url:
 }
 type Candidate = ReturnType<typeof candidate>;
 
+// spec/engine/index.md, "Review an audience before working on its companies"
 function snapshot(w: MarketReader, data: Run) {
   const tables = w.tables(data.productId);
+  const source = "url" in data.source ? new URL(data.source.url) : undefined;
   requireThat(active(tables, data.productId) && tables.products.get(data.productId).version === data.version &&
-    (!("url" in data.source) || !suppressed(tables, new URL(data.source.url))), "Research paused, source unavailable or brief changed");
+    (!source || (!suppressed(tables, source) && sourceActive(tables, data.productId, source.href))),
+  "Research paused, source unavailable or brief changed");
   const map = selectedMarketMap(w, data.productId, data.query, data.urls);
-  const rows = map.companies.map((company, index) => candidate(tables, company, data.urls[index], map.query.matchTerms));
+  const revision = tables.prospectSegments.find(map.crmSelection.segment)?.revision;
+  const rows = map.companies.map((company, index) => candidate(tables, company, data.urls[index], map.query.matchTerms, revision));
   const preview = fingerprint([data.selection, data.version, rows.map(row => row.seal)]);
   return { rows, preview, crmSelection: map.crmSelection, companies: map.companies };
 }
@@ -301,13 +308,16 @@ export function pilotSearch(w: Workspace, product: Product, first: string, audie
   return { search, boards, ...(resume ? { resume } : {}), ...(earlier.length ? { earlier } : {}) };
 }
 
-function proposals(w: Workspace, data: Run, rows: Candidate[]) {
+// spec/engine/index.md, "Review an audience before working on its companies"
+function proposals(w: Workspace, data: Run, rows: Candidate[], segment: string) {
   const urls = rows.flatMap(row => row.request ?? []).filter(url => !reservedPage(url));
   const { productId } = data;
   const resume = reviewPacket(data);
   if (!urls.length) return { cycle: null, resume };
   const key = fingerprint([data.selection, urls, rows.filter(row => row.request).map(row => row.seal)]);
-  const plan = { id: nextMarketCycle(w, productId, key), productId, pages: { intent: "public-read", urls } };
+  const review = w.tables(productId).prospectSegments.find(segment);
+  const plan = { id: nextMarketCycle(w, productId, key), productId, pages: { intent: "public-read", urls },
+    ...(review ? { market: { segment, revision: review.revision } } : {}) };
   return { cycle: { command: "cycle", productId, input: { plan }, realPublicReads: true }, resume };
 }
 
@@ -320,7 +330,7 @@ function report(w: Workspace, data: Run, current: Snapshot) {
       ? [{ domain, capture, apolloSearch }] : [];
   });
   const { id, productId, source, query } = data;
-  const next = proposals(w, data, rows);
+  const next = proposals(w, data, rows, crmSelection.segment);
   const needed = rows.some(row => row.search) && data.saved?.preview !== preview;
   const save = needed ? { ...next.resume, input: { ...next.resume.input, preview }, requires: "reviewer" } : null;
   return {

@@ -44,7 +44,7 @@ module t {
   const productId = product.brief.id;
   const budget = { ...product.limits, armed: true, perTask: 100_000, daily: 200_000, monthly: 300_000 };
 
-  function setup(motion = "product", workspace = new Workspace(":memory:"), productId = product.brief.id) {
+  function setup(motion = "product", workspace = new Workspace(":memory:"), productId = product.brief.id, pressSender?: string) {
     const extraEdition = productId !== product.brief.id;
     if (!extraEdition) onTestFinished(() => workspace.close());
     const extras = ["google-ads", "linkedin-ads", "tiktok-ads", "x-ads"];
@@ -54,7 +54,7 @@ module t {
     if (workspace.simulated) run("advance", { milliseconds: 0 });
     for (const account of scenario.accounts) {
       const details = parse(S.JsonObject, account);
-      if (!extraEdition) run("account", details);
+      if (!extraEdition) run("account", { ...details, ...(pressSender && details.id === "press" ? { sender: pressSender } : {}) });
       else if (details.id === "press") run("account", { ...details, sender: "desk@field-notes.example" });
     }
     for (const channel of extras) run("account", {
@@ -140,6 +140,8 @@ module t {
     expect(result.action?.packet.body).toContain(press.byline.claim);
     expect(result.action?.packet.body).toContain("Reply STOP");
     expect(result.action?.packet.amountCents).toBeUndefined();
+    const dotted = setup("product", undefined, productId, "jane.doe@field-notes.example");
+    expect(dotted.preview(press)).toMatchObject({ holds: [], action: { packet: { sender: "jane.doe@field-notes.example" } } });
     expect(() => draft(plan, "wrong")).toThrow("fresh distribution preview");
     expect(workspace.store.verify()).toEqual(audit);
     const action = draft(plan, result.preview);

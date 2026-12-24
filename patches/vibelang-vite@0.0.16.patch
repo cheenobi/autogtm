@@ -1,0 +1,51 @@
+diff --git a/src/compiler-input.js b/src/compiler-input.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..5b567a3ac2a97b0c45f2746f6a9e72398deb7f23
+--- /dev/null
++++ b/src/compiler-input.js
+@@ -0,0 +1,20 @@
++import { spawnSync as spawn } from "node:child_process"
++import { closeSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++
++export function spawnSync(executable, args, { input: text, ...options }) {
++  const directory = mkdtempSync(join(tmpdir(), "vibelang-vite-"))
++  try {
++    const source = join(directory, "source")
++    writeFileSync(source, text, { flag: "wx", mode: 0o600 })
++    const input = openSync(source, "r")
++    try {
++      return spawn(executable, args, { ...options, stdio: [input, "pipe", "pipe"] })
++    } finally {
++      closeSync(input)
++    }
++  } finally {
++    rmSync(directory, { recursive: true, force: true })
++  }
++}
+diff --git a/src/relative-output.js b/src/relative-output.js
+index d47e27c639c2758a13bfd7647e476bb6990ca0cc..2f81ded9c047f33e44b1246af9e743e71be08691 100644
+--- a/src/relative-output.js
++++ b/src/relative-output.js
+@@ -2,3 +2,3 @@ import { existsSync } from "node:fs"
+ import { dirname, resolve } from "node:path"
+-import { spawnSync } from "node:child_process"
++import { spawnSync } from "./compiler-input.js"
+ import { SourceMap } from "node:module"
+diff --git a/src/url-output.js b/src/url-output.js
+index 8eaf9d8f1138720f808dcb721bfe3d6119d0c7b1..b33fe0cb264e7efad931ce3836ac2026d088c5a1 100644
+--- a/src/url-output.js
++++ b/src/url-output.js
+@@ -1,2 +1,2 @@
+-import { spawnSync } from "node:child_process"
++import { spawnSync } from "./compiler-input.js"
+ import MagicString from "magic-string"
+diff --git a/src/worker-output.js b/src/worker-output.js
+index 160304943e7ec719980dad30011b9c6be3c80628..0e71b02e4d495f50277587d2358e84fef39ed235 100644
+--- a/src/worker-output.js
++++ b/src/worker-output.js
+@@ -1,2 +1,2 @@
+-import { spawnSync } from "node:child_process"
++import { spawnSync } from "./compiler-input.js"
+ import { existsSync } from "node:fs"

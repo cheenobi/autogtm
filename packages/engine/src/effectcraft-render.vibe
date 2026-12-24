@@ -26,10 +26,25 @@ module impl {
     };
   }
 
-  const probe = S.Struct({ streams: S.Array(S.Struct({
-    codec_name: S.String, width: S.Int, height: S.Int,
-    duration: S.optionalKey(S.String), avg_frame_rate: S.optionalKey(S.String),
-  })) });
+  const turned = S.optionalKey(S.Array(S.Struct({ rotation: S.optionalKey(S.Finite) })));
+  const probe = S.Struct({
+    frames: S.Array(S.Struct({ side_data_list: turned })),
+    streams: S.Array(S.Struct({
+      codec_name: S.String, width: S.Int, height: S.Int, side_data_list: turned,
+      duration: S.optionalKey(S.String), avg_frame_rate: S.optionalKey(S.String),
+    })),
+  });
+
+  async function inspect(file: string, input: readonly string[], dir: string) {
+    const { stdout } = await run("ffprobe", [
+      "-v", "error", "-select_streams", "v:0", "-read_intervals", "%+#1", "-show_entries",
+      "stream=codec_name,width,height,duration,avg_frame_rate:stream_side_data=rotation:frame_side_data=rotation",
+      "-of", "json", ...input, "-i", file,
+    ], options(dir));
+    const { frames, streams: [stream] } = S.decodeUnknownSync(probe)(JSON.parse(stdout));
+    requireThat(stream, "Local media has no picture");
+    return { stream, rotated: [stream, ...frames].some(row => row.side_data_list?.some(data => data.rotation !== undefined)) };
+  }
 
   async function stageMedia({ native, scene }: Video, dir: string, root: string) {
     const layer = scene.layers.find(l => l.type === "Footage");
@@ -37,7 +52,8 @@ module impl {
     const { fps, width, height } = layer.media;
     const path = join(root, layer.media.path);
     const png = /\.png$/i.test(path);
-    const file = fps ? "shot.mp4" : png ? "shot.png" : "shot.jpg";
+    const extension = fps ? ".mp4" : png ? ".png" : ".jpg";
+    let file = "shot" + extension;
     requireThat(await realpath(path) === resolve(path), "Media must be a local file without symlinks");
     const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
@@ -49,13 +65,17 @@ module impl {
     }
     const format = fps ? ["-f", "mov", "-enable_drefs", "0", "-use_absolute_path", "0"] : ["-f", png ? "png_pipe" : "jpeg_pipe"];
     const input = ["-protocol_whitelist", "file", "-max_pixels", "16777216", ...format];
-    const { stdout } = await run("ffprobe", [
-      "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,width,height,duration,avg_frame_rate",
-      "-of", "json", ...input, "-i", file,
-    ], options(dir));
-    const [stream] = S.decodeUnknownSync(probe)(JSON.parse(stdout)).streams;
-    requireThat(stream && stream.width === width && stream.height === height && stream.codec_name === (fps ? "h264" : png ? "png" : "mjpeg"),
-      "Local media must match the declared dimensions and codec (H.264 MP4, PNG or JPEG)");
+    const { stream, rotated } = await inspect(file, input, dir);
+    let shown = stream;
+    if (rotated) {
+      const upright = "upright" + extension;
+      await run("ffmpeg", ["-nostdin", "-loglevel", "error", "-n", ...input, "-i", file, "-map", "0:v:0", "-map_metadata", "-1",
+        ...(fps ? ["-c:v", "libx264", "-threads", "2", "-preset", "veryfast", "-crf", "12"] : ["-frames:v", "1", "-q:v", "1"]), upright], options(dir));
+      file = upright;
+      shown = (await inspect(file, input, dir)).stream;
+    }
+    requireThat(shown.width === width && shown.height === height && stream.codec_name === (fps ? "h264" : png ? "png" : "mjpeg"),
+      "Local media must match the declared dimensions, as displayed, and codec (H.264 MP4, PNG or JPEG)");
     if (fps) {
       const [num, den] = stream.avg_frame_rate?.split("/").map(Number) ?? [];
       requireThat(num / den === fps && Number(stream.duration) >= scene.duration, "MP4 must match media.fps and cover the video");
@@ -87,15 +107,42 @@ module impl {
     return expression;
   }
 
+  const plain = new RegExp("^[" + [
+    "\\u0300-\\u034f\\u064b-\\u0655\\u05b0-\\u05c3\\n -~\\u00a0-\\u02e9",
+    "\\u0384-\\u038a\\u038c\\u038e-\\u03a1\\u03a3-\\u03ce\\u03d0-\\u0486\\u0488-\\u0513",
+    "\\u05d0-\\u05ea\\u05f0-\\u05f4\\u060c\\u061b\\u061f\\u0621-\\u063a\\u0640-\\u064a\\u0660-\\u0670",
+    "\\u0679-\\u06bf\\u06c6-\\u06c8\\u06cb\\u06cc\\u06f0-\\u06f9",
+    "\\u1e00-\\u1e9b\\u1ea0-\\u1ef9\\u2000-\\u200f\\u2012-\\u2022\\u2026\\u202a-\\u202e\\u2030\\u2032-\\u2034\\u2039\\u203a",
+    "\\u203c\\u203e\\u2044\\u207f\\u20a0-\\u20b5\\u2105\\u2113\\u2116\\u2117\\u2122\\u2126\\u212e\\u2153\\u2154\\u215b-\\u215e",
+    "\\u2190-\\u2195\\u2202\\u2206\\u220f\\u2211\\u2212\\u2215\\u2219\\u221a\\u221e\\u221f\\u2229\\u222b\\u2248",
+    "\\u2260\\u2261\\u2264\\u2265\\u2500\\u2502\\u2550-\\u256c\\u2588\\u2590-\\u2593\\u25a0\\u25a1\\u25aa-\\u25ac\\u25b2\\u25ba\\u25bc",
+    "\\u25c4\\u25ca-\\u25cc\\u25cf\\u25d8\\u25d9\\u25e6\\u263a-\\u263c\\u2640\\u2642\\u2660\\u2663\\u2665\\u2666\\u266a\\u266b\\u266f\\ufb01\\ufb02",
+  ].join("") + "]*$", "u");
+
+  async function typeface(text: string, bold: boolean, dir: string) {
+    if (plain.test(text)) {
+      const face = [
+        "/System/Library/Fonts/Supplemental/Arial" + (bold ? " Bold" : "") + ".ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans" + (bold ? "-Bold" : "") + ".ttf",
+      ].find(path => existsSync(path));
+      return face ? "fontfile=" + face : "font=Sans";
+    }
+    const glyphs = new Set(text.replace(/[\n\p{Default_Ignorable_Code_Point}]/gu, ""));
+    const charset = ":charset=" + Array.from(glyphs, c => c.codePointAt(0)?.toString(16)).join(" ") + ":scalable=True:color=False";
+    const fonts = (program: string, query: string[]) => run(program, query, options(dir)).then(
+      ({ stdout }) => stdout.split("\n"), (): string[] => []);
+    const ranked = await fonts("fc-match", ["-a", "-f", "%{file}\n", "Arial,DejaVu Sans,Sans" + (bold ? ":bold" : "") + charset]);
+    const covering = await fonts("fc-list", ["-f", "%{file}\n", charset + ":index=0"]);
+    const face = ranked.find(path => covering.includes(path) && /^\/[^\\':,;[\]]+$/u.test(path) && !path.includes("LastResort"));
+    requireThat(face, `No installed font can draw "${text.replaceAll("\n", " ")}". Change the text or install fontconfig and a font that covers it`);
+    return "fontfile=" + face;
+  }
+
   async function lettering(scene: Scene, dir: string) {
     const lines: string[] = [];
     for (const l of scene.layers) {
       if (l.type !== "Text") continue;
-      const face = [
-        "/System/Library/Fonts/Supplemental/Arial" + (l.bold ? " Bold" : "") + ".ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans" + (l.bold ? "-Bold" : "") + ".ttf",
-      ].find(path => existsSync(path));
-      const font = face ? "fontfile=" + face : "font=Sans";
+      const font = await typeface(l.text, l.bold, dir);
       for (const [row, content] of l.text.split("\n").entries()) {
         const file = "line" + lines.length + ".txt";
         await writeFile(join(dir, file), content, { flag: "wx" });

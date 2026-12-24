@@ -2,10 +2,13 @@
 // spec/engine/index.md, "Story: Publish social posts"
 // spec/engine/index.md, "Story: Freeze and isolate products"
 module t {
-  import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+  import { execFileSync } from "node:child_process";
+  import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join, sep } from "node:path";
+  import { Schema as S } from "effect";
   import { afterEach, describe, expect, it } from "vitest";
+  import { shellWords } from "./cli-paths.vibe";
   import { registerAsset } from "../src/assets.vibe";
   import { cuaHandoffCommand } from "../src/cua-handoff.vibe";
   import {
@@ -42,10 +45,10 @@ module t {
     return buf;
   }
 
-  function setupWorkspace() {
+  function setupWorkspace(simulated = true) {
     const dir = tempDir();
-    const w = new Workspace(join(dir, "sim.sqlite"), true);
-    w.startClock(BASE_TIME);
+    const w = new Workspace(join(dir, "ledger.sqlite"), simulated);
+    if (simulated) w.startClock(BASE_TIME);
     w.create({
       brief: {
         id: PRODUCT,
@@ -311,7 +314,7 @@ module t {
           actionId: "li-surface-check",
           fingerprint: liFp,
           surface: "iphone-mirroring",
-        })).toThrow(/not permitted by skills\/cua\/linkedin\.md/i);
+        })).toThrow("Surface iphone-mirroring is not permitted by .agents/skills/cua/linkedin.md");
 
         const pfFp = approvePost(w, {
           id: "pf-event-1",
@@ -323,6 +326,25 @@ module t {
         if (pfPlan.op !== "plan") throw new Error("Expected plan");
         expect(pfPlan.platform).toBe("partiful");
         expect(pfPlan.targetUrl).toBe("https://partiful.com/e/nycLaunchNight26");
+      } finally {
+        w.close();
+      }
+    });
+
+    // spec/engine/index.md, "Story: Review an action before release"
+    // spec/engine/index.md, "Story: Publish social posts"
+    it.each([[true, []], [false, ["--live"]]])("prints a settle command for the ledger that holds the action (simulated %s)", (simulated, mode) => {
+      const { dir, w } = setupWorkspace(simulated);
+      try {
+        const approved = approvePost(w, { id: "x-owner", channel: "x", body: "Open doors this weekend." });
+        const plan = cuaRunnerCommand(w, PRODUCT, {
+          op: "plan", actionId: "x-owner", fingerprint: approved, observedAccounts: ["network-x"], dryRun: false,
+        });
+        if (plan.op !== "plan") throw new Error("Expected plan");
+        expect(plan.reserved).toBe(true);
+        const words = shellWords(plan.settleCommandHint);
+        expect(words.slice(0, -1)).toEqual(["-s", "gtm", ...mode, "--db", join(realpathSync(dir), "ledger.sqlite"), "cua-runner", PRODUCT]);
+        expect(JSON.parse(words.at(-1) ?? "")).toMatchObject({ op: "outcome", actionId: "x-owner", fingerprint: approved, postUrl: "<LIVE_POST_URL>" });
       } finally {
         w.close();
       }
@@ -564,6 +586,43 @@ module t {
         });
         expect(() => cuaRunnerCommand(w, PRODUCT, { op: "plan", packet: dmPacket })).toThrow(/minor|suppressed|restricted/i);
 
+        // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+        w.run(PRODUCT, "contact", {
+          id: "c-x-gone", name: "Robin Vale", company: "Studio", segment: "nyc-adults", role: "customer",
+          profiles: { x: "@robin_vale" }, sources: ["https://ntwrk.party/join"], timeZone: "America/New_York", basis: "consent",
+          permission: "Requested NYC details via X", minor: false, banned: false,
+          fit: { audience: true, market: true, stage: true, size: true },
+        });
+        const goneDraft = w.run(PRODUCT, "draft", {
+          id: "x-dm-gone", accountId: "acc-x", channel: "x", kind: "message", contactId: "c-x-gone",
+          body: "Here is the NYC link you asked for: https://ntwrk.party/join", source: "https://ntwrk.party/join",
+          campaign: "nyc-sf-launch", review: "Reviewed", rights: "Original",
+        }) as { fingerprint: string };
+        w.run(PRODUCT, "approve", { id: "x-dm-gone", fingerprint: goneDraft.fingerprint, reviewer: REVIEWER });
+        cuaHandoffCommand(w, PRODUCT, { id: "x-dm-gone", fingerprint: goneDraft.fingerprint });
+        const goneOutcome = { op: "outcome", actionId: "x-dm-gone", fingerprint: goneDraft.fingerprint, surface: "browser",
+          observedAccounts: ["network-x"], reviewer: REVIEWER, notes: "Robin Vale said call +1 415 555 0100" };
+        cuaRunnerCommand(w, PRODUCT, { ...goneOutcome, state: "paused_dialog", reason: "Dialog names Robin Vale" });
+        cuaRunnerCommand(w, PRODUCT, { ...goneOutcome, state: "completed", receipt: "x:dm:thread-robin:12345",
+          postUrl: "https://x.com/robin_vale/status/1900000000000000999" });
+        const cuaRecords = () => JSON.stringify(["cua-receipt", "cua-run"].map(name => w.store.collection(PRODUCT, name, S.Json).list()));
+        const xHistory = () => {
+          const result = cuaRunnerCommand(w, PRODUCT, { op: "history", platform: "x" });
+          if (result.op !== "history") throw new Error("Expected history");
+          return result;
+        };
+        const beforeForget = xHistory();
+        expect(cuaRecords()).toMatch(/robin/iu);
+        expect(w.run(PRODUCT, "forget", { id: "c-x-gone" })).toEqual({ erased: true });
+        expect(cuaRecords()).not.toMatch(/robin|555 0100/iu);
+        expect(w.store.collection(PRODUCT, "cua-receipt", S.Json).find("x-dm-gone")).toBeUndefined();
+        const afterForget = xHistory();
+        expect(afterForget.pacing).toEqual(beforeForget.pacing);
+        expect(afterForget.runs.map(run => [run.id, run.state])).toEqual(beforeForget.runs.map(run => [run.id, run.state]));
+        expect(afterForget.runs.filter(run => run.actionId === "x-dm-gone").map(run => run.evidence)).toEqual(["withheld", "withheld"]);
+        expect(afterForget.runs.filter(run => run.actionId !== "x-dm-gone"))
+          .toEqual(beforeForget.runs.filter(run => run.actionId !== "x-dm-gone"));
+
         const liCancel = cuaRunnerCommand(w, PRODUCT, {
           op: "outcome",
           actionId: "li-pay",
@@ -588,7 +647,7 @@ module t {
             surface: "browser",
             observedAccounts: ["network-linkedin"],
             state: "completed",
-            postUrl: "https://www.linkedin.com/feed/update/urn:li:activity:700000000000000000" + String(i),
+            postUrl: "https://www.linkedin.com/feed/update/urn:li:activity:700000000000000000" + String(i) + (i % 2 ? "/" : ""),
             reviewer: REVIEWER,
           });
           w.run(PRODUCT, "advance", { milliseconds: 3_700_000 });
@@ -693,6 +752,137 @@ module t {
         });
         expect(w.tables(PRODUCT).actions.get("x-cancel-replay").state.phase).toBe("Cancelled");
         expect(() => cuaRunnerCommand(w, PRODUCT, { op: "plan", packet: cancelPacket })).toThrow(/cannot replay Cancelled/i);
+      } finally {
+        w.close();
+      }
+    });
+
+    // spec/engine/index.md, "Story: Review an action before release"
+    // spec/engine/index.md, "Review a reserved packet in a private browser"
+    // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+    it("opens the platform inbox for private messages and replies and never a public composer", () => {
+      const { w } = setupWorkspace();
+      const approveDraft = (draft: Record<string, unknown>) => {
+        const saved = w.run(PRODUCT, "draft", {
+          source: "https://ntwrk.party/join", campaign: "nyc-sf-launch", review: "Reviewed", rights: "Original", ...draft,
+        }) as { fingerprint: string };
+        w.run(PRODUCT, "approve", { id: draft.id, fingerprint: saved.fingerprint, reviewer: REVIEWER });
+        return saved.fingerprint;
+      };
+      try {
+        for (const { channel, route, inbox, receipt, wrong } of [
+          { channel: "x", route: "@jordan_nyc", inbox: "https://x.com/messages", receipt: "x:dm:thread1:msg1", wrong: "https://x.com/notifications" },
+          { channel: "reddit", route: "jordan_nyc", inbox: "https://www.reddit.com/message/inbox", receipt: "reddit:reply:msg1", wrong: "https://www.reddit.com/r/nycevents/submit" },
+          { channel: "linkedin", route: "https://www.linkedin.com/in/jordan-lee/", inbox: "https://www.linkedin.com/messaging/", receipt: "linkedin:message:thread1:msg1", wrong: "https://www.linkedin.com/in/someone-else/" },
+        ]) {
+          w.run(PRODUCT, "contact", {
+            id: "c-" + channel, name: "Jordan Lee", company: "Studio", segment: "nyc-adults", role: "customer", profiles: { [channel]: route },
+            sources: ["https://ntwrk.party/join"], timeZone: "America/New_York", basis: "consent", permission: "Asked for NYC details",
+            minor: false, banned: false, fit: { audience: true, market: true, stage: true, size: true },
+          });
+          const direct = { accountId: "acc-" + channel, channel, contactId: "c-" + channel };
+          const observedAccounts = ["network-" + channel];
+          const opening = channel + "-dm";
+          const answer = channel + "-answer";
+          const opened = approveDraft({ ...direct, id: opening, kind: "message", body: "Here is the NYC link you asked for." });
+          const packet = cuaHandoffCommand(w, PRODUCT, { id: opening, fingerprint: opened, previewOnly: true });
+          if (packet.op !== "prepare") throw new Error("Expected prepare");
+          expect(packet.targetUrl).toBe(inbox);
+          expect(packet.checklist.join(" ")).not.toMatch(/compose a single post|start a post/iu);
+          expect(packet.checklist[0]).toMatch(/private/iu);
+          expect(() => cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: opening, fingerprint: opened, targetUrl: wrong })).toThrow(/inbox/i);
+          expect(cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: opening, fingerprint: opened, observedAccounts, dryRun: false }))
+            .toMatchObject({ targetUrl: inbox, reserved: true });
+          cuaRunnerCommand(w, PRODUCT, {
+            op: "outcome", actionId: opening, fingerprint: opened, surface: "browser", observedAccounts, state: "completed", receipt, reviewer: REVIEWER,
+          });
+          w.run(PRODUCT, "advance", { milliseconds: 86_400_000 });
+          w.run(PRODUCT, "reply", { id: channel + "-in-1", actionId: opening, from: route, body: "Can you tell me more?" });
+          const answered = approveDraft({ ...direct, id: answer, kind: "reply", parent: opening, body: "A walk, then a small dinner." });
+          const live = cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: answer, fingerprint: answered, observedAccounts, dryRun: false });
+          if (live.op !== "plan") throw new Error("Expected plan");
+          expect(live).toMatchObject({ kind: "reply", targetUrl: inbox, reserved: true });
+          expect(live.steps.find(step => step.phase === "open_surface")?.instruction).toContain(inbox);
+          const reserved = cuaHandoffCommand(w, PRODUCT, { id: answer, fingerprint: answered });
+          if (reserved.op !== "prepare") throw new Error("Expected prepare");
+          expect(reserved.targetUrl).toBe(inbox);
+
+          w.run(PRODUCT, "reply", { id: channel + "-in-2", actionId: opening, from: route, body: "Actually, is it on Friday?" });
+          for (const previewOnly of [false, true]) {
+            expect(() => cuaHandoffCommand(w, PRODUCT, { id: answer, fingerprint: answered, previewOnly })).toThrow(/conversation/i);
+          }
+          expect(() => cuaRunnerCommand(w, PRODUCT, { op: "plan", packet: reserved })).toThrow(/conversation/i);
+          expect(cuaHandoffCommand(w, PRODUCT, { op: "record", id: answer, fingerprint: answered, receipt: receipt + "b", reviewer: REVIEWER }))
+            .toMatchObject({ action: { state: { phase: "Confirmed" } } });
+        }
+
+        w.run(PRODUCT, "advance", { milliseconds: 86_400_000 });
+        const post = approvePost(w, { id: "x-original", channel: "x", body: "Open house on Friday." });
+        const status = "https://x.com/network/status/1900000000000000042";
+        cuaHandoffCommand(w, PRODUCT, { id: "x-original", fingerprint: post });
+        cuaHandoffCommand(w, PRODUCT, { op: "record", id: "x-original", fingerprint: post, postUrl: status, reviewer: REVIEWER });
+        w.run(PRODUCT, "advance", { milliseconds: 601_000 });
+        const social = { accountId: "acc-x", channel: "x" };
+        for (const draft of [
+          { ...social, id: "x-archive", kind: "archive", target: "x-original", body: "The date changed" },
+          { ...social, id: "x-edit", kind: "edit", target: "x-original", body: "Open house on Saturday." },
+          { ...social, id: "x-comment", kind: "comment", contactId: "c-x", body: "Thanks for coming." },
+        ]) {
+          const fingerprint = approveDraft(draft);
+          expect(() => cuaHandoffCommand(w, PRODUCT, { id: draft.id, fingerprint, previewOnly: true })).toThrow(/targetUrl/u);
+          expect(() => cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: draft.id, fingerprint, targetUrl: "https://x.com/compose/post" }))
+            .toThrow(/composer/i);
+          expect(cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: draft.id, fingerprint, targetUrl: status })).toMatchObject({ targetUrl: status });
+        }
+        const item = "https://www.linkedin.com/feed/update/urn:li:activity:7200000000000000001/";
+        const note = approveDraft({ accountId: "acc-linkedin", channel: "linkedin", id: "linkedin-comment", kind: "comment", contactId: "c-linkedin", body: "Thanks for coming." });
+        const onItem = { id: "linkedin-comment", fingerprint: note, previewOnly: true };
+        for (const profile of [undefined, "https://www.linkedin.com/in/jordan-lee/", "https://linkedin.com/in/Jordan-Lee?trk=feed"]) {
+          expect(() => cuaHandoffCommand(w, PRODUCT, { ...onItem, ...(profile ? { targetUrl: profile } : {}) })).toThrow(/targetUrl of the item/u);
+        }
+        expect(cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "linkedin-comment", fingerprint: note, targetUrl: item })).toMatchObject({ targetUrl: item });
+        const prepared = cuaHandoffCommand(w, PRODUCT, { ...onItem, targetUrl: item });
+        if (prepared.op !== "prepare") throw new Error("Expected prepare");
+        const { packetDigest: _, ...base } = prepared;
+        for (const targetUrl of [null, "https://www.linkedin.com/in/jordan-lee/"]) {
+          const moved = { ...base, targetUrl };
+          expect(() => cuaRunnerCommand(w, PRODUCT, { op: "plan", packet: { ...moved, packetDigest: fingerprint(moved) } })).toThrow(/targetUrl of the item/u);
+        }
+      } finally {
+        w.close();
+      }
+    });
+
+    // spec/engine/index.md, "Story: Publish social posts"
+    // spec/engine/index.md, "Story: Review an action before release"
+    it("counts posts settled by the printed command, cua-handoff or reconcile toward the pacing budget", () => {
+      const { w } = setupWorkspace();
+      try {
+        const url = (n: number) => "https://www.linkedin.com/feed/update/urn:li:activity:710000000000000000" + String(n) + "/";
+        const post = (n: number) => ({ op: "plan", actionId: "li-" + String(n), fingerprint: approvePost(w, {
+          id: "li-" + String(n), channel: "linkedin", body: "Builder note " + String(n),
+        }), observedAccounts: ["network-linkedin"] });
+        const first = post(1);
+        const second = post(2);
+        const third = post(3);
+        const plan = cuaRunnerCommand(w, PRODUCT, { ...first, dryRun: false });
+        if (plan.op !== "plan") throw new Error("Expected plan");
+        const args = execFileSync("/bin/sh", ["-c", plan.settleCommandHint.replace("pnpm -s gtm", "printf '%s\\n'")], { encoding: "utf8" })
+          .trimEnd().split("\n");
+        if (args[0] === "--db") expect(args.splice(0, 2)[1]).toBe(w.store.db.location());
+        expect(args).toHaveLength(3);
+        expect(args.slice(0, 2)).toEqual(["cua-runner", PRODUCT]);
+        expect(JSON.parse(args[2])).toMatchObject({ op: "outcome", actionId: "li-1", observedAccounts: ["<SIGNED_IN_HANDLE>"] });
+
+        cuaHandoffCommand(w, PRODUCT, { op: "record", id: "li-1", fingerprint: first.fingerprint, postUrl: url(1), reviewer: REVIEWER });
+        expect(() => cuaRunnerCommand(w, PRODUCT, second)).toThrow(/cooldown spacing/i);
+        w.run(PRODUCT, "advance", { milliseconds: 1_201_000 });
+        cuaRunnerCommand(w, PRODUCT, { ...second, dryRun: false });
+        w.run(PRODUCT, "reconcile", { id: "li-2", outcome: "confirmed", evidence: url(2), reviewer: REVIEWER });
+        w.run(PRODUCT, "advance", { milliseconds: 1_201_000 });
+        expect(() => cuaRunnerCommand(w, PRODUCT, third)).toThrow(/hourly pacing limit.*2\/2/i);
+        w.run(PRODUCT, "advance", { milliseconds: 3_600_000 });
+        expect(cuaRunnerCommand(w, PRODUCT, third)).toMatchObject({ pacing: { hourlyUsed: 0, dailyUsed: 2, allowed: true } });
       } finally {
         w.close();
       }

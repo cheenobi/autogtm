@@ -305,6 +305,59 @@ module t {
       expect(JSON.stringify(report)).not.toContain("212 555");
     }, 90_000);
 
+    // spec/engine/index.md, "Shortlist companies from current first-party observations"
+    it("reads the US market from the country and never from the pronoun", async () => {
+      const national = "national";
+      w.create({ brief: { ...launch.brief, id: national, markets: ["US"] } });
+      const query = { ...input, markets: ["US"] };
+      for (const [line, found] of [
+        ["Contact us for opening hours.", false], ["CONTACT US today.", false], ["ABOUT US", false], ["Passes from US$20.", false],
+        ["Contact US", false], ["About US", false], ["Follow US on X.", false], ["MADE BY US", false], ["Work with US companies.", true],
+        ["OFFICES IN US AND CANADA", true], ["Serving EMEA US and APAC.", true],
+        ["Based in the US.", true], ["A US-based team.", true], ["SERVING THE US MARKET", true], ["Offices in Berlin, US and Canada.", true],
+      ] as const) {
+        await w.research(national, { url, html: html + "<p>" + line + "</p>" });
+        const [row] = marketMap(w, national, query).companies;
+        expect(row, line).toMatchObject({ decision: found ? "shortlist" : "gap", matchedMarkets: found ? ["US"] : [] });
+      }
+      await w.research(national, { url, html: html + "<p>We are not based in the US.</p>" });
+      expect(marketMap(w, national, query).companies[0]).toMatchObject({ decision: "conflict", matchedMarkets: [], apolloSearch: null });
+      for (const [line, decision] of [
+        ["Contact us.", "shortlist"], ["CONTACT US", "shortlist"], ["About US", "shortlist"], ["Join US today.", "shortlist"],
+        ["OFFICES IN US AND CANADA", "excluded"], ["AVAILABLE IN US", "excluded"], ["SHIPPING TO US ONLY", "excluded"],
+        ["ACROSS UK AND US", "excluded"], ["Serving EMEA US and APAC.", "excluded"], ["Built for AI US startups.", "excluded"],
+        ["UK US", "excluded"], ["We work with US and Canadian venues.", "excluded"],
+      ] as const) {
+        await w.research(id, { url, html: html + "<p>" + line + "</p>" });
+        expect(marketMap(w, id, { ...input, exclusions: ["US"] }).companies[0].decision, line).toBe(decision);
+      }
+    }, 120_000);
+
+    // spec/engine/index.md, "Shortlist companies from current first-party observations"
+    it("treats spellings of one profile and www aliases of one employer as the same", async () => {
+      const page = (...links: string[]) => "<h1>Fictional Market</h1><p>" + text + "</p><nav>" +
+        links.map(href => "<a href='" + href + "'>X</a>").join("") + "</nav>";
+      await w.research(id, { url, html: page("https://twitter.com/market", "https://www.linkedin.com/company/fictional-market", "https://instagram.com/market") });
+      const other = "https://market.example/tours";
+      await w.research(id, { url: other, html: page("https://x.com/market", "https://linkedin.com/company/fictional-market/", "https://www.instagram.com/market/") });
+      const [row] = marketMap(w, id, input).companies;
+      expect(row).toMatchObject({ decision: "shortlist", gaps: [] });
+      expect(row.profiles.map(item => item.channel).sort()).toEqual(["instagram", "linkedin", "x"]);
+      await w.research(id, { url: other, html: page("https://x.com/fictionalmarket") });
+      expect(marketMap(w, id, input).companies[0]).toMatchObject({ decision: "conflict", gaps: ["Resolve inconsistent x links."] });
+
+      const add = (key: string, profiles: object, sources: string[]) => w.run(id, "contact", { ...contact, id: key, profiles, sources });
+      add("mail", { email: "a@market.example" }, contact.sources);
+      add("www-mail", { email: "b@www.market.example" }, contact.sources);
+      add("page", { x: "@person_one" }, ["https://market.example/team"]);
+      add("www-page", { x: "@person_two" }, ["https://www.market.example/team"]);
+      add("mixed", { x: "@person_three" }, ["https://market.example/team", "https://elsewhere.example/team"]);
+      add("branch", { email: "c@shop.market.example" }, contact.sources);
+      for (const domain of ["market.example", "www.market.example"]) {
+        expect(marketMap(w, id, { ...input, companies: [{ ...target, domain }] }).companies[0].crm.total, domain).toBe(4);
+      }
+    }, 90_000);
+
     it("holds conflicting observations, honors brief exclusions and refuses to resurrect older claims after refresh", async () => {
       await w.research(id, { url, html });
       const original = marketMap(w, id, input);
