@@ -16,7 +16,7 @@ const request = S.Struct({
   groups: S.Array(S.Struct({ binding: fields.binding, personIds: fields.personIds })).check(S.isBetweenLength(1, 10)),
 });
 const decode = S.decodeUnknownOption(request, { onExcessProperty: "error" });
-export const buyerGuidance = "Check agenda first for receipts, restrictions and replies, including held groups. Recheck each buyer and route. No send or retry is authorized.";
+const buyerGuidance = "Check the agenda first, then recheck each buyer and route. Do not send or retry from this list.";
 const hold = "Queue held. Use one saved shortlist, distinct employer positions and up to 25 distinct buyers.";
 
 // spec/engine/index.md, "Count each reached recipient once"

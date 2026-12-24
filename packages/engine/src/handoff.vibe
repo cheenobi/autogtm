@@ -2,10 +2,11 @@
 module impl {
   import { execFile } from "node:child_process";
   import { createHash, randomUUID } from "node:crypto";
+  import { resolve } from "node:path";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { chromium } from "playwright";
-  import { handoffAvailable, handoffProceed, sameAccount, outreachSendable, contactSafetyEligible } from "../gen/engine.ts";
+  import { handoffAvailable, handoffCopy, handoffProceed, sameAccount, outreachSendable, contactSafetyEligible } from "../gen/engine.ts";
   import { requireCampaignEvidence } from "./agents.vibe";
   import { checkAsset } from "./assets.vibe";
   import { active, identity } from "./authority.vibe";
@@ -23,9 +24,10 @@ module impl {
   import { currentBrief } from "./revisions.vibe";
   import { requireList } from "./unsubscribe.vibe";
   import { reserved } from "./spending.vibe";
+  import { ledgerFile, quoted } from "./project.vibe";
 
   const reviewUrl = "https://handoff.invalid/review";
-  const templateHash = "24025a8ca2cfaa02032b446a70f9570eaf9232419ce4c07d3ba9771e8004d960";
+  const templateHash = "431cb9d54d33c4c0984278e7ba5d238de38a079a509785cfd575344fd1108ac9";
   const request = S.Struct({ id, fingerprint:id });
   const client = promisify(execFile);
   const mail = "https://mail.google.com/mail/#drafts";
@@ -61,6 +63,12 @@ module impl {
     catch { throw new Error(reason); }
   }
 
+  function usualLedger() {
+    try { return ledgerFile(undefined, true); }
+    catch { return undefined; }
+  }
+  const ledger = (file:string) => resolve(file) === usualLedger() ? "" : " --db " + quoted(resolve(file));
+
   export function handoffKinds(channel: string) {
     return [...(routes.get(channel)?.[1] ?? [])];
   }
@@ -74,7 +82,7 @@ module impl {
       "The approved publisher or its instructions changed");
     const help = safe("Publisher instructions unavailable", () => handoff(packet));
     requireThat(help.url === path[0], "Publisher location changed");
-    return { label:selected.label, url:path[0], instructions:help.instructions };
+    return { label:selected.label, name:path[0] === mail ? "Gmail" : selected.label, url:path[0], instructions:help.instructions };
   }
 
   function review(workspace:Workspace, productId:string, input:unknown) {
@@ -139,8 +147,9 @@ module impl {
         source:service.label + " · " + label(packet.kind), route:product.brief.name + " · " + packet.campaign,
         sender:packet.sender, target:packet.target, account:packet.accountId, subject:packet.subject ?? "", body:packet.body,
         reviewer:row.reviewedBy, rights:packet.rights ?? "", review:packet.review ?? "",
-        media:packet.asset && packet.assetHash ? packet.asset + " · SHA-256 " + packet.assetHash : "",
-        guide:service.instructions, publisher:service.url, action:packet.id, fingerprint:row.fingerprint,
+        media:packet.asset && packet.assetHash ? packet.asset : "", digest:packet.asset && packet.assetHash ? packet.assetHash : "",
+        service:service.name, guide:service.instructions, publisher:service.url, action:packet.id, fingerprint:row.fingerprint,
+        record:"pnpm -s gtm --live" + ledger(workspace.store.file) + " reconcile " + productId,
       };
       requireThat(Object.values(fields).every(text => !privateFields.test(text)
         && !/[\p{Cc}\p{Cs}]/u.test(text.replaceAll(/[\r\n\t]/g, ""))), "Remove credentials or unsafe controls and review a new packet");
@@ -218,9 +227,11 @@ module impl {
             rightsChecked = operation === "decision";
             return true;
           }
-          if (!handoffProceed(inspection, identityChecked, rightsChecked, !!opening)) return false;
-          if (operation === "copy-body" || (operation === "copy-subject" && current.fields.subject)) return true;
-          if (operation !== "open") return false;
+          if (operation === "copy-body" || (operation === "copy-subject" && current.fields.subject)
+            || (operation === "copy-target" && current.fields.target !== "public")) {
+            return handoffCopy(inspection, identityChecked, rightsChecked);
+          }
+          if (operation !== "open" || !handoffProceed(inspection, identityChecked, rightsChecked, !!opening)) return false;
           if (interactive) {
             const executable = process.platform === "darwin" ? "/usr/bin/open" : process.platform === "linux" ? "/usr/bin/xdg-open" : undefined;
             requireThat(executable, "The operating system has no approved publisher launcher");
