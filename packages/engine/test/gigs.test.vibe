@@ -107,10 +107,12 @@ module t {
     "I can do it fast; fixed 300 bugs last year.", "We've drawn mascots for sports teams.", "The store was upgraded in a week.", "Reviewed code for a bank.",
     "Fixed $40,000 in invoices for 12 clients.", "Fixed $400 for 40 clients with checkout bugs.", "Fixed payment for 40 shops.", "Fixed npm package for 40 teams.",
     "Fixed plans for 40 homes.", "Fixed calls from the start screen.", "Fixed weekly package errors for 40 shops.", "I've fixed the bug.",
-    "Once I joined, we've fixed the checkout.",
+    "Once I joined, we've fixed the checkout.", "The app has been repaired by us.", "Clients had their apps upgraded by us.",
+    "Over 40 apps restored.", "Last year negotiated dashboards for clients.",
   ];
   const offers = [
     "Branding, marketing copy and video editing.", "I will be designing the logo first.",
+    "Every bug will be fixed by us within 24 hours.", "Your files are reviewed by our team.", "2 concepts drafted in 3 days.",
     "Thanks!", "You get three logo concepts and the source files.", "I will deliver in 3 days.", "I will deliver the same day.",
     "I'll deliver edited video within 48 hours.", "We can write copy for every page.", "You get layered source files with every package.",
     "I can build it on Shopify, Webflow or Framer.", "We would ship it to you within 2 days.", "Expect the first draft within 3 business days.",

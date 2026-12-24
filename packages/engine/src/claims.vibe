@@ -67,6 +67,9 @@ module impl {
     opening + "fixed(?!\\s+" + few + price + "(?![\\p{L}\\p{N}]|\\s+(?:" + defect + "|limit\\p{L}*)))(?:(?!\\s+" + priced + ")" +
       "(?=\\s[^.,;:!?]*\\s(?:(?:in|on|for|across)\\s+" + amount + "|from\\sthe\\s|(?:in|on)\\s\\p{L}+'s\\s))|" +
       "(?!\\s+" + few + term + "(?!\\s+" + defect + "))(?=:?\\s+(?:[^\\s.,;:!?]+\\s+){0,4}" + defect + "))",
+    "(?<!(?<!\\p{L})(?:be|being|is|are|gets?)\\s" + adverb + ")(?:" + states + "|reviewed)(?=\\sby\\s(?:us|me|our|my)(?!\\p{L}))",
+    "(?<=^(?:(?:over|about|nearly|almost|more\\sthan)\\s\\d[\\d,]*|\\d[\\d,]*\\+)\\s(?:\\p{L}+\\s){1,2})" + trades + "(?=\\s*(?:[.!]|$|for\\s|in\\s|since\\s|last\\s))",
+    "(?<=(?<!\\p{L})last\\s(?:year|month|quarter|week|spring|summer|autumn|fall|winter),?\\s)(?:" + trades + "|" + looks + ")",
     passive + "(?:" + states + "|reviewed)", "(?<=^(?:the\\s)?" + defect + "\\s(?:is|are)(?:n't)?\\s" + adverb + ")(?:fixed|resolved|solved)",
     "released(?=\\s+on\\s+\\d[\\d,]*\\+?\\s+(?:site|store|shop|app|page|platform)s(?!\\p{L}))", review,
     "(?<!(?<!\\p{L})(?:an?|one|two|three|each|every|per|single|first|final|hero|product|group|wide|screen|up|the|your)\\s)shot" + object,
