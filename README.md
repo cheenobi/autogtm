@@ -146,6 +146,12 @@ Pass only the completed `handoff` object on standard input to the same command. 
 
 ## Add your own projects
 
+### Browse imported material locally
+
+With a prepared ledger, run `pnpm console --db "$DB"` and open the loopback address. When a product has material in the [project library table](apps/app/server/project-library.sql), the console opens a project overview. Choose a product, filter a collection or search across its records and files. Select a result to inspect its source and contents. The library verifies the stored bytes before preview or download. HTML and scripts appear as text. Use **Open HQ** for the selected product’s operational controls and **Project library** to return.
+
+Keep the database, operator key, private import tools and all input files outside the checkout. A private loader can use the schema above, inserting one row per item with the existing product ID, collection in `section`, source, relative path, title, lowercase SHA-256 digest, format (`text`, `json` or `binary`) and original bytes as a BLOB. Text and JSON use UTF-8. The first imported items appear first. Retain source references, mark historical copies and check the counts and digests in a transaction before committing. Library rows are read-only reference material. They grant no permissions, create no contacts and are separate from HQ snapshot exports. Protect backups of the whole database as carefully as the original.
+
 The optional engine stores its workspace in `~/.autogtm`. Set `AUTOGTM_HOME` to keep the ledger elsewhere. Project manifests above are for planning and do not enroll accounts or grant permission. Only for separately authorized live setup, add a project with its own Gmail:
 
 ```sh

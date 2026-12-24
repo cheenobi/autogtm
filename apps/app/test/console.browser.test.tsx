@@ -6,6 +6,7 @@ import { page } from "vitest/browser";
 import { ready } from "../gen/app.react.ts";
 import { view } from "../src/browse.vibe";
 import { ConsoleRoot } from "../src/console/ConsoleRoot.tsx";
+import { ProjectLibrary } from "../src/console/ProjectLibrary.tsx";
 import { OperatorConsole } from "../src/console/OperatorConsole.tsx";
 import {
   type ConsoleBootstrap,
@@ -738,6 +739,10 @@ it("renders operator safety banner, switches products, approves/rejects drafts, 
     />,
   );
 
+  const library = page.getByRole("link", { name: "Project library" });
+  await expect.element(library).toHaveAttribute("data-story", 'spec/app/index.md, "Story: Browse the workspace"');
+  await expect.element(library).toHaveAttribute("data-quint", "open");
+  await expect.element(library).toHaveAttribute("href", "?library=the-network-nyc-pilot");
   await expect.element(page.getByText("SIMULATION — 0 LIVE SENDS")).toBeVisible();
   await expect.element(page.getByText("DEMO / REHEARSAL LEDGER — NOT LIVE")).toBeVisible();
   expect(document.querySelectorAll("main").length).toBe(1);
@@ -980,4 +985,35 @@ it("renders the Meta & CUA tab with 6 CUA skills, isolated Chrome profiles, tria
   await expect.element(page.getByLabelText("Handoff door")).toHaveValue("ntwrk");
   await expect.element(page.getByText("https://slop.date/join?utm_source=instagram&city=sf&door=love")).not.toBeInTheDocument();
   await expect.element(page.getByText("cua-the-network-nyc-pilot-x-a1b2c3d4e5f6")).not.toBeInTheDocument();
+});
+
+// spec/app/index.md, "Story: Browse the workspace"
+it("opens the local library by product and keeps the previous project out of its list", async () => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  mounted.push({ container, root });
+  const projects = ["studio", "press"].map(product => ({
+    product, name: product.toUpperCase(), url: "https://" + product + ".example/", description: "Private notes for " + product,
+    total: 1, sections: [{ section: "Research", total: 1 }],
+  }));
+  root.render(<ProjectLibrary projects={projects} />);
+  for (const item of projects) {
+    const link = page.getByRole("link", { name: item.name, exact: true });
+    await expect.element(link).toHaveAttribute("href", "?library=" + item.product);
+    await expect.element(link).toHaveAttribute("data-story", 'spec/app/index.md, "Story: Browse the workspace"');
+    await expect.element(link).toHaveAttribute("data-quint", "open");
+    root.render(<ProjectLibrary projects={projects} selected={item} initial={{
+      product: item.product, total: 1, items: [{
+        id: 1, section: "Research", source: "Notebook", title: item.product + " report", path: "intro.txt",
+        format: "text", digest: "a".repeat(64), bytes: 42,
+      }],
+    }} />);
+    await expect.element(page.getByRole("heading", { level: 1, name: item.name })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: new RegExp(item.product + " report", "u") })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Previous" })).toBeDisabled();
+    await expect.element(page.getByRole("button", { name: "Next" })).toBeDisabled();
+    await expect.element(page.getByRole("link", { name: "All projects" })).toHaveAttribute("data-quint", "home");
+    expect(container.textContent).not.toContain(item === projects[0] ? "press report" : "studio report");
+  }
 });

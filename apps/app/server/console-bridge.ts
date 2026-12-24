@@ -55,6 +55,7 @@ import {
   type DomainAuditRunner,
 } from "./hq-domains-meetings.ts";
 import { handleTriageGetRoute, handleTriagePostRoute } from "./hq-triage.ts";
+import { handleProjectLibraryGetRoute } from "./project-library.ts";
 import {
   handleMetaGetRoute,
   handleMetaPostRoute,
@@ -949,11 +950,19 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
   const privateHqDir = options.privateHqDir;
   const engineRunner = createEngineRunner(engineMainPath);
   const runEngine = (args: readonly string[]): Promise<unknown> => engineRunner.run(args);
-  const domainAuditor = createDomainAuditor({
-    runEngine,
-    domainChecker: options.domainChecker,
-    ttlMs: options.domainCacheTtlMs,
-  });
+  const domainAuditors = new Map<boolean, ReturnType<typeof createDomainAuditor>>();
+  const domainAuditor = (simulated: boolean) => {
+    const existing = domainAuditors.get(simulated);
+    if (existing) return existing;
+    const auditor = createDomainAuditor({
+      runEngine,
+      simulated,
+      domainChecker: options.domainChecker,
+      ttlMs: options.domainCacheTtlMs,
+    });
+    domainAuditors.set(simulated, auditor);
+    return auditor;
+  };
   let cachedChannelRules: Promise<Record<string, string>> | undefined;
   let mutationChain: Promise<unknown> = Promise.resolve();
 
@@ -1084,14 +1093,15 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
       return true;
     }
     const hq = hqBridgeContext(metaContext);
+    if (handleProjectLibraryGetRoute(hq, pathname, res)) return true;
     const [routePath, query] = pathname.split("?", 2);
     if (routePath === "/api/console/domains") {
       const refresh = new URLSearchParams(query).get("refresh");
-      sendJson(res, 200, await domainAuditor.listDomains({ refresh: refresh === "1" || refresh === "true" }));
+      sendJson(res, 200, await domainAuditor(hq.simulated).listDomains({ refresh: refresh === "1" || refresh === "true" }));
       return true;
     }
     if (pathname === "/api/console/meetings") {
-      sendJson(res, 200, readSyncedFounderMeetings(privateHqDir, options.localMeetingsDir));
+      sendJson(res, 200, readSyncedFounderMeetings(privateHqDir, options.localMeetingsDir, hq.simulated));
       return true;
     }
     if (handleActivityGetRoute(hq, pathname, res)) return true;
@@ -1134,7 +1144,7 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
     }
     const hq = hqBridgeContext(metaContext);
     if (pathname === "/api/console/domains/check") {
-      sendJson(res, 200, await domainAuditor.checkDomain(body, hq.makeError));
+      sendJson(res, 200, await domainAuditor(hq.simulated).checkDomain(body, hq.makeError));
       return true;
     }
     if (await handleActivityPostRoute(hq, pathname, body, res)) return true;
