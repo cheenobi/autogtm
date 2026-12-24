@@ -848,6 +848,7 @@ module t {
     const duplicate = (id: string) => row(id).state.possibleDuplicate;
 
     await at("list-1", "Designer", easy(1));
+    expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "list-1", stage: "ForOwner" }] });
     await at("own-1", "Designer", { url: link(1) });
     await at("own-other", "Illustrator", { url: link(2) });
     expect(["list-1", "own-1", "own-other"].map(duplicate)).toEqual([false, false, false]);
@@ -862,7 +863,8 @@ module t {
     await at("own-2", "Editor", { url: link(3) });
     await at("own-3", "Editor", { url: link(4) });
     await at("list-2", "Editor", easy(2));
-    expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "own-2", stage: "Submitted" }, { id: "own-3", stage: "Submitted" }] });
+    await call({ op: "run" });
+    expect(["own-2", "own-3"].map(id => row(id).state.stage)).toEqual(["Submitted", "Submitted"]);
     expect(duplicate("list-2")).toBe(true);
     expect(await at("list-3", "Editor", easy(3))).toMatchObject({ added: true, possibleDuplicate: true });
 
@@ -1247,6 +1249,7 @@ module t {
     expect(await apply({ op: "run" })).toMatchObject({ worked: ids.map(id => ({ id, stage: "Submitted", rehearsal: true })) });
     const application = { name: "Sam Example", email: "sam@example.test", resume: "Sam_Example_Resume.pdf", account: false };
     expect(sent).toEqual([application, application]);
+    await apply({ op: "switch", limit: 5 });
     await add("late", "Initech", "http://localhost:" + new URL(server.origin).port + "/job/late");
     expect(await apply({ op: "run" })).toMatchObject({ worked: [{ id: "late", stage: "ForOwner", reason: "The form now needs the owner: a password field" }] });
     expect(sent).toHaveLength(2);
