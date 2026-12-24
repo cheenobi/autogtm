@@ -15,6 +15,7 @@ import { formatChannelName, inferAccountTypeInfo } from "./hq-helpers.ts";
 
 export interface HqAccountsViewProps {
   projectId: string;
+  simulated: boolean;
   accounts: AccountRosterEntry[];
   domains: DomainAuditItem[] | null;
   domainsLoading: boolean;
@@ -64,11 +65,13 @@ function StatusDot({ status }: { status: AccountRosterStatus }) {
 
 function AddAccountDrawer({
   projectId,
+  simulated,
   busyKey,
   onSaveAccount,
   onCancel,
 }: {
   projectId: string;
+  simulated: boolean;
   busyKey: string | null;
   onSaveAccount: (input: UpsertAccountRosterInput) => Promise<boolean>;
   onCancel: () => void;
@@ -79,16 +82,16 @@ function AddAccountDrawer({
   const [label, setLabel] = useState("");
   const [handleOrEmail, setHandleOrEmail] = useState("");
   const [chromeProfile, setChromeProfile] = useState("");
-  const [owner, setOwner] = useState<AccountRosterOwner>("nubs");
-  const [loginStatus, setLoginStatus] = useState<AccountRosterStatus>("ready");
-  const [vaultRef, setVaultRef] = useState("1Password · GTM Vault / ");
+  const [owner, setOwner] = useState<AccountRosterOwner | "">(simulated ? "nubs" : "");
+  const [loginStatus, setLoginStatus] = useState<AccountRosterStatus>(simulated ? "ready" : "needs_login");
+  const [vaultRef, setVaultRef] = useState(simulated ? "1Password · GTM Vault / " : "");
   const [notes, setNotes] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setFormError(null);
-    if (!label.trim() || !handleOrEmail.trim() || !chromeProfile.trim() || !vaultRef.trim()) {
+    if (!owner || !label.trim() || !handleOrEmail.trim() || !chromeProfile.trim() || !vaultRef.trim()) {
       setFormError("Fill in all required fields. Store only a 1Password reference — never a password.");
       return;
     }
@@ -195,7 +198,7 @@ function AddAccountDrawer({
             spellCheck={false}
             value={chromeProfile}
             onChange={(event) => setChromeProfile(event.target.value)}
-            placeholder="Alpha Phone · Official X"
+            placeholder="Project · Official X"
             className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
           />
         </div>
@@ -208,9 +211,13 @@ function AddAccountDrawer({
             id={`${formId}-owner`}
             name="owner"
             value={owner}
-            onChange={(event) => setOwner(event.target.value === "shaw" ? "shaw" : "nubs")}
+            onChange={(event) => {
+              const value = event.target.value;
+              setOwner(value === "shaw" || value === "nubs" ? value : "");
+            }}
             className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
           >
+            {!simulated ? <option value="" disabled>Select an owner</option> : null}
             <option value="nubs">Nubs</option>
             <option value="shaw">Shaw</option>
           </select>
@@ -524,6 +531,7 @@ function DomainsDnsSection({
 
 export function HqAccountsView({
   projectId,
+  simulated,
   accounts,
   domains,
   domainsLoading,
@@ -594,6 +602,7 @@ export function HqAccountsView({
       {adding ? (
         <AddAccountDrawer
           projectId={projectId}
+          simulated={simulated}
           busyKey={busyKey}
           onSaveAccount={onSaveAccount}
           onCancel={() => setAdding(false)}

@@ -10,6 +10,7 @@ import {
 export interface HqNavRailProps {
   projectIds: readonly string[];
   selectedProjectId: string;
+  selectedProjectName: string;
   selection: NavSelection;
   channelCounts: Readonly<Record<ChannelKey, number>>;
   triageNeedsReplyCount: number;
@@ -152,6 +153,7 @@ function NavIcon({ kind }: { kind: string }) {
 export function HqNavRail({
   projectIds,
   selectedProjectId,
+  selectedProjectName,
   selection,
   channelCounts,
   triageNeedsReplyCount,
@@ -171,6 +173,9 @@ export function HqNavRail({
 }: HqNavRailProps) {
   const [menuOpen, setMenuOpen] = useState(false);
 
+  const projectLabel = (id: string) => !simulated && id === selectedProjectId && selectedProjectName.trim()
+    ? selectedProjectName
+    : formatProjectLabel(id, simulated);
   const visibleChannels = HQ_CHANNELS.filter(
     (ch) => ch.key !== "github" || channelCounts.github > 0,
   );
@@ -214,10 +219,10 @@ export function HqNavRail({
               aria-hidden="true"
               className="flex size-5 shrink-0 items-center justify-center rounded border border-border bg-card text-xs font-semibold text-foreground"
             >
-              {formatProjectLabel(selectedProjectId).slice(0, 1)}
+              {projectLabel(selectedProjectId).slice(0, 1)}
             </span>
             <span className="truncate font-medium text-foreground">
-              {formatProjectLabel(selectedProjectId)}
+              {projectLabel(selectedProjectId)}
             </span>
           </span>
           <span className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-muted-foreground">
@@ -253,7 +258,7 @@ export function HqNavRail({
                       : "flex w-full items-center justify-between px-3 py-1.5 text-left text-xs text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
                   }
                 >
-                  <span className="truncate">{formatProjectLabel(pid)}</span>
+                  <span className="truncate">{projectLabel(pid)}</span>
                   {active ? (
                     <svg aria-hidden="true" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" className="size-3 text-foreground">
                       <path d="M2.5 6.2 5 8.6 9.5 3.5" />
@@ -267,6 +272,9 @@ export function HqNavRail({
       </div>
 
       <div className="flex-1 overflow-y-auto px-2 py-3">
+        <a data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="open"
+          className="mb-3 block rounded-md border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-secondary"
+          href={"?library=" + encodeURIComponent(selectedProjectId)}>Project library</a>
         <nav aria-label="Channels" className="space-y-0.5">
           <div className="px-2 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground/80">
             Channels

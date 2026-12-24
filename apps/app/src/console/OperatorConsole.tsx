@@ -198,13 +198,16 @@ function ConsoleHeader({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <a data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="open"
+              className="rounded-md border border-input px-3 py-1.5 text-xs font-medium hover:bg-secondary"
+              href={"?library=" + encodeURIComponent(activeProductId ?? "")}>Project library</a>
             <select
               aria-label="Operator reviewer"
               value={reviewer}
               onChange={(event) => onReviewerChange(event.target.value)}
               className="rounded-md border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
             >
-              {REVIEWERS.map((name) => (
+              {(bootstrap.mode.simulated ? REVIEWERS : ["local-console-operator"]).map((name) => (
                 <option key={name} value={name}>
                   Reviewer: {name}
                 </option>
@@ -866,7 +869,7 @@ export function OperatorConsole({
     initialProduct?.drafts[0]?.id ?? null,
   );
   const [highlightedAssetId, setHighlightedAssetId] = useState<string | null>(null);
-  const [reviewer, setReviewer] = useState<string>(REVIEWERS[0]);
+  const [reviewer, setReviewer] = useState<string>(bootstrap.mode.simulated ? REVIEWERS[0] : "local-console-operator");
   const [safetyReason, setSafetyReason] = useState<string>(SAFETY_REASONS[0]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);

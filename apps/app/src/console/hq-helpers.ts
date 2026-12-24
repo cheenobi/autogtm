@@ -10,6 +10,7 @@ import {
   type LiveActivityItem,
   type LiveActivityMetrics,
 } from "./gojiberry-types.ts";
+import { livePlaybooks } from "./live-playbooks.ts";
 
 export type HqThemeSetting = "system" | "light" | "dark";
 export type IrBadgeKind = "clear" | "review" | null;
@@ -58,6 +59,7 @@ export interface UnifiedInboxMessage {
 }
 
 export interface PipelineLeadRow {
+  crmHolds?: readonly string[];
   id: string;
   company: string;
   companyDomain: string | null;
@@ -103,9 +105,9 @@ const PROJECT_HANDLES: Readonly<Record<string, string>> = {
   "slop-tech": "@slop_tech",
 };
 
-export function formatProjectLabel(productId: string): string {
+export function formatProjectLabel(productId: string, simulated = false): string {
   return (
-    PROJECT_LABELS[productId] ??
+    (simulated ? PROJECT_LABELS[productId] : undefined) ??
     productId
       .split(/[-_]+/u)
       .filter(Boolean)
@@ -114,7 +116,8 @@ export function formatProjectLabel(productId: string): string {
   );
 }
 
-export function sortProductIds(productIds: readonly string[]): string[] {
+export function sortProductIds(productIds: readonly string[], simulated: boolean): string[] {
+  if (!simulated) return [...productIds].sort();
   return [...productIds].sort((a, b) => {
     const idxA = PROJECT_ORDER.indexOf(a);
     const idxB = PROJECT_ORDER.indexOf(b);
@@ -450,11 +453,12 @@ function cleanHumanSummary(raw: string): string {
     .trim();
 }
 
-function humanRecipientFromPersona(persona: string, productId: string): string {
+function humanRecipientFromPersona(persona: string, productId: string, simulated: boolean): string {
+  if (!simulated) return cleanDisplayText(persona);
   if (persona === "cami-ai") return "Cami (AI Host)";
-  if (persona === "astro-video") return `${formatProjectLabel(productId)} Video`;
-  if (persona === "technical-blog") return `${formatProjectLabel(productId)} Builders`;
-  if (persona === "official") return PROJECT_HANDLES[productId] ?? formatProjectLabel(productId);
+  if (persona === "astro-video") return `${formatProjectLabel(productId, true)} Video`;
+  if (persona === "technical-blog") return `${formatProjectLabel(productId, true)} Builders`;
+  if (persona === "official") return PROJECT_HANDLES[productId] ?? formatProjectLabel(productId, true);
   return cleanDisplayText(persona);
 }
 
@@ -463,12 +467,13 @@ function parseDraftContent(
   rawBody: string,
   rawTarget: string,
   productId: string,
+  simulated: boolean,
 ): { recipient: string; subject: string; body: string; needsIrReview: boolean; copyVariant: string | null } {
   const copyMatch = /\bCopy\s+([A-C])\b/iu.exec(`${rawTitle} ${rawBody}`);
   const copyVariant = copyMatch?.[1] ? copyMatch[1].toUpperCase() : null;
   const needsIrReview = extractIrStatus(`${rawTitle}\n${rawBody}`, null) === "review";
 
-  let recipient = humanRecipientFromPersona(rawTarget, productId);
+  let recipient = humanRecipientFromPersona(rawTarget, productId, simulated);
   let subject = cleanDisplayText(rawTitle);
   const lines = rawBody.split(/\r?\n/u);
   const keptLines: string[] = [];
@@ -519,7 +524,7 @@ function firstPreviewLine(body: string): string {
   return `${cut.replace(/[,:;.\-\s]+$/u, "")}…`;
 }
 
-function inferCampaignName(
+function inferDemoCampaignName(
   productId: string,
   channelKey: Exclude<ChannelKey, "all">,
   title: string,
@@ -568,14 +573,17 @@ function inferCampaignName(
     }
     return campaigns[0]?.name ?? "Tech Streamer Live Co-Build";
   }
-  return campaigns[0]?.name ?? formatProjectLabel(productId);
+  return campaigns[0]?.name ?? formatProjectLabel(productId, true);
 }
 
 export function buildInboxMessages(
   snapshot: GojiberrySnapshot,
   playbooks: HqPlaybooksSnapshot,
+  simulated: boolean,
 ): UnifiedInboxMessage[] {
   const items: UnifiedInboxMessage[] = [];
+  const campaignLabel = (channel: Exclude<ChannelKey, "all">, subject: string) =>
+    simulated ? inferDemoCampaignName(snapshot.productId, channel, subject, playbooks) : "Unassigned";
 
   for (const cua of snapshot.cuaActions) {
     if (cua.projectId !== snapshot.productId || cua.status !== "staged_ready_for_click") continue;
@@ -595,7 +603,7 @@ export function buildInboxMessages(
       copyVariant: cua.copyVariant ? `Copy ${cua.copyVariant}` : null,
       waveLabel: cua.waveNumber ? `Wave ${cua.waveNumber}` : null,
       needsIrReview: false,
-      campaignLabel: inferCampaignName(snapshot.productId, channelKey, subject, playbooks),
+      campaignLabel: campaignLabel(channelKey, subject),
       stopBeforeButton: cua.stopBeforeButton,
       screenshotUrl: cua.screenshotUrl ?? null,
       createdAt: cua.recordedAt ?? cua.issuedAt,
@@ -624,7 +632,7 @@ export function buildInboxMessages(
         copyVariant: null,
         waveLabel: "Warm touch",
         needsIrReview: false,
-        campaignLabel: inferCampaignName(snapshot.productId, channelKey, item.title, playbooks),
+        campaignLabel: campaignLabel(channelKey, item.title),
         stopBeforeButton: null,
         screenshotUrl: null,
         createdAt: item.createdAt,
@@ -642,7 +650,7 @@ export function buildInboxMessages(
           needsIrReview: extractIrStatus(rawBody, null) === "review",
           copyVariant: null,
         }
-      : parseDraftContent(item.title, rawBody, item.target, snapshot.productId);
+      : parseDraftContent(item.title, rawBody, item.target, snapshot.productId, simulated);
     items.push({
       id: `appr:${item.kind}:${item.id}`,
       source: "approval",
@@ -656,7 +664,7 @@ export function buildInboxMessages(
       copyVariant: parsed.copyVariant ? `Copy ${parsed.copyVariant}` : null,
       waveLabel: null,
       needsIrReview: parsed.needsIrReview,
-      campaignLabel: inferCampaignName(snapshot.productId, channelKey, parsed.subject, playbooks),
+      campaignLabel: campaignLabel(channelKey, parsed.subject),
       stopBeforeButton: null,
       screenshotUrl: null,
       createdAt: item.createdAt,
@@ -686,9 +694,10 @@ export function findChannelAccount(
   channelKey: ChannelKey,
   preferredPlatform?: string,
   preferredHint?: string,
+  simulated = false,
 ): AccountRosterEntry | null {
   const hint = (preferredHint ?? "").toLowerCase();
-  const isCami = hint.includes("cami");
+  const isCami = simulated && hint.includes("cami");
 
   if (preferredPlatform) {
     const plat = preferredPlatform.trim().toLowerCase();
@@ -708,7 +717,7 @@ export function findChannelAccount(
         const p = acc.platform.toLowerCase();
         return p === "x" || p === "twitter";
       });
-      if (xs.length === 0) return null;
+      if (!simulated || xs.length === 0) return pickReadyAccount(xs);
       const personaFiltered = xs.filter((acc) => {
         const hay = `${acc.id} ${acc.label} ${acc.handleOrEmail}`.toLowerCase();
         return isCami ? hay.includes("cami") : !hay.includes("cami");
@@ -751,7 +760,7 @@ export function findChannelAccount(
     const im = accounts.filter((acc) => acc.platform.toLowerCase() === "imessage");
     if (im.length > 0) return pickReadyAccount(im);
   }
-  if (channelKey === "x") {
+  if (simulated && channelKey === "x") {
     const officialX = accounts.filter(
       (acc) =>
         normalizeChannelKey(acc.platform) === "x" &&
@@ -901,6 +910,31 @@ export function buildPipelineRows(snapshot: GojiberrySnapshot): PipelineLeadRow[
     });
   }
 
+  for (const contact of snapshot.crmPeople ?? []) {
+    const held = contact.holds.length > 0;
+    rows.push({
+      id: "crm-" + contact.id,
+      company: contact.company,
+      companyDomain: null,
+      person: contact.name,
+      title: contact.title,
+      wave: "CRM",
+      channel: contact.email ? "Email" : contact.linkedin ? "LinkedIn" : "—",
+      copyVariant: "—",
+      statusLabel: held ? "On hold" : "Research only",
+      statusTone: held ? "danger" : "neutral",
+      isHot: false,
+      irStatus: null,
+      isReplied: false,
+      isFenced: held,
+      email: contact.email,
+      linkedin: contact.linkedin,
+      xHandle: null,
+      signalSummary: null,
+      whySurfaced: [],
+      crmHolds: contact.holds,
+    });
+  }
   return rows;
 }
 
@@ -909,20 +943,7 @@ export function resolvePlaybooksForMode(
   simulated: boolean,
   dbPath: string,
 ): HqPlaybooksSnapshot {
-  const base = playbooks ?? DEFAULT_HQ_PLAYBOOKS;
-  if (simulated) return base;
-  const hasSimulationText = base.agentPrompts.some((item) => /simulation ledger|fictional data|local service twin/iu.test(item.prompt));
-  if (!hasSimulationText) return base;
-  const escapedDbPath = (dbPath.trim() || "~/.autogtm/live.sqlite").replaceAll("'", "'\\''");
-  const liveCommand = `pnpm -s gtm --live --db '${escapedDbPath}' mcp`;
-  return {
-    ...base,
-    agentPrompts: base.agentPrompts.map((item) => ({
-      ...item,
-      command: liveCommand,
-      prompt: `Connect to the live zero-mock AutoGTM MCP server (${liveCommand}) and review {{project}} with gtm_accounts, gtm_triage, gtm_activity, gtm_crm_summary, and gtm_next_action. Use only the project's isolated Chrome profile and stop before Send or Post (armed: false, autoSend: false, 0 autonomous sends).`,
-    })),
-  };
+  return simulated ? playbooks ?? DEFAULT_HQ_PLAYBOOKS : livePlaybooks(dbPath);
 }
 
 export const DEFAULT_HQ_PLAYBOOKS: HqPlaybooksSnapshot = {

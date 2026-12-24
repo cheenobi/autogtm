@@ -10,6 +10,8 @@ import { App } from "./App.tsx";
 import { view } from "./browse.vibe";
 import { createHttpConsoleClient } from "./console/client.ts";
 import { ConsoleRoot } from "./console/ConsoleRoot.tsx";
+import { libraryPage, libraryProjects } from "./console/library.ts";
+import { ProjectLibrary } from "./console/ProjectLibrary.tsx";
 import { restore } from "./page.ts";
 import "./main.css";
 
@@ -23,6 +25,26 @@ let latest = runtimeOf(view);
 let showing: Viewer | undefined;
 
 async function renderConsole(runtime: Viewer) {
+  const params = new URLSearchParams(location.search);
+  const hq = params.get("hq");
+  if (hq === null) {
+    try {
+      const projects = await libraryProjects();
+      if (projects.length || params.has("library")) {
+        const selected = projects.find(p => p.product === params.get("library"));
+        const initial = selected ? await libraryPage(selected.product, "", "", 1) : undefined;
+        if (runtime !== latest) return runtime.dispose();
+        document.title = (selected?.name ?? "Project library") + " · AutoGTM";
+        root.render(<StrictMode><ProjectLibrary projects={projects} selected={selected} initial={initial} /></StrictMode>);
+        const previous = showing;
+        showing = runtime;
+        return previous?.dispose();
+      }
+    } catch {
+      root.render(<main role="alert" className="p-6">Could not open the local library. <a href="?hq" className="underline">Open HQ</a></main>);
+      return;
+    }
+  }
   const client = createHttpConsoleClient();
   let initialBootstrap = null;
   let initialProduct = null;
@@ -30,8 +52,9 @@ async function renderConsole(runtime: Viewer) {
   let bootError: string | null = null;
   try {
     initialBootstrap = await client.loadBootstrap();
-    if (initialBootstrap.defaultProductId) {
-      initialProduct = await client.loadProduct(initialBootstrap.defaultProductId);
+    const first = hq && initialBootstrap.portfolio.rows.some(row => row.product === hq) ? hq : initialBootstrap.defaultProductId;
+    if (first) {
+      initialProduct = await client.loadProduct(first);
       if (initialBootstrap.mode.simulated === initialProduct.mode.simulated && initialProduct.gojiberry && client.loadPlaybooks) {
         initialPlaybooks = await client.loadPlaybooks().catch(() => null);
       }

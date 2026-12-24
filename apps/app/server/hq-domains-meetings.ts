@@ -35,7 +35,6 @@ export const DEFAULT_HQ_DOMAINS: readonly DefaultHqDomainMeta[] = [
   { domain: "nubs.site", projectId: "nubs-personal", projectLabel: "Nubs Personal", owner: "nubs" },
 ];
 
-const DEFAULT_DOMAIN_BY_HOST = new Map(DEFAULT_HQ_DOMAINS.map((item) => [item.domain, item]));
 const DOMAIN_HOST_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/u;
 const MAX_MEETING_FILE_BYTES = 5 * 1024 * 1024;
 const DEFAULT_DOMAIN_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -266,13 +265,13 @@ function parseEngineDomainReport(
   raw: unknown,
   checkedAt: number,
   cached: boolean,
+  meta: DefaultHqDomainMeta | undefined,
 ): DomainAuditItem {
   const doc = isRecord(raw) ? raw : {};
   const mxDoc = isRecord(doc.mx) ? doc.mx : {};
   const spfDoc = isRecord(doc.spf) ? doc.spf : {};
   const dmarcDoc = isRecord(doc.dmarc) ? doc.dmarc : {};
   const dkimDoc = isRecord(doc.dkim) ? doc.dkim : {};
-  const meta = DEFAULT_DOMAIN_BY_HOST.get(domain);
 
   return {
     domain,
@@ -336,11 +335,14 @@ export interface DomainAuditor {
   checkDomain(rawDomain: unknown, makeError: MetaBridgeErrorFactory): Promise<DomainCheckResponse>;
 }
 
+// spec/app/index.md, "Story: Browse the workspace"
 export function createDomainAuditor(options: {
+  simulated: boolean;
   runEngine: (args: readonly string[]) => Promise<unknown>;
   domainChecker?: DomainAuditRunner;
   ttlMs?: number;
 }): DomainAuditor {
+  const defaults = new Map((options.simulated ? DEFAULT_HQ_DOMAINS : []).map((item) => [item.domain, item]));
   const ttlMs = options.ttlMs ?? DEFAULT_DOMAIN_CACHE_TTL_MS;
   const cache = new Map<string, { item: DomainAuditItem; expiresAt: number }>();
   const customDomains: string[] = [];
@@ -355,13 +357,13 @@ export function createDomainAuditor(options: {
       ? await options.domainChecker(domain)
       : await options.runEngine(["check-domain", JSON.stringify({ domain })]);
     const checkedAt = Date.now();
-    const item = parseEngineDomainReport(domain, raw, checkedAt, false);
+    const item = parseEngineDomainReport(domain, raw, checkedAt, false, defaults.get(domain));
     cache.set(domain, { item, expiresAt: checkedAt + ttlMs });
     return item;
   };
 
   const allTrackedDomains = (): string[] => [
-    ...DEFAULT_HQ_DOMAINS.map((item) => item.domain),
+    ...defaults.keys(),
     ...customDomains,
   ];
 
@@ -383,10 +385,10 @@ export function createDomainAuditor(options: {
       const rawDomain = isRecord(rawBody) ? rawBody.domain : rawBody;
       const domain = normalizeDomainInput(rawDomain);
       if (!domain) {
-        throw makeError(400, "Provide a valid domain name (e.g. alphaphone.dev or yourdomain.com)");
+        throw makeError(400, "Provide a valid domain name, such as example.com");
       }
       const checked = await auditSingle(domain, true);
-      if (!DEFAULT_DOMAIN_BY_HOST.has(domain) && !customDomains.includes(domain)) {
+      if (!defaults.has(domain) && !customDomains.includes(domain)) {
         customDomains.push(domain);
       }
       const domains = allTrackedDomains().flatMap((host) => {
@@ -648,11 +650,17 @@ function readMeetingsFromDir(source: MeetingsSourceKind, explicit?: string): Syn
   return meetings;
 }
 
-export function readSyncedFounderMeetings(privateHqDir?: string, localMeetingsDir?: string): SyncedMeetingsResponse {
-  const defaults = privateHqDir === undefined && localMeetingsDir === undefined;
-  const local = defaults || localMeetingsDir !== undefined ? readMeetingsFromDir("local-meetings", localMeetingsDir) : [];
-  const meetings = local.length || (!defaults && privateHqDir === undefined)
+export function readSyncedFounderMeetings(
+  privateHqDir?: string,
+  localMeetingsDir?: string,
+  simulated = false,
+): SyncedMeetingsResponse {
+  const defaults = simulated && privateHqDir === undefined && localMeetingsDir === undefined;
+  const localDir = localMeetingsDir?.trim() || process.env.AUTOGTM_MEETINGS_DIR?.trim();
+  const privateDir = privateHqDir?.trim() || process.env.AUTOGTM_PRIVATE_HQ_DIR?.trim();
+  const local = defaults || localDir ? readMeetingsFromDir("local-meetings", localDir) : [];
+  const meetings = local.length || (!defaults && !privateDir)
     ? local
-    : readMeetingsFromDir("private-hq", privateHqDir);
+    : readMeetingsFromDir("private-hq", privateDir);
   return { ok: true, armed: false, autoSend: false, liveSends: 0, meetings };
 }

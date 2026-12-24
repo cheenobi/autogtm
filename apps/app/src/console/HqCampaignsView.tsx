@@ -49,7 +49,7 @@ export function HqCampaignsView({
   const projectPlaybook = playbooks.projectPlaybooks[projectId];
   const campaigns = projectPlaybook?.campaigns ?? [];
   const selected = campaigns.find((c) => c.id === selectedCampaignId) ?? campaigns[0] ?? null;
-  const isNetwork = projectId === "the-network-vip";
+  const isNetwork = projectId === "the-network-vip" && playbooks.networkGuerrilla.plays.length > 0;
   const guerrilla = playbooks.networkGuerrilla;
 
   return (
@@ -64,6 +64,9 @@ export function HqCampaignsView({
         </header>
 
         <div className="flex-1 divide-y divide-border overflow-y-auto">
+          {campaigns.length === 0 ? (
+            <p className="px-4 py-3 text-sm text-muted-foreground">No campaigns configured for this project.</p>
+          ) : null}
           {campaigns.map((camp) => {
             const active = selected?.id === camp.id;
             return (
@@ -110,7 +113,7 @@ export function HqCampaignsView({
           {projectPlaybook ? (
             <div className="space-y-3">
               <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                {formatProjectLabel(projectId)} Playbook
+                {formatProjectLabel(projectId, true)} Playbook
               </h3>
               <p className="text-sm text-foreground">{projectPlaybook.headline}</p>
               <p className="text-xs text-muted-foreground">
@@ -155,29 +158,29 @@ export function HqCampaignsView({
             </div>
           ) : null}
 
+          {wow?.productId === projectId ? (
+            <div className="space-y-2 border-t border-border pt-6">
+              <div className="flex items-baseline justify-between text-xs tabular-nums">
+                <h3 className="font-medium uppercase tracking-wider text-muted-foreground">
+                  {wow.weeklyRateBps / 100}% WoW Cohort
+                </h3>
+                <span className="text-muted-foreground">
+                  Week {wow.currentWeek}: <strong className="text-foreground">{wow.currentUsers}</strong> / {wow.targetUsers} · Luma {wow.lumaEventsCompleted}/{wow.lumaEventsPlanned}
+                </span>
+              </div>
+              <div className="h-1 w-full overflow-hidden rounded-full bg-secondary">
+                <div
+                  className="h-full bg-foreground"
+                  style={{
+                    width: `${Math.min(100, Math.max(4, Math.round((wow.currentUsers / Math.max(1, wow.targetUsers)) * 100)))}%`,
+                  }}
+                />
+              </div>
+            </div>
+          ) : null}
+
           {isNetwork ? (
             <>
-              {wow ? (
-                <div className="space-y-2 border-t border-border pt-6">
-                  <div className="flex items-baseline justify-between text-xs tabular-nums">
-                    <h3 className="font-medium uppercase tracking-wider text-muted-foreground">
-                      10% WoW Cohort
-                    </h3>
-                    <span className="text-muted-foreground">
-                      Week {wow.currentWeek}: <strong className="text-foreground">{wow.currentUsers}</strong> / {wow.targetUsers} · Luma {wow.lumaEventsCompleted}/{wow.lumaEventsPlanned}
-                    </span>
-                  </div>
-                  <div className="h-1 w-full overflow-hidden rounded-full bg-secondary">
-                    <div
-                      className="h-full bg-foreground"
-                      style={{
-                        width: `${Math.min(100, Math.max(4, Math.round((wow.currentUsers / Math.max(1, wow.targetUsers)) * 100)))}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              ) : null}
-
               <div className="space-y-3 border-t border-border pt-6">
                 <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   5 SF Guerrilla Plays

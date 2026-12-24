@@ -100,12 +100,14 @@ function isActivityInTriage(item: LiveActivityItem, triageKeys: ReadonlySet<stri
 
 export function buildBoardCards({
   projectId,
+  simulated,
   triageItems,
   activityItems,
   snapshot,
   assets,
 }: {
   projectId: string;
+  simulated: boolean;
   triageItems: readonly InboxTriageItem[];
   activityItems: readonly LiveActivityItem[];
   snapshot: GojiberrySnapshot;
@@ -121,7 +123,7 @@ export function buildBoardCards({
       column: triageColumn(item.status),
       source: "triage",
       projectId: item.projectId,
-      projectLabel: formatProjectLabel(item.projectId),
+      projectLabel: formatProjectLabel(item.projectId, simulated),
       channelGroup: classifyBoardChannelGroup(item.platform),
       channelBadge: formatChannelName(item.platform),
       statusBadge: triageStatusLabel(item.status),
@@ -148,7 +150,7 @@ export function buildBoardCards({
         column: "done",
         source: "activity",
         projectId: item.projectId,
-        projectLabel: formatProjectLabel(item.projectId),
+        projectLabel: formatProjectLabel(item.projectId, simulated),
         channelGroup: classifyBoardChannelGroup(item.channel),
         channelBadge: formatActivityAccountType(item.accountType, item.channel, "short"),
         statusBadge: formatActivityStatus(item.status),
@@ -168,7 +170,7 @@ export function buildBoardCards({
         column: "backlog",
         source: "activity",
         projectId: item.projectId,
-        projectLabel: formatProjectLabel(item.projectId),
+        projectLabel: formatProjectLabel(item.projectId, simulated),
         channelGroup: classifyBoardChannelGroup(item.channel),
         channelBadge: formatActivityAccountType(item.accountType, item.channel, "short"),
         statusBadge: formatActivityStatus(item.status),
@@ -196,7 +198,7 @@ export function buildBoardCards({
       column: isDone ? "done" : "review",
       source: "post_desk",
       projectId,
-      projectLabel: formatProjectLabel(projectId),
+      projectLabel: formatProjectLabel(projectId, simulated),
       channelGroup: "video_social",
       channelBadge: `Post Desk · ${cut.channelLabel}`,
       statusBadge: cut.statusLabel,
@@ -218,7 +220,7 @@ export function buildBoardCards({
       column: "review",
       source: "approval",
       projectId,
-      projectLabel: formatProjectLabel(projectId),
+      projectLabel: formatProjectLabel(projectId, simulated),
       channelGroup: classifyBoardChannelGroup(item.channel),
       channelBadge: formatChannelName(item.channel),
       statusBadge: item.status === "approved" ? "Approved" : "Pending review",
@@ -239,7 +241,7 @@ export function buildBoardCards({
       column: "done",
       source: "cua",
       projectId: cua.projectId,
-      projectLabel: formatProjectLabel(cua.projectId),
+      projectLabel: formatProjectLabel(cua.projectId, simulated),
       channelGroup: classifyBoardChannelGroup(cua.platform),
       channelBadge: formatChannelName(cua.platform),
       statusBadge: "Completed",

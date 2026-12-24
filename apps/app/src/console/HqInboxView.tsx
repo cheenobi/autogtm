@@ -549,9 +549,9 @@ export function HqInboxView({
     channel === "messaging" && selectedPlatform && selectedPlatform !== "telegram" && selectedPlatform !== "imessage"
       ? undefined
       : selectedPlatform;
-  const channelAccount = findChannelAccount(accounts, channel, channelBarPlatform, selectedHint);
+  const channelAccount = findChannelAccount(accounts, channel, channelBarPlatform, selectedHint, simulated);
   const readingAccount = selectedMessage
-    ? findChannelAccount(accounts, selectedMessage.channelKey, selectedPlatform, selectedHint)
+    ? findChannelAccount(accounts, selectedMessage.channelKey, selectedPlatform, selectedHint, simulated)
     : channelAccount;
 
   const copySummary =
